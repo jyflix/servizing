@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { rupees } from '@shared/money'
-import { dayPart, fmtDate, greeting, istDay } from '@shared/time'
+import { dayPart, fmtClock, fmtDate, greeting, HOUR, istDay, minutesOf } from '@shared/time'
 import { isOpen } from '@shared/tickets'
 import { helperLabels } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
@@ -87,7 +87,7 @@ function Today() {
   const urgent = notices.data?.items.filter((n) => (n.needsAck ? !n.ackAt : n.kind === 'urgent' && !n.readAt)) ?? []
   const fresh = notices.data?.items.filter((n) => !urgent.includes(n)).slice(0, 3) ?? []
   const guests = passes.data?.filter((p) => p.live && istDay(p.validFrom) <= istDay(now)) ?? []
-  const next = bookings.data?.upcoming.slice(0, 2) ?? []
+  const next = bookings.data?.upcoming.filter((b) => b.startsAt.getTime() - now < 36 * HOUR).slice(0, 2) ?? []
 
   const actors: Actor[] = [
     ...ringing.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
@@ -120,7 +120,7 @@ function Today() {
   const today = (
     <div className="space-y-6">
       {(guests.length > 0 || next.length > 0 || (helpers.data?.items.length ?? 0) > 0) && (
-        <Section title={t('Today', 'आज')}>
+        <Section title={next.some((b) => istDay(b.startsAt) !== istDay(now)) ? t('Today and tomorrow', 'आज और कल') : t('Today', 'आज')}>
           <Rows>
             {guests.slice(0, 3).map((p) => (
               <Row key={p.id} lead={<Tile icon={HandHeart} tone="enamel" />} title={p.name} sub={t('Expected. The pass is with the gate.', 'आने वाले हैं। गेट पर पास है।')} end={<span className="font-[720] [font-stretch:90%] t-num">{p.code.slice(0, 3)} {p.code.slice(3)}</span>} to="/resident/gate?tab=passes" chevron={false} />
@@ -336,6 +336,6 @@ function CheckInCard() {
 
 function HelperRow({ helper: h }: { helper: Out['helpers']['mine']['items'][number] }) {
   const { t, time } = useWords()
-  const words = h.state === 'inside' ? t(`In since ${time(h.inAt)}`, `${time(h.inAt)} से अंदर`) : h.state === 'left' ? t(`Left at ${time(h.outAt)}`, `${time(h.outAt)} पर गए`) : h.usualAt ? t(`Usually ${h.usualAt}`, `आमतौर पर ${h.usualAt}`) : t('Not in yet', 'अभी नहीं आए')
+  const words = h.state === 'inside' ? t(`In since ${time(h.inAt)}`, `${time(h.inAt)} से अंदर`) : h.state === 'left' ? t(`Left at ${time(h.outAt)}`, `${time(h.outAt)} पर गए`) : h.usualAt ? t(`Usually ${fmtClock(minutesOf(h.usualAt))}`, `आमतौर पर ${fmtClock(minutesOf(h.usualAt))}`) : t('Not in yet', 'अभी नहीं आए')
   return <Row lead={<Avatar name={h.name} photoId={h.photoId} />} title={h.name} sub={helperLabels[h.kind]} end={<span className="flex items-center gap-1.5 t-label text-ink-2"><Lamp tone={h.state === 'inside' ? 'go' : 'off'} />{words}</span>} to="/resident/helpers" chevron={false} />
 }
