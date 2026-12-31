@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { faultOf, storyOf } from './history'
+import { faultOf, numberLines, storyOf } from './history'
 import type { Detail, Work } from './words'
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, n, 5))
@@ -17,10 +17,11 @@ describe('the story of a machine', () => {
     expect(kinds([check(1), check(2), check(3), check(4, { problems: ['x'] }), check(5), check(6), check(7)])).toEqual(['fine', 'check', 'fine'])
   })
   it('tells a failed check and the complaint it raised as one thing', () => {
-    const [h, ...rest] = storyOf([check(4, { problems: ['x'] })], [fault(4)])
+    const [h, ...rest] = storyOf([check(4, { problems: ['x'], ticketId: 't4' })], [fault(4)])
     expect(rest).toEqual([])
     expect(h).toMatchObject({ kind: 'check', raised: { id: 't4' } })
-    expect(kinds([check(4, { problems: ['x'] })], [fault(5)])).toEqual(['fault', 'check'])
+    // One that somebody else raised in the same minute is a thing of its own.
+    expect(kinds([check(4, { problems: ['x'], ticketId: 't9' })], [fault(4)])).toEqual(['check', 'fault'])
   })
   it('leaves the name of the machine out of a complaint on its own page', () => {
     expect(faultOf('Water pump 2, Delivery pressure: 1.4 bar', 'Water pump 2')).toBe('Delivery pressure: 1.4 bar')
@@ -39,5 +40,18 @@ describe('the story of a machine', () => {
   })
   it('counts something left out as part of the story', () => {
     expect(kinds([check(1), check(2, { status: 'skipped' }), check(3)])).toEqual(['check', 'check', 'check'])
+  })
+})
+
+describe('the readings of a machine', () => {
+  const read = (n: number, ...numbers: [label: string, value: number, max?: number][]) => ({ doneAt: day(n), numbers: numbers.map(([label, value, max]) => ({ id: label, label, kind: 'number' as const, unit: 'bar', min: 0, max, value })) }) as Parameters<typeof numberLines>[0][number]
+  it('are one line each, oldest first, with a gap where a check did not ask', () => {
+    const lines = numberLines([read(5, ['Oil', 3, 6], ['Heat', 70]), read(4), read(3, ['Oil', 2, 5])])
+    expect(lines.map((l) => [l.item.label, l.values, l.item.max])).toEqual([['Oil', [2, 3], 6], ['Heat', [null, 70], undefined]])
+    expect(lines[0]!.days).toEqual(['2026-12-03', '2026-12-05'])
+  })
+  it('go back fourteen checks and no further', () => {
+    const [line] = numberLines(Array.from({ length: 20 }, (_, i) => read(25 - i, ['Oil', 25 - i])))
+    expect([line!.values.length, line!.values[0], line!.values.at(-1)]).toEqual([14, 12, 25])
   })
 })

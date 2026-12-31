@@ -8,7 +8,7 @@ test('a cook gets a card at the gate, the flat adds her by its code, and sees he
   await guard.open('/guard/helpers')
   await resident.open('/resident/helpers')
 
-  await gate.getByRole('button', { name: 'New' }).click()
+  await gate.getByRole('button', { name: 'New', exact: true }).click()
   const form = gate.getByRole('dialog', { name: 'Register a helper' })
   await addPhoto(gate, 'Take a photo of their face')
   await form.getByLabel('Full name').fill(name)
@@ -34,6 +34,6 @@ test('a cook gets a card at the gate, the flat adds her by its code, and sees he
   await expect(hers).toContainText(/In since \d/)
 
   await gate.getByRole('tab', { name: /^Inside/ }).click()
-  await gate.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Out' }).click()
+  await gate.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Out', exact: true }).click()
   await expect(hers).toContainText(/Left at \d/)
 })

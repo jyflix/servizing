@@ -1,4 +1,4 @@
-import { BellRinging, BellSlash, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, House, Megaphone, Package, Plus, Siren, Star, Sun, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
+import { BellRinging, BellSlash, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, House, IdentificationCard, Megaphone, Package, Plus, Siren, Star, Sun, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -75,6 +75,8 @@ function Today() {
   // An owner who has let the flat keeps the bills; its gate belongs to the tenants.
   const lived = flats.find((h) => h.livesHere)
   const lives = Boolean(lived)
+  // A child with a phone sees what goes on at the gate, and a grown-up answers it.
+  const grown = me.can('gate.approve')
   const home = lived ?? flats[0] ?? me.homes[0]!
 
   const tickets = useQuery(api.tickets.mine.queryOptions({}))
@@ -100,17 +102,18 @@ function Today() {
   const others = mine.filter((x) => isOpen(x.status) && !moving.includes(x))
   const inside = history.data?.items.filter((v) => v.status === 'inside' && istDay(v.createdAt) === istDay(now)) ?? []
   const coming = history.data?.items.filter((v) => v.status === 'approved') ?? []
+  const watched = grown ? [] : (history.data?.items.filter((v) => v.status === 'waiting') ?? [])
   const urgent = notices.data?.items.filter((n) => (n.needsAck ? !n.ackAt : n.kind === 'urgent' && !n.readAt)) ?? []
   const fresh = notices.data?.items.filter((n) => !urgent.includes(n)).slice(0, 3) ?? []
   const guests = passes.data?.filter((p) => p.live && istDay(p.validFrom) <= istDay(now)) ?? []
   const next = toVisits(bookings.data?.upcoming ?? []).filter((v) => v.startsAt.getTime() - now < 36 * HOUR).slice(0, 2)
-  // A family that has just moved in has no bill yet, and the gate knows only the one whose name the office wrote down.
-  const settling = useQuery(api.people.myHome.queryOptions(undefined, { enabled: lives && own.data?.bills.length === 0 })).data?.find((f) => f.livesHere && f.people.length < 2 && !f.vehicles.length)
+  // Nobody has come to this flat yet: a family that has just moved in, of whom the gate knows only the one the office wrote down.
+  const settling = useQuery(api.people.myHome.queryOptions(undefined, { enabled: lives && grown && history.data?.items.length === 0 })).data?.find((f) => f.livesHere && f.people.length < 2 && !f.vehicles.length)
   // What could not be fetched must not look as if it were not there.
   const missing = [tickets, bills, parcels, notices, passes].filter((q) => q.isError && q.data === undefined)
 
   const actors: Actor[] = [
-    ...ringing.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
+    ...[...ringing, ...watched].map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
     ...coming.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'coming' })),
     ...moving.map((x): Actor => ({ id: x.id, kind: 'crew', state: x.status === 'on_the_way' ? 'coming' : 'here' })),
     ...inside.slice(0, 1).map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'here' })),
@@ -122,6 +125,7 @@ function Today() {
   const loading = tickets.isPending || bills.isPending
   const cards: ReactNode[] = [
     ...ringing.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('Tap to answer', 'जवाब देने के लिए दबाएं')} onClick={() => openRing(v.id)} />),
+    ...watched.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('A grown-up at home has to answer', 'जवाब घर के किसी बड़े को देना है')} to="/resident/gate" />),
     checkIn.data?.on && !checkIn.data.done && <CheckInCard key="well" />,
     ...urgent.map((n) => <NowCard key={n.id} icon={Megaphone} tone="stop" title={n.title} sub={n.needsAck ? t('Please confirm you have read this', 'कृपया पढ़कर पुष्टि करें') : t('Urgent notice', 'ज़रूरी सूचना')} to={`/resident/society/notices/${n.id}`} />),
     ...toConfirm.map((x) => <Asking key={x.id} ticket={x} />),
@@ -131,7 +135,7 @@ function Today() {
     )),
     first && <BillCard key="bill" bill={bills.data!} first={first} more={later.length > 0} many={flats.length > 1} />,
     settling && <NowCard key="settling" icon={UsersThree} tone="enamel" title={t(`Who else lives in ${settling.label}?`, `${settling.label} में और कौन रहता है?`)} sub={t('Add your family and vehicles, and the gate knows them', 'परिवार और गाड़ियां जोड़ें, गेट उन्हें पहचानेगा')} to="/resident/home" />,
-    lives && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
+    lives && grown && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
     ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={categoryIcon(x.category)} title={titleOf(x, t)} sub={saysNow(x, t)} end={<TimeLeft ticket={x} />} to={`/resident/complaints/${x.id}`} />),
     pulse.data?.due && !ringing.length && <NowCard key="pulse" icon={Star} title={t('How is life here?', 'यहां रहना कैसा लग रहा है?')} sub={t('One question, once every three months', 'तीन महीने में एक सवाल')} to="/resident/society/pulse" />,
   ].filter(Boolean)
@@ -180,7 +184,7 @@ function Today() {
 
       <div className={cx('relative space-y-6 px-4 pb-8 md:px-6', wide ? 'mt-6 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 space-y-0' : '-mt-5')}>
         <div className="space-y-6">
-          <QuickActions onInvite={() => setInvite(true)} canInvite={lives} />
+          <QuickActions onInvite={() => setInvite(true)} canInvite={lives && grown} lives={lives} />
           <Section title={cards.length || missing.length ? t('Right now', 'अभी') : undefined}>
             {loading ? (
               <SkeletonRows rows={2} />
@@ -214,19 +218,19 @@ function Today() {
         </div>
         {wide && today}
       </div>
-      <InviteSheet open={invite} onClose={() => setInvite(false)} />
+      {grown && <InviteSheet open={invite} onClose={() => setInvite(false)} />}
     </div>
   )
 }
 
 /** The four things people open the app for, always in the same place. Whoever has let the flat has bills and tenants instead of guests. */
-function QuickActions({ onInvite, canInvite }: { onInvite: () => void; canInvite: boolean }) {
+function QuickActions({ onInvite, canInvite, lives }: { onInvite: () => void; canInvite: boolean; lives: boolean }) {
   const go = useGo()
   const { t } = useWords()
   const items: { icon: Icon; label: string; run: () => void; sos?: boolean }[] = [
-    canInvite ? { icon: Plus, label: t('Invite', 'बुलाएं'), run: onInvite } : { icon: CurrencyInr, label: t('Bills', 'बिल'), run: () => go('/resident/bills', 'tab') },
+    canInvite ? { icon: Plus, label: t('Invite', 'बुलाएं'), run: onInvite } : lives ? { icon: IdentificationCard, label: t('Gate', 'गेट'), run: () => go('/resident/gate', 'tab') } : { icon: CurrencyInr, label: t('Bills', 'बिल'), run: () => go('/resident/bills', 'tab') },
     { icon: Wrench, label: t('Complain', 'शिकायत'), run: () => go('/resident/complaints/new') },
-    canInvite ? { icon: CalendarCheck, label: t('Book', 'बुकिंग'), run: () => go('/resident/society/bookings') } : { icon: House, label: t('My flat', 'मेरा फ्लैट'), run: () => go('/resident/home') },
+    lives ? { icon: CalendarCheck, label: t('Book', 'बुकिंग'), run: () => go('/resident/society/bookings') } : { icon: House, label: t('My flat', 'मेरा फ्लैट'), run: () => go('/resident/home') },
     { icon: Siren, label: 'SOS', run: () => go('/resident/sos'), sos: true },
   ]
   return (

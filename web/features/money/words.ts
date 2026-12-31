@@ -90,7 +90,7 @@ export function paymentState(p: Pick<Payment, 'status' | 'reversed' | 'method'>,
 }
 
 export const categoryHi: Record<ExpenseCategory, string> = {
-  staff: 'कर्मचारियों का वेतन', security: 'सुरक्षा', housekeeping: 'साफ़-सफ़ाई', electricity: 'बिजली', diesel: 'डीज़ल', water: 'पानी', repairs: 'मरम्मत', amc: 'सर्विस कॉन्ट्रैक्ट', garden: 'बगीचा', events: 'कार्यक्रम', admin: 'ऑफ़िस', other: 'बाकी खर्च',
+  staff: 'कर्मचारियों का वेतन', security: 'सुरक्षा', housekeeping: 'साफ़-सफ़ाई', electricity: 'बिजली', diesel: 'डीज़ल', water: 'पानी', repairs: 'मरम्मत', amc: 'सर्विस कॉन्ट्रैक्ट', garden: 'बगीचा', events: 'कार्यक्रम', admin: 'ऑफिस', other: 'बाकी खर्च',
 }
 
 /** One line of a flat's book: a bill that was sent, or money that came in. */

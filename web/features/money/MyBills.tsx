@@ -158,7 +158,7 @@ function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => v
             <p className="flex items-start gap-3">
               <WarningCircle size={26} weight="duotone" className="shrink-0" aria-hidden />
               <span className="min-w-0">
-                <span className="block font-[680] leading-snug">{trouble.reversed && trouble.method === 'cheque' ? t(`Your cheque for ${rupees(trouble.amountPaise)} came back`, `आपका ${rupees(trouble.amountPaise)} का चेक वापस आ गया`) : t(`The office could not match ${rupees(trouble.amountPaise)}`, `ऑफ़िस को ${rupees(trouble.amountPaise)} नहीं मिले`)}</span>
+                <span className="block font-[680] leading-snug">{trouble.reversed && trouble.method === 'cheque' ? t(`Your cheque for ${rupees(trouble.amountPaise)} came back`, `आपका ${rupees(trouble.amountPaise)} का चेक वापस आ गया`) : t(`The office could not match ${rupees(trouble.amountPaise)}`, `ऑफिस को ${rupees(trouble.amountPaise)} नहीं मिले`)}</span>
                 {trouble.note && <span className="mt-0.5 block t-label [overflow-wrap:anywhere]">{trouble.note}</span>}
               </span>
             </p>

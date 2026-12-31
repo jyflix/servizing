@@ -16,7 +16,7 @@ import { Table, type Column } from '@/ui/Table'
 import { AddExpense } from './AddExpense'
 import { ExpenseSheet } from './ExpenseSheet'
 import { categoryIcon, expenseState } from './expenseWords'
-import { Filters, MonthPick, Pick } from './Filters'
+import { Filters, MonthPick, OtherMonth, Pick } from './Filters'
 import { HeadAction } from './HeadAction'
 import { useChosenInView, useMonth, useWhole } from './hooks'
 import { SpendPanel } from './SpendPanel'
@@ -45,13 +45,13 @@ const columnsFor = (t: Say, date: (d: string) => string, own: boolean): Column<E
   { key: 'amount', head: t('Amount', 'रकम'), align: 'right', sort: (e) => e.amountPaise, cell: (e) => <span className={cx('font-[680] t-num', e.status === 'rejected' && 'font-[560] text-ink-3 line-through decoration-1')}>{rupees(e.amountPaise)}</span>, phone: 'end' },
 ]
 
-const empties = (tab: Tab, t: Say): { title: string; body: string } =>
+const empties = (tab: Tab, t: Say): { title: string; body?: string } =>
   ({
     pending: { title: t('Nothing to approve', 'मंज़ूरी के लिए कुछ नहीं'), body: t('When somebody adds a bill, it waits here for a yes or no.', 'जोड़ा हुआ बिल मंज़ूरी तक यहां रहता है।') },
     approved: { title: t('Nothing to pay', 'भुगतान के लिए कुछ नहीं'), body: t('Every approved bill has been paid.', 'हर मंज़ूर बिल का भुगतान हो चुका है।') },
-    paid: { title: t('Nothing paid', 'अभी कोई भुगतान नहीं'), body: t('Try another month, or any month.', 'दूसरा महीना या कोई भी महीना चुनें।') },
-    rejected: { title: t('Nothing refused', 'कुछ नामंज़ूर नहीं'), body: t('Try another month, or any month.', 'दूसरा महीना या कोई भी महीना चुनें।') },
-    all: { title: t('No spending here', 'यहां कोई खर्च नहीं'), body: t('Try another month, or add the first bill.', 'दूसरा महीना चुनें, या पहला बिल जोड़ें।') },
+    paid: { title: t('Nothing paid', 'अभी कोई भुगतान नहीं') },
+    rejected: { title: t('Nothing refused', 'कुछ नामंज़ूर नहीं') },
+    all: { title: t('No spending here', 'यहां कोई खर्च नहीं'), body: t('Bills are written down here from the day somebody asks for them.', 'बिल मांगने के दिन से यहां लिखा रहता है।') },
   })[tab]
 
 /**
@@ -140,7 +140,7 @@ export function Expenses() {
                     onRow={(e) => setId(e.id)}
                     selected={id}
                     initialSort={{ key: 'on', dir: -1 }}
-                    empty={<div className="card"><Empty compact icon={query ? MagnifyingGlass : todo ? CheckCircle : Wallet} title={query ? t('Nothing matches', 'कुछ नहीं मिला') : none.title}>{query ? t('Look for a word from the bill, or the vendor’s name.', 'बिल का कोई शब्द या दुकान का नाम लिखें।') : none.body}</Empty></div>}
+                    empty={<div className="card"><Empty compact icon={query ? MagnifyingGlass : todo ? CheckCircle : Wallet} title={query ? t('Nothing matches', 'कुछ नहीं मिला') : none.title} action={query || !todo ? <OtherMonth month={month} /> : undefined}>{query ? t('Look for a word from the bill, or the vendor’s name.', 'बिल का कोई शब्द या दुकान का नाम लिखें।') : none.body}</Empty></div>}
                   />
                 </Walk>
               </>

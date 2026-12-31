@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addMonths, istMonth } from '@shared/time'
 import { useWords } from '@/lib/i18n'
+import { Button } from '@/ui/Button'
 import { SearchInput, Select } from '@/ui/Form'
-import { useKeys } from './hooks'
+import { useKeys, type useMonth } from './hooks'
 import { Kbd } from './Kbd'
 import { intoRows } from './Walk'
 import { useDates } from './words'
@@ -58,6 +59,15 @@ export function Pick<T extends string>({ label, value, onChange, options, classN
       </Select>
     </div>
   )
+}
+
+/** The way on from a month with nothing in it. In one that has just begun people look for the one before. */
+export function OtherMonth({ month }: { month: ReturnType<typeof useMonth> }) {
+  const { t } = useWords()
+  const { month: name } = useDates()
+  if (month.value === 'any') return null
+  const before = addMonths(istMonth(), -1)
+  return month.value === istMonth() ? <Button tone="slab" onClick={() => month.set(before)}>{t(`See ${name(before)}`, `${name(before)} देखें`)}</Button> : <Button tone="slab" onClick={() => month.set('any')}>{t('Look in every month', 'हर महीने में देखें')}</Button>
 }
 
 /** This month back to a year ago, or any of them. */

@@ -1,10 +1,11 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import { sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
-import { createContext, type Services } from './core/context'
+import { createContext, speaking, type Services } from './core/context'
 import { readFile, saveFile } from './core/files'
 import { limit } from './core/limit'
 import { liveResponse } from './core/live'
+import { BROKEN, Refusal } from './core/refuse'
 import { appRouter } from './router'
 
 export interface AppOptions {
@@ -46,7 +47,12 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
       maxBatchSize: 20,
       req: c.req.raw,
       router: appRouter,
-      createContext: ({ req, resHeaders }) => createContext(services, req, resHeaders, ip(c)),
+      createContext: ({ req, resHeaders }) =>
+        createContext(services, req, resHeaders, ip(c)).catch((cause: unknown) => {
+          // The database does not answer. Without a context nobody can tell later which language to say it in.
+          const words = speaking(req.headers)(...BROKEN)
+          throw new Refusal('INTERNAL_SERVER_ERROR', words, words, cause)
+        }),
       onError: ({ error, path }) => {
         if (error.code === 'INTERNAL_SERVER_ERROR') console.error(`api ${path} failed`, error.cause ?? error)
       },
@@ -69,9 +75,10 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
       // Somebody the office has not confirmed may leave a picture of themselves, and needs no more than a few tries for that.
       const known = ctx.me?.role !== 'resident' || ctx.me.unitIds.length > 0
       try {
-        limit(`files:${ctx.user.id}`, known ? 120 : 10, 3600)
-      } catch {
-        return c.json({ message: 'Too many uploads. Please wait a while.' }, 429)
+        limit(`files:${ctx.user.id}`, known ? 120 : 10, 3600, 'Too many uploads. Please wait a while.', 'बहुत सारी फ़ाइलें भेजी जा चुकी हैं। थोड़ी देर बाद भेजें।')
+      } catch (error) {
+        if (error instanceof Refusal) return c.json({ message: ctx.t(...error.words) }, 429)
+        throw error
       }
     }
     return saveFile(ctx, c.req.raw)
@@ -81,7 +88,7 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   app.all('/api/*', (c) => c.json({ message: 'No such address.' }, 404))
   app.onError((error, c) => {
     console.error('request failed', c.req.path, error)
-    return c.json({ message: 'Something went wrong on our side. Please try again.' }, 500)
+    return c.json({ message: speaking(c.req.raw.headers)(...BROKEN) }, 500)
   })
   return app
 }

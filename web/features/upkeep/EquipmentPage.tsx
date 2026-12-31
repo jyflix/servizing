@@ -16,6 +16,7 @@ import { Page } from '@/ui/Page'
 import { Confirm } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { CheckReadings } from './CheckReadings'
+import { BackLine } from './HandedBack'
 import { useListed } from './known'
 import { MachineForm } from './MachineForm'
 import { Papers } from './Papers'
@@ -107,7 +108,7 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
   )
   const past = (
     <>
-      {done.some((w) => w.status === 'done') && <Section title={t('Readings', 'मीटर के नंबर')} className="empty:hidden"><CheckReadings work={done} wide={wide} /></Section>}
+      <CheckReadings history={m.history.items} wide={wide} />
       <Section title={t('History', 'अब तक का रिकॉर्ड')}><Story work={done} faults={faults} about={m.name} more={m.tickets.more && <p className="px-4 pb-3 pt-1 text-ink-3 t-small">{t('Older complaints are on the complaints page.', 'पुरानी शिकायतें शिकायत वाले पेज पर हैं।')}</p>} /></Section>
     </>
   )
@@ -198,9 +199,10 @@ function DueNow({ work: w }: { work: Work }) {
           <span className="min-w-0 text-xl font-[720] leading-snug">{say(w.title)}</span>
           <span className={cx('shrink-0 pt-0.5 font-[680]', w.late ? 'text-stop-text' : 'text-bay-text')}>{due(w.daysLeft)}</span>
         </span>
-        <span className="mt-0.5 block text-ink-2">{t(`${w.checkCount} things to look at`, `${w.checkCount} चीज़ें देखनी हैं`)}{w.assignee && `, ${other ? t(`${first(w.assignee)} is on it`, `${first(w.assignee)} कर रहे हैं`) : first(w.assignee)}`}</span>
+        <span className="mt-0.5 block text-ink-2">{t(`${w.checkCount} things to look at`, `${w.checkCount} चीज़ें देखनी हैं`)}{w.assignee && !w.back && `, ${other ? t(`${first(w.assignee)} is on it`, `${first(w.assignee)} कर रहे हैं`) : first(w.assignee)}`}</span>
+        {w.back && <BackLine reason={w.back.reason} className="mt-2" />}
       </Link>
-      {w.canDo && !other && <Button size="xl" tone="go" full after={ArrowRight} className="mt-3.5" onClick={() => go(`${base}/upkeep/${w.id}?start=1`)}>{w.status === 'in_progress' ? t('Carry on', 'जारी रखें') : t('Start', 'शुरू करें')}</Button>}
+      {w.canDo && !other && !w.back && <Button size="xl" tone="go" full after={ArrowRight} className="mt-3.5" onClick={() => go(`${base}/upkeep/${w.id}?start=1`)}>{w.status === 'in_progress' ? t('Carry on', 'जारी रखें') : t('Start', 'शुरू करें')}</Button>}
     </div>
   )
 }

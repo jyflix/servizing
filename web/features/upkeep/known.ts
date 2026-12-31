@@ -24,12 +24,6 @@ export function useRegister(more: { enabled?: boolean; staleTime?: number } = {}
   return { query, machines, more: large && rest.more }
 }
 
-/** What the register says about one machine. Work and plans carry its name, but not the code on its plate. */
-export function useMachine(assetId: string | null | undefined): Machine | null {
-  const { machines } = useRegister({ enabled: Boolean(assetId), staleTime: LONG })
-  return machines.find((m) => m.id === assetId) ?? null
-}
-
 /** What the list it was opened from says about a machine, so that its page can stand there before the rest of it has come. */
 export function useListed(assetId: string): Machine | null {
   const lists = useQueryClient().getQueriesData<Answer>({ queryKey: [['assets', 'list']] })

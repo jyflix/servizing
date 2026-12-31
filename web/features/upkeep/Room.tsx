@@ -7,6 +7,7 @@ import { useSociety } from '@/app/me'
 import { lights, seedOf, type Light } from '@/art/light'
 import { FarCity, Sky, Stars, Tower, Tree } from '@/art/parts'
 import { cx } from '@/lib/cx'
+import { dayNight } from '@/lib/dayNight'
 import { useNow } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import type { Tone } from '@/ui/Lamp'
@@ -14,10 +15,15 @@ import { PilotLamp, RatingPlate } from './fittings'
 import { MachineArt } from './machineArt'
 
 const YARD = new Set<AssetKind>(['solar', 'transformer', 'gate', 'pool', 'stp', 'hvac'])
-const walls = {
-  room: { wall: 'light-dark(#eef0e5,#18221d)', low: 'light-dark(#bcd2c3,#1e382c)', line: 'light-dark(#6d957f,#2f5a45)', floor: 'light-dark(#a6b5a9,#212c27)', edge: 'light-dark(#879a8d,#121915)' },
-  lobby: { wall: 'light-dark(#f4ecdc,#25201a)', low: 'light-dark(#e6d6bd,#332a20)', line: 'light-dark(#b6936a,#5a4530)', floor: 'light-dark(#b9b2a3,#2c2822)', edge: 'light-dark(#968e7d,#17140f)' },
+/** The wall, the paint up to the shoulder, the line where that ends, the floor and its edge. */
+export const walls = {
+  room: { wall: dayNight('#eef0e5', '#18221d'), low: dayNight('#bcd2c3', '#1e382c'), line: dayNight('#6d957f', '#2f5a45'), floor: dayNight('#a6b5a9', '#212c27'), edge: dayNight('#879a8d', '#121915') },
+  lobby: { wall: dayNight('#f4ecdc', '#25201a'), low: dayNight('#e6d6bd', '#332a20'), line: dayNight('#b6936a', '#5a4530'), floor: dayNight('#b9b2a3', '#2c2822'), edge: dayNight('#968e7d', '#17140f') },
 }
+const pipe = `linear-gradient(${dayNight('#e4e9e5', '#4a5751')}, ${dayNight('#a3aea8', '#2d3833')})`
+const clamp = dayNight('#7b8882', '#1c2521')
+const box = `linear-gradient(150deg, ${dayNight('#dfe5e1', '#46534c')}, ${dayNight('#b1bcb6', '#2a352f')})`
+const wire = dayNight('#5a685f', '#c3ccc7')
 
 interface LampState {
   /** `off` is a lamp that has not said anything yet. */
@@ -46,8 +52,8 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
           <span className="absolute inset-0" style={{ background: c.wall }} aria-hidden />
           {kind !== 'lift' && (
             <span className="absolute inset-x-0 top-[9%]" aria-hidden>
-              <span className="block h-[9px]" style={{ background: 'linear-gradient(light-dark(#e4e9e5,#4a5751),light-dark(#a3aea8,#2d3833))' }} />
-              {[12, 46, 80].map((x) => <span key={x} className="absolute -top-[4px] h-[17px] w-[6px] rounded-[1.5px]" style={{ left: `${x}%`, background: 'light-dark(#7b8882,#1c2521)' }} />)}
+              <span className="block h-[9px]" style={{ background: pipe }} />
+              {[12, 46, 80].map((x) => <span key={x} className="absolute -top-[4px] h-[17px] w-[6px] rounded-[1.5px]" style={{ left: `${x}%`, background: clamp }} />)}
             </span>
           )}
           <span className="absolute inset-x-0 bottom-[17%] h-[36%]" style={{ background: c.low, borderTop: `3px solid ${c.line}` }} aria-hidden />
@@ -78,7 +84,7 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
           {/* Out of doors there is no wall to hang it on, so it stands on a post. */}
           {outside && <span className="absolute bottom-[8%] top-8 w-2 rounded-full" style={{ background: 'linear-gradient(90deg,#c3ccc7,#76837d)' }} aria-hidden />}
           {lamp && (
-            <span className={cx('relative z-[1] grid shrink-0 place-items-center rounded-xl', lamp.large ? 'size-[6.75rem]' : 'size-[4.25rem]')} style={{ background: 'linear-gradient(150deg,light-dark(#dfe5e1,#46534c),light-dark(#b1bcb6,#2a352f))', boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.35), 0 2px 5px rgb(0 0 0 / 0.25)' }}>
+            <span className={cx('relative z-[1] grid shrink-0 place-items-center rounded-xl', lamp.large ? 'size-[6.75rem]' : 'size-[4.25rem]')} style={{ background: box, boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.35), 0 2px 5px rgb(0 0 0 / 0.25)' }}>
               <PilotLamp tone={lamp.tone} flash={lamp.flash} size={lamp.large ? 78 : 44} />
             </span>
           )}
@@ -95,7 +101,7 @@ export function InspectionTag({ children }: { children: ReactNode }) {
   return (
     <motion.div style={{ originX: 0.5, originY: 0 }} initial={{ rotate: 34, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} transition={{ ...spring.barrier, opacity: { duration: 0.12 } }} className="relative -mt-3 flex flex-col items-center">
       <svg width="28" height="46" viewBox="0 0 28 46" className="-mb-[1.05rem]" aria-hidden>
-        <path d="M14 0C3 12 6 26 14 36 22 26 25 12 14 0z" fill="none" stroke="light-dark(#5a685f,#c3ccc7)" strokeWidth={2} />
+        <path d="M14 0C3 12 6 26 14 36 22 26 25 12 14 0z" fill="none" style={{ stroke: wire }} strokeWidth={2} />
       </svg>
       <span className="relative block min-w-[6.25rem] rounded-xl bg-[#fffaf0] px-3 pb-2.5 pt-6 text-center text-[#14201a] shadow-[0_6px_16px_-4px_rgb(0_0_0/0.45)]">
         <span className="absolute left-1/2 top-2 size-3 -translate-x-1/2 rounded-full bg-[#2d3732] shadow-[0_0_0_3px_#d8b35a]" aria-hidden />

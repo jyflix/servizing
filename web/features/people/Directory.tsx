@@ -27,7 +27,8 @@ export function Directory() {
   const all = useQuery(api.people.directory.queryOptions({}))
   const found = useQuery(api.people.directory.queryOptions({ search }, { enabled: search.length > 0, placeholderData: keepPreviousData }))
   const mine = useQuery(api.people.myHome.queryOptions())
-  const home = me.homes.find((h) => h.status === 'active')
+  const mineNow = me.homes.filter((h) => h.status === 'active')
+  const home = mineNow.find((h) => h.livesHere) ?? mineNow[0]
   // The server sends 300 people at most. A society with more is asked for one tower at a time, or its last towers would be missing.
   const big = all.data?.more ?? false
   const every = useQuery(api.auth.societyTowers.queryOptions({ societyId: society.id }, { enabled: big, staleTime: 10 * 60_000 }))
@@ -42,7 +43,8 @@ export function Directory() {
       {more && <p className="px-1 t-label text-ink-2">{t('This board shows the first 300 people. Search to find the others.', 'यहां पहले 300 लोग हैं। बाकी के लिए नाम खोजें।')}</p>}
     </>
   )
-  const person = mine.data?.find((f) => f.livesHere)?.people.find((p) => p.isMe)
+  // Children are never on the board, and a grown-up decides who is.
+  const person = me.can('gate.approve') ? mine.data?.find((f) => f.livesHere)?.people.find((p) => p.isMe) : undefined
   // Whoever is not on the board yet is asked before they read it. The switch stays where it was found until the page is left.
   const [first, setFirst] = useState<boolean | null>(null)
   if (person && first === null) setFirst(!person.inDirectory)

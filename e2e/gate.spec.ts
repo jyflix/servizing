@@ -44,7 +44,7 @@ test('a refusal cannot be missed at the gate', async ({ as }) => {
 test('a guest with a pass walks in with six digits, and the pass is then used up', async ({ as }) => {
   const resident = await as('resident')
   await resident.open('/resident')
-  await resident.page.getByRole('button', { name: 'Invite' }).click()
+  await resident.page.getByRole('button', { name: 'Invite', exact: true }).click()
   const invite = resident.page.getByRole('dialog')
   await invite.getByLabel('Their name').fill('Rohan Bhatia')
   await invite.getByRole('button', { name: 'Make the pass' }).click()

@@ -6,6 +6,7 @@ import { useBase } from '@/app/base'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { MachinePicture } from './machineArt'
+import { BackLine } from './HandedBack'
 import { drawnOf, type Mark, type PlanLine } from './strip'
 import { first, nameOf, often, useUpkeepWords } from './words'
 
@@ -31,7 +32,8 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
   const [shown, setShown] = useState(PAGE)
   const columns = useMemo(() => columnsOf(days, today), [days, today])
   const grid = wide ? 'grid grid-cols-[minmax(13rem,18.5rem)_minmax(0,1fr)_6.5rem]' : ''
-  const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: month(d) }] : []))
+  // The last day or two of a month have no room for its name before the next one begins.
+  const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: month(d) }] : [])).filter((m, k, all) => k > 0 || !all[1] || all[1].i > 2)
   return (
     <div role="table" aria-label={t('Checks by day', 'दिन के हिसाब से जांच')} className="card overflow-clip">
       {/* The dates stay in sight while the list goes by under them. */}
@@ -68,13 +70,13 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
   const stopped = l.plan && !l.plan.active
   const rhythm = l.plan && often(l.plan.everyDays, t)
   const sub = [l.asset && say(l.title), l.asset ? rhythm?.toLowerCase() : rhythm, l.plan?.assignee && first(l.plan.assignee)].filter(Boolean).join(', ')
-  const next = stopped ? t('Stopped', 'रुका हुआ') : l.overdue ? due(-l.overdue) : l.dueToday ? t('Today', 'आज') : l.next ? due(daysBetween(today, l.next)) : ''
+  const next = l.returned ? t('Handed back', 'वापस आई') : stopped ? t('Stopped', 'रुका हुआ') : l.overdue ? due(-l.overdue) : l.dueToday ? t('Today', 'आज') : l.next ? due(daysBetween(today, l.next)) : ''
   const marks = drawnOf(l.marks, days[0]!, days[days.length - 1]!)
   // On a phone a lift that is serviced once a month would mostly be an empty strip. Its next date is enough.
   const bare = !wide && !marks.length
   // A day is narrower than a finger. Where the next mark is not right beside it, a mark can be touched next to it as well.
   const loose = !wide && marks.every((m, i) => i === marks.length - 1 || daysBetween(m.to, marks[i + 1]!.day) >= 2)
-  const tone = l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
+  const tone = l.returned ? 'font-[720] text-bay-text' : l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
   return (
     <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-55')}>
       <button type="button" role="rowheader" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
@@ -82,6 +84,7 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
         <span className="min-w-0 flex-1">
           <span className={cx('block font-[660] leading-tight', wide ? 'line-clamp-2' : '[overflow-wrap:anywhere]')}>{nameOf(l, words)}</span>
           <span className={cx('block text-ink-2 t-small', wide && 'truncate')}>{sub}</span>
+          {l.returned && <BackLine reason={l.returned.back!.reason} className="mt-0.5 t-small" />}
         </span>
         {!wide && <span className={cx('shrink-0 text-right t-label', tone)}>{next}</span>}
       </button>
@@ -109,6 +112,8 @@ function markWords(m: Mark, { t, date, say, problem }: Words): string[] {
     due: t(`Due${who ? `, with ${who}` : ''}`, `करनी है${who ? `, ${who}` : ''}`),
     ahead: t('Expected', 'आने वाली'),
   }[m.kind]
+  const back = m.work?.status === 'due' && m.work.back
+  if (back) return [date(m.day), t(`${first(back.by ?? 'Somebody')} could not do it`, `${first(back.by ?? 'कोई')} नहीं कर पाए`), say(back.reason)]
   return [date(m.day), what, ...(m.work?.problems.slice(0, 2).map(problem) ?? [])]
 }
 
@@ -144,6 +149,7 @@ function OneMark({ m, days, label, loose }: { m: Mark; days: string[]; label: st
 const DOT = 'relative block aspect-square w-[min(0.9375rem,78%)] rounded-full transition-transform duration-100 group-hover:scale-[1.22] group-focus-visible:scale-[1.22]'
 function Face({ m, span, cut }: { m: Mark; span: number; cut: boolean }) {
   const bad = m.wrong && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-stop ring-2 ring-card" />
+  const back = m.work?.status === 'due' && m.work.back && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-bay ring-2 ring-card" />
   switch (m.kind) {
     case 'done':
       return <span className={cx(DOT, 'bg-go')}>{bad}</span>
@@ -156,13 +162,14 @@ function Face({ m, span, cut }: { m: Mark; span: number; cut: boolean }) {
         <span className="absolute top-1/2 h-[0.9375rem] -translate-y-1/2" style={{ left: cut ? 0 : inset, right: inset }}>
           <span className={cx('absolute inset-0', cut ? 'rounded-r-full' : 'rounded-full', late ? 'bg-bay' : 'bg-stop')} />
           {late && <span className="absolute inset-y-0 right-0 aspect-square rounded-full bg-go ring-2 ring-bay">{bad}</span>}
+          {back}
         </span>
       )
     }
     case 'today':
-      return <span className={cx(DOT, 'bg-card shadow-[inset_0_0_0_4px_var(--enamel-text)]')} />
+      return <span className={cx(DOT, 'bg-card shadow-[inset_0_0_0_4px_var(--enamel-text)]')}>{back}</span>
     case 'due':
-      return <span className={cx(DOT, 'bg-card shadow-[inset_0_0_0_2px_var(--ink-3)]')} />
+      return <span className={cx(DOT, 'bg-card shadow-[inset_0_0_0_2px_var(--ink-3)]')}>{back}</span>
     case 'ahead':
       return <span className="block size-1.5 rounded-full bg-ink-3/45" />
     case 'skipped':

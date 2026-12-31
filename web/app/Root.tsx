@@ -15,6 +15,7 @@ import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
 import { PageChanges } from './PageChanges'
 import { ThisPhone } from './push'
+import { OPEN, rememberHome } from './roles'
 import { Splash } from './Shell'
 import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
@@ -33,8 +34,6 @@ export function Root() {
   )
 }
 
-const OPEN = /^\/(login|join|setup|demo)(\/|$)/
-
 /** Decides what someone may see before any page does: sign in, set up, wait for approval, or go to work. */
 function Gatekeeper() {
   const { pathname, search } = useLocation()
@@ -46,6 +45,10 @@ function Gatekeeper() {
   useEffect(() => {
     document.documentElement.dataset.large = me.data?.user.largeText ? '1' : ''
   }, [me.data?.user.largeText])
+  const at = me.data?.active && roleInfo[me.data.active.role].home
+  useEffect(() => {
+    if (at) rememberHome(at)
+  }, [at])
 
   const door = useDoorLang()
   const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'] })

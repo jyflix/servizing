@@ -30,7 +30,7 @@ export function Passbook({ bills, payments, billTo, onPayment, more }: { bills: 
           ))}
         </AnimatePresence>
       </ul>
-      {more && <p className="border-t border-line px-4 py-3.5 t-small text-ink-3">{t('The office keeps everything older than this. Ask them for it any time.', 'इससे पुराना हिसाब ऑफ़िस के पास है। कभी भी मांग सकते हैं।')}</p>}
+      {more && <p className="border-t border-line px-4 py-3.5 t-small text-ink-3">{t('The office keeps everything older than this. Ask them for it any time.', 'इससे पुराना हिसाब ऑफिस के पास है। कभी भी मांग सकते हैं।')}</p>}
     </div>
   )
 }

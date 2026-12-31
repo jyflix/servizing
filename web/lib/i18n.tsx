@@ -1,7 +1,8 @@
 import { createContext, use, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { fmtAgo, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
+import { dateHi, fmtAgo, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
 import { now } from './clock'
 
+export { dateHi }
 export type Lang = 'en' | 'hi'
 
 interface Words {
@@ -16,13 +17,6 @@ interface Words {
   length: (ms: number) => string
 }
 
-const DATE_HI: Record<string, string> = {
-  Today: 'आज', Yesterday: 'कल', Tomorrow: 'कल',
-  Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि',
-  Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर',
-}
-/** Dates are made in English by `shared/time`. This says their days and months in Hindi. For dates alone: it would change names too. */
-export const dateHi = (text: string): string => text.replace(/\b(Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, w: string) => DATE_HI[w]!)
 const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड').replace(/min/, 'मिनट').replace(/\b1 h\b/g, '1 घंटा').replace(/\bh\b/g, 'घंटे').replace(/days?/, 'दिन')
 
 const make = (lang: Lang): Words =>

@@ -84,6 +84,8 @@ export const meRouter = router({
 
   /** Where else this person is signed in, the one used last first, so that a lost phone can be told from the one at home. */
   otherDevices: signedIn.query(async ({ ctx }) => {
+    // In the demo everybody who tries it is the same handful of people, and nobody should be able to put the others out.
+    if (ctx.platform.demo) return []
     const others = await ctx.db
       .select({ userAgent: sessions.userAgent, lastSeenAt: sessions.lastSeenAt })
       .from(sessions)
@@ -94,6 +96,7 @@ export const meRouter = router({
   }),
   /** For a phone that was lost or sold: every other device is out at once, and rings for the gate no more. This one stays, with its alerts. */
   signOutOthers: signedIn.input(z.object({ endpoint: z.string().max(1000).nullable() })).mutation(async ({ ctx, input }) => {
+    if (ctx.platform.demo) return { signedOut: 0 }
     const mine = eq(pushSubscriptions.userId, ctx.user.id)
     await ctx.db.delete(pushSubscriptions).where(input.endpoint ? and(mine, ne(pushSubscriptions.endpoint, input.endpoint)) : mine)
     const gone = await ctx.db.delete(sessions).where(and(eq(sessions.userId, ctx.user.id), ne(sessions.id, ctx.sessionId))).returning({ id: sessions.id })

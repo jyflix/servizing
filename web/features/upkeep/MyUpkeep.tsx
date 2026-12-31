@@ -19,16 +19,24 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
-import { useOutbox } from './answers'
+import { useOutbox, type Waiting } from './answers'
 import { EnterReadings, inUse } from './EnterReadings'
 import { PilotLamp } from './fittings'
-import { useMachine } from './known'
+import { BackLine } from './HandedBack'
 import { MachinePicture } from './machineArt'
 import { Room } from './Room'
-import { lampOf, nameOf, useUpkeepWords, whereOf, type Work } from './words'
+import { first, lampOf, nameOf, useUpkeepWords, whereOf, type Work } from './words'
 import { walkOf } from './walk'
 
 type Job = Out['assets']['myWork']['items'][number]
+type Returned = Omit<Job, 'back'> & { back: Omit<NonNullable<Job['back']>, 'at'> & { /** Null while the news of it waits on this phone. */ at: Date | null } }
+/** What is asked of nobody for now: handed back, or on its way back with the next signal. */
+const returnedOf = (items: Job[], sent: ReadonlyMap<string, Waiting>): Returned[] =>
+  items.flatMap((x): Returned[] => {
+    const waiting = sent.get(x.id)
+    if (waiting) return waiting.back ? [{ ...x, back: { by: null, at: null, reason: waiting.back, mine: true } }] : []
+    return x.back ? [{ ...x, back: x.back }] : []
+  })
 
 /** What is mine to look at today, in the order of one walk around the place. */
 export function MyUpkeep() {
@@ -44,7 +52,7 @@ export function MyUpkeep() {
   const more = (
     <div className="space-y-6">
       {done.length > 0 && <DoneToday list={done} />}
-      <Ahead list={ahead.data?.items ?? []} />
+      <Ahead list={(ahead.data?.items ?? []).filter((x) => !x.back)} />
     </div>
   )
   return (
@@ -57,13 +65,15 @@ export function MyUpkeep() {
       )}
       <Await query={q} skeleton={q.fetchStatus === 'paused' ? <NoSignal /> : <div className="space-y-5"><Skeleton className="h-9 w-56" /><Skeleton className="h-80 rounded-card" /><Skeleton className="h-20 rounded-card" /></div>}>
         {(d) => {
-          const sent = new Set(waiting.map((w) => w.id))
-          const stops = walkOf(d.items.filter((x) => !sent.has(x.id)))
+          const sent = new Map(waiting.map((w) => [w.id, w]))
+          const todo = d.items.filter((x) => !sent.has(x.id) && !x.back)
+          const back = returnedOf(d.items, sent)
+          const stops = walkOf(todo)
           const [next] = stops[0]?.list ?? []
           return (
             <div className={cx(wide ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-8' : 'space-y-6')}>
               <div className="space-y-6">
-                <Headline items={d.items.filter((x) => !sent.has(x.id))} done={d.doneToday} />
+                <Headline items={todo} done={d.doneToday} back={back.length} />
                 {next && <NextStop job={next} more={stops[0]!.list.length - 1} />}
                 {stops.length > 0 && (stops.length > 1 || stops[0]!.list.length > 1) && (
                   <Section title={t('Then', 'इसके बाद')}>
@@ -78,6 +88,7 @@ export function MyUpkeep() {
                   </Section>
                 )}
                 <Meters />
+                {back.length > 0 && <WithSupervisor list={back} />}
                 {!wide && more}
                 <ScanRow />
               </div>
@@ -97,16 +108,17 @@ const NoSignal = () => {
 }
 
 /** How the day stands, in one line. */
-function Headline({ items, done }: { items: Job[]; done: number }) {
+function Headline({ items, done, back }: { items: Job[]; done: number; /** Handed back, so nobody is waiting for them here. */ back: number }) {
   const { t } = useUpkeepWords()
+  const besides = [done > 0 && (done === 1 ? t('You did one check', 'आपने एक जांच की') : t(`You did ${done} checks`, `आपने ${done} जांच कीं`)), back > 0 && (back === 1 ? t('One is with the supervisor', 'एक सुपरवाइज़र के पास है') : t(`${back} are with the supervisor`, `${back} सुपरवाइज़र के पास हैं`))].filter(Boolean)
   const late = items.filter((x) => x.late).length
   if (!items.length)
     return (
       <div className="flex items-center gap-5 pl-2 pt-1">
         <PilotLamp tone={done ? 'go' : 'off'} size={58} />
         <div className="min-w-0">
-          <h2 className="t-display text-[1.875rem]">{done ? t('All done for today', 'आज की सब जांच हो गई') : t('Nothing to check today', 'आज कोई जांच नहीं है')}</h2>
-          {done > 0 && <p className="mt-1 text-ink-2">{done === 1 ? t('You did one check', 'आपने एक जांच की') : t(`You did ${done} checks`, `आपने ${done} जांच कीं`)}</p>}
+          <h2 className="t-display text-[1.875rem]">{back ? t('Nothing left for you today', 'आज आपके लिए कुछ बाकी नहीं') : done ? t('All done for today', 'आज की सब जांच हो गई') : t('Nothing to check today', 'आज कोई जांच नहीं है')}</h2>
+          {besides.length > 0 && <p className="mt-1 text-ink-2">{besides.join(t('. ', '। '))}</p>}
         </div>
       </div>
     )
@@ -130,7 +142,6 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
   const { t, say, due } = words
   const base = useBase()
   const go = useGo()
-  const machine = useMachine(x.assetId)
   const to = `${base}/upkeep/${x.id}`
   const morph = useMorph(to)
   const begun = x.status === 'in_progress' && x.mine
@@ -143,7 +154,7 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
     <motion.article layout="position" transition={spring.calm} style={morph} className={cx('overflow-clip rounded-card bg-card', x.late ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : 'shadow-[inset_0_0_0_3px_var(--ink)]')}>
       <Link to={to} viewTransition onClick={() => goto('push')} className="block active:brightness-95">
         <span className="block p-[3px] pb-0">
-          <Room kind={x.kind} height={168} className="rounded-t-[1.0625rem]" lamp={{ tone: lampOf(x.assetStatus) }} code={machine?.code} />
+          <Room kind={x.kind} height={168} className="rounded-t-[1.0625rem]" lamp={{ tone: lampOf(x.assetStatus) }} code={x.assetCode} />
         </span>
         <span className="block px-5 pt-4">
           <span className="flex items-start justify-between gap-3">
@@ -202,6 +213,32 @@ const Footsteps = () => (
     <path d="M59 3a7 7 0 0 1 7 7c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 7-7z" fill="var(--enamel-text)" transform="translate(-3 -1) scale(.98)" />
   </svg>
 )
+
+/** What could not be done is not asked of anybody until the supervisor has decided. It stands at the end, with its reason, and can still be done. */
+function WithSupervisor({ list }: { list: Returned[] }) {
+  const words = useUpkeepWords()
+  const { t, on, time } = words
+  const base = useBase()
+  return (
+    <Section title={t('With the supervisor', 'सुपरवाइज़र के पास')} count={list.length}>
+      <ul className="card ruled overflow-clip">
+        {list.map(({ back, ...x }) => (
+          <li key={x.id}>
+            <Link to={`${base}/upkeep/${x.id}`} viewTransition onClick={() => goto('push')} className="flex min-h-[4.75rem] items-center gap-3 py-3 pl-3 pr-4 active:bg-slab">
+              {x.kind ? <MachinePicture kind={x.kind} height={42} className="shrink-0 opacity-70" /> : <span className="grid h-[42px] w-[65px] shrink-0 place-items-center text-ink-3"><Footsteps /></span>}
+              <span className="min-w-0 flex-1">
+                <span className="block text-[1.0625rem] font-[660] leading-snug [overflow-wrap:anywhere]">{nameOf(x, words)}</span>
+                <BackLine reason={back.reason} className="mt-0.5" />
+                <span className="mt-0.5 block text-ink-2 t-small">{!back.at ? t('Goes to your supervisor with the next signal', 'नेटवर्क आते ही सुपरवाइज़र को जाएगी') : back.mine ? t(`You handed it back ${on(back.at)}, ${time(back.at)}`, `आपने वापस की, ${on(back.at)} ${time(back.at)}`) : t(`${first(back.by ?? 'Somebody')} handed it back ${on(back.at)}, ${time(back.at)}`, `${first(back.by ?? 'किसी')} ने वापस की, ${on(back.at)} ${time(back.at)}`)}</span>
+              </span>
+              <CaretRight size={18} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
 
 /** Lit lamps for what is behind you. */
 function DoneToday({ list }: { list: Work[] }) {

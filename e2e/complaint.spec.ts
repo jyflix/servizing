@@ -15,9 +15,9 @@ async function doTheWork(page: Page, did: string) {
   await slide(page, 'Slide to start work')
   await page.getByRole('button', { name: 'Work is done' }).click()
   await addPhoto(page, 'Take a photo')
-  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   await page.getByRole('button', { name: did }).click()
-  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
 }
 
 /** The four digits that only the family can see. */
@@ -43,7 +43,7 @@ test('a complaint goes from a photo to the rating, and once back to the office b
   await mine.getByRole('button', { name: /^Leaking tap or pipe/ }).click()
   await addPhoto(mine, 'Add a photo')
   await mine.getByLabel('A few words').fill('It is the tap in the guest bathroom.')
-  await mine.getByRole('button', { name: 'Send' }).click()
+  await mine.getByRole('button', { name: 'Send', exact: true }).click()
   const heading = mine.getByRole('heading', { name: /^Complaint #\d+$/ })
   await expect(heading).toBeVisible()
   const number = (await heading.innerText()).replace(/\D/g, '')
@@ -68,7 +68,7 @@ test('a complaint goes from a photo to the rating, and once back to the office b
   await expect(mine.getByRole('heading', { name: 'Opened again' })).toBeVisible()
   await expect(heading).toHaveText(`Complaint #${number}`)
 
-  await office.getByRole('button', { name: 'Back' }).click()
+  await office.getByRole('button', { name: 'Back', exact: true }).click()
   await follow(office, new RegExp(`^Reopened: Leaking tap or pipe.*#${number}\\.`))
   await expect(office.getByText('It still drips at night.')).toBeVisible()
   await giveToRamesh(office)

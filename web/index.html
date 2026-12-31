@@ -12,8 +12,46 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <style>
+      /* Stands on the screen until the app has something to say (web/main.tsx takes it away). app.css is still on its way, so it brings its own colours. */
+      #arrival { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--paper, #eef1ec); color: var(--ink, #14201a); fill: var(--enamel, #1d3ba8); font: 500 1rem/1.5 system-ui, sans-serif; text-align: center }
+      #arrival rect { fill: var(--bay, #f5b51b) }
+      #arrival div { position: absolute; inset: calc(50% + 4rem) 2rem auto; visibility: hidden; animation: late 0s 15s forwards }
+      #arrival p { margin: 0 }
+      #arrival a { display: inline-block; padding: 0.75rem 1rem; color: inherit; font-weight: 700 }
+      @media (prefers-color-scheme: dark) {
+        #arrival { background: var(--paper, #0c1310); color: var(--ink, #e8efea); fill: var(--enamel, #3a5bdb) }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        /* Not at once: on a good line the page is there before anybody needs a logo. */
+        #arrival path { animation: block 0.5s 0.2s cubic-bezier(0.05, 0.7, 0.1, 1) both }
+        #arrival path:nth-child(n + 5) { animation-delay: 0.34s }
+        #arrival rect { transform-origin: 32px 32px; animation: square 0.4s 0.56s cubic-bezier(0.2, 1.6, 0.4, 1) both }
+      }
+      @keyframes block { from { opacity: 0; transform: translate(var(--from)) } }
+      @keyframes square { from { transform: scale(0) } }
+      @keyframes late { to { visibility: visible } }
+    </style>
   </head>
   <body>
+    <div id="arrival">
+      <svg width="84" height="84" viewBox="0 0 64 64" aria-hidden="true">
+        <path style="--from: -14px, -14px" d="M4 4h17v9.500h-7.500V21H4z" />
+        <path style="--from: 14px, -14px" d="M43 4h17v17h-9.500v-7.500H43z" />
+        <path style="--from: 14px, 14px" d="M60 43v17H43v-9.500h7.500V43z" />
+        <path style="--from: -14px, 14px" d="M21 60H4V43h9.500v7.500H21z" />
+        <path style="--from: 0, -16px" d="M27 4h10v14H27z" />
+        <path style="--from: 16px, 0" d="M60 27v10H46V27z" />
+        <path style="--from: 0, 16px" d="M37 60H27V46h10z" />
+        <path style="--from: -16px, 0" d="M4 37V27h14v10z" />
+        <rect x="26.500" y="26.500" width="11" height="11" rx="1.500" />
+      </svg>
+      <div role="status">
+        <p>This is taking long. The signal may be weak.</p>
+        <p lang="hi">देर लग रही है। सिग्नल कमज़ोर हो सकता है।</p>
+        <a href="">Try again <span lang="hi">/ फिर से कोशिश करें</span></a>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

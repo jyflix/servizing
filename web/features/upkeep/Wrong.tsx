@@ -5,7 +5,7 @@ import { haptic } from '@/lib/haptics'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
 import { ActionBar } from '@/ui/Page'
-import type { Given, Shot } from './answers'
+import type { Given } from './answers'
 import { PilotLamp } from './fittings'
 import { WRONG_NUMBER, WRONG_TICK } from './hindi'
 import type { Check } from './Question'
@@ -13,14 +13,12 @@ import { Snap } from './Snap'
 import { useUpkeepWords, withUnit } from './words'
 
 /** Something is not right. The person who comes to mend it needs one word or one picture, so one of the two is asked for. */
-export function Wrong({ check, given, shot, onShot, onDone, onBack }: { check: Check; given: Given; shot: Shot | null; onShot: (shot: Shot | null) => void; onDone: (g: Given) => void; onBack: () => void }) {
+export function Wrong({ check, given, onTake, onDrop, onDone, onBack }: { check: Check; given: Given; onTake: (file: Blob) => Promise<void>; onDrop: () => void; onDone: (g: Given) => void; onBack: () => void }) {
   const { t, lang, say, range } = useUpkeepWords()
   const [note, setNote] = useState(given.note ?? '')
   const words = check.kind === 'number' ? WRONG_NUMBER : WRONG_TICK
   const tapped = words.find(([en]) => en === note)
-  // There is one photo for the whole check. It counts here only when it was taken here.
-  const [shown, setShown] = useState(given.shown ?? false)
-  const ready = note.trim().length > 1 || (shown && Boolean(shot))
+  const ready = note.trim().length > 1 || Boolean(given.shot)
   return (
     <>
       <div className="flex items-start gap-4 pt-2">
@@ -41,11 +39,11 @@ export function Wrong({ check, given, shot, onShot, onDone, onBack }: { check: C
           ))}
         </div>
         <Input value={tapped ? '' : note} onChange={(e) => setNote(e.target.value)} maxLength={180} lang={lang} autoComplete="off" placeholder={t('Or say it in your words', 'या अपने शब्दों में लिखें')} aria-label={t('What is wrong', 'क्या गड़बड़ है')} />
-        <Snap shot={shot} onChange={(s) => { setShown(Boolean(s)); onShot(s) }} prompt={t('Take a photo of it', 'इसकी फ़ोटो लें')} />
+        <Snap shot={given.shot} onTake={onTake} onDrop={onDrop} prompt={t('Take a photo of it', 'इसकी फ़ोटो लें')} />
       </div>
       <Button tone="ghost" full onClick={onBack}>{check.kind === 'number' ? t('Type it again', 'दोबारा लिखें') : t('No, it is OK', 'नहीं, ठीक है')}</Button>
       <ActionBar className="!pt-3">
-        <Button tone="bay" size="xl" full after={ArrowRight} disabled={!ready} onClick={() => onDone({ ...given, note: note.trim(), shown: shown && Boolean(shot) })}>{ready ? t('Next', 'आगे') : t('Tap what is wrong', 'गड़बड़ चुनें')}</Button>
+        <Button tone="bay" size="xl" full after={ArrowRight} disabled={!ready} onClick={() => onDone({ ...given, note: note.trim() })}>{ready ? t('Next', 'आगे') : t('Tap what is wrong', 'गड़बड़ चुनें')}</Button>
       </ActionBar>
     </>
   )

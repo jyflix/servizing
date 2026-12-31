@@ -13,12 +13,12 @@ test('the hall is asked for, confirmed by the office and put on the next bill, a
   // Some days ahead, because today may be nearly over.
   await phone.getByRole('radiogroup', { name: 'Day' }).getByRole('radio').nth(5).click()
   await phone.getByRole('button', { name: /, Free$/ }).first().click()
-  await phone.getByRole('button', { name: 'Next' }).click()
+  await phone.getByRole('button', { name: 'Next', exact: true }).click()
   await phone.getByRole('button', { name: '40', exact: true }).click()
   await phone.getByLabel('What is it for?').fill('My father turns seventy')
   await phone.getByRole('button', { name: 'Ask the office' }).click()
   await expect(phone.getByRole('dialog', { name: 'Your request' })).toContainText('Asked for')
-  await phone.getByRole('button', { name: 'Done' }).click()
+  await phone.getByRole('button', { name: 'Done', exact: true }).click()
   const ticket = phone.getByRole('button', { name: /^Party hall B-904/ })
   await expect(ticket).toContainText('Waiting for the office')
 

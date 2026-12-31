@@ -1,10 +1,11 @@
 import { Check, PhoneCall, ShieldCheck, WifiSlash, X } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { TRPCClientError } from '@trpc/client'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SOS_KINDS, type SosKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
-import { sayError, useAct, useApi, useApiClient, type Out } from '@/lib/api'
+import { useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow } from '@/lib/hooks'
@@ -51,7 +52,8 @@ export function SosPage({ back }: { back: string }) {
       refresh(cache, ['care'])
     } catch (e) {
       haptic('warn')
-      setStuck({ kind, why: (e as Error).message ? sayError(e) : '' })
+      // What the server itself says is worth reading. A line that is dead needs no more words than that.
+      setStuck({ kind, why: e instanceof TRPCClientError && e.data ? e.message : '' })
     }
     setCounting(false)
     setSending(false)
@@ -100,7 +102,7 @@ function HoldButton({ onDone }: { onDone: () => void }) {
   }
   return (
     // As large as fits: on a short phone, or with large letters, the numbers to call below it must stay in sight.
-    <div className="my-4 flex w-full flex-col items-center overflow-x-clip [--dial:min(17.5rem,74vw,38dvh)]">
+    <div className="my-4 flex w-full flex-col items-center overflow-x-clip [--dial:min(17.5rem,74vw,max(9.5rem,calc(100dvh-28.4rem)))]">
       <div className="relative grid size-[var(--dial)] place-items-center">
         {[0, 0.9].map((d) => <span key={d} className="absolute inset-[8.5%] rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
         <svg viewBox="0 0 280 280" className="absolute inset-0 size-full -rotate-90" aria-hidden>
@@ -192,10 +194,10 @@ function NotSent({ why, sending, onAgain, onStop }: { why: string; sending: bool
     }
   }, [sending])
   return (
-    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-6 px-6 pb-8 pt-2 text-center">
+    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-5 px-6 pb-6 pt-1 text-center">
       <div className="flex flex-col items-center" role="alert">
-        <span className="grid size-24 place-items-center rounded-full bg-white text-[#a92414]"><WifiSlash size={52} weight="bold" aria-hidden /></span>
-        <h1 className="mt-5 t-display">{t('Nobody has been told yet', 'अभी किसी को खबर नहीं गई')}</h1>
+        <span className="grid size-[min(6rem,11dvh)] place-items-center rounded-full bg-white text-[#a92414]"><WifiSlash weight="bold" className="size-[54%]" aria-hidden /></span>
+        <h1 className="mt-4 t-display">{t('Nobody has been told yet', 'अभी किसी को खबर नहीं गई')}</h1>
         <p className="mt-3 max-w-[30ch] text-lg text-white/90">{why || t('There is no connection.', 'नेटवर्क नहीं है।')} {t('Call one of these now.', 'अभी फ़ोन करें।')}</p>
       </div>
       <Numbers large />

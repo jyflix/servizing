@@ -43,7 +43,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
   const label: Record<Mood, ReactNode> = {
     due: now && (parts.length > 1 ? t('To pay', 'भुगतान बाकी') : t(`To pay by ${date(now.dueOn)}`, `${date(now.dueOn)} तक भुगतान करें`)),
     late: parts.length > 1 ? t('To pay', 'भुगतान बाकी') : <span className="text-stop-text">{t('To pay now', 'अभी भुगतान करें')}</span>,
-    checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{t('The office is checking your payment', 'ऑफ़िस आपका भुगतान जांच रहा है')}</span>,
+    checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{t('The office is checking your payment', 'ऑफिस आपका भुगतान जांच रहा है')}</span>,
     clear: t('Nothing to pay', 'कुछ बाकी नहीं'),
   }
   const inParts = <Parts parts={parts} today={d.today} lateCharge={lateCharge} />
@@ -57,7 +57,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
       </>
     ),
     clear: news
-      ? t(`${firstName(news.decidedBy) || 'The office'} confirmed ${rupees(news.amountPaise)} just now.`, `${firstName(news.decidedBy) || 'ऑफ़िस'} ने अभी ${rupees(news.amountPaise)} की पुष्टि की।`)
+      ? t(`${firstName(news.decidedBy) || 'The office'} confirmed ${rupees(news.amountPaise)} just now.`, `${firstName(news.decidedBy) || 'ऑफिस'} ने अभी ${rupees(news.amountPaise)} की पुष्टि की।`)
       : [last && t(`Last paid on ${date(last.paidOn)}.`, `पिछला भुगतान ${date(last.paidOn)}।`), d.advancePaise > 0 && t(`${rupees(d.advancePaise)} is your advance. It pays the next bill by itself.`, `${rupees(d.advancePaise)} एडवांस है। अगला बिल इसी से भर जाएगा।`)].filter(Boolean).join(' '),
   }
 

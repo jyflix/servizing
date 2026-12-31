@@ -2,7 +2,7 @@ import { CaretRight, CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router'
-import { greeting } from '@shared/time'
+import { greeting, istMinutes } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
@@ -13,6 +13,8 @@ import { spring } from '@/motion/tokens'
 import { Ticker } from '@/ui/Moments'
 import { Section } from '@/ui/Surface'
 import { needsOf } from './needs'
+
+const isNight = (now: number) => istMinutes(now) < 4 * 60 || istMinutes(now) >= 21 * 60
 
 /** What needs the admin now, in sentences that begin with their number. The heaviest is on top, and each one leads to where it is dealt with. */
 export function Today({ overview: o }: { overview: Out['society']['overview'] }) {
@@ -29,7 +31,7 @@ export function Today({ overview: o }: { overview: Out['society']['overview'] })
     claims: claims.data && { amountPaise: claims.data.amountPaise, oldest: claims.data.items[0]?.createdAt },
   })
   return (
-    <Section title={`This ${greeting(now)}`}>
+    <Section title={isNight(now) ? 'Tonight' : `This ${greeting(now)}`}>
       {list.length ? (
         <ul className="card ruled overflow-clip">
           <AnimatePresence initial={false} mode="popLayout">

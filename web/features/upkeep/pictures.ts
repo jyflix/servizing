@@ -25,13 +25,12 @@ function store(name: string, data: string): boolean {
   }
 }
 
-const asData = (blob: Blob) =>
-  new Promise<string>((done, fail) => {
-    const r = new FileReader()
-    r.addEventListener('load', () => done(String(r.result)))
-    r.addEventListener('error', () => fail(new Error('We could not read that photo. Please try another.')))
-    r.readAsDataURL(blob)
-  })
+async function asData(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return `data:${blob.type || 'image/jpeg'};base64,${btoa(text)}`
+}
 
 /** Puts a photo away under this name. `safe` is false when the phone is full: then it lasts only as long as the page is open. */
 export async function keepPicture(owner: string, file: Blob): Promise<{ name: string; safe: boolean }> {

@@ -10,6 +10,7 @@ import { goto, useMorph } from '@/lib/nav'
 import { PilotLamp, RatingPlate } from './fittings'
 import { MachinePicture } from './machineArt'
 import { MoreRows } from './MoreRows'
+import { walls } from './Room'
 import { stateFace, useUpkeepWords, type Machine } from './words'
 
 export interface Group {
@@ -28,8 +29,8 @@ const roughly = () => (window.innerWidth < 900 ? window.innerWidth - 32 : Math.m
 /** The wall behind a machine and the floor under it, painted in one background so that sixty of them cost nothing. */
 function wall(list: Machine[], light: Light): CSSProperties {
   if (list.every((m) => OUTSIDE.has(m.kind))) return { background: `linear-gradient(to top, ${light.ground} 0 15px, ${light.groundEdge} 15px 17px, ${light.sky[2]} 17px, ${light.sky[1]} 70%, ${light.sky[0]})`, color: light.dark ? '#fff' : '#14201a' }
-  if (list.some((m) => m.kind === 'lift')) return { background: 'linear-gradient(to top, light-dark(#b9b2a3,#2c2822) 0 15px, light-dark(#968e7d,#17140f) 15px 17px, light-dark(#e6d6bd,#332a20) 17px 74px, light-dark(#b6936a,#5a4530) 74px 76px, light-dark(#f4ecdc,#25201a) 76px)' }
-  return { background: 'linear-gradient(to top, light-dark(#a6b5a9,#212c27) 0 15px, light-dark(#879a8d,#121915) 15px 17px, light-dark(#bcd2c3,#1e382c) 17px 74px, light-dark(#6d957f,#2f5a45) 74px 76px, light-dark(#eef0e5,#18221d) 76px)' }
+  const c = walls[list.some((m) => m.kind === 'lift') ? 'lobby' : 'room']
+  return { background: `linear-gradient(to top, ${c.floor} 0 15px, ${c.edge} 15px 17px, ${c.low} 17px 74px, ${c.line} 74px 76px, ${c.wall} 76px)` }
 }
 
 /**

@@ -9,18 +9,18 @@ import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Status } from '@/ui/Lamp'
 import { ActionBar } from '@/ui/Page'
-import { useLastTime, useMachine } from './known'
+import { HandedBack } from './HandedBack'
+import { useLastTime } from './known'
 import { Room } from './Room'
 import { first, lampOf, nameOf, often, stateFace, useUpkeepWords, whereOf, type Order } from './words'
 
 /** Before the first question: which machine, where it is, and how much there is to look at. */
-export function Cover({ order: w, here, onStart }: { order: Order; here: string; onStart: () => void }) {
+export function Cover({ order: w, here, onStart, onStuck }: { order: Order; here: string; onStart: () => void; onStuck: () => void }) {
   const words = useUpkeepWords()
   const { t, say, range, due, on, skill } = words
   const me = useMe()
   const wide = useWide()
   const { helpdesk } = useSociety()
-  const machine = useMachine(w.assetId)
   const last = useLastTime(w)
   const morph = useMorph(here)
   const other = w.status === 'in_progress' && !w.mine ? w.assignee : null
@@ -56,16 +56,19 @@ export function Cover({ order: w, here, onStart }: { order: Order; here: string;
   )
   return (
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-8' : 'space-y-5')}>
+      {!wide && <HandedBack order={w} />}
       <div style={morph} className="card overflow-clip">
-        <Room kind={w.kind} height={wide ? 250 : 200} lamp={{ tone: lampOf(w.assetStatus) }} code={machine?.code} />
+        <Room kind={w.kind} height={wide ? 250 : 200} lamp={{ tone: lampOf(w.assetStatus) }} code={w.assetCode} />
         <div className="p-5">{facts}</div>
       </div>
       <div className="space-y-5">
+        {wide && <HandedBack order={w} />}
         {other && <p className="flex items-center gap-3 rounded-card bg-enamel-soft p-4 font-[620] text-enamel-text"><UserCheck size={26} weight="fill" className="shrink-0" aria-hidden />{w.startedAt ? t(`${first(other)} started this ${on(w.startedAt)} at ${words.time(w.startedAt)}`, `${first(other)} ने यह ${on(w.startedAt)} ${words.time(w.startedAt)} पर शुरू की`) : t(`${first(other)} is on this`, `यह ${first(other)} कर रहे हैं`)}</p>}
         {list}
+        {w.canDo && !w.back && !other && !me.can('asset.manage') && <Button tone="ghost" size="l" full icon={HandPalm} onClick={onStuck}>{t('I cannot do this one', 'यह जांच नहीं हो पाएगी')}</Button>}
         {w.canDo ? (
           <ActionBar>
-            <Button size="xl" full tone={other ? 'slab' : 'go'} after={ArrowRight} onClick={start}>{other ? t('Take it over', 'आप कर लें') : t('Start', 'शुरू करें')}</Button>
+            <Button size="xl" full tone={other || w.back ? 'slab' : 'go'} after={ArrowRight} onClick={start}>{other ? t('Take it over', 'आप कर लें') : w.back ? t('Do it after all', 'अब कर लें') : t('Start', 'शुरू करें')}</Button>
           </ActionBar>
         ) : (
           <div className="flex items-start gap-3 rounded-card bg-slab/70 p-4 text-ink-2">

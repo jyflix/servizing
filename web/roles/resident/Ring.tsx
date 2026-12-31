@@ -167,7 +167,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
             {said ? (
               <motion.div key="said" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.lively} className="grid min-h-60 content-center justify-items-center gap-4 text-center" role="status">
                 <span className={cx('grid size-20 place-items-center rounded-full text-white', ended!.state === 'refused' ? 'bg-stop' : ended!.state === 'kept' ? 'bg-enamel' : 'bg-go')}>{ended!.state === 'refused' ? <X size={44} weight="bold" /> : ended!.state === 'kept' ? <Package size={44} weight="bold" /> : <Check size={44} weight="bold" />}</span>
-                <p className="t-title">{said}</p>
+                <p className="t-title [text-wrap:balance]">{said}</p>
               </motion.div>
             ) : (
               <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }}>

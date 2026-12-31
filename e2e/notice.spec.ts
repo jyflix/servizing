@@ -14,7 +14,7 @@ test('a notice stays on the home page until it is confirmed, and the office sees
   await desk.getByRole('switch', { name: /^Ask people to confirm/ }).click()
   await desk.getByRole('button', { name: 'Publish for residents' }).click()
   await desk.getByRole('dialog', { name: 'Publish it now?' }).getByRole('button', { name: 'Publish' }).click()
-  await expect(desk.getByText(/^0of \d+ have confirmed$/)).toBeVisible()
+  await expect(desk.getByText(/^0 ?of \d+ have confirmed$/)).toBeVisible()
 
   const card = phone.getByRole('button', { name: `${title} Please confirm you have read this` })
   await card.click()
@@ -25,7 +25,7 @@ test('a notice stays on the home page until it is confirmed, and the office sees
   await card.click()
   await phone.getByRole('button', { name: 'I have read this' }).click()
   await expect(phone.getByText('You confirmed this today. The office can see it.')).toBeVisible()
-  await expect(desk.getByText(/^1of \d+ have confirmed$/)).toBeVisible()
+  await expect(desk.getByText(/^1 ?of \d+ have confirmed$/)).toBeVisible()
   await desk.getByRole('tab', { name: /^Confirmed/ }).click()
   await expect(desk.getByRole('listitem').filter({ hasText: 'B-904' })).toContainText('Confirmed')
   await phone.getByRole('link', { name: 'Home' }).click()

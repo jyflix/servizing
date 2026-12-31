@@ -65,6 +65,8 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
   const [car, setCar] = useState<VehicleLine | 'new' | null>(null)
   const me = flat.people.find((p) => p.isMe)
   const live = flat.livesHere
+  // A child with a phone may look. Who belongs to the flat is for the grown-ups to say.
+  const grown = useMe().can('gate.approve')
   return (
     <div className="grid items-start gap-6 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-6">
@@ -74,7 +76,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
             {[t(`Tower ${flat.tower}`, `टावर ${flat.tower}`), floorWords(flat.floor, t), flat.layout, t(`${count(flat.areaSqft)} sq ft`, `${count(flat.areaSqft)} वर्ग फुट`)].join(' · ')}
           </figcaption>
         </figure>
-        <Section title={live ? t('Who lives here', 'यहां कौन रहता है') : t('Your side of this flat', 'इस फ्लैट में आपकी ओर से')} action={<Button size="s" tone="slab" icon={UserPlus} className="min-h-11" onClick={() => setAdding(true)}>{t('Add', 'जोड़ें')}</Button>}>
+        <Section title={live ? t('Who lives here', 'यहां कौन रहता है') : t('Your side of this flat', 'इस फ्लैट में आपकी ओर से')} action={grown && <Button size="s" tone="slab" icon={UserPlus} className="min-h-11" onClick={() => setAdding(true)}>{t('Add', 'जोड़ें')}</Button>}>
           <Rows>
             {flat.people.map((p) => (
               <Row
@@ -82,7 +84,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
                 lead={<Avatar name={p.name} size={46} />}
                 title={<>{p.name}{p.isMe && <span className="font-[500] text-ink-3"> {t('(you)', '(आप)')}</span>}</>}
                 sub={personLine(p, t)}
-                end={p.phone && !p.onApp && !p.isMe ? <span className="t-label text-enamel-text">{t('Send the link', 'लिंक भेजें')}</span> : undefined}
+                end={grown && p.phone && !p.onApp && !p.isMe ? <span className="t-label text-enamel-text">{t('Send the link', 'लिंक भेजें')}</span> : undefined}
                 onClick={() => setPerson(p.id)}
                 chevron
               />
@@ -90,10 +92,10 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
           </Rows>
           {flat.others.length > 0 && <Others flat={flat} />}
         </Section>
-        {live && (
-          <Section title={t('Our vehicles', 'हमारी गाड़ियां')} action={flat.vehicles.length ? <Button size="s" tone="slab" icon={Plus} className="min-h-11" onClick={() => setCar('new')}>{t('Add', 'जोड़ें')}</Button> : undefined}>
+        {live && (grown || flat.vehicles.length > 0) && (
+          <Section title={t('Our vehicles', 'हमारी गाड़ियां')} action={grown && flat.vehicles.length ? <Button size="s" tone="slab" icon={Plus} className="min-h-11" onClick={() => setCar('new')}>{t('Add', 'जोड़ें')}</Button> : undefined}>
             {flat.vehicles.length ? (
-              <Rows>{flat.vehicles.map((v) => <VehicleRow key={v.id} vehicle={v} onEdit={() => setCar(v)} />)}</Rows>
+              <Rows>{flat.vehicles.map((v) => <VehicleRow key={v.id} vehicle={v} onEdit={grown ? () => setCar(v) : undefined} />)}</Rows>
             ) : (
               <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
                 <p className="min-w-0 flex-1 text-ink-2">{t('Add your car or scooter and the guard knows it is yours.', 'अपनी गाड़ी जोड़ें, गार्ड को पता रहेगा कि यह आपकी है।')}</p>
@@ -104,12 +106,12 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
         )}
       </div>
       <div className="min-w-0 space-y-6">
-        {me && live && <Listed person={me} />}
+        {me && live && grown && <Listed person={me} />}
         <Known flat={flat} />
         <Rows>
           {live && <Row lead={<Tile icon={Broom} />} title={t('House help and drivers', 'घरेलू सहायक और ड्राइवर')} sub={t('Who comes, and on which days', 'कौन आता है, और किस दिन')} to="/resident/helpers" />}
           <Row lead={<Tile icon={Truck} />} title={t('Moving, repairs, taking goods out', 'शिफ्टिंग, मरम्मत, सामान बाहर')} sub={t('Ask the office for a permit', 'ऑफिस से अनुमति लें')} to="/resident/permits" />
-          <Row lead={<Tile icon={HouseLine} />} title={t('I have another flat here', 'यहां मेरा एक और फ्लैट है')} sub={t('The office checks and links it', 'ऑफिस जांच कर जोड़ देगा')} onClick={onAnother} chevron />
+          {grown && <Row lead={<Tile icon={HouseLine} />} title={t('I have another flat here', 'यहां मेरा एक और फ्लैट है')} sub={t('The office checks and links it', 'ऑफिस जांच कर जोड़ देगा')} onClick={onAnother} chevron />}
         </Rows>
       </div>
       <AddFamily open={adding} onClose={() => setAdding(false)} flat={flat} />
@@ -137,6 +139,7 @@ function Others({ flat }: { flat: MyFlat }) {
 /** Said plainly, so that nobody has to wonder. */
 function Known({ flat }: { flat: MyFlat }) {
   const api = useApi()
+  const grown = useMe().can('gate.approve')
   const society = useSociety()
   const { t } = useWords()
   const rules = useQuery(api.gate.rules.queryOptions({ unitId: flat.id }, { enabled: flat.livesHere }))
@@ -160,10 +163,10 @@ function Known({ flat }: { flat: MyFlat }) {
         <div className="px-4 pb-1.5 pt-4">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 className="t-heading">{t('What the gate knows', 'गेट को क्या पता है')}</h2></div>
           <Lines items={gate} />
-          <Link to={`/resident/gate?rules=${flat.id}`} viewTransition onClick={() => goto('push')} className="mt-1.5 flex min-h-11 items-center gap-1.5 t-label text-enamel-text">
+          {grown && <Link to={`/resident/gate?rules=${flat.id}`} viewTransition onClick={() => goto('push')} className="mt-1.5 flex min-h-11 items-center gap-1.5 t-label text-enamel-text">
             <span className="min-w-0">{t('Change what happens with deliveries and cabs', 'डिलीवरी और कैब के नियम बदलें')}</span>
             <CaretRight size={14} weight="bold" className="shrink-0" aria-hidden />
-          </Link>
+          </Link>}
         </div>
       )}
       <div className={flat.livesHere ? 'border-t border-line p-4' : 'p-4'}>

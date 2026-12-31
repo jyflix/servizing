@@ -110,8 +110,9 @@ export function useAnswers(id: string) {
   return {
     answers,
     begun: Object.keys(answers.given).length > 0,
-    /** Takes in the photo of one answer, or of the whole machine. */
-    snap: (check: string | null) => (file: Blob) => keepShot(key, check ?? WHOLE, file),
+    /** Takes in the photo of one answer, or of the whole machine, and lets go of it again. */
+    snap: (check: string | null, file: Blob) => takePhoto(key, check ?? WHOLE, file),
+    unsnap: (check: string | null) => write(key, withShot(read(key), check ?? WHOLE, null)),
     give: (check: string, g: Given) => write(key, { ...read(key), given: { ...read(key).given, [check]: g } }),
     set: (change: Partial<Answers>) => write(key, { ...read(key), ...change }),
     clear: () => write(key, null),
@@ -169,18 +170,30 @@ const PATIENCE = 12_000
 const PATIENCE_PICTURE = 25_000
 /** A server that is only busy takes a picture the next time. One that it really will not have must not hold the answers back. */
 const TRIES = 3
-const send = (file: Blob): Promise<string> =>
-  Promise.race([upload(file, 'upkeep', 'check.jpg'), new Promise<never>((_, late) => setTimeout(() => late(new DOMException('No answer in time', 'AbortError')), PATIENCE_PICTURE))])
+const send = (file: Blob, patience: number): Promise<string> =>
+  Promise.race([upload(file, 'upkeep', 'check.jpg'), new Promise<never>((_, late) => setTimeout(() => late(new DOMException('No answer in time', 'AbortError')), patience))])
 
+/** Photos that are being taken in right now. A check that is handed in meanwhile waits for its own. */
+const taking = new Map<string, Promise<void>[]>()
 /** Takes a photo in. Without a signal it stays on the phone, small, and goes up together with the check. */
-async function keepShot(key: string, at: string, file: Blob): Promise<Shot> {
-  try {
-    return { id: await send(file) }
-  } catch (e) {
-    if (!noSignal(e)) throw e
-    const { name, safe } = await keepPicture(`${key.slice(SHELF.length)}/${at}`, file)
-    return { kept: name, loose: !safe }
-  }
+function takePhoto(key: string, at: string, file: Blob): Promise<void> {
+  const job = (async () => {
+    let shot: Shot
+    try {
+      shot = { id: await send(file, PATIENCE) }
+    } catch (e) {
+      if (!noSignal(e)) throw e
+      const { name, safe } = await keepPicture(`${key.slice(SHELF.length)}/${at}`, file)
+      shot = { kept: name, loose: !safe }
+    }
+    // Written beside what has been said in the meantime, or not at all when there is no such answer any more.
+    if (at === WHOLE || read(key).given[at]) write(key, withShot(read(key), at, shot))
+    else if (shot.kept) forgetPicture(shot.kept)
+  })()
+  taking.set(key, [...(taking.get(key) ?? []), job])
+  const over = () => void taking.set(key, taking.get(key)!.filter((x) => x !== job))
+  job.then(over, over)
+  return job
 }
 
 /** Sends the pictures ahead of the answers, one by one. False when they have to wait. */
@@ -191,7 +204,7 @@ async function sendPictures(key: string): Promise<boolean> {
     if (!shot?.kept) continue
     let sent: Shot | null = null
     try {
-      if (data) sent = { id: await send(asBlob(data)) }
+      if (data) sent = { id: await send(asBlob(data), PATIENCE_PICTURE) }
     } catch (e) {
       const tries = (shot.tries ?? 0) + 1
       if (!noSignal(e) && tries < TRIES) write(key, withShot(read(key), at, { ...shot, tries }))
@@ -209,6 +222,7 @@ const going = new Map<string, Promise<Sent>>()
 type Client = ReturnType<typeof useApiClient>
 async function hand(client: Client, who: string, id: string, back: string | undefined): Promise<Sent> {
   const key = slot(who, id)
+  await Promise.allSettled(taking.get(key) ?? [])
   if (!back && !(await sendPictures(key))) return 'kept'
   const { given, note, shot } = read(key)
   const stop = new AbortController()

@@ -65,6 +65,7 @@ export function Money() {
                       table={{ head: [t('Month', 'महीना'), t('Collected', 'जमा'), t('Spent', 'खर्च')], rows: months.map((m) => [monthWord(m.month, lang), rupees(m.collectedPaise), rupees(m.spentPaise)]) }}
                     >
                       <Lines
+                        running
                         labels={months.map((m) => word(m.month))}
                         fullLabels={months.map((m) => monthWord(m.month, lang))}
                         lines={[{ name: t('collected', 'जमा'), values: months.map((m) => m.collectedPaise), color: series[1] }, { name: t('spent', 'खर्च'), values: months.map((m) => m.spentPaise), color: series[3] }]}

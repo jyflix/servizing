@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { paymentLabels, type PaymentMethod } from '@shared/billing'
 import { plural, rupees } from '@shared/money'
-import { fmtDate } from '@shared/time'
+import { fmtDate, fmtMonth, istMonth } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -16,7 +16,7 @@ import { Plate } from '@/ui/Plate'
 import { Section } from '@/ui/Surface'
 import { Table, type Column } from '@/ui/Table'
 import { CheckDesk } from './CheckDesk'
-import { Filters, MonthPick, Pick } from './Filters'
+import { Filters, MonthPick, OtherMonth, Pick } from './Filters'
 import { HeadAction } from './HeadAction'
 import { useMonth, useWhole } from './hooks'
 import { PaymentSheet } from './PaymentSheet'
@@ -93,7 +93,7 @@ function All({ onOpen, selected }: { onOpen: (p: OfficePayment) => void; selecte
                 onRow={onOpen}
                 selected={selected}
                 initialSort={{ key: 'on', dir: -1 }}
-                empty={<div className="card"><Empty compact icon={MagnifyingGlass} title="No payment matches">{month.value !== 'any' ? 'Try any month, or look for part of the reference.' : 'Look for the flat, the receipt number or part of the reference.'}</Empty></div>}
+                empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={month.month && !query && !method && !state ? `No payment in ${fmtMonth(month.month)}${month.month === istMonth() ? ' yet' : ''}` : 'No payment matches'} action={<OtherMonth month={month} />}>{query ? 'Look for the flat, the receipt number or part of the reference.' : undefined}</Empty></div>}
               />
               {d.more && <p className="mt-3 px-1 t-small text-ink-3">The newest {d.items.length} of {d.count}. Choose a month to see the rest.</p>}
             </Walk>

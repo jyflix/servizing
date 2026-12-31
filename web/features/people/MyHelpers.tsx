@@ -33,6 +33,7 @@ export function MyHelpers() {
   const [open, setOpen] = useParam('id')
   const q = useQuery(api.helpers.mine.queryOptions({ month }, { placeholderData: keepPreviousData }))
   const lives = me.homes.filter((h) => h.status === 'active' && h.livesHere)
+  const grown = me.can('gate.approve')
   const picked = q.data?.items.find((h) => h.linkId === open || h.helperId === open) ?? null
   const add = <Button icon={Plus} onClick={() => setAdding(true)}>{t('Add a helper', 'सहायक जोड़ें')}</Button>
   if (!lives.length)
@@ -48,8 +49,8 @@ export function MyHelpers() {
         skeleton={<div className="grid gap-4 min-[900px]:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-72 rounded-card" />)}</div>}
         isEmpty={(d) => !d.items.length}
         empty={
-          <Empty icon={Broom} title={t('Nobody on your list yet', 'आपकी सूची में अभी कोई नहीं')} action={add}>
-            {t('The guard gives every helper a card with six digits. Type them here to see when they come and count their days.', 'गार्ड हर सहायक को छह अंकों का कार्ड देता है। वह कोड यहां लिखें, फिर आने का समय और दिन यहां दिखेंगे।')}
+          <Empty icon={Broom} title={t('Nobody on your list yet', 'आपकी सूची में अभी कोई नहीं')} action={grown && add}>
+            {grown ? t('The guard gives every helper a card with six digits. Type them here to see when they come and count their days.', 'गार्ड हर सहायक को छह अंकों का कार्ड देता है। वह कोड यहां लिखें, फिर आने का समय और दिन यहां दिखेंगे।') : t('A grown-up at home can add the people who work for you.', 'घर का कोई बड़ा यहां काम करने वालों को जोड़ सकता है।')}
           </Empty>
         }
       >
@@ -64,12 +65,12 @@ export function MyHelpers() {
                   </motion.li>
                 ))}
               </AnimatePresence>
-              <li className="min-[900px]:h-full">
+              {grown && <li className="min-[900px]:h-full">
                 <button type="button" onClick={() => setAdding(true)} className="flex min-h-24 w-full items-center gap-4 rounded-card border-2 border-dashed border-slab-2 p-4 text-left text-ink-2 transition-colors duration-100 hover:bg-slab/50 active:bg-slab min-[900px]:h-full min-[900px]:flex-col min-[900px]:justify-center min-[900px]:text-center">
                   <span className="grid size-12 shrink-0 place-items-center rounded-[34%] bg-enamel text-white enamelled"><Plus size={24} weight="bold" aria-hidden /></span>
                   <span><span className="block font-[680] text-ink">{t('Add a helper', 'सहायक जोड़ें')}</span><span className="mt-0.5 block t-small">{t('Type the six digits on their card', 'उनके कार्ड के छह अंक लिखें')}</span></span>
                 </button>
-              </li>
+              </li>}
             </ul>
           </div>
         )}

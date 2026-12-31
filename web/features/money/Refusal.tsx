@@ -11,8 +11,8 @@ export interface Refusal {
 const HINDI: Record<string, string> = {
   'You have already told us about this payment. We are checking it.': 'यह भुगतान आप पहले ही बता चुके हैं। हम जांच रहे हैं।',
   'This payment is already on your account.': 'यह भुगतान आपके खाते में पहले से है।',
-  'This reference has already been used. Check the number, or ask the office.': 'यह नंबर पहले इस्तेमाल हो चुका है। नंबर जांचें, या ऑफ़िस से पूछें।',
-  'That is a lot of payments in one hour. Please wait a while, or call the office.': 'एक घंटे में बहुत सारे भुगतान हो गए। थोड़ी देर बाद कोशिश करें, या ऑफ़िस को फ़ोन करें।',
+  'This reference has already been used. Check the number, or ask the office.': 'यह नंबर पहले इस्तेमाल हो चुका है। नंबर जांचें, या ऑफिस से पूछें।',
+  'That is a lot of payments in one hour. Please wait a while, or call the office.': 'एक घंटे में बहुत सारे भुगतान हो गए। थोड़ी देर बाद कोशिश करें, या ऑफिस को फ़ोन करें।',
 }
 
 export function refusalOf(e: { message: string; data?: { code?: string } | null }, t: (en: string, hi: string) => string): Refusal {

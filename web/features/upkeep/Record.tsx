@@ -1,4 +1,4 @@
-import { CaretRight, Check, Prohibit, UserCheck, X } from '@phosphor-icons/react'
+import { CaretRight, Check, HandPalm, Prohibit, UserCheck, X } from '@phosphor-icons/react'
 import { Link } from 'react-router'
 import { daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
@@ -7,24 +7,28 @@ import { useWide } from '@/lib/hooks'
 import { goto, useMorph } from '@/lib/nav'
 import { Photo } from '@/ui/Photo'
 import { Facts } from '@/ui/Surface'
-import { useMachine } from './known'
 import { RangeBar } from './RangeBar'
 import { Room } from './Room'
 import { first, nameOf, useUpkeepWords, whereOf, withUnit, type Order, type Work } from './words'
 
+/** What this person had found wrong when somebody else ended the check, and whether they had handed it back before. */
+export interface Passed {
+  found: string[]
+  returned: boolean
+}
+
 /** How it ended and which machine it was. The list it was opened from knows that much already. */
-export function RecordHead({ work: w, here }: { work: Pick<Work, 'status' | 'problems' | 'kind' | 'asset' | 'assetId' | 'title' | 'place'>; here: string }) {
+export function RecordHead({ work: w, here }: { work: Pick<Work, 'status' | 'problems' | 'kind' | 'asset' | 'assetId' | 'assetCode' | 'title' | 'place'>; here: string }) {
   const words = useUpkeepWords()
   const { t } = words
   const base = useBase()
   const wide = useWide()
-  const machine = useMachine(w.assetId)
   const morph = useMorph(here)
   const skipped = w.status === 'skipped'
   const n = w.problems.length
   return (
     <div style={morph} className="card overflow-clip">
-      <Room kind={w.kind} height={wide ? 230 : 180} lamp={{ tone: skipped ? 'off' : n ? 'stop' : 'go' }} code={machine?.code} />
+      <Room kind={w.kind} height={wide ? 230 : 180} lamp={{ tone: skipped ? 'off' : n ? 'stop' : 'go' }} code={w.assetCode} />
       <div className="p-5">
         <h2 className="t-title">{skipped ? t('Left out this time', 'इस बार छोड़ी गई') : n ? t(n === 1 ? 'One thing was not right' : `${n} things were not right`, n === 1 ? 'एक चीज़ ठीक नहीं थी' : `${n} चीज़ें ठीक नहीं थीं`) : t('All was well', 'सब ठीक था')}</h2>
         {w.asset ? (
@@ -40,23 +44,27 @@ export function RecordHead({ work: w, here }: { work: Pick<Work, 'status' | 'pro
   )
 }
 
-/** A check that is over: what every question was answered with, by whom and when. */
-export function Record({ order: w, here, passed }: { order: Order; here: string; /** What this person had found wrong when somebody else ended the check, and null when that did not happen. */ passed: string[] | null }) {
+/** A check that is over: what every question was answered with, by whom and when, and what came of it. */
+export function Record({ order: w, here, passed }: { order: Order; here: string; /** Null when nobody else ended it. */ passed: Passed | null }) {
   const words = useUpkeepWords()
   const { t, say, range, date, time, length } = words
   const wide = useWide()
   const skipped = w.status === 'skipped'
   const late = w.doneAt ? daysBetween(w.dueOn, istDay(w.doneAt)) : 0
   const took = w.startedAt && w.doneAt ? w.doneAt.getTime() - w.startedAt.getTime() : 0
+  const who = first(w.assignee ?? '')
+  const back = w.back && (w.back.by ? first(w.back.by) : t('Somebody', 'कोई'))
   return (
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-8' : 'space-y-5')}>
       <div className="space-y-5">
-        {passed && (
+        {passed && (!passed.returned || passed.found.length > 0) && (
           <div role="status" className="flex items-start gap-3 rounded-card bg-enamel-soft p-4 text-enamel-text">
             <UserCheck size={26} weight="fill" className="shrink-0" aria-hidden />
             <div className="min-w-0">
-              <p className="font-[640] leading-snug">{skipped ? t('This one was left out while you were at it. There is nothing more to do.', 'आपके करते-करते यह जांच इस बार के लिए छोड़ दी गई। अब आपको कुछ नहीं करना।') : t(`${first(w.assignee ?? '')} handed this in while you were at it. There is nothing more to do.`, `आपके करते-करते ${first(w.assignee ?? '')} ने यह जांच जमा कर दी। अब आपको कुछ नहीं करना।`)}</p>
-              {passed.length > 0 && <p className="mt-1.5">{t(`You had found: ${passed.join(', ')}. Tell your supervisor if it is not in the record below.`, `आपको मिला था: ${passed.join(', ')}। नीचे न लिखा हो तो सुपरवाइज़र को बताएं।`)}</p>}
+              <p className="font-[640] leading-snug">{passed.returned
+                ? skipped ? t('After you handed this one back, it was left out this time.', 'आपके वापस करने के बाद यह जांच इस बार छोड़ दी गई।') : t(`After you handed this one back, ${who} did it.`, `आपके वापस करने के बाद ${who} ने यह जांच कर दी।`)
+                : skipped ? t('This one was left out while you were at it. There is nothing more to do.', 'आपके करते-करते यह जांच इस बार के लिए छोड़ दी गई। अब आपको कुछ नहीं करना।') : t(`${who} handed this in while you were at it. There is nothing more to do.`, `आपके करते-करते ${who} ने यह जांच जमा कर दी। अब आपको कुछ नहीं करना।`)}</p>
+              {passed.found.length > 0 && <p className="mt-1.5">{t(`You had found: ${passed.found.join(', ')}. Tell your supervisor if it is not in the record below.`, `आपको मिला था: ${passed.found.join(', ')}। नीचे न लिखा हो तो सुपरवाइज़र को बताएं।`)}</p>}
             </div>
           </div>
         )}
@@ -71,6 +79,7 @@ export function Record({ order: w, here, passed }: { order: Order; here: string;
             [t('Took', 'समय लगा'), !skipped && took >= 60_000 ? length(took) : null],
           ]}
         />
+        {w.ticket && <ToComplaint ticket={w.ticket}>{t('came out of this check', 'इसी जांच से बनी')}</ToComplaint>}
       </div>
       <div className="space-y-5">
         {skipped ? (
@@ -86,6 +95,7 @@ export function Record({ order: w, here, passed }: { order: Order; here: string;
                     {c.note && <span className="mt-0.5 block text-ink-2 t-label">{say(c.note)}</span>}
                   </span>
                   <span className={cx('shrink-0 text-right font-[700] t-num', c.ok === false && 'text-stop-text')}>{c.kind === 'number' && c.value !== null ? withUnit(c.value, c.unit) : c.ok === false ? t('Not OK', 'ठीक नहीं') : t('OK', 'ठीक')}</span>
+                  {c.photoId && <Photo id={c.photoId} alt={say(c.label)} className="size-16 shrink-0" />}
                 </div>
                 {c.kind === 'number' && range(c) && (
                   <div className="mt-1 flex items-center gap-3 pl-9">
@@ -97,9 +107,25 @@ export function Record({ order: w, here, passed }: { order: Order; here: string;
             ))}
           </ul>
         )}
+        {skipped && w.back && <p className="flex items-start gap-3 px-1 text-ink-2"><HandPalm size={24} weight="duotone" className="shrink-0" aria-hidden /><span className="min-w-0">{t(`${back} could not do it on ${date(istDay(w.back.at))}: ${say(w.back.reason)}`, `${date(istDay(w.back.at))} को ${back} नहीं कर पाए: ${say(w.back.reason)}`)}</span></p>}
         {!skipped && w.note && <p className="border-l-[3px] border-slab-2 pl-3.5 text-[1.0625rem] [overflow-wrap:anywhere]">{w.note}</p>}
         {w.photoId && <Photo id={w.photoId} alt={t(`Photo of ${w.asset ?? w.title}`, `${nameOf(w, words)} की फ़ोटो`)} className="aspect-[4/3] w-full" />}
       </div>
     </div>
+  )
+}
+
+/** Where to follow what came of a check that found something. */
+export function ToComplaint({ ticket, children, className }: { ticket: NonNullable<Order['ticket']>; children: string; className?: string }) {
+  const { t } = useUpkeepWords()
+  const base = useBase()
+  return (
+    <Link to={`${base}/complaints/${ticket.id}`} viewTransition onClick={() => goto('push')} className={cx('flex min-h-20 items-center gap-3 rounded-card bg-stop-soft p-4 text-stop-text transition-transform duration-100 active:scale-[0.985]', className)}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xl font-[760] leading-tight t-num">{t(`Complaint #${ticket.number}`, `शिकायत #${ticket.number}`)}</span>
+        <span className="mt-0.5 block font-[580]">{children}</span>
+      </span>
+      <CaretRight size={20} weight="bold" className="shrink-0" aria-hidden />
+    </Link>
   )
 }

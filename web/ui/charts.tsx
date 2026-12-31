@@ -196,8 +196,11 @@ export function Columns({ data, names, height = 190, format = String, target, co
   )
 }
 
-/** Lines over time with one shared crosshair. */
-export function Lines({ labels, lines, height = 200, format = String, fullLabels, min0 = true, target }: { labels: string[]; lines: { name: string; values: (number | null)[]; color?: string }[]; height?: number; format?: (n: number) => string; fullLabels?: string[]; min0?: boolean; target?: { value: number; label: string } }) {
+/**
+ * Lines over time with one shared crosshair. `running` is for a last period that is not over yet: the way to it is only dotted, or a
+ * month that has just begun would look like a fall.
+ */
+export function Lines({ labels, lines, height = 200, format = String, fullLabels, min0 = true, target, running }: { labels: string[]; lines: { name: string; values: (number | null)[]; color?: string }[]; height?: number; format?: (n: number) => string; fullLabels?: string[]; min0?: boolean; target?: { value: number; label: string }; running?: boolean }) {
   const [ref, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const all = lines.flatMap((l) => l.values.filter((v): v is number => v !== null))
@@ -241,9 +244,12 @@ export function Lines({ labels, lines, height = 200, format = String, fullLabels
           {lines.map((l, k) => {
             const color = l.color ?? series[k]!
             const last = l.values.length - 1
+            const open = running && last > 0
+            const [from, to] = [l.values[last - 1], l.values[last]]
             return (
               <g key={l.name}>
-                <motion.path d={path(l.values)} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+                {open && from != null && to != null && <motion.path d={`M${x(last - 1)} ${y(from)}L${x(last)} ${y(to)}`} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.55 }} />}
+                <motion.path d={path(open ? l.values.slice(0, last) : l.values)} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
                 {[at ?? last].map((i) => (l.values[i] === null || l.values[i] === undefined ? null : <circle key={i} cx={x(i)} cy={y(l.values[i])} r={5} fill={color} stroke="var(--card)" strokeWidth={2} />))}
               </g>
             )

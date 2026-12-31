@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CaretRight } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretRight, Truck } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,7 +11,7 @@ import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
-import { Await, Skeleton } from '@/ui/Feedback'
+import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
 import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
@@ -44,6 +44,8 @@ export function MyPermits() {
   const [id, setId] = useParam('id')
   const q = useQuery(api.security.permits.queryOptions({ only: 'all' }))
   const homes = me.homes.filter((h) => h.status === 'active').map((h) => ({ id: h.unitId, label: h.label }))
+  // A child with a phone may see what is arranged. Asking the office is for the grown-ups.
+  const grown = me.can('gate.approve')
   const { live, old } = useMemo(() => sortOut(q.data?.items ?? []), [q.data])
   const land = useJustApproved(q.data?.items)
   // A message leads to one permit. Those on top are brought into view, an earlier one opens.
@@ -62,14 +64,15 @@ export function MyPermits() {
                 <AnimatePresence initial={false} mode="popLayout">
                   {live.map((p) => (
                     <motion.li key={p.id} ref={p.id === id ? pointed : undefined} layout="position" initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
-                      <PermitSlip permit={p} land={land === p.id} foot={saidNo(p) ? <Again onClick={() => setAsking(p)} /> : p.canCancel ? <Cancel permit={p} /> : null} />
+                      <PermitSlip permit={p} land={land === p.id} foot={!grown ? null : saidNo(p) ? <Again onClick={() => setAsking(p)} /> : p.canCancel ? <Cancel permit={p} /> : null} />
                     </motion.li>
                   ))}
                 </AnimatePresence>
               </ul>
             )}
             <div className="min-w-0 space-y-6">
-              <Section title={live.length ? t('Something else?', 'कुछ और?') : t('What is happening?', 'क्या होने वाला है?')}>
+              {!grown && !live.length && <Empty icon={Truck} title={t('Nothing is planned', 'अभी कुछ तय नहीं')}>{t('A grown-up at home asks the office about moving and big repairs.', 'शिफ्टिंग और बड़ी मरम्मत के लिए घर का कोई बड़ा ऑफिस से अनुमति लेता है।')}</Empty>}
+              {grown && <Section title={live.length ? t('Something else?', 'कुछ और?') : t('What is happening?', 'क्या होने वाला है?')}>
                 <ul className={live.length ? 'card ruled overflow-clip' : 'grid grid-cols-2 gap-3 min-[900px]:gap-4'}>
                   {KINDS.map((kind) => {
                     const face = permitFace[kind]
@@ -92,7 +95,7 @@ export function MyPermits() {
                   })}
                 </ul>
                 {!live.length && <p className="mt-3 px-1 t-label text-ink-2">{t('The office keeps the lift and a guard ready for you, and you get a code for the gate.', 'ऑफिस आपके लिए लिफ्ट और गार्ड तैयार रखेगा, और आपको गेट का कोड मिलेगा।')}</p>}
-              </Section>
+              </Section>}
               {old.length > 0 && (
                 <Section title={<span className="text-ink-2">{t('Earlier', 'पहले के')}</span>}>
                   <Rows>
@@ -111,7 +114,7 @@ export function MyPermits() {
       <Sheet open={Boolean(asking)} onClose={() => setAsking(null)} title={asking ? t(permitFace[asking.kind].en, permitFace[asking.kind].hi) : ''} width={520}>
         {asking && <PermitForm kind={asking.kind} from={asking} flats={homes} onDone={() => setAsking(null)} />}
       </Sheet>
-      <PastSheet permit={old.find((p) => p.id === id) ?? null} onClose={() => setId(null)} onAgain={(p) => { setId(null); setAsking(p) }} />
+      <PastSheet permit={old.find((p) => p.id === id) ?? null} onClose={() => setId(null)} onAgain={grown ? (p) => { setId(null); setAsking(p) } : undefined} />
     </Page>
   )
 }
@@ -148,7 +151,7 @@ function Cancel({ permit: p }: { permit: Permit }) {
   )
 }
 
-function PastSheet({ permit, onClose, onAgain }: { permit: Permit | null; onClose: () => void; onAgain: (d: Draft) => void }) {
+function PastSheet({ permit, onClose, onAgain }: { permit: Permit | null; onClose: () => void; onAgain?: (d: Draft) => void }) {
   const { t } = useWords()
   const [kept, setKept] = useState(permit)
   if (permit && permit !== kept) setKept(permit)
@@ -157,7 +160,7 @@ function PastSheet({ permit, onClose, onAgain }: { permit: Permit | null; onClos
       {kept && (
         <div className="space-y-5 pb-2">
           <PermitSlip permit={kept} />
-          <Again quiet={!saidNo(kept)} onClick={() => onAgain(kept)} />
+          {onAgain && <Again quiet={!saidNo(kept)} onClick={() => onAgain(kept)} />}
         </div>
       )}
     </Sheet>

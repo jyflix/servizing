@@ -57,7 +57,7 @@ export type Permit = Out['security']['permits']['items'][number]
 export function permitState(p: Pick<Permit, 'status' | 'over' | 'fromDay' | 'toDay' | 'cancelledBy'>, today = istDay()): { tone: Tone; live?: boolean; en: string; hi: string } {
   if (p.status === 'asked') return p.over ? { tone: 'off', en: 'Not decided in time', hi: 'समय पर फ़ैसला नहीं हुआ' } : { tone: 'bay', en: 'With the office', hi: 'ऑफिस के पास' }
   if (p.status === 'rejected') return { tone: 'stop', en: 'Not approved', hi: 'मंज़ूर नहीं हुआ' }
-  if (p.cancelledBy === 'office') return { tone: 'stop', en: 'Taken back by the office', hi: 'ऑफ़िस ने वापस ले लिया' }
+  if (p.cancelledBy === 'office') return { tone: 'stop', en: 'Taken back by the office', hi: 'ऑफिस ने वापस ले लिया' }
   if (p.status === 'cancelled') return { tone: 'off', en: 'Cancelled', hi: 'रद्द' }
   if (p.status === 'done') return { tone: 'off', en: 'Finished', hi: 'पूरा हुआ' }
   if (p.over) return { tone: 'off', en: 'Days are over', hi: 'तारीख निकल गई' }

@@ -52,8 +52,9 @@ function Year({ o }: { o: Overview }) {
     >
       <Lines
         height={230}
+        running
         labels={months.map((m) => m.label.split(' ')[0]!)}
-        fullLabels={months.map((m) => fmtMonth(m.month))}
+        fullLabels={months.map((m) => (m.month === o.month ? `${fmtMonth(m.month)}, so far` : fmtMonth(m.month)))}
         lines={[{ name: 'Billed', values: months.map((m) => m.billedPaise) }, { name: 'Collected', values: months.map((m) => m.collectedPaise) }]}
         format={rupeesShort}
       />

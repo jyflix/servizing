@@ -35,7 +35,7 @@ export const noticeFace: Record<NoticeKind, Both & { icon: Icon; tone: Tone }> =
 export const audienceWords: Record<Audience, Both> = {
   residents: { en: 'Residents', hi: 'सभी निवासी' },
   owners: { en: 'Owners', hi: 'फ्लैट मालिक' },
-  tenants: { en: 'Tenants', hi: 'किराएदार' },
+  tenants: { en: 'Tenants', hi: 'किरायेदार' },
   staff: { en: 'Staff', hi: 'स्टाफ़' },
   everyone: { en: 'Everyone', hi: 'सभी' },
 }
@@ -44,7 +44,7 @@ export const sentTo = (n: { audience: Audience; tower: string | null }, t: T): s
   const a = audienceWords[n.audience]
   return n.tower ? t(`${a.en} in tower ${n.tower}`, `टावर ${n.tower} के ${n.audience === 'everyone' ? 'सभी लोग' : a.hi.replace('सभी ', '')}`) : t(a.en, a.hi)
 }
-const forHi: Record<Audience, string> = { residents: 'निवासियों', owners: 'फ्लैट मालिकों', tenants: 'किराएदारों', staff: 'स्टाफ़', everyone: 'सभी लोगों' }
+const forHi: Record<Audience, string> = { residents: 'निवासियों', owners: 'फ्लैट मालिकों', tenants: 'किरायेदारों', staff: 'स्टाफ़', everyone: 'सभी लोगों' }
 /** `For owners in tower B` */
 export const forWhom = (n: { audience: Audience; tower: string | null }, t: T): string =>
   t(`For ${sentTo(n, (en) => en).replace(/^./, (c) => c.toLowerCase())}`, `${n.tower ? `टावर ${n.tower} के ` : n.audience === 'residents' ? 'सभी ' : ''}${forHi[n.audience]} के लिए`)

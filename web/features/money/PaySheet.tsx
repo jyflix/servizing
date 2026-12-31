@@ -68,7 +68,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
   const [no, setNo] = useState<Refusal | null>(null)
   const claim = useAct(api.billing.claim.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, t)) }), {
     touch: ['billing'], feel: 'yes', quiet: true,
-    done: t('Sent. We tell you when the office has found it.', 'भेज दिया। ऑफ़िस को मिलते ही बताएंगे।'),
+    done: t('Sent. We tell you when the office has found it.', 'भेज दिया। ऑफिस को मिलते ही बताएंगे।'),
     onDone: () => {
       clear(said)
       onClose()
@@ -118,7 +118,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
           <div className="grid grid-cols-[auto_1fr] gap-2.5">
             {no && !no.number && <Refused words={no.words} className="col-span-2" />}
             <Button tone="slab" size="l" aria-label={t('Back', 'वापस')} disabled={claim.busy} onClick={() => setStep('pay')}><ArrowLeft size={22} weight="bold" /></Button>
-            <Button type="submit" form={id} size="l" full busy={claim.busy} disabled={!ready}>{t('Tell the office', 'ऑफ़िस को बताएं')}</Button>
+            <Button type="submit" form={id} size="l" full busy={claim.busy} disabled={!ready}>{t('Tell the office', 'ऑफिस को बताएं')}</Button>
           </div>
         )
       }
@@ -127,7 +127,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
         {step === 'pay' ? (
           <div className="space-y-5 pb-1">
             <HowMuch due={due} first={first} bills={parts.reduce((n, p) => n + p.bills, 0)} much={due > 0 ? much : 'other'} onMuch={setMuch} other={other} onOther={setOther} />
-            <Segmented<Way> label={t('How', 'कैसे')} value={way} onChange={setWay} options={[{ value: 'upi', label: 'UPI' }, { value: 'bank', label: t('Bank', 'बैंक') }, { value: 'office', label: t('At the office', 'ऑफ़िस में') }]} />
+            <Segmented<Way> label={t('How', 'कैसे')} value={way} onChange={setWay} options={[{ value: 'upi', label: 'UPI' }, { value: 'bank', label: t('Bank', 'बैंक') }, { value: 'office', label: t('At the office', 'ऑफिस में') }]} />
             {way === 'upi' ? <ByUpi data={d} amount={amount} onGone={() => { setAway(true); onAway() }} /> : way === 'bank' && d.bank ? <ByBank bank={d.bank} amount={amount} unit={d.unit} /> : <ByHand way={way} unit={d.unit} />}
           </div>
         ) : (
@@ -279,11 +279,11 @@ function ByHand({ way, unit }: { way: Exclude<Way, 'upi'>; unit: string }) {
   const { helpdesk } = useSociety()
   return way === 'bank' ? (
     <Missing>
-      {t(`Ask the office for the society's account number. Write ${whole(unit)} in the remarks, so they can find your payment.`, `सोसाइटी का अकाउंट नंबर ऑफ़िस से लें। रिमार्क में ${whole(unit)} लिखें, ताकि भुगतान आसानी से मिल जाए।`)}
+      {t(`Ask the office for the society's account number. Write ${whole(unit)} in the remarks, so they can find your payment.`, `सोसाइटी का अकाउंट नंबर ऑफिस से लें। रिमार्क में ${whole(unit)} लिखें, ताकि भुगतान आसानी से मिल जाए।`)}
     </Missing>
   ) : (
     <Missing>
-      {t(`Cash or cheque at the society office${helpdesk.hours ? `, ${helpdesk.hours}` : ''}. You get the receipt in your hand, and here at the same moment.`, `सोसाइटी ऑफ़िस में नकद या चेक${helpdesk.hours ? `, ${helpdesk.hours}` : ''}। रसीद हाथ में मिलेगी और उसी समय यहां भी।`)}
+      {t(`Cash or cheque at the society office${helpdesk.hours ? `, ${helpdesk.hours}` : ''}. You get the receipt in your hand, and here at the same moment.`, `सोसाइटी ऑफिस में नकद या चेक${helpdesk.hours ? `, ${helpdesk.hours}` : ''}। रसीद हाथ में मिलेगी और उसी समय यहां भी।`)}
       <span className="mt-2 block">{t('Left a cheque in the box? Tell us its number with the button below.', 'चेक बॉक्स में डाला है? नीचे के बटन से उसका नंबर बताएं।')}</span>
     </Missing>
   )
@@ -298,7 +298,7 @@ function Missing({ children }: { children: ReactNode }) {
       {helpdesk.phone && (
         <a href={`tel:+91${helpdesk.phone}`} className={`mt-3.5 ${buttonClass('line', 'm', true)}`}>
           <PhoneCall size={20} weight="bold" aria-hidden />
-          <span className="pt-[0.1em]">{t('Call the office', 'ऑफ़िस को फ़ोन करें')}</span>
+          <span className="pt-[0.1em]">{t('Call the office', 'ऑफिस को फ़ोन करें')}</span>
         </a>
       )}
     </div>

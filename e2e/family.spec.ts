@@ -47,7 +47,7 @@ test('a new family asks for its flat, is let in by the office, answers its first
 
   // What was open in the family's hand closes, and the gate no longer finds anybody there.
   await expect(phone.getByRole('heading', { name: 'Where do you live?' })).toBeVisible()
-  await gate.getByRole('button', { name: 'Delivery' }).click()
+  await gate.getByRole('button', { name: 'Delivery', exact: true }).click()
   await gate.getByRole('button', { name: 'Zomato' }).click()
   await gate.getByRole('tab', { name: flat.split('-')[0]!, exact: true }).click()
   await expect(gate.getByRole('button', { name: `${flat}, empty` })).toBeVisible()

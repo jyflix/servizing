@@ -1,12 +1,9 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router'
 import { session } from '@/lib/session'
 import { Crash, NotFound, Root } from './Root'
+import { roles } from './roles'
 import { JoinLink, Login, Setup } from './SignIn'
 import { Splash } from './Shell'
-
-type RoleModule = { default: React.ComponentType }
-/** Each role is its own bundle: a guard's phone never downloads the accounts pages. */
-const role = (path: string, load: () => Promise<RoleModule>): RouteObject => ({ path: `/${path}/*`, lazy: async () => ({ Component: (await load()).default }) })
 
 const routes: RouteObject[] = [
   {
@@ -18,14 +15,7 @@ const routes: RouteObject[] = [
       { path: '/join/:token', element: <JoinLink /> },
       { path: '/setup', element: <Setup /> },
       { path: '/demo', lazy: async () => ({ Component: (await import('@/demo/Stage')).Stage }) },
-      role('resident', () => import('@/roles/resident')),
-      role('guard', () => import('@/roles/guard')),
-      role('crew', () => import('@/roles/crew')),
-      role('supervisor', () => import('@/roles/supervisor')),
-      role('desk', () => import('@/roles/desk')),
-      role('accounts', () => import('@/roles/accounts')),
-      role('admin', () => import('@/roles/admin')),
-      role('hq', () => import('@/roles/hq')),
+      ...Object.entries(roles).map(([home, load]): RouteObject => ({ path: `${home}/*`, lazy: async () => ({ Component: (await load()).default }) })),
       ...(import.meta.env.DEV ? [{ path: '/gallery', lazy: async () => ({ Component: (await import('@/dev/Gallery')).Gallery }) }] : []),
       { path: '*', element: <NotFound /> },
     ],

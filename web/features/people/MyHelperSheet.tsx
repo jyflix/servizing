@@ -2,6 +2,7 @@ import { Clock, Trash } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fmtDate, fmtMonth } from '@shared/time'
+import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
@@ -35,6 +36,7 @@ function Body({ helper: h, onClose }: { helper: MyHelper; onClose: () => void })
   const { t } = useWords()
   const where = useWhere()
   const now = where(h)
+  const grown = useMe().can('gate.approve')
   const [ask, setAsk] = useState(false)
   const [retime, setRetime] = useState(false)
   const remove = useAct(api.helpers.unlink.mutationOptions(), { touch: ['helpers'], done: t(`${first(h.name)} is off your list`, `${first(h.name)} को सूची से हटा दिया`), onDone: () => { setAsk(false); onClose() } })
@@ -49,13 +51,13 @@ function Body({ helper: h, onClose }: { helper: MyHelper; onClose: () => void })
         <CallButton phone={h.phone} name={h.name} />
       </div>
       <Days helperId={h.helperId} name={h.name} />
-      <button type="button" onClick={() => setRetime(true)} className="flex min-h-14 w-full items-center gap-3 rounded-control bg-card px-4 text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] active:bg-slab">
+      <button type="button" disabled={!grown} onClick={() => setRetime(true)} className="flex min-h-14 w-full items-center gap-3 rounded-control bg-card px-4 text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] active:bg-slab disabled:cursor-default disabled:active:bg-card">
         <Clock size={22} weight="duotone" className="text-ink-2" aria-hidden />
         <span className="flex-1 font-[600]">{usualWords(h.usualAt, t)}</span>
-        <span className="t-label text-enamel-text">{t('Change', 'बदलें')}</span>
+        {grown && <span className="t-label text-enamel-text">{t('Change', 'बदलें')}</span>}
       </button>
-      <Rate helper={h} />
-      <Button tone="ghost" full icon={Trash} className="text-stop-text" onClick={() => setAsk(true)}>{t('Take off my list', 'मेरी सूची से हटाएं')}</Button>
+      {grown && <Rate helper={h} />}
+      {grown && <Button tone="ghost" full icon={Trash} className="text-stop-text" onClick={() => setAsk(true)}>{t('Take off my list', 'मेरी सूची से हटाएं')}</Button>}
       <Confirm
         open={ask}
         onClose={() => setAsk(false)}

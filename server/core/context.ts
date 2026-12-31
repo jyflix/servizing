@@ -48,6 +48,8 @@ export interface Ctx {
   resHeaders: Headers
   ip: string
   userAgent: string
+  /** As on the pages: `t('This pass is for later.', 'यह पास बाद के लिए है।')`. For what goes back to whoever asks, and to nobody else. */
+  t: Say
   sessionId: string | null
   /** Signed in with a joining link and not yet with a code or PIN, so this session stays in the one role the link was for. */
   viaLink: boolean
@@ -85,6 +87,10 @@ const joinedAt = sql`coalesce(greatest(${dayStarts}, least(${dayStarts} + interv
  */
 export const movedInAt = sql`greatest(${joinedAt}, (select u.last_left_at from units u where u.id = r.unit_id))`.mapWith(schema.residents.createdAt)
 
+type Say = (en: string, hi: string) => string
+/** Speaks the language of the page that asks. Who does not say gets English. */
+export const speaking = (headers: Headers): Say => (headers.get('x-lang') === 'hi' ? (_en, hi) => hi : (en) => en)
+
 export async function createContext(services: Services, req: Request, answer?: Headers, ip = ''): Promise<Ctx> {
   const { db, platform } = services
   const ctx: Ctx = {
@@ -92,6 +98,7 @@ export async function createContext(services: Services, req: Request, answer?: H
     resHeaders: answer ?? new Headers(),
     ip,
     userAgent: (req.headers.get('user-agent') ?? '').slice(0, 200),
+    t: speaking(req.headers),
     sessionId: null,
     viaLink: false,
     user: null,

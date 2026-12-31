@@ -1,5 +1,5 @@
 import { ArrowClockwise, Bell, DotsThreeCircle, WarningOctagon, type Icon } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -46,7 +46,8 @@ const isOn = (path: string, item: NavItem) => path === item.to || path === item.
 export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tabs?: number; children: ReactNode; banner?: ReactNode }) {
   const wide = useWide()
   const { pathname } = useLocation()
-  useEffect(fetchAhead, [])
+  const queryClient = useQueryClient()
+  useEffect(() => fetchAhead(() => queryClient.isFetching() > 0), [queryClient])
   return (
     <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
       {wide && <Sidebar nav={nav} />}
@@ -288,12 +289,14 @@ export function TopActions() {
   )
 }
 
-/** A calm full-screen wait, for the first load only. */
+/** A calm full-screen wait, for the first load only. The logo in index.html is still standing then, and stays until there are words. */
 export function Splash({ children }: { children?: ReactNode }) {
+  const [standing] = useState(() => Boolean(document.getElementById('arrival')))
+  if (standing && !children) return null
   return (
     <div className="grid min-h-dvh place-items-center p-8">
       <div className="flex flex-col items-center gap-6 text-center">
-        <Mark size={84} animated />
+        <Mark size={84} animated={!standing} />
         {children}
       </div>
     </div>

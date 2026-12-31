@@ -121,6 +121,7 @@ function Member({ person: p, flat, onClose }: { person: MyPerson; flat: MyFlat; 
   const list = useAct(api.people.setListed.mutationOptions(), { touch: ['people'] })
   const remove = useAct(api.people.removeFamily.mutationOptions(), { touch: ['people', 'gate'], done: t(`${first(p.name)} is no longer in ${flat.label}`, `${first(p.name)} अब ${flat.label} में नहीं हैं`), onDone: () => { setAsk(false); onClose() } })
   const grown = !p.child
+  const may = useMe().can('gate.approve')
   return (
     <div className="space-y-5 pb-2">
       <div className="flex items-center gap-3">
@@ -128,14 +129,16 @@ function Member({ person: p, flat, onClose }: { person: MyPerson; flat: MyFlat; 
         <Facts className="min-w-0 flex-1 gap-x-3" items={[[t('Mobile', 'मोबाइल'), p.phone ? <span className="whitespace-nowrap">{fmtPhone(p.phone)}</span> : grown ? t('Not added', 'नहीं जोड़ा') : null], [t('App', 'ऐप'), grown ? (p.onApp ? t('Signed in', 'साइन इन है') : t('Not signed in', 'साइन इन नहीं')) : null], [t('Here since', 'कब से'), p.movedInOn && dated(fmtDate(p.movedInOn, { year: true }), t)]]} />
         {!p.isMe && <CallButton phone={p.phone} name={p.name} />}
       </div>
-      {!p.isMe && p.phone && !p.onApp && <Send person={{ name: p.name, phone: p.phone }} flat={flat.label} />}
-      {grown && !p.phone && <Button full onClick={() => setNumber(true)}>{t('Add their mobile number', 'मोबाइल नंबर जोड़ें')}</Button>}
-      {grown && flat.livesHere && (
+      {may && !p.isMe && p.phone && !p.onApp && <Send person={{ name: p.name, phone: p.phone }} flat={flat.label} />}
+      {may && grown && !p.phone && <Button full onClick={() => setNumber(true)}>{t('Add their mobile number', 'मोबाइल नंबर जोड़ें')}</Button>}
+      {may && grown && flat.livesHere && (
         <div className="card px-4 py-2">
           <Switch checked={want ?? p.inDirectory} disabled={list.busy} onChange={(listed) => { setWant(listed); void list.run({ residentId: p.id, listed }).then(() => setWant(null)) }} label={t('In the neighbours’ list', 'पड़ोसियों की सूची में')} sub={t('Name and flat only', 'सिर्फ़ नाम और फ्लैट')} />
         </div>
       )}
-      {p.canRemove ? (
+      {!may ? (
+        <p className="t-small text-ink-3">{t('A grown-up at home can change this.', 'इसे घर का कोई बड़ा बदल सकता है।')}</p>
+      ) : p.canRemove ? (
         <Button tone="ghost" full icon={Trash} className="text-stop-text" onClick={() => setAsk(true)}>{t(`Remove from ${flat.label}`, `${flat.label} से हटाएं`)}</Button>
       ) : (
         <p className="t-small text-ink-3">

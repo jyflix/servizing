@@ -1,9 +1,9 @@
-import { ArrowUUpLeft, CheckCircle, Checks, PencilSimple } from '@phosphor-icons/react'
+import { ArrowUUpLeft, CheckCircle, Checks, MoonStars, PencilSimple } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
-import type { DayStatus } from '@shared/duty'
-import { addDays, istDay, MINUTE } from '@shared/time'
+import { SHIFTS, type DayStatus } from '@shared/duty'
+import { addDays, istDay, istMinutes, MINUTE, minutesOf } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -36,12 +36,12 @@ export function AttendanceDay({ day, onDay }: { day: string; onDay: (day: string
   return (
     <div className="space-y-6">
       <DayStrip days={days} value={day} onChange={onDay} label={t('Day', 'दिन')} />
-      <Await query={q} skeleton={<SkeletonRows rows={7} />}>{(d) => (d.view === 'day' ? <Book key={d.day} book={d} /> : null)}</Await>
+      <Await query={q} skeleton={<SkeletonRows rows={7} />}>{(d) => (d.view === 'day' ? <Book key={d.day} book={d} onDay={onDay} /> : null)}</Await>
     </div>
   )
 }
 
-function Book({ book }: { book: DayView }) {
+function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) {
   const { t } = useDays()
   const wide = useWide()
   const me = useMe()
@@ -95,6 +95,8 @@ function Book({ book }: { book: DayView }) {
   const groups = [[askTitle, ask, true] as const, ...lists.map(([title, people]) => [title, people, false] as const)].filter(([, people]) => people.length)
   const count = (people: readonly DayRow[], asks: boolean) => (asks ? people.filter((r) => needs(r) && !marks.held[r.userId]).length : people.length)
   if (!rows.length) return <Empty title={t('Nobody was on the team that day', 'उस दिन टीम में कोई नहीं था')} />
+  // Until the morning shift begins, whoever is on duty stands in the book of the day before.
+  const night = isToday && istMinutes(now) < minutesOf(SHIFTS.A.from)
   // The overview sends people here because somebody has not come. The page has to say the same, also once that has been written down.
   const absent = isToday ? rows.filter((r) => r.state === 'absent').map((r) => r.name) : []
   const settledWords = !isToday
@@ -104,7 +106,14 @@ function Book({ book }: { book: DayView }) {
       : t('Nobody is missing right now.', 'अभी कोई बाकी नहीं है।')
   return (
     <div className="space-y-6">
-      {!ask.length && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
+      {night && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card bg-slab px-4 py-3 font-[620]">
+          <MoonStars size={24} weight="duotone" className="shrink-0 text-ink-2" aria-hidden />
+          <span className="min-w-0 flex-1 basis-56">{t('The night shift is still on duty. It stands in the book of yesterday.', 'रात की शिफ्ट अभी ड्यूटी पर है। वह कल के पन्ने पर लिखी है।')}</span>
+          <Button size="s" tone="line" onClick={() => onDay(addDays(book.day, -1))}>{t('Open yesterday', 'कल का पन्ना खोलें')}</Button>
+        </p>
+      )}
+      {!ask.length && !night && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
       {wide ? (
         // One page of the register: the same columns from top to bottom, with a line where the kind of person changes.
         <div className="card overflow-clip pb-1">

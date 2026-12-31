@@ -62,7 +62,7 @@ export function WhereItGoes() {
           back ? (
             <Empty icon={ChartPieSlice} title={t('Nothing on record for these months', 'इन महीनों का कोई हिसाब नहीं')}>{t('The society began keeping its accounts here later. Go forward with the arrow.', 'यहां हिसाब इसके बाद से रखा गया है। आगे के तीर से देखें।')}</Empty>
           ) : (
-            <Empty icon={ChartPieSlice} title={t('No spending entered yet', 'अभी कोई खर्च दर्ज नहीं')}>{t('It shows here as soon as the office records and approves it.', 'ऑफ़िस के दर्ज और मंज़ूर करते ही यहां दिखेगा।')}</Empty>
+            <Empty icon={ChartPieSlice} title={t('No spending entered yet', 'अभी कोई खर्च दर्ज नहीं')}>{t('It shows here as soon as the office records and approves it.', 'ऑफिस के दर्ज और मंज़ूर करते ही यहां दिखेगा।')}</Empty>
           )
         }
       >

@@ -1,3 +1,5 @@
+import type { CheckItem } from '@shared/settings'
+import { istDay } from '@shared/time'
 import type { Detail, Work } from './words'
 
 type Fault = Detail['tickets']['items'][number]
@@ -7,8 +9,6 @@ export type Happening =
   | { kind: 'fine'; at: number; id: string; list: Work[] }
   | { kind: 'fault'; at: number; id: string; fault: Fault }
 
-/** A complaint raised by a check comes within the same breath. */
-const SAME = 60_000
 /** `Water pump 2, Delivery pressure: 1.4 bar` on the page of that pump is `Delivery pressure: 1.4 bar`. */
 export const faultOf = (title: string, about: string): string => (title.toLowerCase().startsWith(`${about.toLowerCase()}, `) || title.toLowerCase().startsWith(`${about.toLowerCase()}: `) ? title.slice(about.length + 2) : title)
 
@@ -19,7 +19,7 @@ const FOLD = 3
 export function storyOf(work: readonly Work[], faults: readonly Fault[]): Happening[] {
   const told = new Map<string, Fault>()
   for (const w of work) {
-    const f = w.problems.length ? faults.find((x) => Math.abs(x.createdAt.getTime() - w.doneAt!.getTime()) < SAME) : undefined
+    const f = w.ticketId ? faults.find((x) => x.id === w.ticketId) : undefined
     if (f) told.set(w.id, f)
   }
   const raised = new Set([...told.values()].map((f) => f.id))
@@ -45,4 +45,29 @@ export function storyOf(work: readonly Work[], faults: readonly Fault[]): Happen
   }
   flush()
   return out
+}
+
+/** One number that is read off a machine again and again, with a gap for a check that did not ask for it. */
+export interface NumberLine {
+  item: CheckItem
+  days: string[]
+  values: (number | null)[]
+}
+/**
+ * The readings of the last checks, oldest first. It is the same reading when it has the same words, even in a list that has been
+ * edited since, and what it should be is what the newest check says.
+ */
+export function numberLines(history: Pick<Detail['history']['items'][number], 'doneAt' | 'numbers'>[], most = 14): NumberLine[] {
+  const past = history.filter((w) => w.numbers.length).slice(0, most).toReversed()
+  const days = past.map((w) => istDay(w.doneAt!))
+  const lines = new Map<string, NumberLine>()
+  past.forEach((w, i) => {
+    for (const { value, ...item } of w.numbers) {
+      const line = lines.get(item.label) ?? { item, days, values: past.map(() => null) }
+      line.item = item
+      line.values[i] = value
+      lines.set(item.label, line)
+    }
+  })
+  return [...lines.values()]
 }

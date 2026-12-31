@@ -68,7 +68,7 @@ function Waiting({ p }: { p: Payment }) {
     <div className="space-y-5">
       <div className="flex items-center gap-4">
         <Tile icon={Hourglass} tone="bay" size={52} />
-        <p className="font-[560] leading-snug">{t('The office is matching it with the bank. The receipt comes here by itself. Please do not pay again.', 'ऑफ़िस इसे बैंक से मिला रहा है। रसीद अपने आप यहां आ जाएगी। कृपया दोबारा भुगतान न करें।')}</p>
+        <p className="font-[560] leading-snug">{t('The office is matching it with the bank. The receipt comes here by itself. Please do not pay again.', 'ऑफिस इसे बैंक से मिला रहा है। रसीद अपने आप यहां आ जाएगी। कृपया दोबारा भुगतान न करें।')}</p>
       </div>
       <PaymentFacts p={p} />
       <Sent p={p} />
@@ -98,13 +98,13 @@ function Refused({ p, onTellAgain }: { p: Payment; onTellAgain?: () => void }) {
       <div className="flex items-start gap-4">
         <Tile icon={XCircle} tone="stop" size={52} />
         <div className="min-w-0 pt-1">
-          <p className="font-[660] leading-snug [overflow-wrap:anywhere]">{p.note || t('The office could not match it.', 'ऑफ़िस इसे मिला नहीं पाया।')}</p>
+          <p className="font-[660] leading-snug [overflow-wrap:anywhere]">{p.note || t('The office could not match it.', 'ऑफिस इसे मिला नहीं पाया।')}</p>
           <p className="mt-1 t-label text-ink-2">
             {p.reversed && p.receiptNo
               ? t(`Receipt ${p.receiptNo} is cancelled, and the bill is open again.`, `रसीद ${p.receiptNo} रद्द हो गई है और बिल फिर से बाकी है।`)
               : p.method === 'cheque'
-                ? t('Send the right number if this one was wrong, or give the office a new cheque.', 'नंबर गलत था तो सही नंबर भेजें, या ऑफ़िस को नया चेक दें।')
-                : t('If the money has left your account, check the number and send it again, or call the office.', 'अगर पैसे कट गए हैं तो नंबर जांचकर फिर भेजें, या ऑफ़िस को फ़ोन करें।')}
+                ? t('Send the right number if this one was wrong, or give the office a new cheque.', 'नंबर गलत था तो सही नंबर भेजें, या ऑफिस को नया चेक दें।')
+                : t('If the money has left your account, check the number and send it again, or call the office.', 'अगर पैसे कट गए हैं तो नंबर जांचकर फिर भेजें, या ऑफिस को फ़ोन करें।')}
           </p>
         </div>
       </div>
@@ -115,7 +115,7 @@ function Refused({ p, onTellAgain }: { p: Payment; onTellAgain?: () => void }) {
         {helpdesk.phone && (
           <a href={`tel:+91${helpdesk.phone}`} className={buttonClass('slab', 'm', true)}>
             <PhoneCall size={20} weight="bold" aria-hidden />
-            <span className="pt-[0.1em]">{t('Call the office', 'ऑफ़िस को फ़ोन करें')}</span>
+            <span className="pt-[0.1em]">{t('Call the office', 'ऑफिस को फ़ोन करें')}</span>
           </a>
         )}
       </div>

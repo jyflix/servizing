@@ -16,10 +16,10 @@ let coming = 0
 export const pagesReady = (): boolean => ahead.size === 0 && coming === 0
 
 /**
- * A few pages at a time on a good line, one on a slow one, so that it stays free for what the person is doing. Skipped when they
- * have asked to save data.
+ * A few pages at a time on a good line, one on a slow one, and none while the page that is open waits for its own data (`busy`), so
+ * that the line stays free for what the person is doing. Skipped when they have asked to save data.
  */
-export function fetchAhead(): () => void {
+export function fetchAhead(busy: () => boolean): () => void {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
   if (connection?.saveData) return () => {}
   let on = true
@@ -28,6 +28,7 @@ export function fetchAhead(): () => void {
   const next = () => {
     const [load] = ahead
     if (!on || !load) return
+    if (busy()) return void timers.add(window.setTimeout(next, 400))
     ahead.delete(load)
     coming++
     void load()

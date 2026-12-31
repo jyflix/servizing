@@ -1,10 +1,11 @@
 import { CaretRight } from '@phosphor-icons/react'
 import { Link } from 'react-router'
 import { rupeesShort } from '@shared/money'
-import { addMonths, fmtMonth } from '@shared/time'
+import { addMonths, fmtMonth, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import type { Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useNow } from '@/lib/hooks'
 import { goto } from '@/lib/nav'
 import { Meter } from '@/ui/charts'
 import { Section } from '@/ui/Surface'
@@ -18,12 +19,14 @@ interface Share {
   note: string
   to: string
 }
+const FIRST_DAYS = 5
 const monthName = (m: string) => fmtMonth(m).split(' ')[0]!
 const joined = (list: string[]) => list.join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 /** Four shares out of a hundred, each against a month ago: a notch in the bar shows where it stood. */
 export function Shares({ overview: o }: { overview: Out['society']['overview'] }) {
   const base = useBase()
+  const today = istDay(useNow(60_000))
   const { complaints: c, gate, money } = o
   const list: Share[] = [
     { id: 'time', label: 'Fixed on time', now: c.onTimePct, before: c.before.onTimePct, note: `${c.fixed} complaints fixed in 30 days`, to: `${base}/reports` },
@@ -33,7 +36,9 @@ export function Shares({ overview: o }: { overview: Out['society']['overview'] }
   ]
   const known = list.filter((s) => s.now !== null)
   if (!known.length) return null
-  const change = (s: Share) => (s.now === null || s.before === null ? 0 : s.now - s.before)
+  // In the first days of a month a handful of flats makes the whole difference. Both figures are shown, and nobody is alarmed by them.
+  const young = Number(today.slice(8)) <= FIRST_DAYS
+  const change = (s: Share) => (s.now === null || s.before === null || (s.id === 'money' && young) ? 0 : s.now - s.before)
   const worse = known.filter((s) => change(s) <= -2).sort((a, b) => change(a) - change(b))
   const better = known.filter((s) => change(s) >= 2)
   const short: Record<string, string> = { time: 'on-time repairs', visit: 'first-visit repairs', money: 'collections', gate: 'answers at the gate' }

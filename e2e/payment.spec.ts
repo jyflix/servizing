@@ -9,7 +9,7 @@ test('a bill is paid by UPI, checked by accounts, and gets its stamp and its rec
   await accountant.open('/accounts/payments')
   await resident.open('/resident/bills')
 
-  await phone.getByRole('button', { name: 'Pay' }).click()
+  await phone.getByRole('button', { name: 'Pay', exact: true }).click()
   await phone.getByRole('button', { name: 'I have paid' }).click()
   const reference = `40000${fresh()}`
   await phone.getByLabel('UPI reference').fill(reference)
@@ -59,6 +59,6 @@ test('a cheque is taken at the desk, comes back from the bank, and the bill is o
   await back.getByLabel(/^Bank charge to pass on/).fill('350')
   await back.getByRole('button', { name: 'Take it back' }).click()
   await expect(phone.getByText(`Your cheque for ${amount} came back`)).toBeVisible()
-  await expect(phone.getByRole('button', { name: 'Pay' })).toBeVisible()
+  await expect(phone.getByRole('button', { name: 'Pay', exact: true })).toBeVisible()
   await expect(phone.getByRole('listitem').filter({ hasText: `Bank charge for returned cheque ${number}` })).toContainText('₹350')
 })

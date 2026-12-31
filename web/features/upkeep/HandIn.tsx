@@ -4,11 +4,11 @@ import { Button } from '@/ui/Button'
 import { Field, Textarea } from '@/ui/Form'
 import { ActionBar } from '@/ui/Page'
 import { markOf, type Answers } from './answers'
-import { Snap } from './Snap'
+import { Snap, Thumb } from './Snap'
 import { useUpkeepWords, withUnit, type Order } from './words'
 
 /** The end of the walk around the machine: what was found, a photo, and off it goes. */
-export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Order; answers: Answers; set: (change: Partial<Answers>) => void; onOpen: (id: string) => void; onSend: () => Promise<void> }) {
+export function HandIn({ order: w, answers, set, onTake, onDrop, onOpen, onSend }: { order: Order; answers: Answers; set: (change: Partial<Answers>) => void; onTake: (file: Blob) => Promise<void>; onDrop: () => void; onOpen: (id: string) => void; onSend: () => Promise<void> }) {
   const { t, lang, say } = useUpkeepWords()
   const [busy, setBusy] = useState(false)
   const wrong = w.checks.filter((c) => markOf(c, answers.given[c.id]) === 'wrong')
@@ -36,8 +36,9 @@ export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Orde
                   <button type="button" onClick={() => onOpen(c.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-slab">
                     <span className="min-w-0 flex-1">
                       <span className="block font-[640] leading-snug">{say(c.label)}</span>
-                      <span className="mt-0.5 block font-[600] text-stop-text t-label">{[c.kind === 'number' ? withUnit(g.value!, c.unit) : null, g.note && say(g.note), g.shown && t('photo taken', 'फ़ोटो ली')].filter(Boolean).join(', ')}</span>
+                      <span className="mt-0.5 block font-[600] text-stop-text t-label">{[c.kind === 'number' ? withUnit(g.value!, c.unit) : null, g.note && say(g.note)].filter(Boolean).join(', ') || t('See the photo', 'फ़ोटो देखें')}</span>
                     </span>
+                    {g.shot && <Thumb shot={g.shot} className="size-14 shrink-0" />}
                     <PencilSimple size={20} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
                   </button>
                 </li>
@@ -45,7 +46,8 @@ export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Orde
             })}
           </ul>
         )}
-        <Snap shot={answers.shot} onChange={(shot) => set({ shot })} prompt={t('Add a photo of the machine', 'मशीन की फ़ोटो जोड़ें')} tall />
+        {/* What is wrong has pictures of its own, taken where it was found. */}
+        {(!wrong.length || answers.shot) && <Snap shot={answers.shot} onTake={onTake} onDrop={onDrop} prompt={t('Add a photo of the machine', 'मशीन की फ़ोटो जोड़ें')} tall />}
         <Field optional label={t('Anything the next person should know', 'अगले आदमी को कुछ बताना है')}>
           <Textarea value={answers.note} onChange={(e) => set({ note: e.target.value })} maxLength={400} rows={2} lang={lang} className="min-h-[4.5rem]" />
         </Field>

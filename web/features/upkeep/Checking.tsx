@@ -6,7 +6,7 @@ import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { isSettled, markOf, useAnswers, useHandIn, type Given } from './answers'
 import { HandIn } from './HandIn'
-import { useLastTime, useMachine } from './known'
+import { useLastTime } from './known'
 import { NumberQuestion, TickQuestion } from './Question'
 import { Room } from './Room'
 import { Strip } from './Strip'
@@ -21,10 +21,9 @@ const sizes = { '--key': 'clamp(2.75rem, 7.4dvh, 4rem)' } as CSSProperties
 export function Checking({ order: w }: { order: Order }) {
   const words = useUpkeepWords()
   const { t } = words
-  const { answers, give, set } = useAnswers(w.id)
+  const { answers, give, set, snap, unsnap } = useAnswers(w.id)
   const handIn = useHandIn()
   const last = useLastTime(w)
-  const machine = useMachine(w.assetId)
   const { given } = answers
   const client = useApiClient()
   // Tells the others that somebody is on it. It does not have to arrive: the check itself is what counts.
@@ -57,7 +56,7 @@ export function Checking({ order: w }: { order: Order }) {
     if (!check) return
     const wrong = markOf(check, g) === 'wrong'
     // What was said about a wrong answer goes when the answer is put right.
-    const kept = wrong ? { ...g, note: given[check.id]?.note, shown: given[check.id]?.shown } : g
+    const kept = wrong ? { ...g, note: given[check.id]?.note, shot: given[check.id]?.shot } : g
     give(check.id, kept)
     haptic(wrong ? 'warn' : 'light')
     if (wrong) setExplaining(true)
@@ -72,7 +71,7 @@ export function Checking({ order: w }: { order: Order }) {
     <div className="flex min-h-full flex-1 flex-col" style={sizes}>
       <Strip checks={w.checks} given={given} at={step.at} onOpen={(id) => go(id, true)} />
       {/* The machine stays in view while one yes-or-no question follows another. A reading needs its room for the gauge. */}
-      {check?.kind === 'tick' && !explaining && <Room kind={w.kind} height={0} className="mx-auto mt-2 max-h-[min(27dvh,15rem)] min-h-[4.75rem] w-full max-w-lg grow-[3] basis-0 rounded-card" lamp={{ tone: lampOf(w.assetStatus) }} code={machine?.code} />}
+      {check?.kind === 'tick' && !explaining && <Room kind={w.kind} height={0} className="mx-auto mt-2 max-h-[min(27dvh,15rem)] min-h-[4.75rem] w-full max-w-lg grow-[3] basis-0 rounded-card" lamp={{ tone: lampOf(w.assetStatus) }} code={w.assetCode} />}
       <AnimatePresence mode="wait" initial={false} custom={step.back}>
         <motion.div
           key={`${step.turn}${explaining ? 'why' : ''}`}
@@ -85,9 +84,9 @@ export function Checking({ order: w }: { order: Order }) {
           className="mx-auto flex w-full max-w-lg flex-1 flex-col pt-2 outline-none"
         >
           {!check ? (
-            <HandIn order={w} answers={answers} set={set} onOpen={(id) => go(id, true)} onSend={send} />
+            <HandIn order={w} answers={answers} set={set} onTake={(file) => snap(null, file)} onDrop={() => unsnap(null)} onOpen={(id) => go(id, true)} onSend={send} />
           ) : explaining && given[check.id] ? (
-            <Wrong check={check} given={given[check.id]!} shot={answers.shot} onShot={(shot) => set({ shot })} onBack={() => setExplaining(false)} onDone={(g) => { give(check.id, g); go(after({ ...given, [check.id]: g }, check.id)) }} />
+            <Wrong check={check} given={given[check.id]!} onTake={(file) => snap(check.id, file)} onDrop={() => unsnap(check.id)} onBack={() => setExplaining(false)} onDone={(g) => { give(check.id, g); go(after({ ...given, [check.id]: g }, check.id)) }} />
           ) : check.kind === 'number' ? (
             <NumberQuestion check={check} given={given[check.id]} last={before ?? null} onAnswer={(value) => answer({ value })} />
           ) : (

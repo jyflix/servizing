@@ -40,8 +40,8 @@ export function decidedLine(v: { decidedBy: string | null; decidedVia: string | 
   const who = v.decidedBy ?? ''
   if (v.status === 'leave_at_gate' && who && v.decidedVia === 'app') return t(`${who} asked for it`, `${who} ने कहा`)
   if (v.status === 'leave_at_gate' && v.decidedVia === 'call') return t('Asked over the phone', 'फ़ोन पर कहा')
-  if (v.decidedVia === 'app') return no ? t(`Refused by ${who}`, `${who} ने मना किया`) : t(`Allowed by ${who}`, `${who} ने अनुमति दी`)
-  if (v.decidedVia === 'call') return no ? t('Refused over the phone', 'फ़ोन पर मना किया') : t('Allowed over the phone', 'फ़ोन पर अनुमति दी')
+  if (v.decidedVia === 'app') return no ? t(`Refused by ${who}`, `${who} ने मना किया`) : t(`Allowed by ${who}`, `${who} ने इजाज़त दी`)
+  if (v.decidedVia === 'call') return no ? t('Refused over the phone', 'फ़ोन पर मना किया') : t('Allowed over the phone', 'फ़ोन पर इजाज़त दी')
   if (v.decidedVia === 'override') return t(`Let in by the guard, ${who}`, `गार्ड ${who} ने आने दिया`)
   return who ? t(`Pass from ${who}`, `${who} का पास`) : t('Standing rule', 'स्थायी नियम')
 }

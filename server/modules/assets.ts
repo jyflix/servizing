@@ -219,7 +219,9 @@ function judge(checklist: CheckItem[], given: { id: string; ok?: boolean; value?
   if (left.length) throw refuse(`Please answer every item. Still to do: ${left.slice(0, 3).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}.`)
   return checklist.map((item) => {
     const a = answers.get(item.id)!
-    return { id: item.id, ok: isFine(item, a), ...(item.kind === 'number' ? { value: a.value } : {}), ...(a.note ? { note: a.note } : {}), ...(a.photoId ? { photoId: a.photoId } : {}) }
+    const ok = isFine(item, a)
+    // A picture shows what is wrong. One that came up while the answer was being put right belongs to nothing.
+    return { id: item.id, ok, ...(item.kind === 'number' ? { value: a.value } : {}), ...(a.note ? { note: a.note } : {}), ...(a.photoId && !ok ? { photoId: a.photoId } : {}) }
   })
 }
 

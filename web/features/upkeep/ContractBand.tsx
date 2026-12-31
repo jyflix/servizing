@@ -42,10 +42,12 @@ export function ContractBand({ vendor: v, span: s, className }: { vendor: Pick<V
 
 /** The months above the bands. */
 export function BandMonths({ span: s, today }: { span: Span; today: string }) {
-  const { month } = useUpkeepWords()
+  const { month, hi } = useUpkeepWords()
+  // As many names as fit side by side in the narrowest place this is drawn, a panel on a phone.
+  const every = Math.ceil(s.months.length / (hi ? 6 : 9))
   return (
     <span className="relative block h-7 text-ink-3 t-small" aria-hidden>
-      {s.months.filter((_, i) => i % (s.months.length > 9 ? 2 : 1) === 0).map((m) => Math.abs(m.at - s.today) > 7 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{month(m.month)}</span>)}
+      {s.months.filter((_, i) => i % every === 0).map((m) => Math.abs(m.at - s.today) > 7 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{month(m.month)}</span>)}
       <span className="absolute bottom-1 -translate-x-1/2 font-[720] text-ink" style={{ left: `${s.today}%` }}>{today}</span>
     </span>
   )

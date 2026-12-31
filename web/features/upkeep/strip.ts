@@ -28,6 +28,8 @@ export interface PlanLine {
   dueToday: boolean
   missed: number
   next: string | null
+  /** The one that came back because it could not be done, and waits for an answer. */
+  returned: Work | null
 }
 
 const mark = (kind: MarkKind, day: string, work: Work | null = null, to = day): Mark => ({ kind, day, to, wrong: Boolean(work?.problems.length), work })
@@ -61,8 +63,9 @@ function marksOf(orders: readonly Work[], plan: Plan | null, today: string, unti
 }
 
 /**
- * One line for every plan, with everything that happened under it. What has waited longest is at the top, then what is due today,
- * and the rest in the order they come up, so a neglected machine cannot hide in the middle.
+ * One line for every plan, with everything that happened under it. What somebody could not do is at the top, because it waits for an
+ * answer, then what has waited longest, then what is due today, and the rest in the order they come up, so a neglected machine cannot
+ * hide in the middle.
  */
 export function linesOf(plans: readonly Plan[], work: readonly Work[], today: string, until: string): PlanLine[] {
   const of = new Map<string, Work[]>()
@@ -80,11 +83,12 @@ export function linesOf(plans: readonly Plan[], work: readonly Work[], today: st
       dueToday: marks.some((m) => m.kind === 'today'),
       missed: marks.filter((m) => m.kind === 'missed').length,
       next: marks.find((m) => m.day > today && (m.kind === 'due' || m.kind === 'ahead'))?.day ?? (plan?.active ? plan.nextOn : null),
+      returned: orders.find((w) => w.back && w.status === 'due') ?? null,
     }
   }
   const known = new Set(plans.map((p) => p.id))
   return [...plans.filter((p) => p.active || of.has(p.id)).map((p) => make(p.id, p, of.get(p.id) ?? [])), ...[...of].filter(([key]) => !known.has(key)).map(([key, orders]) => make(key, null, orders))].sort(
-    (a, b) => b.overdue - a.overdue || Number(b.dueToday) - Number(a.dueToday) || Number(Boolean(b.plan?.active)) - Number(Boolean(a.plan?.active)) || (a.next ?? '9').localeCompare(b.next ?? '9') || (a.asset ?? a.title).localeCompare(b.asset ?? b.title, 'en', { numeric: true }),
+    (a, b) => Number(Boolean(b.returned)) - Number(Boolean(a.returned)) || b.overdue - a.overdue || Number(b.dueToday) - Number(a.dueToday) || Number(Boolean(b.plan?.active)) - Number(Boolean(a.plan?.active)) || (a.next ?? '9').localeCompare(b.next ?? '9') || (a.asset ?? a.title).localeCompare(b.asset ?? b.title, 'en', { numeric: true }),
   )
 }
 

@@ -135,6 +135,14 @@ export function fmtDuration(ms: number): string {
   return h % 24 ? `${d} ${d === 1 ? 'day' : 'days'} ${h % 24} h` : `${d} ${d === 1 ? 'day' : 'days'}`
 }
 
+const IN_HINDI: Record<string, string> = {
+  Today: 'आज', Yesterday: 'कल', Tomorrow: 'कल',
+  Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि',
+  Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर',
+}
+/** The days and months of any date made here, in Hindi. For dates alone: it would change names too. */
+export const dateHi = (text: string): string => text.replace(/\b(Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, w: string) => IN_HINDI[w]!)
+
 /** The Indian financial year label for a day: `26-27` for December 2026. */
 export function financialYear(day: string): string {
   const [y = 0, m = 1] = day.split('-').map(Number)

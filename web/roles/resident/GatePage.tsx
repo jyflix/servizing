@@ -38,10 +38,9 @@ export function GatePage() {
 /** For an owner who has let the flat. Its gate rings the tenants, so there is nobody to invite and nothing to set here. */
 function TheirGate() {
   const { t } = useWords()
-  const flat = useMe().homes.find((h) => h.status === 'active')?.label ?? ''
   return (
     <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
-      <Empty icon={Key} title={t(`The gate rings whoever lives in ${flat}`, `गेट की घंटी ${flat} में रहने वालों को जाती है`)} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
+      <Empty icon={Key} title={t('The gate rings your tenants', 'गेट की घंटी किरायेदार को जाती है')} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
         {t('You have let this flat, so its visitors, passes and parcels are with your tenants. Its bills, notices and votes still come to you.', 'आपका यह फ्लैट किराये पर है, इसलिए मेहमान, पास और पार्सल किरायेदार के पास हैं। बिल, सूचनाएं और वोट आपको ही मिलते रहेंगे।')}
       </Empty>
     </Page>
@@ -50,8 +49,10 @@ function TheirGate() {
 
 function MyGate() {
   const { t } = useWords()
+  // A child sees who comes. Answering, passes and rules are for the grown-ups, and the server says the same.
+  const grown = useMe().can('gate.approve')
   const [asks, setTab] = useParam('tab')
-  const tab: Tab = asks === 'passes' || asks === 'parcels' ? asks : 'visitors'
+  const tab: Tab = (asks === 'passes' && grown) || asks === 'parcels' ? asks : 'visitors'
   const [inviting, setInviting] = useParam('invite')
   // In the address, because the page about the flat says what the rules are and leads straight here.
   const [rules, setRules] = useParam('rules')
@@ -81,9 +82,13 @@ function MyGate() {
           ))}
         </Rows>
       )}
-      <Button size="l" full icon={Plus} onClick={() => setInvite(true)}>
-        {t('Invite someone', 'किसी को बुलाएं')}
-      </Button>
+      {grown ? (
+        <Button size="l" full icon={Plus} onClick={() => setInvite(true)}>
+          {t('Invite someone', 'किसी को बुलाएं')}
+        </Button>
+      ) : (
+        <p className="px-1 text-ink-2">{t('Here you see who comes to your flat. The grown-ups at home answer the gate and make the passes.', 'यहां दिखता है कि आपके फ्लैट में कौन आया। गेट पर जवाब देना और पास बनाना घर के बड़ों का काम है।')}</p>
+      )}
       <div className="space-y-4">
         <Segmented<Tab>
           label={t('Show', 'दिखाएं')}
@@ -91,7 +96,7 @@ function MyGate() {
           onChange={(v) => setTab(v === 'visitors' ? null : v)}
           options={[
             { value: 'visitors', label: t('Visitors', 'विज़िटर') },
-            { value: 'passes', label: t('Passes', 'पास'), count: passes.data?.filter((p) => p.live).length },
+            ...(grown ? [{ value: 'passes' as const, label: t('Passes', 'पास'), count: passes.data?.filter((p) => p.live).length }] : []),
             { value: 'parcels', label: t('Parcels', 'पार्सल'), count: held },
           ]}
         />
@@ -101,11 +106,11 @@ function MyGate() {
       </div>
       <Rows>
         <Row lead={<Tile icon={UsersThree} />} title={t('House help and drivers', 'घरेलू सहायक और ड्राइवर')} sub={t('Attendance, ratings, who is in', 'हाज़िरी, रेटिंग, कौन अंदर है')} to="/resident/helpers" />
-        <Row lead={<Tile icon={SlidersHorizontal} />} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('Ask me, let them in, or keep at the gate', 'पूछें, आने दें, या गेट पर रखें')} onClick={() => setRules('1')} chevron />
+        {grown && <Row lead={<Tile icon={SlidersHorizontal} />} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('Ask me, let them in, or keep at the gate', 'पूछें, आने दें, या गेट पर रखें')} onClick={() => setRules('1')} chevron />}
         <Row lead={<Tile icon={HouseLine} />} title={t('Family and vehicles', 'परिवार और गाड़ियां')} sub={t('Who the gate rings, and the cars it knows', 'घंटी किसे जाए, और गार्ड किस गाड़ी को पहचाने')} to="/resident/home" />
       </Rows>
-      <InviteSheet open={inviting !== null} onClose={() => setInvite(false)} />
-      <RulesSheet flat={rules} onClose={() => setRules(null)} />
+      {grown && <InviteSheet open={inviting !== null} onClose={() => setInvite(false)} />}
+      {grown && <RulesSheet flat={rules} onClose={() => setRules(null)} />}
     </Page>
   )
 }
@@ -154,6 +159,7 @@ const saysWho = (v: Visit, t: (en: string, hi: string) => string) => decidedLine
 function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => void }) {
   const api = useApi()
   const { t, day, time } = useWords()
+  const grown = useMe().can('gate.approve')
   const many = useLived().length > 1
   const [note, setNote] = useState('')
   const [ask, setAsk] = useState(false)
@@ -178,13 +184,13 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
               [t('Answer', 'जवाब'), saysWho(v, t)],
               [t('Vehicle', 'गाड़ी'), v.vehicleNo && fmtVehicle(v.vehicleNo)],
               [t('People', 'लोग'), v.people > 1 ? v.people : null],
-              [t('Flat', 'फ्लैट'), many && v.unit],
+              [t('Flat', 'फ्लैट'), many ? v.unit : null],
               [t('Gate', 'गेट'), t(v.gate, placeHi(v.gate))],
               [t('Guard', 'गार्ड'), v.guard],
               [t('Note', 'नोट'), v.note],
             ]}
           />
-          {v.flaggedAt ? <p className="rounded-control bg-bay-soft p-3.5 text-bay-text t-label">{t('You told us this visit was not yours.', 'आपने बताया कि यह आपका मेहमान नहीं था।')}</p> : <Button tone="slab" full icon={Flag} onClick={() => setAsk(true)}>{t('This was not for us', 'यह हमारे लिए नहीं था')}</Button>}
+          {v.flaggedAt ? <p className="rounded-control bg-bay-soft p-3.5 text-bay-text t-label">{t('You told us this visit was not yours.', 'आपने बताया कि यह आपका मेहमान नहीं था।')}</p> : grown && <Button tone="slab" full icon={Flag} onClick={() => setAsk(true)}>{t('This was not for us', 'यह हमारे लिए नहीं था')}</Button>}
         </div>
       </Sheet>
       <Confirm open={ask} onClose={() => setAsk(false)} title={t('Not your visitor?', 'आपका मेहमान नहीं?')} body={t('The supervisor will check who came and why your flat was named.', 'सुपरवाइज़र जांच करेंगे।')} yes={t('Report it', 'बताएं')} busy={flag.busy} onYes={() => void flag.run({ visitId: v.id, note })}>

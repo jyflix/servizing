@@ -26,6 +26,34 @@ const appName = (name: string | undefined): Plugin => {
 }
 
 /**
+ * The icons come in six weights, and the pages draw four. The other two would be a third of every icon that has to be fetched.
+ */
+const fourWeights = (): Plugin => ({
+  name: 'four-weights',
+  enforce: 'pre',
+  apply: 'build',
+  transform: {
+    filter: { id: /@phosphor-icons\/react\/dist\/defs\/|\.tsx$/ },
+    handler(code, id) {
+      if (id.endsWith('.tsx')) return /weight=(\{[^}]*)?["'](thin|light)\b/.test(code) ? this.error('Icons are drawn in regular, bold, fill or duotone. The build leaves the other weights out: see fourWeights in vite.config.ts.') : null
+      return { code: code.replace(/\[\s*"(thin|light)",[\s\S]*?\n {2}\],?/g, ''), map: null }
+    },
+  },
+})
+
+/** The logo in index.html is there to be seen at once, and a stylesheet in the head holds back everything until it has arrived. */
+const logoFirst = (): Plugin => ({
+  name: 'logo-first',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const [sheet] = /\s*<link rel="stylesheet"[^>]*>/.exec(html) ?? []
+      return sheet ? html.replace(sheet, '').replace('<div id="root">', () => `${sheet.trim()}\n    <div id="root">`) : html
+    },
+  },
+})
+
+/**
  * Two builds come out of this config:
  *  - `vite build`              the app, talking to the Node server over HTTP
  *  - `vite build --mode demo`  a static site with the whole backend running in the browser
@@ -38,7 +66,7 @@ export default defineConfig(({ mode }) => {
     envDir: at('.'),
     base: demo ? './' : '/',
     publicDir: at('./web/public'),
-    plugins: [react(), tailwindcss(), appName(loadEnv(mode, at('.'), 'VITE_').VITE_APP_NAME?.trim())],
+    plugins: [react(), tailwindcss(), fourWeights(), logoFirst(), appName(loadEnv(mode, at('.'), 'VITE_').VITE_APP_NAME?.trim())],
     resolve: {
       alias: {
         '@shared': at('./shared'),
@@ -65,8 +93,15 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 900,
       rolldownOptions: {
         input: { index: at('./web/index.html') },
-        // Static hosts limit how many files a site may have. The demo has the whole server to load anyway, so it gets one file for each area.
-        ...(demo ? { output: { codeSplitting: { groups: [{ name: 'icons', test: /@phosphor-icons/ }, { name: (id: string) => /web\/features\/(\w+)\//.exec(id)?.[1] ?? null }] } } } : {}),
+        output: {
+          codeSplitting: {
+            groups: demo
+              ? // Static hosts limit how many files a site may have. The demo has the whole server to load anyway, so it gets one file for each area.
+                [{ name: 'icons', test: /@phosphor-icons/ }, { name: (id: string) => /web\/features\/(\w+)\//.exec(id)?.[1] ?? null }]
+              : // Most of the first download is other people's code, which changes a few times a year. In a file of its own it stays on the phone when a new version comes.
+                [{ name: 'libraries', test: /node_modules\/(?!@phosphor-icons)/, tags: ['$initial'] }],
+          },
+        },
       },
     },
     test: {

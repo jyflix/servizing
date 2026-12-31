@@ -127,7 +127,7 @@ function HowMany({ value, onChange, max, min = 1, unit }: { value: number; onCha
 /** A part for a complaint goes through the complaint, so that it is on the flat's bill and in its story. */
 function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () => void }) {
   const api = useApi()
-  const { t, counted } = useUpkeepWords()
+  const { t, counted, place } = useUpkeepWords()
   const q = useQuery(api.tickets.board.queryOptions())
   const [going, setGoing] = useState<string | null>(null)
   const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: (r) => t(`${qty} ${x.unit} put down to complaint #${r.number}`, `${qty} ${counted(x.unit)} शिकायत #${r.number} में लिखा`), onDone })
@@ -147,7 +147,7 @@ function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () 
                       <span className="block font-[640] leading-snug">{j.title}</span>
                       <span className="block text-ink-2 t-small">#{j.number}{j.assignee && `, ${j.assignee.name}`}</span>
                     </span>
-                    {j.unit ? <Plate label={j.unit} size="s" /> : <span className="shrink-0 text-ink-2 t-small">{j.place}</span>}
+                    {j.unit ? <Plate label={j.unit} size="s" /> : <span className="shrink-0 text-ink-2 t-small">{place(j.place)}</span>}
                   </button>
                 </li>
               ))}

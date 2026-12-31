@@ -104,7 +104,7 @@ export async function follow(page: Page, title: string | RegExp): Promise<void> 
 
 /** The guard rings a flat about a delivery: what it is, who sent it, the tower, the window. */
 export async function ringFlat(guard: Page, flat: string, company: string): Promise<void> {
-  await guard.getByRole('button', { name: 'Delivery' }).click()
+  await guard.getByRole('button', { name: 'Delivery', exact: true }).click()
   await guard.getByRole('button', { name: company }).click()
   await guard.getByRole('tab', { name: flat.split('-')[0]!, exact: true }).click()
   await guard.getByRole('button', { name: new RegExp(`^${flat},`) }).click()

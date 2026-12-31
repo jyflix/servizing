@@ -6,6 +6,7 @@ import { schema } from '../db/client'
 import { mayOpenPaper } from '../modules/community'
 import { mayRead as mayReadTicket } from '../modules/tickets.view'
 import type { Ctx } from './context'
+import { notFound, SIGNED_OUT, UNCONFIRMED } from './refuse'
 import type { InSociety } from './trpc'
 
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
@@ -23,23 +24,24 @@ export function sniff(b: Uint8Array): string | null {
   return null
 }
 
-const say = (status: number, message: string) => Response.json({ message }, { status })
+const TOO_BIG = ['That file is too big. The limit is 4 MB.', 'फ़ाइल बहुत बड़ी है। 4 MB तक की फ़ाइल भेजें।'] as const
 
 export async function saveFile(ctx: Ctx, req: Request): Promise<Response> {
-  if (!ctx.me || !ctx.user) return say(401, 'Please sign in again.')
+  const no = (status: number, en: string, hi: string) => Response.json({ message: ctx.t(en, hi) }, { status })
+  if (!ctx.me || !ctx.user) return no(401, ...SIGNED_OUT)
   const url = new URL(req.url)
   const kind = url.searchParams.get('kind') as FileKind | null
-  if (!kind || !KINDS.includes(kind)) return say(400, 'Unknown kind of file.')
+  if (!kind || !KINDS.includes(kind)) return no(400, 'Unknown kind of file.', 'इस तरह की फ़ाइल यहां नहीं रखी जाती।')
   // Anybody can ask to join a flat. Until the office agrees, the only picture they may leave here is their own.
-  if (ctx.me.role === 'resident' && !ctx.me.unitIds.length && kind !== 'avatar') return say(403, 'The office has to confirm your flat first.')
+  if (ctx.me.role === 'resident' && !ctx.me.unitIds.length && kind !== 'avatar') return no(403, ...UNCONFIRMED)
   const declared = Number(req.headers.get('content-length') ?? 0)
-  if (declared > MAX_FILE_BYTES) return say(413, 'That file is too big. The limit is 4 MB.')
+  if (declared > MAX_FILE_BYTES) return no(413, ...TOO_BIG)
   const bytes = new Uint8Array(await req.arrayBuffer())
-  if (!bytes.length) return say(400, 'The file is empty.')
-  if (bytes.length > MAX_FILE_BYTES) return say(413, 'That file is too big. The limit is 4 MB.')
+  if (!bytes.length) return no(400, 'The file is empty.', 'फ़ाइल खाली है।')
+  if (bytes.length > MAX_FILE_BYTES) return no(413, ...TOO_BIG)
   const mime = sniff(bytes)
-  if (!mime) return say(415, 'Please use a JPG, PNG or WebP photo, or a PDF.')
-  if (mime === 'application/pdf' && kind !== 'document' && kind !== 'bill') return say(415, 'Please use a photo here.')
+  if (!mime) return no(415, 'Please use a JPG, PNG or WebP photo, or a PDF.', 'JPG, PNG या WebP फ़ोटो चुनें, या PDF।')
+  if (mime === 'application/pdf' && kind !== 'document' && kind !== 'bill') return no(415, 'Please use a photo here.', 'यहां फ़ोटो लगाएं।')
   const id = newId('fil')
   await ctx.db.insert(files).values({
     id,
@@ -56,9 +58,9 @@ export async function saveFile(ctx: Ctx, req: Request): Promise<Response> {
 }
 
 export async function readFile(ctx: Ctx, id: string): Promise<Response> {
-  if (!ctx.me || !ctx.user) return say(401, 'Please sign in again.')
+  if (!ctx.me || !ctx.user) return Response.json({ message: ctx.t(...SIGNED_OUT) }, { status: 401 })
   const [file] = /^[\w-]{3,60}$/.test(id) ? await ctx.db.select().from(files).where(eq(files.id, id)) : []
-  if (!file || !(await mayRead(ctx, file))) return say(404, 'We could not find that file.')
+  if (!file || !(await mayRead(ctx, file))) return Response.json({ message: ctx.t(...notFound('file').words) }, { status: 404 })
   return new Response(file.bytes as unknown as BodyInit, {
     headers: {
       'content-type': file.mime,
