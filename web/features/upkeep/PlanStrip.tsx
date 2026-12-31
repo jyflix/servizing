@@ -72,6 +72,8 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
   const marks = drawnOf(l.marks, days[0]!, days[days.length - 1]!)
   // On a phone a lift that is serviced once a month would mostly be an empty strip. Its next date is enough.
   const bare = !wide && !marks.length
+  // A day is narrower than a finger. Where the next mark is not right beside it, a mark can be touched next to it as well.
+  const loose = !wide && marks.every((m, i) => i === marks.length - 1 || daysBetween(m.to, marks[i + 1]!.day) >= 2)
   const tone = l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
   return (
     <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-55')}>
@@ -84,8 +86,8 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
         {!wide && <span className={cx('shrink-0 text-right t-label', tone)}>{next}</span>}
       </button>
       {!bare && (
-        <div role="cell" className={cx('relative', wide ? '' : 'mx-3 mb-2 h-9')} style={{ background: columns }}>
-          {marks.map((m) => <OneMark key={`${m.kind}${m.day}`} m={m} days={days} label={markWords(m, words)} />)}
+        <div role="cell" className={cx('relative', wide ? '' : 'mx-3 mb-1.5 h-11')} style={{ background: columns }}>
+          {marks.map((m) => <OneMark key={`${m.kind}${m.day}`} m={m} days={days} label={markWords(m, words)} loose={loose} />)}
         </div>
       )}
       {wide && <span role="cell" title={l.next ? date(l.next) : undefined} className={cx('self-center px-4 text-right t-label', tone)}>{next}</span>}
@@ -110,7 +112,7 @@ function markWords(m: Mark, { t, date, say, problem }: Words): string[] {
   return [date(m.day), what, ...(m.work?.problems.slice(0, 2).map(problem) ?? [])]
 }
 
-function OneMark({ m, days, label }: { m: Mark; days: string[]; label: string[] }) {
+function OneMark({ m, days, label, loose }: { m: Mark; days: string[]; label: string[]; loose: boolean }) {
   const base = useBase()
   const n = days.length
   const start = daysBetween(days[0]!, m.day)
@@ -132,7 +134,7 @@ function OneMark({ m, days, label }: { m: Mark; days: string[]; label: string[] 
   // Hundreds of finished checks are not hundreds of stops for the Tab key. What still has to be done is.
   const stop = m.kind === 'overdue' || m.kind === 'today' || m.kind === 'due' || m.wrong
   return (
-    <Link to={`${base}/upkeep/${m.work.id}`} viewTransition onClick={() => goto('push')} tabIndex={stop ? undefined : -1} aria-label={label.join(', ')} className="group absolute inset-y-0 grid place-items-center outline-none hover:z-10 focus-visible:z-10" style={style}>
+    <Link to={`${base}/upkeep/${m.work.id}`} viewTransition onClick={() => goto('push')} tabIndex={stop ? undefined : -1} aria-label={label.join(', ')} className={cx('group absolute inset-y-0 grid place-items-center outline-none hover:z-10 focus-visible:z-10', loose && 'before:absolute before:-inset-x-2.5 before:inset-y-0')} style={style}>
       {face}
       {tip}
     </Link>

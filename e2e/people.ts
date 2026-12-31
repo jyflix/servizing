@@ -76,6 +76,10 @@ export async function settled(page: Page): Promise<void> {
 /** A number no earlier run has used, for things that must be told apart when a test runs twice on the same data. */
 export const fresh = (): string => String(Date.now()).slice(-7)
 
+let calls = 0
+/** A mobile number nobody has. Sample numbers start with a 5, which no real one does. */
+export const newPhone = (): string => `5${String(Date.now() + calls++).slice(-9)}`
+
 /** Any picture will do. This one is part of the app. */
 const PICTURE = fileURLToPath(new URL('../web/public/icon-512.png', import.meta.url))
 

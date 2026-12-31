@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TREES, type TreeId } from '@shared/catalog'
-import { dayPart, istMinutes } from '@shared/time'
+import { dayPart, istMinutes, present } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
@@ -128,7 +128,7 @@ export function Skyline({ societies, onPick, selected, at, className, measure }:
 /** One society's buildings on their own, for a card or a preview while it is being set up. */
 export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow }: { towers: { name: string; floors: number; perFloor: number }[]; tree: TreeId; className?: string; at?: number; seed?: string; glow?: number }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
-  const now = at ?? Date.now()
+  const now = at ?? present()
   const light = lights[dayPart(now)]
   const ref = useRef<SVGSVGElement>(null)
   const [aspect, setAspect] = useState(2)

@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { ageBucket, allocate, lateInterest } from '@shared/billing'
 import { newId } from '@shared/ids'
 import type { Paise } from '@shared/money'
@@ -182,7 +182,8 @@ export const unpaidPart = (b: { outstandingPaise: Paise; lateOwedPaise: Paise })
  * `then` and have been paid since. The other open bills owe exactly what they say, so the database can add those up by itself.
  */
 export async function billsInArrears(db: Db, societyIds: readonly string[], today: string, then: string) {
-  const paidSince = db.select({ one: sql`1` }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), gt(payments.paidOn, then)))
+  // Looked up from the payments, so that only the last weeks are read and not every bill that was ever paid.
+  const paidSince = db.select({ id: allocations.invoiceId }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(inArray(payments.societyId, [...societyIds]), eq(payments.status, 'confirmed'), gt(payments.paidOn, then)))
   const bills = await db
     .select({
       id: invoices.id, societyId: invoices.societyId, unitId: invoices.unitId, period: invoices.period, dueOn: invoices.dueOn, totalPaise: invoices.totalPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
@@ -190,7 +191,7 @@ export async function billsInArrears(db: Db, societyIds: readonly string[], toda
     })
     .from(invoices)
     .innerJoin(societies, eq(societies.id, invoices.societyId))
-    .where(and(inArray(invoices.societyId, [...societyIds]), or(eq(invoices.status, 'part_paid'), and(eq(invoices.status, 'due'), lt(invoices.dueOn, today)), and(eq(invoices.status, 'paid'), lt(invoices.dueOn, then), exists(paidSince)))))
+    .where(and(inArray(invoices.societyId, [...societyIds]), or(eq(invoices.status, 'part_paid'), and(eq(invoices.status, 'due'), lt(invoices.dueOn, today)), and(eq(invoices.status, 'paid'), lt(invoices.dueOn, then), inArray(invoices.id, paidSince)))))
   return withMoney(db, bills)
 }
 

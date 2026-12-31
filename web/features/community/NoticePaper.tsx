@@ -1,7 +1,7 @@
 import { CalendarPlus, MapPin } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
-import { daysBetween, fmtDate, istDay } from '@shared/time'
+import { daysBetween, fmtDate, istDay, present } from '@shared/time'
 import { lights } from '@/art/light'
 import { Tree } from '@/art/parts'
 import { useSociety } from '@/app/me'
@@ -98,7 +98,7 @@ export function WhenWhere({ notice: n, still }: { notice: Pick<Notice, 'id' | 't
   if (!n.startsAt) return null
   const at = n.startsAt
   const near = Math.abs(daysBetween(istDay(), istDay(at))) < 2
-  const ahead = !still && at > new Date()
+  const ahead = !still && at.getTime() > present()
   const add = t('Add to my calendar', 'मेरे कैलेंडर में जोड़ें')
   const save = () => saveToCalendar({ id: n.id, title: n.title, startsAt: at, place: n.venue, detail: n.body })
   return (
@@ -153,7 +153,7 @@ export function NoticePaper({ notice: n, children, still, className }: { notice:
           </p>
           {n.ackAt && (
             <span className="shrink-0 pb-1 pr-1 text-right" aria-label={t(`You confirmed this ${onDay(day(n.ackAt))}`, `आपने ${onDayHi(day(n.ackAt))} पढ़कर पुष्टि की`)}>
-              <Stamp size="m" land={Date.now() - n.ackAt.getTime() < 4000}>{t('Read', 'पढ़ लिया')}</Stamp>
+              <Stamp size="m" land={present() - n.ackAt.getTime() < 4000}>{t('Read', 'पढ़ लिया')}</Stamp>
             </span>
           )}
         </footer>

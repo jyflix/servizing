@@ -2,6 +2,7 @@ import { CalendarPlus, ChatCircleText } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
+import { present } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
@@ -44,7 +45,7 @@ function Body({ visit: v, onClose }: { visit: Visit; onClose: () => void }) {
   const b = v.first
   const can = v.parts.filter((p) => p.canCancel)
   const note = noteParts(b.note, t)
-  const ahead = v.startsAt > new Date() && (b.status === 'confirmed' || b.status === 'pending')
+  const ahead = v.startsAt.getTime() > present() && (b.status === 'confirmed' || b.status === 'pending')
   return (
     <div className="space-y-5 pb-2">
       <Ticket visit={v} big dead={!ahead && b.status !== 'confirmed'} />

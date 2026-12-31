@@ -2,7 +2,7 @@ import { CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { plural } from '@shared/money'
-import { addDays, fmtDate, istDay } from '@shared/time'
+import { addDays, fmtDate, istDay, present } from '@shared/time'
 import { useAct, useApi, useApiClient } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -27,7 +27,7 @@ function useAhead(place: Place | null) {
       const found = new Map<string, Booking>()
       for (let from = 0; from <= place!.advanceDays; from += 31) {
         const { bookings } = await client.amenities.calendar.query({ from: addDays(today, from), to: addDays(today, from + 30), amenityId: place!.id })
-        for (const b of bookings) if (b.startsAt > new Date()) found.set(b.id, b)
+        for (const b of bookings) if (b.startsAt.getTime() > present()) found.set(b.id, b)
       }
       return [...found.values()]
     },

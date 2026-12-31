@@ -2,7 +2,7 @@ import { ArrowCounterClockwise, CalendarBlank, GearSix, Plus, Wrench } from '@ph
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { plural } from '@shared/money'
-import { addDays, fmtDayName, fmtTime, istDay, MINUTE, startOfDay } from '@shared/time'
+import { addDays, fmtDayName, fmtTime, istDay, MINUTE, present, startOfDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi } from '@/lib/api'
@@ -75,7 +75,7 @@ export function AmenityCalendar() {
                 <FromAfar places={list} day={day} />
               ) : wide ? (
                 <div className={cal.isPlaceholderData ? 'opacity-55 transition-opacity' : 'transition-opacity'}>
-                  <DayBoard places={list} bookings={bookings} day={day} picked={open} onPick={(b) => setByBooking(b.id)} onSlot={(place, there, from) => setThere({ place, list: there, from })} onEmpty={(place, at) => at > new Date() && setStart({ place, day, at })} menu={setsUp ? menu : undefined} />
+                  <DayBoard places={list} bookings={bookings} day={day} picked={open} onPick={(b) => setByBooking(b.id)} onSlot={(place, there, from) => setThere({ place, list: there, from })} onEmpty={(place, at) => at.getTime() > present() && setStart({ place, day, at })} menu={setsUp ? menu : undefined} />
                   <p className="mt-3 text-ink-3 t-small">Click an empty hour to book it for a flat. Yellow is waiting for an answer.</p>
                 </div>
               ) : (

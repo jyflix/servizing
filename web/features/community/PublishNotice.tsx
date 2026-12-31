@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useRef, useState } from 'react'
 import { plural } from '@shared/money'
-import { addDays, atTime, endOfDay, fmtWhen, istDay } from '@shared/time'
+import { addDays, atTime, endOfDay, fmtWhen, istDay, present } from '@shared/time'
 import { useMe, useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useStored, useWide } from '@/lib/hooks'
@@ -82,7 +82,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
   const tower = d.audience === 'staff' ? undefined : towers.data?.find((x) => x.id === d.towerId)
   const to = sentTo({ audience: d.audience, tower: tower?.name ?? null }, english)
   const blanks = blanksIn(`${d.title} ${d.body}`)
-  const missing = !d.title.trim() ? 'Give it a title' : !d.body.trim() ? 'Write the notice' : blanks.length ? `Fill in ${blanks[0]}` : dated && !startsAt ? 'Choose the day and time' : startsAt && startsAt <= new Date() ? 'That time has already passed' : null
+  const missing = !d.title.trim() ? 'Give it a title' : !d.body.trim() ? 'Write the notice' : blanks.length ? `Fill in ${blanks[0]}` : dated && !startsAt ? 'Choose the day and time' : startsAt && startsAt.getTime() <= present() ? 'That time has already passed' : null
 
   const notice = useMemo(
     (): Notice => ({

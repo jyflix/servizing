@@ -2,7 +2,7 @@ import { Car, Confetti, Copy, HandWaving, Moped, ShareNetwork, WhatsappLogo, Wre
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { CAB_COMPANIES, DELIVERY_COMPANIES, SERVICE_COMPANIES } from '@shared/catalog'
-import { addDays, atTime, fmtDayName, fmtTime, HOUR, istDay, istMinutes } from '@shared/time'
+import { addDays, atTime, fmtDayName, fmtTime, HOUR, istDay, istMinutes, present } from '@shared/time'
 import type { PassKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
 import { passFace } from '@/features/gate/words'
@@ -73,7 +73,7 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
   const late = istMinutes() > 21 * 60
 
   const span = (): [Date, Date] => {
-    const now = new Date()
+    const now = new Date(present())
     if (when === 'today') return [now, late ? new Date(now.getTime() + 6 * HOUR) : atTime(today, '23:59')]
     if (when === 'tomorrow') return [atTime(addDays(today, 1), '05:00'), atTime(addDays(today, 1), '23:59')]
     if (when === 'week') return [now, atTime(addDays(today, 7), '23:59')]

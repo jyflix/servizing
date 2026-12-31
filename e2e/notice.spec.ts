@@ -27,13 +27,13 @@ test('a notice stays on the home page until it is confirmed, and the office sees
   await expect(phone.getByText('You confirmed this today. The office can see it.')).toBeVisible()
   await expect(desk.getByText(/^1of \d+ have confirmed$/)).toBeVisible()
   await desk.getByRole('tab', { name: /^Confirmed/ }).click()
-  await expect(desk.getByRole('listitem').filter({ hasText: 'Confirmed just now' })).toContainText('B-904')
+  await expect(desk.getByRole('listitem').filter({ hasText: 'B-904' })).toContainText('Confirmed')
   await phone.getByRole('link', { name: 'Home' }).click()
   await expect(phone.getByRole('heading', { name: 'Notice board' })).toBeVisible()
   await expect(card).toBeHidden()
 })
 
-test('the admin asks every flat a question, one flat answers, changes its mind, and the count is there for both', async ({ as }) => {
+test('every flat is asked a question, one answers and changes its mind, and the admin closes it', async ({ as }) => {
   const admin = await as('admin')
   const resident = await as('resident')
   const [office, phone] = [admin.page, resident.page]

@@ -50,6 +50,9 @@ describe('signing in with a code', () => {
     const api = await anyone()
     for (let i = 0; i < 6; i++) await api.auth.requestCode({ phone: '9811100002' })
     expect(await message(api.auth.requestCode({ phone: '9811100002' }))).toContain('Too many codes')
+    // Asked for in the same moment it is still six: each one is a text message that somebody gets and somebody pays for.
+    const atOnce = await Promise.all(Array.from({ length: 20 }, () => api.auth.requestCode({ phone: '9811100034' }).then(() => 'sent', (e: Error) => e.message)))
+    expect(atOnce.filter((a) => a === 'sent')).toHaveLength(6)
   })
   it('never shows a code in production, and says so when texting is not set up', async () => {
     w.platform.revealCodes = false
@@ -176,13 +179,18 @@ describe('joining links', () => {
     const admin = await w.person('admin', soc.id)
     const first = await admin.api.team.invite({ name: 'Raju Kumar', phone: '9811100032', role: 'guard' })
     const api = await anyone()
-    const stranger = await w.as((await api.auth.acceptInvite({ token: first.token! })).token)
+    const theirs = (await api.auth.acceptInvite({ token: first.token! })).token!
+    const stranger = await w.as(theirs)
     await stranger.auth.setPin({ pin: '4826' })
     await stranger.me.subscribePush({ endpoint: 'https://push.example/stranger', p256dh: 'k', auth: 'a' })
     const second = await admin.api.team.reinvite({ id: first.id })
     expect((await stranger.me.get()).active!.role).toBe('guard')
+    const screen = (await createApp(w.services).request('http://test/api/live', { headers: { authorization: `Bearer ${theirs}` } })).body!.getReader()
     const raju = await w.as((await api.auth.acceptInvite({ token: second.token })).token)
     expect(await message(stranger.gate.board())).toBe('Please sign in again.')
+    // The screen they had open falls silent now, and not at the next look in two minutes.
+    let over = false
+    while (!over) ({ done: over } = await screen.read())
     // Nor does their phone go on ringing with what happens here.
     await raju.me.subscribePush({ endpoint: 'https://push.example/raju', p256dh: 'k', auth: 'a' })
     await admin.api.care.raiseSos({ kind: 'fire' })
@@ -345,6 +353,8 @@ describe('over HTTP', () => {
     expect([far.status, await far.text()]).toEqual([400, expect.stringContaining('Check the date.')])
     // A cookie that is not ours is no session, and no reason to fall over.
     expect((await app.request('http://test/api/trpc/auth.status', { headers: { cookie: 'chowk_session=%E0%A4%A' } })).status).toBe(200)
+    // More calls in one address than any page of ours makes.
+    expect((await app.request(`http://test/api/trpc/${Array(21).fill('auth.status').join(',')}?batch=1`)).status).toBe(400)
     for (const id of ['a%00b', '..%2f..%2fetc', '%E0%A4%A']) expect((await app.request(`http://test/api/files/${id}`, { headers })).status, id).toBe(404)
   })
   it('streams only what the listener may see', async () => {

@@ -1,4 +1,4 @@
-import { expect, ringFlat, test } from './people'
+import { expect, newPhone, ringFlat, test } from './people'
 
 test('a new family asks for its flat, is let in by the office, answers its first ring, and is gone when it has moved out', async ({ as, stranger }) => {
   const helpdesk = await as('helpdesk')
@@ -12,8 +12,7 @@ test('a new family asks for its flat, is let in by the office, answers its first
   await helpdesk.open('/desk/requests')
 
   await phone.goto('/login')
-  // Sample numbers start with a 5, which no real one does.
-  await phone.getByLabel('Mobile number').fill(`5${String(Date.now()).slice(-9)}`)
+  await phone.getByLabel('Mobile number').fill(newPhone())
   await phone.getByRole('button', { name: 'Send me a code' }).click()
   await phone.getByRole('button', { name: /Your code is \d{6}/ }).click()
   await phone.getByRole('searchbox', { name: 'Society name' }).fill('Gulmohar')

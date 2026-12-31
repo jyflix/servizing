@@ -1,7 +1,7 @@
 import { CalendarBlank } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { plural } from '@shared/money'
-import { fmtTime } from '@shared/time'
+import { fmtTime, present } from '@shared/time'
 import { Plan } from '@/art/Plans'
 import { Empty, SkeletonRows } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
@@ -14,7 +14,7 @@ import type { Booking, Place } from './words'
 export function DayAgenda({ places, bookings, today, loading, onPick, menu }: { places: Place[]; bookings: Booking[]; today: boolean; loading: boolean; onPick: (b: Booking) => void; menu?: (a: Place) => MenuItem[] }) {
   const [all, setAll] = useState(false)
   // What is over today is folded away: the question is always what comes next. On a day gone by, all of it is the answer.
-  const now = Date.now()
+  const now = present()
   const over = today && !all ? bookings.filter((b) => b.endsAt.getTime() <= now) : []
   const shown = bookings.filter((b) => !over.includes(b))
   return (

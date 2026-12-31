@@ -1,4 +1,5 @@
 import { HandPalm, PencilSimple, PhoneCall, Prohibit, SignIn, SignOut } from '@phosphor-icons/react'
+import { present } from '@shared/time'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +32,7 @@ export function AtCounter({ person: p, gate, onBack, onDone, onChanged }: { pers
   const [stop, setStop] = useState(false)
   const [edit, setEdit] = useState(false)
   const done = (out: boolean, at: Date) => onDone({ name: p.name, photoId: p.photoId, out, at, flats: p.flats })
-  const checkIn = useAct(api.helpers.checkIn.mutationOptions(), { touch: ['helpers'], feel: 'yes', onDone: (r) => done(false, r.inAt ?? new Date()) })
+  const checkIn = useAct(api.helpers.checkIn.mutationOptions(), { touch: ['helpers'], feel: 'yes', onDone: (r) => done(false, r.inAt ?? new Date(present())) })
   const checkOut = useAct(api.helpers.checkOut.mutationOptions(), { touch: ['helpers'], feel: 'yes', onDone: (r) => done(true, r.outAt) })
   const save = useAct(api.helpers.save.mutationOptions(), { touch: ['helpers'], done: t('Photo saved', 'फ़ोटो सेव हो गई') })
   const now = where(p)

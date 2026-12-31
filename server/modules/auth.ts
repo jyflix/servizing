@@ -28,13 +28,20 @@ const EASY_PIN = 'Choose a PIN that is harder to guess. Years, pairs and digits 
 /** Sends a six-digit code to a number. Shows it on screen instead only in the demo and while developing. */
 async function sendCode({ db, platform }: Ctx, phone: string): Promise<{ sent: boolean; shown: string | null }> {
   const now = platform.now()
-  const [recent] = await db
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(loginCodes)
-    .where(and(eq(loginCodes.phone, phone), gt(loginCodes.createdAt, new Date(now.getTime() - 60 * MINUTE))))
-  if ((recent?.n ?? 0) >= CODES_PER_HOUR) throw refuse('Too many codes for this number. Try again in an hour, or sign in with your PIN.')
   const code = numericCode(6)
-  await db.insert(loginCodes).values({ id: newId('otp'), phone, codeHash: await sha256(`${phone}:${code}`), expiresAt: new Date(now.getTime() + CODE_MINUTES * MINUTE), createdAt: now })
+  const codeHash = await sha256(`${phone}:${code}`)
+  const made = await db.transaction(async (tx) => {
+    // One at a time for each number: thirty asked for in the same moment would otherwise all find room for one more.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`code:${phone}`}, 0))`)
+    const [recent] = await tx
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(loginCodes)
+      .where(and(eq(loginCodes.phone, phone), gt(loginCodes.createdAt, new Date(now.getTime() - 60 * MINUTE))))
+    if ((recent?.n ?? 0) >= CODES_PER_HOUR) return false
+    await tx.insert(loginCodes).values({ id: newId('otp'), phone, codeHash, expiresAt: new Date(now.getTime() + CODE_MINUTES * MINUTE), createdAt: now })
+    return true
+  })
+  if (!made) throw refuse('Too many codes for this number. Try again in an hour, or sign in with your PIN.')
   const isDemoNumber = phone.startsWith('5')
   if (platform.sendSms && !isDemoNumber) {
     try {
@@ -159,6 +166,8 @@ export const authRouter = router({
       if (opened.length) await ctx.db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, found.userId))
     }
     const [seat] = await ctx.db.select({ orgId: memberships.orgId, societyId: memberships.societyId }).from(memberships).where(eq(memberships.id, found.membershipId))
+    // Whoever is still listening on a session that has just ended stops hearing anything now, not at the next look.
+    touch(ctx, seat!.orgId, null, ['me'], { userIds: [found.userId] })
     // Until now the office saw them as not joined yet.
     touch(ctx, seat!.orgId, seat!.societyId, ['team', 'people', 'org'], { roles: ['supervisor', 'helpdesk', 'admin', 'hq'] })
     return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }

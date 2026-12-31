@@ -1,7 +1,7 @@
 import { Plus, X } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { plural } from '@shared/money'
-import { addDays, atTime, fmtWhen, istDay } from '@shared/time'
+import { addDays, atTime, fmtWhen, istDay, present } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { Button, IconButton } from '@/ui/Button'
 import { Chips, Choice, Field, Input, Textarea } from '@/ui/Form'
@@ -40,7 +40,7 @@ function Form({ onDone }: { onDone: () => void }) {
   const clean = answers.map((a) => a.trim()).filter(Boolean)
   const closesAt = until === 'pick' ? (day && time ? atTime(day, time) : null) : atTime(addDays(istDay(), Number(until)), '20:00')
   const twins = new Set(clean.map((a) => a.toLowerCase())).size !== clean.length
-  const missing = !question.trim() ? 'Write the question' : clean.length < 2 ? 'Give at least two answers' : twins ? 'Two answers are the same' : !closesAt || closesAt <= new Date() ? 'Choose when it closes' : null
+  const missing = !question.trim() ? 'Write the question' : clean.length < 2 ? 'Give at least two answers' : twins ? 'Two answers are the same' : !closesAt || closesAt.getTime() <= present() ? 'Choose when it closes' : null
   const change = (i: number, text: string) => set({ answers: answers.map((a, k) => (k === i ? text : a)) })
   return (
     <div className="space-y-6 pb-2">

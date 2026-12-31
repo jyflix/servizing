@@ -1,6 +1,6 @@
 import { Bank, Certificate, ClipboardText, Confetti, Files, Megaphone, NotePencil, Scroll, UsersThree, Warning, Wrench, type Icon } from '@phosphor-icons/react'
 import { rupees } from '@shared/money'
-import { addDays, fmtDate, fmtMonth, fmtWeekday, fmtWhen, istDay, istMinutes, istWeekday, MINUTE, minutesOf } from '@shared/time'
+import { addDays, fmtDate, fmtMonth, fmtWeekday, fmtWhen, istDay, istMinutes, istWeekday, MINUTE, minutesOf, present } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import type { Out } from '@/lib/api'
@@ -123,7 +123,7 @@ export function useSpan() {
 
 /** The day to open a place on: today, or tomorrow once the last time of today has begun. */
 export function firstDay(a: Pick<Place, 'opensAt' | 'closesAt' | 'slotMinutes' | 'advanceDays'>): string {
-  const now = Date.now()
+  const now = present()
   const opens = minutesOf(a.opensAt)
   const closes = a.closesAt === '23:59' ? 24 * 60 : minutesOf(a.closesAt)
   const open = closes > opens ? closes - opens : closes + 24 * 60 - opens

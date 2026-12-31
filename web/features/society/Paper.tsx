@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { categoryOf } from '@shared/catalog'
 import { count } from '@shared/money'
-import { fmtDate, fmtTime } from '@shared/time'
+import { fmtDate, fmtTime, present } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useWords } from '@/lib/i18n'
 import { Bars, Columns, Lines, series, Split } from '@/ui/charts'
@@ -49,7 +49,7 @@ export function Paper({ desk, gate, period }: { desk: { now: DeskReport; before?
 function Sheet({ title, finding, figures, period, children }: { title: string; finding: Finding; figures: Figure[]; period: Period; children: ReactNode }) {
   const society = useSociety()
   const { t, lang } = useWords()
-  const now = new Date()
+  const now = new Date(present())
   return (
     <section className="sheet">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '6mm', borderBottom: '0.7mm solid #1d3ba8', paddingBottom: '3mm' }}>

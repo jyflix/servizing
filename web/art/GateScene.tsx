@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useId } from 'react'
-import { dayPart, istMinutes } from '@shared/time'
+import { dayPart, istMinutes, present } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { spring } from '@/motion/tokens'
 import { lights, shade } from './light'
@@ -15,7 +15,7 @@ const GROUND = 262
 /**
  * The gate, seen from inside. The arm across the front is the answer: it lifts when someone is let in and stays down when not.
  */
-export function GateScene({ kind, state, at = Date.now(), className, company }: { kind: VisitKind; state: GateState; at?: number; className?: string; company?: string }) {
+export function GateScene({ kind, state, at = present(), className, company }: { kind: VisitKind; state: GateState; at?: number; className?: string; company?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const light = lights[dayPart(at)]
   const lamp = { waiting: '#ffc430', allowed: '#4be08a', refused: '#ff5a43', quiet: '#ff5a43' }[state]

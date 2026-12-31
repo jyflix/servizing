@@ -1,7 +1,7 @@
 import { Check, Info } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
-import { istMinutes, MINUTE } from '@shared/time'
+import { istMinutes, MINUTE, present } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -15,7 +15,7 @@ const parts = [
 ] as const
 
 const startOf = (s: Slot) => s.startsAt.getTime()
-const isOver = (s: Slot) => startOf(s) <= Date.now()
+const isOver = (s: Slot) => startOf(s) <= present()
 /** Whole minutes from the first time picked to the end of the last. */
 export const lengthOf = (slots: readonly Slot[]): number => (slots.length ? Math.round((slots.at(-1)!.endsAt.getTime() - startOf(slots[0]!)) / MINUTE) : 0)
 
