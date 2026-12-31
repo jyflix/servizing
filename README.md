@@ -45,7 +45,12 @@ A resident can also be on the committee, which adds oversight of money, complain
 cp .env.example .env
 ```
 
-Set `APP_URL` to the address people will use and `DB_PASSWORD` to a password of your own, then:
+Open `.env` and set three lines:
+
+- `APP_URL`: the address people will use, such as `https://society.example.com`
+- `DB_PASSWORD`: a password of your own
+- `COMPOSE_PROFILES=https`: adds https, with a certificate that is fetched and renewed by itself. The address must lead to this machine already, and
+  ports 80 and 443 must be open. Leave this line out when a proxy of yours does https.
 
 ```bash
 docker compose up -d
@@ -71,7 +76,9 @@ DATABASE_URL=postgres://user:password@localhost:5432/society APP_URL=https://soc
 ```
 
 Put it behind a proxy that provides https (nginx, Caddy, or your hosting platform). Phones allow gate alerts, the camera and location only on https.
-Set `TRUST_PROXY=1` when there is one proxy in front. You can run several copies against one database: they keep each other's screens live.
+Set `TRUST_PROXY=1` when there is one proxy in front. With nginx, turn on `http2`, pass on the address people typed (`proxy_set_header Host $host;`) and the
+caller (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), and let a quiet line stay open (`proxy_read_timeout 1h;`). You can run several copies
+against one database: they keep each other's screens live.
 
 ### Settings worth knowing
 
@@ -82,9 +89,25 @@ Every setting is explained in [.env.example](.env.example). The ones that matter
 - **Gate alerts on phones** need no setting. The server makes its own keys on the first start and keeps them in the database.
 - **The name.** Set `APP_NAME` and `VITE_APP_NAME` and build again. Colours are in `web/styles/app.css`, icons come from `node scripts/make-icons.mjs`.
 
-### Back up
+### Back up, restore, update
 
-Back up the PostgreSQL database. Everything is in it, photos and documents included.
+Everything is in the PostgreSQL database, photos and documents included. With Docker, this writes it all into one file:
+
+```bash
+docker compose exec -T db pg_dump -U society -Fc society > society.dump
+```
+
+And this puts it back, over whatever is there. Stop the app first (`docker compose stop app`), and start it again afterwards (`docker compose start app`):
+
+```bash
+docker compose exec -T db pg_restore -U society -d society --clean --if-exists < society.dump
+```
+
+To update, get the new version and build again. The app changes its tables by itself when it starts:
+
+```bash
+git pull && docker compose up -d --build
+```
 
 ## Work on it
 

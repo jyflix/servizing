@@ -1,5 +1,5 @@
-# The app with its own PostgreSQL.
-#   cp .env.example .env      then set APP_URL, DB_PASSWORD and anything else you need
+# The app with its own PostgreSQL, and https if you ask for it.
+#   cp .env.example .env      then set APP_URL, DB_PASSWORD, COMPOSE_PROFILES=https and anything else you need
 #   docker compose up -d
 #   docker compose logs app   shows the setup key on the first start
 # To try it with sample societies instead: DEMO=1 docker compose up
@@ -10,8 +10,9 @@ services:
       args:
         VITE_APP_NAME: ${VITE_APP_NAME:-}
     restart: unless-stopped
+    # With https below in front of it, only this machine can reach the app without it.
     ports:
-      - "${PORT:-8787}:8787"
+      - "${COMPOSE_PROFILES:+127.0.0.1:}${PORT:-8787}:8787"
     env_file:
       - path: .env
         required: false
@@ -19,6 +20,7 @@ services:
       PORT: 8787
       DATABASE_URL: postgres://society:${DB_PASSWORD:-society}@db:5432/society
       DEMO: ${DEMO:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-${COMPOSE_PROFILES:+1}}
     depends_on:
       db:
         condition: service_healthy
@@ -38,5 +40,23 @@ services:
       timeout: 3s
       retries: 20
 
+  # Starts only with COMPOSE_PROFILES=https in .env. Caddy fetches the certificate for the address in APP_URL and renews it. The
+  # address must lead to this machine already, and ports 80 and 443 must be open.
+  https:
+    profiles: [https]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${APP_URL:-https://localhost}", "--to", "app:8787"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - certificates:/data
+    depends_on:
+      app:
+        condition: service_healthy
+
 volumes:
   db:
+  certificates:
