@@ -29,6 +29,8 @@ export interface Person {
   signedOut: () => void
   /** The next change of this name reaches the server, and its answer never comes back. Resolves once that has happened. */
   loseAnswer: (name: string) => Promise<() => Promise<void>>
+  /** Takes this phone's signal away, or gives it back. What its browser notes about that is no trouble. */
+  signal: (on: boolean) => Promise<void>
 }
 
 /** Things a browser reports that are not faults of ours. */
@@ -54,8 +56,9 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
   const page = await context.newPage()
   const trouble: string[] = []
   let nobody = who === 'stranger'
+  let dead = false
   const note = (text: string) => {
-    if (!HARMLESS.some((h) => h.test(text)) && !(nobody && NOBODY.test(text))) trouble.push(text)
+    if (!HARMLESS.some((h) => h.test(text)) && !(nobody && NOBODY.test(text)) && !(dead && /net::/.test(text))) trouble.push(text)
   }
   page.on('pageerror', (e) => note(`crash: ${e.message}`))
   page.on('console', (m) => m.type() === 'error' && note(`console: ${m.text()}`))
@@ -87,7 +90,12 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
       trouble.splice(no(), 1)
     }
   }
-  return { who, page, context, trouble, call, read, open, refused, signedOut, loseAnswer }
+  const signal = async (on: boolean) => {
+    dead = true
+    await context.setOffline(!on)
+    if (on) setTimeout(() => (dead = false), 500)
+  }
+  return { who, page, context, trouble, call, read, open, refused, signedOut, loseAnswer, signal }
 }
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */

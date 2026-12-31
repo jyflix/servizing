@@ -1,28 +1,26 @@
 import { Check, PhoneCall, ShieldCheck, WifiSlash, X } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { TRPCClientError } from '@trpc/client'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SOS_KINDS, type SosKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
 import { useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useAssistedClick, useNow } from '@/lib/hooks'
-import { useWords } from '@/lib/i18n'
+import { sayHere, useWords } from '@/lib/i18n'
 import { refresh } from '@/lib/refresh'
 import { sound } from '@/lib/sound'
+import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Spinner } from '@/ui/Button'
 import { BackButton } from '@/ui/Page'
+import { callForHelp, stopCalling, useCall } from './calling'
 import { clock, numberHi, sosFace } from './words'
 
 type Alert = Out['care']['mySos']['open'][number]
 const HOLD_MS = 900
 const UNDO_SECONDS = 5
-/** An alert that has had no answer for this long may not have got through. In a lift the phone can go on hoping for a minute. */
-const PATIENCE_MS = 6000
-const AGAIN_MS = 5000
 
 /**
  * Press and hold, then five seconds to change your mind. Nothing to choose and nothing to type first: the kind of help can be
@@ -38,40 +36,40 @@ export function SosPage({ back }: { back: string }) {
   const resident = me.active.role === 'resident' && !me.waiting
   const mine = useQuery(api.care.mySos.queryOptions(undefined, { staleTime: 0, refetchInterval: 15_000 }))
   const [counting, setCounting] = useState(false)
-  const [sending, setSending] = useState(false)
-  /** The alert did not get out of this phone. Kept until it does, or until help is no longer wanted. */
-  const [stuck, setStuck] = useState<{ kind: SosKind; why: string } | null>(null)
-  const open = mine.data?.open.find((a) => a.mine) ?? mine.data?.open[0]
-  const { refetch } = mine
-  // Sent again it is still one alert: the server knows who is already waiting for help.
-  const send = useCallback(async (kind: SosKind) => {
-    setSending(true)
-    try {
-      await Promise.race([client.care.raiseSos.mutate({ kind }), new Promise<never>((_, no) => setTimeout(() => no(new Error('')), PATIENCE_MS))])
-      haptic('yes')
-      await refetch()
-      setStuck(null)
-      refresh(cache, ['care'])
-    } catch (e) {
-      haptic('warn')
-      // What the server itself says is worth reading. A line that is dead needs no more words than that.
-      setStuck({ kind, why: e instanceof TRPCClientError && e.data ? e.message : '' })
-    }
+  const call = useCall()
+  // One's own comes first, also before what somebody else at home has raised: that one says nothing about this one.
+  const own = mine.data?.open.find((a) => a.mine)
+  const sent = own ?? (call || counting ? undefined : mine.data?.open[0])
+  const send = (kind: SosKind) => {
     setCounting(false)
-    setSending(false)
-  }, [client, cache, refetch])
+    callForHelp(kind, {
+      raise: (k, tap) => client.care.raiseSos.mutate({ kind: k }, { context: { tap } }),
+      arrived: (alert) => {
+        // From the answer itself, so that it stands here even if the line is dead again before anything else can be asked.
+        cache.setQueryData(api.care.mySos.queryKey(), (old) => ({ now: old?.now ?? alert.createdAt, ended: old?.ended ?? null, open: [alert, ...(old?.open ?? []).filter((a) => a.id !== alert.id)] }))
+        refresh(cache, ['care'])
+        if (!location.pathname.endsWith('/sos')) toast(sayHere('Help has been called', 'मदद बुला ली गई है'), { tone: 'good' })
+      },
+    })
+  }
+  const dropped = useRef(false)
+  dropped.current = counting
+  useEffect(() => () => {
+    if (dropped.current) toast(sayHere('SOS was not sent. You left the page before the end.', 'SOS नहीं भेजा गया। आप पेज से पहले ही निकल गए।'), { tone: 'bad' })
+  }, [])
   return (
-    <div className="scheme-dark -mb-[calc(var(--tabbar)+0.5rem)] flex min-h-dvh flex-col bg-[#7c1509] pb-[var(--tabbar)] text-white min-[900px]:-mb-10 min-[900px]:pb-0">
+    // Without a signal the bar that says so stands above this page, and the last button still has to be in sight.
+    <div className={cx('scheme-dark -mb-[calc(var(--tabbar)+0.5rem)] flex flex-col bg-[#7c1509] pb-[var(--tabbar)] text-white min-[900px]:-mb-10 min-[900px]:min-h-dvh min-[900px]:pb-0', call?.failed ? 'min-h-[calc(100dvh-2.25rem)]' : 'min-h-dvh')}>
       <header className="flex items-center gap-1 px-4 pt-[calc(0.75rem+var(--safe-top))]">
-        {!counting && !stuck && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
+        {!counting && (!call || call.failed) && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
       </header>
       <AnimatePresence mode="wait" initial={false}>
-        {open ? (
-          <Sent key="sent" alert={open} />
-        ) : stuck ? (
-          <NotSent key="stuck" why={stuck.why} sending={sending} onAgain={() => void send(stuck.kind)} onStop={() => setStuck(null)} />
-        ) : counting ? (
-          <Counting key="count" busy={sending} onCancel={() => setCounting(false)} onSend={(kind) => void send(kind)} />
+        {sent ? (
+          <Sent key="sent" alert={sent} />
+        ) : call?.failed ? (
+          <NotSent key="stuck" why={call.failed.why} onStop={stopCalling} />
+        ) : call || counting ? (
+          <Counting key="count" calling={call !== null} onCancel={() => setCounting(false)} onSend={send} />
         ) : (
           <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center justify-between px-6 pb-8 text-center">
             <div>
@@ -134,15 +132,15 @@ function HoldButton({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Counting({ onCancel, onSend, busy }: { onCancel: () => void; onSend: (kind: SosKind) => void; busy: boolean }) {
+function Counting({ onCancel, onSend, calling }: { onCancel: () => void; onSend: (kind: SosKind) => void; /** The seconds are over, and it is on its way. */ calling: boolean }) {
   const { t } = useWords()
-  const [left, setLeft] = useState(UNDO_SECONDS)
+  const [left, setLeft] = useState(calling ? 0 : UNDO_SECONDS)
   const [kind, setKind] = useState<SosKind>('other')
-  const latest = useRef({ kind, onSend })
-  latest.current = { kind, onSend }
+  const latest = useRef({ kind, onSend, calling })
+  latest.current = { kind, onSend, calling }
   useEffect(() => {
     if (left === 0) {
-      latest.current.onSend(latest.current.kind)
+      if (!latest.current.calling) latest.current.onSend(latest.current.kind)
       return
     }
     sound.bell()
@@ -171,7 +169,7 @@ function Counting({ onCancel, onSend, busy }: { onCancel: () => void; onSend: (k
           })}
         </div>
       </div>
-      <button type="button" disabled={busy || left === 0} onClick={onCancel} className="flex min-h-20 w-full max-w-md items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[760] text-[#14201a] active:scale-[0.985] disabled:opacity-60">
+      <button type="button" disabled={calling || left === 0} onClick={onCancel} className="flex min-h-20 w-full max-w-md items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[760] text-[#14201a] active:scale-[0.985] disabled:opacity-60">
         <X size={30} weight="bold" aria-hidden />
         {t('Cancel', 'रद्द करें')}
       </button>
@@ -181,22 +179,10 @@ function Counting({ onCancel, onSend, busy }: { onCancel: () => void; onSend: (k
 
 /**
  * No signal, and somebody needs help. The one thing that must not happen is that they wait for people who know nothing about it, so
- * this says so first, puts the numbers that need no internet under the thumb, and keeps trying meanwhile.
+ * this says so first and puts the numbers that need no internet under the thumb. The phone keeps trying meanwhile, see `calling.ts`.
  */
-function NotSent({ why, sending, onAgain, onStop }: { why: string; sending: boolean; onAgain: () => void; onStop: () => void }) {
+function NotSent({ why, onStop }: { why: string; onStop: () => void }) {
   const { t } = useWords()
-  const again = useRef(onAgain)
-  again.current = onAgain
-  useEffect(() => {
-    if (sending) return
-    const timer = setTimeout(() => again.current(), AGAIN_MS)
-    const back = () => again.current()
-    window.addEventListener('online', back)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('online', back)
-    }
-  }, [sending])
   return (
     <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-5 px-6 pb-6 pt-1 text-center">
       <div className="flex flex-col items-center" role="alert">

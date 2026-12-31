@@ -97,6 +97,7 @@ function Gatekeeper() {
         <LangProvider lang={lang}>
           <LiveProvider who={m.active.id}>
             {/^\/(resident\/)?sos$/.test(pathname) ? <SosPage back="/" /> : <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} />}
+            <SosAlarm />
           </LiveProvider>
         </LangProvider>
       </MeProvider>

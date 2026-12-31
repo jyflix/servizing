@@ -1,12 +1,14 @@
-import { PersonSimpleRun, PhoneCall } from '@phosphor-icons/react'
+import { CaretRight, PersonSimpleRun, PhoneCall, WifiSlash } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { roleInfo } from '@shared/roles'
+import { SOS_OUTCOMES } from '@shared/visits'
+import { stopCalling, useCall } from '@/features/care/calling'
 import { clock, sosFace } from '@/features/care/words'
 import { floorWords } from '@/features/people/words'
-import { SOS_OUTCOMES } from '@shared/visits'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -37,17 +39,29 @@ export function SosAlarm() {
   const [quiet, setQuiet] = useState<string[]>([])
   const alerts: Alert[] = responds ? (active.data?.alerts ?? []) : family ? (home.data?.open.filter((a) => !a.mine) ?? []) : []
   const here = pathname.endsWith('/sos')
+  // A call for help that has not got through goes on from any page, and every page says so.
+  const call = useCall()
+  const mine = useQuery(api.care.mySos.queryOptions(undefined, { enabled: call !== null, staleTime: 0, refetchInterval: 5_000 }))
+  const known = call !== null && Boolean(mine.data?.open.some((a) => a.mine))
+  useEffect(() => {
+    if (known) stopCalling()
+  }, [known])
+  const stuck = !here && call?.failed
   const loud = here ? undefined : alerts.find((a) => a.status === 'active' && !quiet.includes(a.id))
   const calm = here || loud ? [] : alerts.slice(0, 2)
+  const strips = calm.length + (stuck ? 1 : 0)
   // The strip sits above the page and pushes it down, so it never covers a button someone needs.
   useEffect(() => {
-    document.documentElement.style.setProperty('--strip', calm.length ? `calc(${calm.length * 3.75}rem + 0.5rem)` : '0px')
-  }, [calm.length])
+    document.documentElement.style.setProperty('--strip', strips ? `calc(${strips * 3.75}rem + 0.5rem)` : '0px')
+  }, [strips])
   return createPortal(
     <>
       <AnimatePresence>{loud && <Alarm key={loud.id} alert={loud} responds={responds} onQuiet={() => setQuiet((q) => [...q, loud.id])} />}</AnimatePresence>
       <div className="fixed inset-x-0 top-0 z-40 pt-[var(--safe-top)]">
-        <AnimatePresence>{calm.map((a) => <Strip key={a.id} alert={a} responds={responds} />)}</AnimatePresence>
+        <AnimatePresence>
+          {stuck && <Unheard key="mine" to={`${roleInfo[me.active.role].home}/sos`} />}
+          {calm.map((a) => <Strip key={a.id} alert={a} responds={responds} />)}
+        </AnimatePresence>
       </div>
     </>,
     document.body,
@@ -106,6 +120,23 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
 
 /** Pressed by mistake is a button of its own. */
 const outcomes = SOS_OUTCOMES.slice(0, 4)
+
+/** Nobody knows yet that this person needs help. The way back to the numbers to call has to stay in sight. */
+function Unheard({ to }: { to: string }) {
+  const { t } = useWords()
+  return (
+    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className="bg-[#c22e1d] text-white" role="alert">
+      <Link to={to} className="flex h-[3.75rem] items-center gap-3 px-4">
+        <WifiSlash size={26} weight="bold" className="shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-[700]">{t('SOS: nobody has been told yet', 'SOS: अभी किसी को खबर नहीं गई')}</span>
+          <span className="block truncate t-small opacity-85">{t('Still trying. Tap for numbers to call.', 'कोशिश जारी है। फ़ोन नंबर के लिए दबाएं।')}</span>
+        </span>
+        <CaretRight size={18} weight="bold" className="shrink-0" aria-hidden />
+      </Link>
+    </motion.div>
+  )
+}
 
 function Strip({ alert: a, responds }: { alert: Alert; responds: boolean }) {
   const api = useApi()

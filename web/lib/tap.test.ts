@@ -18,13 +18,29 @@ describe('the number of a tap', () => {
   })
 
   it('stays the same while the first is on its way, and when its answer got lost', () => {
-    const w = what('care.raiseSos', { kind: 'medical' })
+    const w = what('gate.askFlat', { unitIds: ['unt_a'], kind: 'delivery' })
     const first = tapFor(w, 0)
     expect(tapFor(w, 5_000)).toBe(first)
     tapEnded(w, first, 'lost', 10_000)
     expect(tapFor(w, 30_000)).toBe(first)
     tapEnded(w, first, 'lost', 40_000)
     expect(tapFor(w, 40_000 + 4 * M), 'minutes later it is meant anew').not.toBe(first)
+  })
+
+  it('does not come back when a slower try with it gives up after another one was answered', () => {
+    const w = what('tickets.raise', { sub: 'leak' })
+    const tap = tapFor(w, 0)
+    expect(tapFor(w, 1_000)).toBe(tap)
+    tapEnded(w, tap, 'done', 2_000)
+    tapEnded(w, tap, 'lost', 40_000)
+    expect(tapFor(w, 41_000)).not.toBe(tap)
+  })
+
+  it('is never used again for a call for help, which has its own way of being one', () => {
+    const w = what('care.raiseSos', { kind: 'medical' })
+    const first = tapFor(w, 0)
+    tapEnded(w, first, 'lost', 1_000)
+    expect(tapFor(w, 2_000)).not.toBe(first)
   })
 
   it('is not used again once something else at the gate has been done since', () => {

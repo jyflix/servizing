@@ -10,6 +10,8 @@ const open = new Map<string, { tap: string; lostAt?: number }>()
 const SAME = 3 * 60_000
 /** Two equal sums from one flat within minutes are one payment on a bad line, whatever else has been done in between. */
 const MONEY = ['billing', 'expenses']
+/** Done twice they are still done once, and an old answer could be wrong by now. Above all nobody's second call for help may be taken for the first. */
+const HARMLESS = ['care.raiseSos', 'gate.seen', 'me.markRead', 'community.readNotice']
 
 export const newTap = (): string => secretToken(24)
 
@@ -20,6 +22,7 @@ const settles = (done: string, lost: string): boolean => area(done) === area(los
 
 /** The number for a change: a new one, or the one it had when its answer got lost. */
 export function tapFor(what: string, now = Date.now()): string {
+  if (HARMLESS.includes(what.slice(0, what.indexOf(' ')))) return newTap()
   const known = open.get(what)
   if (known && (known.lostAt === undefined || now - known.lostAt < SAME)) return known.tap
   const tap = newTap()
@@ -28,6 +31,8 @@ export function tapFor(what: string, now = Date.now()): string {
 }
 /** What came of it: an answer, whatever it said, or none. */
 export function tapEnded(what: string, tap: string, came: 'done' | 'refused' | 'lost', now = Date.now()): void {
+  // Of two that were on their way under one number, one can give up long after the other has been answered.
+  if (open.get(what)?.tap !== tap) return
   if (came === 'lost') return void open.set(what, { tap, lostAt: now })
   open.delete(what)
   if (came === 'done') for (const [other, o] of open) if (o.lostAt !== undefined && settles(what, other)) open.delete(other)

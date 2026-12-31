@@ -170,6 +170,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 
 ### care (SOS and wellbeing)
 - `raiseSos` (sos.raise) {kind, unitId?, note?, drill?}: alerts guards, supervisors, helpdesk, admin and the caller's own family at once, urgently. `mySos`, `cancelSos` (false alarm, within a minute). `active` (sos.respond), `ackSos`, `resolveSos` {outcome}, `sosHistory` with response times.
+- On the phone one press is one call (`web/features/care/calling.ts`). It goes on trying, whatever page is open, until it is known to have got through or the person says that they are safe. Every try carries the same number, so however many arrive they are one alert, and one that is over is never raised again. While nobody has heard it, every page says so and leads to the numbers to call.
 - `checkIn` (resident with `senior`), `myCheckIn`, `board` (wellbeing.watch): who has and has not checked in today, `markOk` {residentId, via, note}.
 - Jobs: 10:30 am daily, tell the helpdesk who has not checked in (only where `features.wellbeing`).
 
