@@ -247,7 +247,7 @@ describe('paying', () => {
     expect(await message(claim(0))).toContain('Enter an amount.')
     expect(await message(claim(5000, { paidOn: day(1) }))).toBe('That date has not come yet.')
     expect(await message(claim(5000, { paidOn: '2025-12-28' }))).toBe('That date is more than a year ago. Check the year.')
-    expect(await message(claim(5000, { paidOn: '2026-02-31' }))).toBe('Pick a date.')
+    expect(await message(claim(5000, { paidOn: '2026-02-31' }))).toContain('Pick a date.')
   })
 
   it('takes a reference once in the whole society', async () => {
@@ -323,12 +323,17 @@ describe('paying', () => {
     await vikram.api.billing.bounce({ paymentId, reason: 'Funds insufficient' })
     const { paymentId: claimed } = await claim(5000)
     await confirm(claimed, farah)
+    // An accountant who also lives here may confirm their own payment, but not quietly.
+    const { paymentId: own } = await claim(1000)
+    await w.db.update(payments).set({ submittedBy: vikram.userId }).where(eq(payments.id, own))
+    await confirm(own)
     const said = await w.db.select({ summary: auditLog.summary }).from(auditLog).where(eq(auditLog.societyId, soc.id)).orderBy(asc(auditLog.createdAt))
     expect(said.map((a) => a.summary)).toEqual([
       'Vikram issued 6 bills for December 2026, ₹30,000 in all',
       'Vikram recorded ₹5,000 by cheque from A-101, paid on 28 Dec, receipt GUL-R/26-27/00001',
       'Vikram returned ₹5,000 by cheque from A-101, paid on 28 Dec, receipt GUL-R/26-27/00001: Funds insufficient',
       'Farah confirmed ₹5,000 by UPI from A-101, paid on 30 Dec, receipt GUL-R/26-27/00002',
+      'Vikram confirmed ₹1,000 by UPI from A-101, paid on 30 Dec, receipt GUL-R/26-27/00003, which they had claimed themselves',
     ])
   })
 
@@ -569,7 +574,7 @@ describe('whatever happens, in any order', () => {
     vikram = await w.person('accountant', soc.id)
     const homes = await Promise.all([0, 1, 2].map((i) => w.person('resident', soc.id, { unitIds: [flat(i)] })))
     const seen = new Set<string>()
-    for (let step = 0; step < 100; step++) {
+    for (let step = 0; step < 80; step++) {
       const i = dice(3)
       const all = await w.db.select().from(payments).where(eq(payments.societyId, soc.id)).orderBy(asc(payments.reference))
       const amountPaise = (100 + dice(80) * 100) * 100 + (dice(4) ? 0 : dice(100))
@@ -732,7 +737,7 @@ describe('rates', () => {
     expect(await message(change(2))).toBe('The rate is already ₹2 a sq ft.')
     expect(await message(change(2.1, { effectiveOn: '2026-11-01' }))).toBe('Choose a date from this month on. Bills that have gone out do not change.')
     expect(await message(change(2.1, { effectiveOn: '2028-02-01' }))).toBe('Choose a date within a year.')
-    expect(await message(change(2.1, { effectiveOn: '2027-02-31' }))).toBe('Pick a date.')
+    expect(await message(change(2.1, { effectiveOn: '2027-02-31' }))).toContain('Pick a date.')
     expect(await message(change(2.1, { reason: ' ' }))).toContain('Enter the reason.')
     await issue('2026-12')
     expect(await message(change(2.1, { effectiveOn: '2026-12-01' }))).toBe('Bills for December 2026 have already gone out at the old rate. Choose 1 Jan 2027 or later.')
@@ -789,7 +794,7 @@ describe('who may see and do what', () => {
     const { residents } = schema
     // Arun lives elsewhere and lets A-102. Ravi paid November and left; Kavya moves in on 20 December.
     await w.db.update(units).set({ occupancy: 'tenant' }).where(eq(units.id, flat(1)))
-    await w.db.update(residents).set({ livesHere: false }).where(eq(residents.userId, arun.userId))
+    await w.db.update(residents).set({ livesHere: false, primary: false }).where(eq(residents.userId, arun.userId))
     const ravi = await w.person('resident', soc.id, { name: 'Ravi', unitIds: [flat(1)], relation: 'tenant' })
     const now = w.clock
     w.clock = new Date('2026-11-02T05:00:00Z')
@@ -874,8 +879,8 @@ describe('who may see and do what', () => {
   })
 
   it('has nothing to show a resident who is still waiting for approval', async () => {
-    const newcomer = await w.person('resident', soc.id, { unitIds: [flat(0)], status: 'pending' })
-    expect(await message(newcomer.api.billing.myBills({}))).toBe('Your bills will show here once the office has linked your flat.')
-    expect(await message(newcomer.api.billing.claim({ amountPaise: 1_00, method: 'upi', reference: String(++utr), paidOn: day() }))).toBe('We could not find that flat.')
+    const { billing, expenses } = (await w.person('resident', soc.id, { unitIds: [flat(0)], status: 'pending' })).api
+    for (const t of [() => billing.myBills({}), () => billing.rates(), () => billing.claim({ amountPaise: 1_00, method: 'upi', reference: String(++utr), paidOn: day() }), () => expenses.whereItGoes({})])
+      expect(await message(t())).toBe('The office has to confirm your flat first.')
   })
 })

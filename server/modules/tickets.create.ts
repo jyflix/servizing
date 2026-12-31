@@ -16,8 +16,8 @@ const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance } = 
 
 /** Who can be given a job. */
 export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
-/** Every message about a complaint opens this address, whatever hat the reader wears. */
-export const linkTo = (ticketId: string): string => `/tickets/${ticketId}`
+/** Every message about a complaint opens this address. The app puts the reader's own area in front of it. */
+export const linkTo = (ticketId: string): string => `/complaints/${ticketId}`
 /** Whose complaint it is: everyone in the flat, or whoever reported a shared area. */
 export const ownersOf = (t: { unitId: string | null; raisedBy: string }): Audience => (t.unitId ? { unitIds: [t.unitId] } : { userIds: [t.raisedBy] })
 export const whereOf = (t: { unit: string | null; place: string }): string => [t.unit, t.place].filter(Boolean).join(', ') || 'Common area'

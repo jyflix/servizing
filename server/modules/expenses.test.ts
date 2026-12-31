@@ -101,6 +101,15 @@ describe('spending', () => {
     expect((await vikram.api.expenses.list({})).items[0]!.billFileId).toBe(billFileId)
   })
 
+  it('offers the vendors in use, and keeps the names of past ones on old bills', async () => {
+    const [now, past] = [await vendor(), await vendor('Old Pumps')]
+    await add({ vendorId: past })
+    await w.db.update(vendors).set({ archivedAt: w.clock }).where(eq(vendors.id, past))
+    await vendor('Far Pumps', (await w.society('NEE')).id)
+    expect(await vikram.api.expenses.vendors()).toEqual([{ id: now, name: 'Kirloskar Service', service: 'Pumps' }])
+    expect((await vikram.api.expenses.list({})).items[0]!.vendor).toBe('Old Pumps')
+  })
+
   it('is found by status, category, month and words, with totals for each tab', async () => {
     await add({ vendorId: await vendor() })
     await approve(await add({ category: 'diesel', title: 'Diesel, 200 litres', amountPaise: 18_000_00, on: '2026-11-15' }))

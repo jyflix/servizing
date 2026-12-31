@@ -117,6 +117,7 @@ describe('who may do what', () => {
     expect((await outsider.api.stock.history({ itemId: id })).items).toEqual([])
     expect(await message(outsider.api.stock.move({ itemId: id, reason: 'bought', qty: 1 }))).toBe('We could not find that item.')
     expect(await message(outsider.api.stock.save({ id, name: 'Mine now' }))).toBe('We could not find that item.')
+    expect((await raju.api.stock.items()).items).toMatchObject([{ name: 'Tap washer', qty: 10 }])
     expect((await outsider.api.stock.save({ name: 'Tap washer' })).qty).toBe(0)
   })
 })

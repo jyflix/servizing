@@ -82,11 +82,16 @@ describe('the flats', () => {
       vehicles: [{ number: 'HR26CK4821', model: 'Swift' }],
       helpers: [{ name: 'Sunita', phone: '9811122233', state: 'not_come', verifiedOn: null }],
       passes: [{ name: 'Priya', by: 'Meera Krishnan', uses: 0, maxUses: 1 }],
-      tickets: [{ number: 1, title: 'Leaking tap', assignee: 'Pooja' }],
+      tickets: [{ number: 1, title: 'Leaking tap', unit: 'A-101', assignee: { name: 'Pooja', phone: desk.phone }, dueAt: w.clock }],
       dues: { bills: 2, oldestDueOn: '2026-12-10', daysLate: 20, advancePaise: 0 },
     })
     expect(seen.dues!.outstandingPaise - seen.dues!.overduePaise).toBe(5000_00)
     expect(seen.passes![0]).not.toHaveProperty('code')
+    expect(seen.more).toEqual({ past: false, passes: false, tickets: false })
+    await w.db.insert(schema.residents).values(Array.from({ length: 21 }, (_, i) => ({ id: newId('res'), societyId: soc.id, unitId: a101, name: `Left ${i}`, relation: 'family' as const, status: 'moved_out' as const, movedOutOn: `2026-11-${String(i + 1).padStart(2, '0')}` })))
+    const later = await flat()
+    expect(later.past).toHaveLength(20)
+    expect(later).toMatchObject({ more: { past: true } })
 
     const atGate = await guard.api.people.flat({ unitId: a101 })
     expect(atGate).toMatchObject({ dues: null, tickets: null, people: [{ phone: `98xxxxxx${meera.phone.slice(8)}` }], helpers: [{ phone: '98xxxxxx33' }], passes: [{ name: 'Priya' }] })
@@ -169,6 +174,17 @@ describe('asking to join a flat', () => {
     const kavya = await newcomer()
     const answers = await Promise.allSettled([desk.api.people.decideRequest({ residentId: kavya.id, answer: 'approve' }), admin.api.people.decideRequest({ residentId: kavya.id, answer: 'reject', reason: 'Not known here' })])
     expect(answers.filter((a) => a.status === 'fulfilled')).toHaveLength(1)
+  })
+
+  it('takes the request off the list either way, and only a yes gives a role', async () => {
+    for (const answer of ['approve', 'reject'] as const) {
+      const kavya = await newcomer()
+      expect((await desk.api.people.requests()).items).toHaveLength(1)
+      await desk.api.people.decideRequest({ residentId: kavya.id, answer, reason: 'Not known here' })
+      expect((await desk.api.people.requests()).items).toHaveLength(0)
+      expect((await flat(a102)).people).toHaveLength(1)
+      expect((await kavya.api.me.get()).hats).toHaveLength(answer === 'approve' ? 1 : 0)
+    }
   })
 
   it('joins the request to someone already listed without a phone', async () => {
@@ -373,10 +389,11 @@ describe('moving out', () => {
   it('lets one of a family leave without disturbing the rest', async () => {
     const dev = await w.person('resident', soc.id, { name: 'Dev Krishnan', unitIds: [a101], relation: 'family' })
     await meera.api.people.saveMyVehicle({ unitId: a101, kind: 'car', number: 'HR26CK4821' })
-    const guest = await pass(dev, a101)
+    const [hers, his] = [await pass(meera, a101), await pass(dev, a101)]
     expect((await desk.api.people.moveOut({ unitId: a101, residentIds: [await residentId(meera)] })).vacant).toBe(false)
     expect(await flat()).toMatchObject({ occupancy: 'owner', people: [{ name: 'Dev Krishnan', primary: true }], vehicles: [{ number: 'HR26CK4821' }] })
-    expect((await guard.api.gate.checkCode({ code: guest.code })).problem).toBeNull()
+    expect((await guard.api.gate.checkCode({ code: hers.code })).problem).toBe('The resident cancelled this pass.')
+    expect((await guard.api.gate.checkCode({ code: his.code })).problem).toBeNull()
   })
 
   it('empties a let flat when the tenant goes, though its owner stays on the books', async () => {
@@ -393,6 +410,8 @@ describe('moving out', () => {
     const go = (on?: string) => desk.api.people.moveOut({ unitId: a102, residentIds: [id], on })
     expect(await message(go('2026-12-31'))).toContain('has not come yet')
     expect(await message(go('2026-12-19'))).toContain('before they moved in')
+    expect(await message(go('2026-02-31'))).toContain('Pick a date')
+    expect(await message(add({ movedInOn: '2026-13-01' }))).toContain('Pick a date')
     const twice = await Promise.allSettled([go(), go()])
     expect(twice.filter((t) => t.status === 'fulfilled')).toHaveLength(1)
     expect(await message(go())).toContain('already left')
@@ -546,6 +565,7 @@ describe('vehicles', () => {
   it('belong to one flat, with a parking slot only the office can give', async () => {
     const { id } = await meera.api.people.saveMyVehicle({ unitId: a101, kind: 'car', number: 'HR 26 CK 4821', model: 'Swift', electric: false })
     await desk.api.people.saveVehicle({ id, unitId: a101, kind: 'car', number: 'HR26CK4821', model: 'Swift', slot: 'B1-14' })
+    await desk.api.people.saveVehicle({ id, unitId: a101, kind: 'car', number: 'HR26CK4821', model: 'Dzire' })
     await meera.api.people.saveMyVehicle({ id, unitId: a101, kind: 'car', number: 'HR26CK4821', model: 'Swift Dzire', colour: 'Red' })
     expect((await meera.api.people.myHome())[0]!.vehicles).toMatchObject([{ id, number: 'HR26CK4821', model: 'Swift Dzire', colour: 'Red', slot: 'B1-14' }])
     expect((await guard.api.gate.findVehicle({ query: '4821' }))[0]).toMatchObject({ unit: 'A-101', slot: 'B1-14' })
@@ -614,7 +634,7 @@ describe('my own flat', () => {
     await add({ unitId: a101, phone })
     const kavya = await signIn(phone)
     await kavya.people.addFamily({ unitId: a101, name: 'Rohan Rao' })
-    await meera.api.people.addFamily({ unitId: a101, name: 'Dev Krishnan', phone: newPhone() })
+    await meera.api.people.addFamily({ unitId: a101, name: 'Dev Krishnan' })
     const [hers] = await kavya.people.myHome()
     const [mine] = await meera.api.people.myHome()
     expect(hers).toMatchObject({ livesHere: true, people: [{ name: 'Kavya Rao' }, { name: 'Rohan Rao' }] })
@@ -624,8 +644,9 @@ describe('my own flat', () => {
     expect(await message(meera.api.people.removeFamily({ residentId: hers!.people[1]!.id }))).toBe('We could not find that person.')
     expect(await message(meera.api.people.saveMyVehicle({ unitId: a101, kind: 'cycle' }))).toBe('We could not find that flat.')
     // The same name in the other household is somebody else.
-    await kavya.people.addFamily({ unitId: a101, name: 'Dev Krishnan', phone: newPhone() })
+    expect(await kavya.people.addFamily({ unitId: a101, name: 'Dev Krishnan', phone: newPhone() })).toMatchObject({ already: false })
     expect((await kavya.people.myHome())[0]!.people).toHaveLength(3)
+    expect((await meera.api.people.myHome())[0]!.people[1]).toMatchObject({ name: 'Dev Krishnan', phone: null })
   })
 
   it('has a limit, past which the office helps', async () => {
@@ -650,9 +671,7 @@ describe('the neighbours’ list', () => {
   })
   it('is closed to a stranger who has only asked to join', async () => {
     const stranger = await w.person('resident', soc.id, { unitIds: [a102], status: 'pending' })
-    expect(await stranger.api.people.directory({})).toEqual({ items: [], more: false })
-    expect(await stranger.api.people.myHome()).toEqual([])
-    expect(await message(stranger.api.people.addFamily({ unitId: a102, name: 'Friend' }))).toBe('We could not find that flat.')
+    for (const call of [stranger.api.people.directory({}), stranger.api.people.myHome(), stranger.api.people.addFamily({ unitId: a102, name: 'Friend' })]) expect(await message(call)).toBe('The office has to confirm your flat first.')
   })
 })
 

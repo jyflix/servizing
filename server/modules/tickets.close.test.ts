@@ -166,6 +166,13 @@ describe('reopening', () => {
     expect(await message(act(raju, t.id, 'resolve', { note: 'Properly this time' }))).toBe('Add a photo of the finished work.')
   })
 
+  it('forgets the visit time that has passed', async () => {
+    const t = await raise({ slot: { from: new Date(w.clock.getTime() + 5 * DAY), to: new Date(w.clock.getTime() + 5 * DAY + 60 * MINUTE) } })
+    await finish(t.id)
+    const again = await act(meera, t.id, 'reopen')
+    expect(again).toMatchObject({ slotFrom: null, slotTo: null, dueAt: deadlines(w.clock, 'plumbing', 'normal', defaultSettings()).resolveBy })
+  })
+
   it('is open for the days the society allows, then asks for a new complaint', async () => {
     const t = await finish((await raise()).id)
     expect(await act(meera, t.id, 'close')).toMatchObject({ reopenUntil: new Date(w.clock.getTime() + 7 * DAY) })

@@ -431,7 +431,7 @@ describe('who may do what', () => {
     expect(await message(book(meera, id, '2026-12-31', '07:00', { unitId: soc.units[1]!.id }))).toBe('We could not find that flat.')
     expect(await message(meera.api.amenities.slots({ amenityId: id, day: '2026-12-31', unitId: soc.units[1]!.id }))).toBe('We could not find that flat.')
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
-    expect(await message(book(newcomer, id, '2026-12-31', '07:00'))).toBe('We could not find that flat.')
+    expect(await message(book(newcomer, id, '2026-12-31', '07:00'))).toBe('The office has to confirm your flat first.')
   })
   it('keeps one society out of another', async () => {
     const id = await place()

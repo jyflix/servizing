@@ -47,6 +47,9 @@ describe('running late', () => {
     await run('tickets.escalate')
     expect(await late(hq)).toHaveLength(1)
     expect(await late(ramesh)).toHaveLength(1)
+    // Head office opens it inside the society; everyone else is already there.
+    expect((await inbox(hq)).at(-1)?.link).toBe(`/hq/society/${soc.id}/complaints/${t.id}`)
+    expect((await inbox(admin)).at(-1)?.link).toBe(`/complaints/${t.id}`)
     expect(await levels(t.id)).toEqual([1, 2, 3])
     expect((await meera.api.tickets.get({ ticketId: t.id })).escalation).toBe(3)
     expect(await kinds(priya)).toEqual(['ticket_new'])
@@ -112,16 +115,20 @@ describe('running late', () => {
   })
 
   it('starts again from the bottom after reopening', async () => {
-    const t = await finish((await raise()).id)
+    const t = await raise()
+    w.clock = new Date(t.respondBy.getTime() + MINUTE)
+    await run('tickets.escalate')
+    await finish(t.id)
     w.later(5 * DAY)
     const again = await act(meera, t.id, 'reopen')
+    expect(again.escalation).toBe(0)
     await run('tickets.escalate')
-    expect(await levels(t.id)).toEqual([])
+    expect(await levels(t.id)).toEqual([1])
     // The clock a screen draws starts from the reopening too, not from five days ago.
     expect(clockOf(again, w.clock.getTime())).toMatchObject({ used: 0, state: 'ok' })
     w.clock = new Date(again.respondBy.getTime() + MINUTE)
     await run('tickets.escalate')
-    expect(await levels(t.id)).toEqual([1])
+    expect(await levels(t.id)).toEqual([1, 1])
   })
 })
 

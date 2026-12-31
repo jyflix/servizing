@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, like, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
@@ -11,10 +11,12 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { cancelBookings } from './amenities'
 import { advances, flatsOwing, groupBy, lockSociety } from './billing.books'
 import { flatLike, helpersIn, phonePattern, plainLabel, sameName } from './helpers'
+import { present, selectItems } from './tickets.view'
 
-const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, invites } = schema
+const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, invites, bookings } = schema
 type Resident = typeof residents.$inferSelect
 type Relation = Resident['relation']
 type Occupancy = (typeof units.$inferSelect)['occupancy']
@@ -25,11 +27,16 @@ interface Flat {
 }
 
 const RELATIONS = residents.relation.enumValues
+const { day } = f
 const INVITE_DAYS = 7
+/** The most of each list the flat page shows. It says when there are more. */
+const SHOWN = { past: 20, passes: 40, tickets: 40 }
 /** What a flat may add by itself. The office can always add more. */
 const MAX_HOUSEHOLD = 15
 const MAX_VEHICLES = 10
 const relationWords: Record<Relation, string> = { owner: 'an owner', tenant: 'a tenant', family: 'family' }
+/** People without a phone have no account. */
+const real = (userIds: readonly (string | null)[]): string[] => userIds.filter((id) => id !== null)
 
 // ── Reading ──────────────────────────────────────────────────────────
 const flatColumns = {
@@ -48,7 +55,7 @@ async function findPeople(db: Db, societyId: string, which: SQL | undefined) {
   const accounts = await db
     .select({ userId: memberships.userId, committee: memberships.committee, onApp: sql<boolean>`${exists(signedIn)}` })
     .from(memberships)
-    .where(and(inArray(memberships.userId, people.map((p) => p.userId).filter((id) => id !== null)), eq(memberships.societyId, societyId), eq(memberships.role, 'resident')))
+    .where(and(inArray(memberships.userId, real(people.map((p) => p.userId))), eq(memberships.societyId, societyId), eq(memberships.role, 'resident')))
   const byUser = new Map(accounts.map((a) => [a.userId, a]))
   // `onApp` means signed in here right now. Anyone else with a phone may need a joining link.
   return people.map((p) => {
@@ -163,6 +170,7 @@ async function forgetHousehold(tx: Db, ctx: InSociety, flats: Flat[]) {
   await tx.update(units).set({ gateRules: null, homePhone: '', callFirst: false }).where(inArray(units.id, ids))
   await tx.update(helperUnits).set({ active: false }).where(inArray(helperUnits.unitId, ids))
   await tx.update(passes).set({ status: 'cancelled' }).where(and(inArray(passes.unitId, ids), eq(passes.status, 'active'), gte(passes.validTo, ctx.platform.now())))
+  await cancelBookings(ctx, tx, and(inArray(bookings.unitId, ids), gt(bookings.startsAt, ctx.platform.now()))!)
   const cars = groupBy(await tx.delete(vehicles).where(inArray(vehicles.unitId, ids)).returning(), (v) => v.unitId)
   for (const flat of flats) {
     const theirs = cars.get(flat.id)
@@ -191,15 +199,14 @@ async function openAccounts(tx: Db, ctx: InSociety, people: readonly { name: str
 
 /** A resident's hat goes with their last flat in the society, and every open session loses it at once. */
 async function closeAccounts(tx: Db, ctx: InSociety, userIds: readonly (string | null)[]) {
-  const ids = userIds.filter((id) => id !== null)
   const stillLinked = tx.select({ id: residents.id }).from(residents).where(and(eq(residents.userId, memberships.userId), eq(residents.societyId, ctx.society.id), ne(residents.status, 'moved_out')))
-  await tx.delete(memberships).where(and(inArray(memberships.userId, ids), eq(memberships.societyId, ctx.society.id), eq(memberships.role, 'resident'), notExists(stillLinked)))
+  await tx.delete(memberships).where(and(inArray(memberships.userId, real(userIds)), eq(memberships.societyId, ctx.society.id), eq(memberships.role, 'resident'), notExists(stillLinked)))
 }
 
 /** Their record stays. What they could do ends: passes they made, and their account when this was their last flat here. */
 async function seeOff(tx: Db, ctx: InSociety, unitId: string, leaving: readonly Resident[], on: string) {
   await tx.update(residents).set({ status: 'moved_out', movedOutOn: on, primary: false }).where(inArray(residents.id, leaving.map((r) => r.id)))
-  const userIds = leaving.map((r) => r.userId).filter((id) => id !== null)
+  const userIds = real(leaving.map((r) => r.userId))
   await tx.update(passes).set({ status: 'cancelled' }).where(and(eq(passes.unitId, unitId), inArray(passes.createdBy, userIds), eq(passes.status, 'active'), gte(passes.validTo, ctx.platform.now())))
   await closeAccounts(tx, ctx, userIds)
 }
@@ -253,7 +260,7 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
 
   const plans = newcomers.map((n) => {
     const list = lists.get(n.unitId) ?? []
-    const asked = list.find((r) => r.status === 'pending' && (r.id === n.requestId || (n.phone && r.phone === n.phone)))
+    const asked = list.filter((r) => r.status === 'pending' && (r.id === n.requestId || (n.phone && r.phone === n.phone)))
     const twin = list.find((r) => r.status === 'active' && n.phone && r.phone === n.phone)
     if (twin) {
       const already = sameName(twin.name, n.name)
@@ -262,9 +269,10 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
     // The same name with a number on only one side is the same person, listed before they had the app.
     const known = list.find((r) => r.status === 'active' && (!n.phone || !r.phone) && sameName(r.name, n.name) && r.livesHere === (n.livesHere ?? r.livesHere))
     if (known && !n.phone) return { ok: false as const, already: true, reason: `${known.name} is already listed in ${labels.get(n.unitId)}.` }
-    if (known && asked) answered.push(asked.id)
-    const id = known?.id ?? asked?.id ?? newId('res')
-    lists.set(n.unitId, [...list.filter((r) => r.id !== id && r !== asked), { id, unitId: n.unitId, name: n.name, phone: n.phone, status: 'active', livesHere: n.livesHere ?? true }])
+    const id = known?.id ?? asked[0]?.id ?? newId('res')
+    // Someone may have asked twice. One answer settles it.
+    answered.push(...asked.map((r) => r.id).filter((r) => r !== id))
+    lists.set(n.unitId, [...list.filter((r) => r.id !== id && !asked.includes(r)), { id, unitId: n.unitId, name: n.name, phone: n.phone, status: 'active', livesHere: n.livesHere ?? true }])
     return { ok: true as const, already: Boolean(known), id, person: n }
   })
   const joining = plans.filter((p) => p.ok)
@@ -275,7 +283,12 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
   const lettings = await letOut(tx, roll, flats, arriving.map((p) => p.person).filter((n) => n.relation === 'tenant'))
   const tenants = groupBy<{ unitId: string; name: string; relation: Relation }>([...roll.filter(livesThere), ...arriving.map((p) => p.person)].filter((r) => r.relation === 'tenant'), (r) => r.unitId)
   const lives = (n: Newcomer) => n.livesHere ?? !(n.relation === 'owner' && tenants.has(n.unitId))
-  for (const { id, person: n } of arriving) if (!lives(n) && tenants.has(n.unitId)) lettings.push({ unit: labels.get(n.unitId)!, tenant: tenants.get(n.unitId)![0]!.name, owners: [{ id, name: n.name, userId: account(n) }] })
+  for (const { id, person: n } of arriving) {
+    const [tenant] = tenants.get(n.unitId) ?? []
+    if (tenant && !lives(n)) lettings.push({ unit: labels.get(n.unitId)!, tenant: tenant.name, owners: [{ id, name: n.name, userId: account(n) }] })
+  }
+  // First, because an account can be on a flat's list only once.
+  await tx.delete(residents).where(inArray(residents.id, answered))
   await tx.update(residents).set({ primary: false }).where(inArray(residents.unitId, arriving.filter((p) => p.person.primary).map((p) => p.person.unitId)))
   if (arriving.length)
     await tx
@@ -294,7 +307,6 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
       })
   // Last, because the row being completed may have been added just now by the same sheet.
   for (const p of joining.filter((p) => p.already)) await tx.update(residents).set({ phone: p.person.phone, userId: account(p.person) }).where(eq(residents.id, p.id))
-  await tx.delete(residents).where(inArray(residents.id, answered))
   return { added: plans.map((p) => (p.ok ? { ok: true, id: p.id, userId: account(p.person), already: p.already } : p)), lettings }
 }
 
@@ -310,13 +322,12 @@ async function addOne(tx: Db, ctx: InSociety, roll: readonly Resident[], flats: 
 function tell(ctx: InSociety, unitIds: string[], userIds: (string | null)[] = []) {
   const { orgId, id } = ctx.society
   touch(ctx, orgId, id, ['people', 'gate', 'helpers', 'society'], { roles: PERMISSIONS['people.view'] })
-  touch(ctx, orgId, id, ['people', 'me'], { unitIds, userIds: userIds.filter((u) => u !== null) })
+  touch(ctx, orgId, id, ['people', 'gate', 'helpers', 'me'], { unitIds, userIds: real(userIds) })
 }
 
 /** Welcomes people who can now sign in, and tells an owner whose flat is let that the gate will ring the tenant. */
 async function greet(ctx: InSociety, userIds: (string | null)[], lettings: Letting[]) {
   const { orgId, id: societyId, name } = ctx.society
-  const real = (ids: (string | null)[]) => ids.filter((u) => u !== null)
   await notify(ctx, { orgId, societyId, to: { userIds: real(userIds) }, kind: 'resident_approved', params: { society: name }, link: '/resident' })
   for (const l of lettings) await notify(ctx, { orgId, societyId, to: { userIds: real(accountsOf([l])) }, kind: 'flat_let', params: { unit: l.unit, tenant: l.tenant }, link: '/resident' })
 }
@@ -461,7 +472,7 @@ export const peopleRouter = router({
           .from(residents)
           .where(and(eq(residents.unitId, unit.id), eq(residents.status, 'moved_out')))
           .orderBy(desc(residents.movedOutOn), asc(residents.name))
-          .limit(20)
+          .limit(SHOWN.past + 1)
       : []
     const cars = await db.select(vehicleColumns).from(vehicles).where(eq(vehicles.unitId, unit.id)).orderBy(asc(vehicles.createdAt), asc(vehicles.id))
     const helpers = (await helpersIn(db, [unit.id], now)).map((h) => ({ id: h.helperId, name: h.name, kind: h.kind, phone: phone(h.phone) ?? '', photoId: h.photoId, verifiedOn: h.verifiedOn, status: h.status, usualAt: h.usualAt, state: h.state, inAt: h.inAt, outAt: h.outAt }))
@@ -473,25 +484,18 @@ export const peopleRouter = router({
           .innerJoin(users, eq(users.id, passes.createdBy))
           .where(and(eq(passes.unitId, unit.id), eq(passes.status, 'active'), gte(passes.validTo, now), lt(passes.uses, passes.maxUses)))
           .orderBy(asc(passes.validFrom))
-          .limit(40)
+          .limit(SHOWN.passes + 1)
       : null
     const open = me.can('ticket.viewAll')
-      ? await db
-          .select({
-            id: tickets.id, number: tickets.number, title: tickets.title, category: tickets.category, sub: tickets.sub, priority: tickets.priority, status: tickets.status, assignee: users.name,
-            createdAt: tickets.createdAt, resolveBy: tickets.resolveBy, heldAt: tickets.heldAt, heldMs: tickets.heldMs, resolvedAt: tickets.resolvedAt,
-          })
-          .from(tickets)
-          .leftJoin(users, eq(users.id, tickets.assigneeId))
-          .where(and(eq(tickets.societyId, society.id), eq(tickets.unitId, unit.id), inArray(tickets.status, [...OPEN_STATUSES])))
-          .orderBy(desc(tickets.createdAt))
-          .limit(40)
+      ? (await selectItems(db).where(and(eq(tickets.societyId, society.id), eq(tickets.unitId, unit.id), inArray(tickets.status, [...OPEN_STATUSES]))).orderBy(desc(tickets.createdAt)).limit(SHOWN.tickets + 1)).map((t) => present(ctx, t))
       : null
     return {
       ...unit, homePhone: phone(unit.homePhone) ?? '',
       people: linked.filter((p) => p.status === 'active').map((p) => ({ ...shown(p), phone: phone(p.phone) })),
-      waiting: office ? linked.filter((p) => p.status === 'pending').map((p) => ({ id: p.id, name: p.name, phone: p.phone, relation: p.relation, askedAt: p.createdAt })) : [], past,
-      vehicles: cars, helpers, passes: live, tickets: open, dues: me.can('bill.view') ? await duesOf(ctx, unit.id) : null,
+      waiting: office ? linked.filter((p) => p.status === 'pending').map((p) => ({ id: p.id, name: p.name, phone: p.phone, relation: p.relation, askedAt: p.createdAt })) : [],
+      past: past.slice(0, SHOWN.past), vehicles: cars, helpers, passes: live?.slice(0, SHOWN.passes) ?? null, tickets: open?.slice(0, SHOWN.tickets) ?? null,
+      dues: me.can('bill.view') ? await duesOf(ctx, unit.id) : null,
+      more: { past: past.length > SHOWN.past, passes: (live?.length ?? 0) > SHOWN.passes, tickets: (open?.length ?? 0) > SHOWN.tickets },
     }
   }),
 
@@ -594,7 +598,8 @@ export const peopleRouter = router({
         await audit(tx, me, 'people.approve', 'resident', joined.id, `${me.name} approved ${asked.name} for ${unit} as ${relationWords[asked.relation]}`)
         return { name: asked.name, unit, userId: asked.userId, lettings: joined.lettings }
       }
-      await tx.delete(residents).where(eq(residents.id, asked.id))
+      const same = roll.filter((r) => r.status === 'pending' && (r.id === asked.id || (asked.userId && r.userId === asked.userId)))
+      await tx.delete(residents).where(inArray(residents.id, same.map((r) => r.id)))
       await closeAccounts(tx, ctx, [asked.userId])
       await audit(tx, me, 'people.reject', 'resident', asked.id, `${me.name} turned down ${asked.name} for ${unit}: ${input.reason}`)
       return { name: asked.name, unit, userId: asked.userId, lettings: [] }
@@ -612,7 +617,7 @@ export const peopleRouter = router({
         unitId: f.id, name: f.personName, phone: f.optionalPhone, relation: z.enum(RELATIONS), child: z.boolean().default(false), senior: z.boolean().default(false), primary: z.boolean().default(false),
         /** Leave out unless an owner who has let the flat still lives there, or one who has not does not. */
         livesHere: z.boolean().optional(),
-        movedInOn: f.day.optional(),
+        movedInOn: day.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -633,7 +638,7 @@ export const peopleRouter = router({
     .input(
       z.object({
         residentId: f.id, name: f.personName.optional(), phone: f.optionalPhone, relation: z.enum(RELATIONS).optional(), child: z.boolean().optional(), senior: z.boolean().optional(), inDirectory: z.boolean().optional(),
-        livesHere: z.boolean().optional(), movedInOn: f.day.optional(), primary: z.literal(true).optional(),
+        livesHere: z.boolean().optional(), movedInOn: day.optional(), primary: z.literal(true).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -677,7 +682,7 @@ export const peopleRouter = router({
     }),
 
   /** One person or a whole family leaves a flat together. */
-  moveOut: allow('people.manage').input(z.object({ unitId: f.id, residentIds: z.array(f.id).min(1, 'Choose who is leaving.').max(40), on: f.day.optional() })).mutation(async ({ ctx, input }) => {
+  moveOut: allow('people.manage').input(z.object({ unitId: f.id, residentIds: z.array(f.id).min(1, 'Choose who is leaving.').max(40), on: day.optional() })).mutation(async ({ ctx, input }) => {
     const { me, platform } = ctx
     const today = istDay(platform.now())
     const on = input.on ?? today
@@ -774,7 +779,7 @@ export const peopleRouter = router({
   }),
 
   // ── Vehicles ───────────────────────────────────────────────────────
-  saveVehicle: allow('people.manage').input(z.object({ ...vehicleInput, slot: f.line(20).default('') })).mutation(({ ctx, input }) => putVehicle(ctx, input)),
+  saveVehicle: allow('people.manage').input(z.object({ ...vehicleInput, slot: f.line(20).optional() })).mutation(({ ctx, input }) => putVehicle(ctx, input)),
   removeVehicle: allow('people.manage').input(z.object({ vehicleId: f.id })).mutation(({ ctx, input }) => dropVehicle(ctx, input.vehicleId)),
 
   // ── My own flat ────────────────────────────────────────────────────

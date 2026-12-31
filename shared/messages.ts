@@ -248,7 +248,7 @@ export const messages = {
   }),
   ticket_reminder: (p: { number: number; title: string; where: string; name: string }): Both => ({
     en: { title: `Reminder: ${p.title}`, body: `${p.name} is still waiting. #${p.number}, ${p.where}.` },
-    hi: { title: `याद दिलाना: ${p.title}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${p.where}.` },
+    hi: { title: `रिमाइंडर: ${p.title}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${p.where}.` },
   }),
   bill_covered: (p: { month: string; amount: number }): Both => ({
     en: { title: `${p.month} bill: ${rupees(p.amount)}, already paid`, body: 'We used your advance. There is nothing to pay.' },

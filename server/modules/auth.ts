@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, ilike, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { brand } from '@shared/brand'
 import * as f from '@shared/forms'
@@ -204,10 +204,10 @@ export const authRouter = router({
       const [unit] = await ctx.db.select().from(units).where(and(eq(units.societyId, society.id), eq(sql`replace(upper(${units.label}), ' ', '')`, wanted)))
       if (!unit) throw refuse(`${society.name} has no flat ${wanted}. Check the tower and number.`)
       const membershipId = await ctx.db.transaction(async (tx) => {
-        const [existing] = await tx.select().from(residents).where(and(eq(residents.userId, ctx.user.id), eq(residents.unitId, unit.id)))
+        const [existing] = await tx.select({ status: residents.status }).from(residents).where(and(eq(residents.userId, ctx.user.id), eq(residents.unitId, unit.id), ne(residents.status, 'moved_out')))
         if (existing?.status === 'active') throw conflict('You are already linked to this flat.')
-        if (!existing || existing.status === 'moved_out') {
-          await tx.insert(residents).values({ id: newId('res'), societyId: society.id, unitId: unit.id, userId: ctx.user.id, name: input.name, phone: ctx.user.phone, relation: input.relation, status: 'pending' })
+        if (!existing) {
+          await tx.insert(residents).values({ id: newId('res'), societyId: society.id, unitId: unit.id, userId: ctx.user.id, name: input.name, phone: ctx.user.phone, relation: input.relation, status: 'pending' }).onConflictDoNothing()
         }
         await tx.update(users).set({ name: input.name }).where(eq(users.id, ctx.user.id))
         await tx.insert(memberships).values({ id: newId('mem'), userId: ctx.user.id, orgId: society.orgId, societyId: society.id, role: 'resident', title: '' }).onConflictDoNothing()

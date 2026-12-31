@@ -40,6 +40,11 @@ export interface InSociety extends SignedIn {
   me: Me & { societyId: string }
 }
 
+/** Anyone can say which flat is theirs. Until the office agrees they may call for help, and nothing else in the society is open to them. */
+function mustBeConfirmed(me: Me): void {
+  if (me.role === 'resident' && !me.unitIds.length) throw new TRPCError({ code: 'FORBIDDEN', message: 'The office has to confirm your flat first.' })
+}
+
 /**
  * The workhorse: signed in, acting in one society, and allowed to do this.
  * Every query inside must still filter by `ctx.society.id`.
@@ -49,17 +54,22 @@ export const allow = (...permissions: Permission[]) =>
     const { me, member, society } = ctx
     if (!me || !member) throw new TRPCError({ code: 'FORBIDDEN', message: 'You no longer have access to this society.' })
     if (!permissions.some((p) => me.can(p))) throw new TRPCError({ code: 'FORBIDDEN', message: 'Your role does not allow this.' })
+    if (!permissions.includes('sos.raise')) mustBeConfirmed(me)
     if (!society) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a society first.' })
     return next({ ctx: { ...ctx, member, society, me: { ...me, societyId: society.id } } })
   })
 
-/** Any member of the society, staff or resident. */
-export const member = signedIn.use(({ ctx, next }) => {
-  const { me, member: m, society } = ctx
-  if (!me || !m) throw new TRPCError({ code: 'FORBIDDEN', message: 'You no longer have access to this society.' })
-  if (!society) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a society first.' })
-  return next({ ctx: { ...ctx, member: m, society, me: { ...me, societyId: society.id } } })
-})
+/** Any member of the society, staff or resident. `unconfirmed` lets in people the office has not answered yet. */
+const memberOf = (unconfirmed: boolean) =>
+  signedIn.use(({ ctx, next }) => {
+    const { me, member: m, society } = ctx
+    if (!me || !m) throw new TRPCError({ code: 'FORBIDDEN', message: 'You no longer have access to this society.' })
+    if (!society) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a society first.' })
+    if (!unconfirmed) mustBeConfirmed(me)
+    return next({ ctx: { ...ctx, member: m, society, me: { ...me, societyId: society.id } } })
+  })
+export const member = memberOf(false)
+export const evenUnconfirmed = memberOf(true)
 
 export interface InOrg extends SignedIn {
   member: Membership

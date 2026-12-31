@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { boolean, index, integer, jsonb, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import type { Role } from '@shared/roles'
 import type { GateRules, NotifyPrefs, SocietySettings } from '@shared/settings'
@@ -130,7 +131,13 @@ export const residents = pgTable(
     movedOutOn: day(),
     createdAt: createdAt(),
   },
-  (t) => [index('residents_unit').on(t.unitId), index('residents_user').on(t.userId), index('residents_society').on(t.societyId, t.status)],
+  (t) => [
+    index('residents_unit').on(t.unitId),
+    index('residents_user').on(t.userId),
+    index('residents_society').on(t.societyId, t.status),
+    /** One account is in one flat once, however often they ask. Those who left may come back. */
+    uniqueIndex('residents_one_each').on(t.unitId, t.userId).where(sql`status <> 'moved_out'`),
+  ],
 )
 
 export const vehicles = pgTable(

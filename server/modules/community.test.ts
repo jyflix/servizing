@@ -101,10 +101,8 @@ describe('who a notice is for', () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
     const id = await publish({ audience: 'everyone' })
     await admin.api.community.addDocument({ title: 'Rules', category: 'rules', fileId: await upload(), audience: 'everyone' })
-    expect(await titles(newcomer)).toEqual([])
-    expect(await message(newcomer.api.community.readNotice({ noticeId: id }))).toBe('We could not find that notice.')
-    expect((await newcomer.api.community.documents({})).items).toEqual([])
-    expect(await newcomer.api.community.polls({})).toEqual({ open: [], closed: [], more: false })
+    const c = newcomer.api.community
+    for (const call of [c.notices({}), c.readNotice({ noticeId: id }), c.documents({}), c.polls({})]) expect(await message(call)).toBe('The office has to confirm your flat first.')
   })
 })
 
@@ -288,9 +286,12 @@ describe('taking a notice down', () => {
   })
   it('leaves head office notices to head office, and other societies’ notices alone', async () => {
     const { id, hq } = await fromHeadOffice()
+    // Alerts are found by the notice they are about, whoever wrote them.
+    for (const noticeId of [id, 'ntc_other']) await w.db.insert(notifications).values({ id: newId('ntf'), userId: meera.userId, societyId: soc.id, kind: 'notice', title: noticeId, link: '/somewhere', data: { noticeId } })
     expect(await message(admin.api.community.removeNotice({ noticeId: id }))).toBe('Head office sent this notice, so only head office can remove it.')
     await (await w.as(hq.token, soc.id)).community.removeNotice({ noticeId: id })
     expect(await titles(meera)).toEqual([])
+    expect((await inbox(meera)).map((n) => n.title)).toEqual(['ntc_other'])
     const local = await publish()
     const other = await w.society('NEE')
     const boss = await w.person('admin', other.id)

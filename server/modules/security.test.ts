@@ -358,7 +358,7 @@ describe('permits', () => {
     await ask(kavya, { kind: 'goods_out', fromDay: FRI, toDay: FRI, detail: 'Broken cupboard' })
     await ask(kavya, { kind: 'move_in', fromDay: '2027-01-03', toDay: '2027-01-03' })
     expect((await kavya.api.security.permits({ only: 'all' })).items.map((p) => p.kind).sort()).toEqual(['goods_out', 'move_in'])
-    expect((await meera.api.security.permits({ only: 'all' })).items).toHaveLength(0)
+    expect(await message(meera.api.security.permits({ only: 'all' }))).toBe('The office has to confirm your flat first.')
     // An owner who has let the flat still hears about work on it.
     const owner = await w.person('resident', soc.id, { name: 'Dr Rao', unitIds: [flat] })
     await w.db.update(schema.residents).set({ livesHere: false }).where(eq(schema.residents.userId, owner.userId))
@@ -395,8 +395,7 @@ describe('who may do what', () => {
     expect(await message(arun.api.security.cancelPermit({ permitId: id }))).toBe('We could not find that permit.')
     expect((await arun.api.security.permits({ only: 'all' })).items).toHaveLength(0)
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
-    expect((await newcomer.api.security.permits({ only: 'all' })).items).toHaveLength(0)
-    expect(await message(newcomer.api.security.askPermit(ask))).toBe('We could not find that flat.')
+    for (const call of [newcomer.api.security.permits({ only: 'all' }), newcomer.api.security.askPermit(ask)]) expect(await message(call)).toBe('The office has to confirm your flat first.')
   })
   it('keeps one society out of another', async () => {
     const other = await w.society('NEE')

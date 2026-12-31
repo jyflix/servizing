@@ -305,4 +305,7 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0003_flawless_quicksilver", statements: [
     "ALTER TABLE \"pulses\" ADD COLUMN \"follow_up_note\" text DEFAULT '' NOT NULL;"
   ] },
+  { id: "0004_omniscient_wallflower", statements: [
+    "CREATE UNIQUE INDEX \"residents_one_each\" ON \"residents\" USING btree (\"unit_id\",\"user_id\") WHERE status <> 'moved_out';"
+  ] },
 ]

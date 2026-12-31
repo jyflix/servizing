@@ -17,7 +17,7 @@ describe('raising', () => {
     expect(t).toMatchObject({ number: 1, title: 'Leaking tap or pipe', status: 'new', priority: 'normal', unit: 'A-101', source: 'app', assignee: null, owner: null, asset: null, followers: 0, photoId: null, contact: { name: 'Meera Rao', phone: meera.phone }, raisedBy: 'Meera Rao' })
     expect({ respondBy: t.respondBy, resolveBy: t.resolveBy }).toEqual(deadlines(w.clock, 'plumbing', 'normal', defaultSettings()))
     expect((await raise()).number).toBe(2)
-    for (const who of [ramesh, priya]) expect((await inbox(who))[0]).toMatchObject({ kind: 'ticket_new', title: 'New complaint #1', body: 'Leaking tap or pipe, A-101', link: `/tickets/${t.id}` })
+    for (const who of [ramesh, priya]) expect((await inbox(who))[0]).toMatchObject({ kind: 'ticket_new', title: 'New complaint #1', body: 'Leaking tap or pipe, A-101', link: `/complaints/${t.id}` })
     expect(await kinds(meera)).toEqual([])
   })
 

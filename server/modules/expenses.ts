@@ -1,5 +1,5 @@
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
-import { and, asc, count, desc, eq, gte, ilike, inArray, like, lte, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, like, lte, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { expenseLabels } from '@shared/billing'
 import * as f from '@shared/forms'
@@ -101,9 +101,9 @@ export const expensesRouter = router({
       }
     }),
 
-  /** Vendors to choose from when adding an expense. */
+  /** Vendors to choose from when adding an expense. Past ones stay on the expenses they already have. */
   vendors: allow('expense.view', 'expense.create').query(({ ctx }) =>
-    ctx.db.select({ id: vendors.id, name: vendors.name, service: vendors.service }).from(vendors).where(eq(vendors.societyId, ctx.society.id)).orderBy(asc(vendors.name)).limit(500),
+    ctx.db.select({ id: vendors.id, name: vendors.name, service: vendors.service }).from(vendors).where(and(eq(vendors.societyId, ctx.society.id), isNull(vendors.archivedAt))).orderBy(asc(vendors.name)).limit(500),
   ),
 
   add: allow('expense.create')

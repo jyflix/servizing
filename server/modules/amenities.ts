@@ -189,8 +189,8 @@ async function charge(ctx: InSociety, db: Db, b: Pick<BookingRow, 'id' | 'amenit
 /** The office's words go under the family's own note. */
 const withLine = (line: string) => sql<string>`concat_ws(${'\n'}::text, nullif(${bookings.note}, ''), ${line}::text)`
 
-/** Cancels the chosen bookings that still hold a place, and drops their charges unless they are already on a bill. */
-async function cancelWhere(ctx: InSociety, db: Db, which: SQL, set: { decidedBy?: string; note?: SQL<string> }): Promise<Booking[]> {
+/** Cancels the chosen bookings that still hold a place, and drops their charges unless they are already on a bill. Call it in a transaction. */
+export async function cancelBookings(ctx: InSociety, db: Db, which: SQL, set: { decidedBy?: string; note?: SQL<string> } = {}): Promise<Booking[]> {
   const gone = await db.update(bookings).set({ ...set, status: 'cancelled' }).where(and(eq(bookings.societyId, ctx.society.id), which, holdsPlace(ctx.platform.now()))).returning()
   if (gone.length) await db.delete(charges).where(and(eq(charges.source, 'booking'), inArray(charges.sourceId, gone.map((b) => b.id)), isNull(charges.invoiceId)))
   return gone
@@ -352,7 +352,7 @@ export const amenitiesRouter = router({
     if (b.startsAt <= platform.now()) throw refuse('This booking has already started, so it can no longer be cancelled.')
     if (office && !input.reason) throw refuse('Say why, so the family knows.')
     const onBill = await db.transaction(async (tx): Promise<string | null> => {
-      const [gone] = await cancelWhere(ctx, tx, eq(bookings.id, b.id), office ? { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.reason}`) } : {})
+      const [gone] = await cancelBookings(ctx, tx, eq(bookings.id, b.id), office ? { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.reason}`) } : {})
       if (!gone) throw conflict('Someone has just changed this booking.')
       const [billed] = await tx.select({ number: invoices.number }).from(charges).innerJoin(invoices, eq(invoices.id, charges.invoiceId)).where(and(eq(charges.source, 'booking'), eq(charges.sourceId, b.id)))
       return billed?.number ?? null
@@ -456,7 +456,7 @@ export const amenitiesRouter = router({
         const [a] = await tx.update(amenities).set({ status: input.status, closedNote: closing ? input.note : '' }).where(and(eq(amenities.id, input.amenityId), eq(amenities.societyId, society.id))).returning()
         if (!a) throw notFound('place')
         const ahead = and(eq(bookings.amenityId, a.id), gt(bookings.startsAt, platform.now()))!
-        const gone = closing && input.cancelBookings ? await cancelWhere(ctx, tx, ahead, { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.note}`) }) : []
+        const gone = closing && input.cancelBookings ? await cancelBookings(ctx, tx, ahead, { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.note}`) }) : []
         const [left] = await tx.select({ n: count() }).from(bookings).where(and(ahead, holdsPlace(platform.now())))
         return { a, gone, upcoming: left!.n }
       })

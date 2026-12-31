@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "residents_one_each" ON "residents" USING btree ("unit_id","user_id") WHERE status <> 'moved_out';

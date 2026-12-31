@@ -323,26 +323,28 @@ export const helpersRouter = router({
     const now = platform.now()
     const logs = await latestLogs(db, now, eq(helperLogs.societyId, society.id))
     const seen = logs.map((l) => ({ helperId: l.helperId, gate: l.gate, ...whereabouts(l, now) })).filter((l) => l.state !== 'not_come')
+    const latestFirst = (a: Date | null, b: Date | null) => (b?.getTime() ?? 0) - (a?.getTime() ?? 0)
+    const inside = seen.filter((l) => l.state === 'inside').sort((a, b) => latestFirst(a.inAt, b.inAt))
+    const left = seen.filter((l) => l.state === 'left').sort((a, b) => latestFirst(a.outAt, b.outAt))
+    const shown = [...inside.slice(0, PAGE), ...left.slice(0, PAGE)]
+
     const card = { id: helpers.id, name: helpers.name, kind: helpers.kind, photoId: helpers.photoId, verifiedOn: helpers.verifiedOn, status: helpers.status }
-    const came = await db.select(card).from(helpers).where(inArray(helpers.id, seen.map((l) => l.helperId)))
-    const usualAt = sql<string>`coalesce(min(nullif(${helperUnits.usualAt}, '')), '')`
-    const due = await db
-      .select({ ...card, usualAt })
+    const came = new Map((await db.select(card).from(helpers).where(inArray(helpers.id, shown.map((l) => l.helperId)))).map((h) => [h.id, h]))
+    const expected = await db
+      .select({ ...card, usualAt: sql<string>`coalesce(min(nullif(${helperUnits.usualAt}, '')), '')` })
       .from(helpers)
       .innerJoin(helperUnits, and(eq(helperUnits.helperId, helpers.id), eq(helperUnits.active, true)))
       .where(and(eq(helpers.societyId, society.id), eq(helpers.status, 'active'), notInArray(helpers.id, seen.map((l) => l.helperId))))
       .groupBy(helpers.id)
       .orderBy(sql`min(nullif(${helperUnits.usualAt}, '')) nulls last`, asc(helpers.name))
       .limit(PAGE + 1)
-    const flats = await flatsOf(db, [...came, ...due].map((h) => h.id))
-    const cards = new Map(came.map((h) => [h.id, { ...h, flats: flats(h.id).map((u) => u.unit) }]))
-    const people = seen.map(({ helperId, ...l }) => ({ ...cards.get(helperId)!, ...l }))
-    const latest = (a: Date | null, b: Date | null) => (b?.getTime() ?? 0) - (a?.getTime() ?? 0)
+    const flats = await flatsOf(db, [...came.keys(), ...expected.map((h) => h.id)])
+    const labels = (helperId: string) => flats(helperId).map((u) => u.unit)
+    const asCard = ({ helperId, ...l }: (typeof seen)[number]) => ({ ...came.get(helperId)!, flats: labels(helperId), ...l })
     return {
-      inside: people.filter((p) => p.state === 'inside').sort((a, b) => latest(a.inAt, b.inAt)),
-      left: people.filter((p) => p.state === 'left').sort((a, b) => latest(a.outAt, b.outAt)),
-      expected: due.slice(0, PAGE).map((h) => ({ ...h, flats: flats(h.id).map((u) => u.unit) })),
-      moreExpected: due.length > PAGE,
+      counts: { inside: inside.length, left: left.length },
+      inside: inside.slice(0, PAGE).map(asCard), left: left.slice(0, PAGE).map(asCard), expected: expected.slice(0, PAGE).map((h) => ({ ...h, flats: labels(h.id) })),
+      more: { inside: inside.length > PAGE, left: left.length > PAGE, expected: expected.length > PAGE },
     }
   }),
 

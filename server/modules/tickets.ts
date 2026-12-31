@@ -349,7 +349,6 @@ export const ticketsRouter = router({
   follow: member.input(one).mutation(async ({ ctx, input }) => {
     const t = await findTicket(ctx, input.ticketId)
     if (!t.shared) throw refuse('Only problems in shared areas can be followed.')
-    if (!isApproved(ctx)) throw notFound('complaint')
     if (t.raisedBy === ctx.me.userId) throw refuse('You raised this one, so you will hear about it anyway.')
     if (isOver(t)) throw refuse('This complaint is finished. Raise a new one if the problem is back.')
     await ctx.db.insert(ticketFollowers).values({ ticketId: t.id, userId: ctx.me.userId, createdAt: ctx.platform.now() }).onConflictDoNothing()

@@ -260,9 +260,8 @@ export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, 
   }
 }
 
-/** A day money changed hands: a real one, not still to come, and not a slip of the year. */
+/** A day money changed hands: not still to come, and not a slip of the year. */
 export function checkPastDay(day: string, today: string): string {
-  if (addDays(day, 0) !== day) throw refuse('Pick a date.')
   if (day > today) throw refuse('That date has not come yet.')
   if (daysBetween(day, today) > 366) throw refuse('That date is more than a year ago. Check the year.')
   return day

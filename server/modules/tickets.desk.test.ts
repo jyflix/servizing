@@ -119,6 +119,10 @@ describe('parts and labour', () => {
     expect((await take(raju, t.id, itemId)).charges).toHaveLength(2)
     expect((await meera.api.tickets.get({ ticketId: t.id })).events.at(-2)?.note).toContain('Nothing is charged to the flat')
     expect((await ramesh.api.tickets.setDefect({ ticketId: t.id, defect: false })).charges.map((c) => c.state)).toEqual(['next_bill', 'next_bill'])
+    // Two people marking it together must not lose track of what to put back.
+    meanwhile(() => priya.api.tickets.setDefect({ ticketId: t.id, defect: true }))
+    expect(await message(ramesh.api.tickets.setDefect({ ticketId: t.id, defect: true }))).toBe(TOO_LATE)
+    expect((await ramesh.api.tickets.setDefect({ ticketId: t.id, defect: false })).charges.map((c) => c.state)).toEqual(['next_bill', 'next_bill'])
     expect(await message(raju.api.tickets.setDefect({ ticketId: t.id, defect: true }))).toBe('Your role does not allow this.')
     const fresh = await raise()
     await ramesh.api.tickets.setDefect({ ticketId: fresh.id, defect: true })
@@ -352,6 +356,13 @@ describe('lists', () => {
     expect((await ramesh.api.tickets.list({ lateOnly: true })).total).toBe(2)
     await ramesh.api.tickets.setDefect({ ticketId: leak.id, defect: true })
     expect(await find({ defectOnly: true })).toEqual([1])
+    // The committee looks over complaints, not over their neighbours' names and numbers.
+    const committee = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id], committee: true })
+    for (const search of [meera.phone, 'Meera']) {
+      expect((await find({ search })).length).toBeGreaterThan(0)
+      expect((await committee.api.tickets.list({ search })).items).toEqual([])
+    }
+    expect((await committee.api.tickets.list({})).total).toBe(3)
   })
 
   it('show the crew their own numbers, with no average until there are five ratings', async () => {

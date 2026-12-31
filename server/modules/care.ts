@@ -12,7 +12,7 @@ import type { Services } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { findRecipients, notify, touch, type Audience } from '../core/notify'
 import type { InSociety } from '../core/trpc'
-import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, evenUnconfirmed, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { sosAlerts, units, towers, users, residents, societies, wellbeingChecks } = schema
@@ -250,7 +250,7 @@ export const careRouter = router({
     }),
 
   /** Alerts that concern me: my own and my household's, with who is coming, and the last one for a few minutes after it ends. */
-  mySos: member.query(async ({ ctx }) => {
+  mySos: evenUnconfirmed.query(async ({ ctx }) => {
     const { me, society, platform } = ctx
     const now = platform.now()
     const homes = me.lives.map((h) => h.unitId)

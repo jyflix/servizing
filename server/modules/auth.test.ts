@@ -132,6 +132,22 @@ describe('a newcomer', () => {
     await newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'a-101', name: 'Kavya Rao', relation: 'tenant' })
     expect(await newcomer.me.get()).toMatchObject({ waiting: true, homes: [{ label: 'A-101', status: 'pending' }] })
     expect((await desk.api.me.notifications({})).items[0]!.title).toBe('Kavya Rao wants to join A-101')
+    // Until the office answers there is nothing to see, but help is always there.
+    for (const peek of [newcomer.community.notices({}), newcomer.people.directory({}), newcomer.tickets.common({}), newcomer.gate.board()]) expect(await message(peek)).toMatch(/has to confirm your flat|does not allow/)
+    expect((await newcomer.care.mySos()).open).toEqual([])
+    await newcomer.care.raiseSos({ kind: 'medical' })
+  })
+  it('waits once for a flat, however often it is asked for, and can come back after leaving', async () => {
+    const soc = await w.society()
+    const p = await w.person('resident', soc.id)
+    const flat = soc.units[0]!
+    const ask = () => p.api.auth.joinFlat({ societyId: soc.id, unitLabel: flat.label, name: 'Kavya Rao', relation: 'tenant' })
+    const rows = () => w.db.select({ status: schema.residents.status }).from(schema.residents).where(eq(schema.residents.userId, p.userId))
+    await Promise.all([ask(), ask()])
+    expect(await rows()).toEqual([{ status: 'pending' }])
+    await w.db.update(schema.residents).set({ status: 'moved_out' }).where(eq(schema.residents.userId, p.userId))
+    await Promise.all([ask(), ask()])
+    expect((await rows()).map((r) => r.status).sort()).toEqual(['moved_out', 'pending'])
   })
 })
 
