@@ -1,9 +1,29 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
+
+/** The name also stands in three files the bundler copies as they are: the page title, the install manifest and the alerts. */
+const appName = (name: string | undefined): Plugin => {
+  let out = ''
+  return {
+    name: 'app-name',
+    configResolved: (config) => void (out = config.build.outDir),
+    transformIndexHtml: (html) => (name ? html.replace('<title>Chowk</title>', () => `<title>${name.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`) : html),
+    closeBundle() {
+      if (!name) return
+      const manifest = join(out, 'manifest.webmanifest')
+      writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), name, short_name: name }, null, 2))
+      const worker = join(out, 'sw.js')
+      writeFileSync(worker, readFileSync(worker, 'utf8').replace("'Chowk'", () => JSON.stringify(name)))
+    },
+  }
+}
 
 /**
  * Two builds come out of this config:
@@ -14,9 +34,11 @@ export default defineConfig(({ mode }) => {
   const demo = mode === 'demo'
   return {
     root: at('./web'),
+    // Settings live beside package.json. Only the ones that start with VITE_ ever reach the pages.
+    envDir: at('.'),
     base: demo ? './' : '/',
     publicDir: at('./web/public'),
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appName(loadEnv(mode, at('.'), 'VITE_').VITE_APP_NAME?.trim())],
     resolve: {
       alias: {
         '@shared': at('./shared'),

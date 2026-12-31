@@ -9,12 +9,12 @@ const fromEnv = (): string | undefined => {
   } catch {
     /* not running under Vite */
   }
-  return typeof process !== 'undefined' ? process.env?.APP_NAME : undefined
+  return (typeof process !== 'undefined' && process.env?.APP_NAME) || undefined
 }
 
 export const brand = {
   name: fromEnv() ?? 'Chowk',
-  nameHi: 'चौक',
+  nameHi: fromEnv() ?? 'चौक',
   tagline: 'Residents, guards, crew and the office, on one live system.',
   themeColor: '#1D3BA8',
 } as const
