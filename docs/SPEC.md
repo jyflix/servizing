@@ -43,7 +43,8 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 - `server/` is a web-standard Hono app with tRPC. `server/app.ts` is the whole API as one `fetch` handler. Node hosts it (`server/node.ts`); the demo runs the same code inside the browser.
 - `server/db` is Drizzle on Postgres. With no `DATABASE_URL` it uses PGlite (real Postgres compiled to WebAssembly) in a local folder.
 - `web/` is React with one shell and one lazily loaded bundle per role.
-- Live updates are server-sent events. An event names the API areas that changed (`shared/live.ts`); the client refetches those.
+- Live updates are server-sent events. An event names the API areas that changed (`shared/live.ts`); the client refetches those. All tabs of one person share one line, because a browser opens only six to an address over HTTP/1.1.
+- Work that runs by itself (`server/core/jobs.ts`) is claimed in the database first, so several copies of the server never do it twice. A day's work counts as done only once it has finished: if it failed, or its server was stopped halfway, it is tried again after 15 minutes.
 
 ### Conventions for server modules
 
@@ -62,7 +63,24 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 
 ## API by area
 
-`gate.ts` and `auth.ts` are the reference implementations.
+`gate.ts` and `auth.ts` are the reference implementations. Every call with its types is in [API.md](API.md).
+
+### auth and me (signing in, one's own account)
+- `requestCode`, `verifyCode`: a six-digit code by SMS, good for 10 minutes and 5 tries, at most 6 an hour for one number. `pinLogin`: 6 tries in 15 minutes and 25 wrong ones a day. `setPin` refuses years, pairs and digits in a row. A session lasts 90 days from its last use.
+- `invite`, `acceptInvite`: a joining link, good for 7 days and used once (rule 11). `setup`: the first head office account of an empty installation, with the key from the server's log.
+- `findSociety`, `societyTowers`, `joinFlat`: somebody new names their flat and waits for the office (rule 9).
+- `me.get`: the person, every role they hold and the one they are in. `switchTo` changes it. `update`: name, language, large text, picture, and the topics they do not want alerts for. The gate, SOS and joining cannot be silenced.
+- `notifications`, `markRead`, `subscribePush`, `unsubscribePush`, `testAlert`. `otherDevices` lists where else somebody is signed in, `signOutOthers` ends all of those and their alerts.
+
+### gate
+- `board` (gate.operate): who is waiting, who is inside and for how long, passes for today. `flats`: every flat with first names and whether its phones can be reached at all.
+- `askFlat` {unitIds, kind, name or company, photo, vehicle}: rings each flat for `ringSeconds`, or follows the flat's own rule for deliveries and cabs. `ringAgain`, five times at most. `recordCall`: the guard phoned and was told. `override` {reason}: let in without an answer, on record and in the figures. `letIn`, `checkOut`, `cancel`.
+- `ringing`, `seen`, `decide` {approve | deny | leave_at_gate} (gate.approve): the flat's side. The first answer wins; the guard sees when the ring has reached a phone. `history`, `flag` ("this was not ours").
+- `checkCode`: six digits that open a pass, a helper's card or a permit, with the reason when they do not. `admitPass` counts a use under a condition, so a pass for one is never used twice. `createPass` (three months at most), `cancelPass`, `passes`, `rules`, `setRules`.
+- `keepParcel`, `handOver` {code}, `parcels`: the four digits are only in the flat's app; after five wrong ones it goes without a code and with a name. Whoever has a parcel waiting is reminded for three days, then once a week.
+- `log`, `visit` (gate.log), `findVehicle`.
+- Jobs: every 10 seconds, write down rings that gave up; at 3 am, check out deliveries and cabs nobody did.
+- What is kept: photos of visitors for `visitorPhotoDays`, names, numbers and vehicles for `visitorLogDays`, both set by the society. After that the entry stays for the count, without the person: in the log, on passes, in alerts and in the history of who did what.
 
 ### tickets (complaints and jobs)
 List items carry: id, number, title, category, sub, place, unit label, priority, status, assignee {id, name, phone}, createdAt, resolveBy, respondBy, heldAt, heldMs, resolvedAt, holdReason, rating, reopens, escalation, followers count, photo id of the first issue photo.
@@ -127,7 +145,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - Jobs: daily, refresh `latePaise` on overdue bills.
 
 ### expenses
-`list`, `add` (pending), `decide` (expense.approve), `markPaid`, `summary` (by category and month). `whereItGoes` (member): spend by category per square foot this quarter against last, collected against spent. No vendor names or bills for residents who are not on the committee.
+`list`, `add` (pending; the admin and the committee are told), `decide` (expense.approve; whoever approves what they added themselves is named for it in the history and on the bill), `markPaid`, `summary` (by category and month). `whereItGoes` (member): spend by category per square foot this quarter against last, collected against spent. No vendor names or bills for residents who are not on the committee.
 
 ### community (notices, polls, documents, pulse)
 - `notices` (member): for me, by audience and tower, pinned first, with read, ack and RSVP state. `readNotice`, `ackNotice`, `rsvp`. `publish` (notice.publish), `noticeStats` (who has read, acknowledged, is coming), `removeNotice`.
