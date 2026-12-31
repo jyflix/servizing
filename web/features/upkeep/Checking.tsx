@@ -26,8 +26,12 @@ export function Checking({ order: w }: { order: Order }) {
   const last = useLastTime(w)
   const { given } = answers
   const client = useApiClient()
-  // Tells the others that somebody is on it. It does not have to arrive: the check itself is what counts.
+  // Tells the others that somebody is on it. It does not have to arrive: the check itself is what counts. Once is enough, because a check
+  // that turns due again under an open page has been handed back from somewhere else, and that has to stand.
+  const told = useRef(false)
   useEffect(() => {
+    if (told.current) return
+    told.current = true
     if (w.status === 'due') void client.assets.startWork.mutate({ workId: w.id }).catch(() => {})
   }, [client, w.id, w.status])
   const after = (now: Record<string, Given>, from: string): string => {

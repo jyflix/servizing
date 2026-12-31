@@ -20,7 +20,8 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Row, Rows, Section } from '@/ui/Surface'
 import { Arrived, Door, InHand, JobRow } from './JobCard'
-import { jobTitle, type Job } from './words'
+import { jobTitle } from './jobWords'
+import { type Job } from './words'
 
 type JobList = Out['tickets']['jobs']
 

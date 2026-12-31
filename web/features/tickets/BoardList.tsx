@@ -26,7 +26,8 @@ import { CategoryIcon, priorityWords, statusWords } from './face'
 import { LANES } from './board'
 import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
-import { firstOf, jobTitle, type Item } from './words'
+import { jobTitle } from './jobWords'
+import { firstOf, type Item } from './words'
 
 const groups = {
   all: { has: [] as TicketStatus[], en: 'All', hi: 'सभी' },
@@ -126,10 +127,10 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
 type Say = (en: string, hi: string) => string
 const columnsFor = (t: Say): Column<Item>[] => [
   { key: 'title', head: t('Problem', 'दिक्कत'), phone: 'title', sort: (x) => x.title, cell: (x) => <Problem ticket={x} /> },
-  { key: 'where', head: t('Where', 'कहां'), sort: (x) => x.unit ?? x.place, cell: (x) => (x.unit ? <Plate label={x.unit} size="s" /> : <span className="[overflow-wrap:anywhere]">{t(x.place, placeHi(x.place))}</span>), width: '9.5rem' },
+  { key: 'where', head: t('Where', 'कहां'), sort: (x) => x.unit ?? x.place, cell: (x) => (x.unit ? <Plate label={x.unit} size="s" /> : <span className="block [overflow-wrap:anywhere] min-[900px]:min-w-20">{t(x.place, placeHi(x.place))}</span>), width: '9.5rem' },
   { key: 'status', head: t('Status', 'स्थिति'), sort: (x) => TICKET_STATUSES.indexOf(x.status), cell: (x) => <Status bare tone={statusWords[x.status].tone} live={statusWords[x.status].live}>{x.status === 'new' ? t('New', 'नई') : x.status === 'resolved' ? t('To confirm', 'पुष्टि बाकी') : t(statusWords[x.status].en, statusWords[x.status].hi)}</Status> },
   { key: 'who', head: t('With', 'किसके पास'), sort: (x) => x.assignee?.name ?? null, cell: (x) => (x.assignee ? <span className="flex items-center gap-2"><Avatar name={x.assignee.name} size={24} />{firstOf(x.assignee.name)}</span> : <span className="text-ink-3">{t('Nobody', 'कोई नहीं')}</span>) },
-  { key: 'raised', head: t('Raised', 'दर्ज'), sort: (x) => x.createdAt.getTime(), align: 'right', phone: 'hide', cell: (x) => <span className="whitespace-nowrap">{t(fmtDate(x.createdAt), dateHi(fmtDate(x.createdAt)))}</span> },
+  { key: 'raised', head: t('Raised', 'दर्ज'), room: 46, sort: (x) => x.createdAt.getTime(), align: 'right', phone: 'hide', cell: (x) => <span className="whitespace-nowrap">{t(fmtDate(x.createdAt), dateHi(fmtDate(x.createdAt)))}</span> },
   { key: 'time', head: t('Time', 'समय'), sort: (x) => x.dueAt.getTime(), align: 'right', phone: 'end', width: '7.5rem', cell: (x) => (x.status === 'cancelled' ? null : <TimeLeft ticket={x} bar={false} />) },
 ]
 
@@ -138,7 +139,7 @@ function Problem({ ticket: x }: { ticket: Item }) {
   const { main, more } = jobTitle(x, t)
   const urgent = isOpen(x.status) && (x.priority === 'emergency' || x.priority === 'high')
   return (
-    <span className="flex min-w-0 items-start gap-2.5">
+    <span className="flex min-w-0 items-start gap-2.5 min-[900px]:min-w-36">
       <CategoryIcon id={x.category} size={20} className="mt-px shrink-0 text-ink-2" />
       <span className="min-w-0">
         <span className="font-[620] [overflow-wrap:anywhere]">{main}</span>

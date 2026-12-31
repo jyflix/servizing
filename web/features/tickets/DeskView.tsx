@@ -35,6 +35,7 @@ import { PromiseClock } from './PromiseClock'
 import { Rated } from './Rating'
 import { Printed, Slip } from './Slip'
 import { Composer, Story } from './Story'
+import { asWritten } from './jobWords'
 import { crewWords, firstOf, inWords, onWhen, saysNow, type Detail } from './words'
 
 type Open = 'priority' | 'hold' | 'close' | 'cancel' | 'reopen' | 'finish' | 'parts' | null
@@ -144,7 +145,7 @@ export function DeskView({ ticket: x, here, panel, early, fresh, onPrinted, onLe
   const problem = early ? <Later className="h-72" /> : (
     <Section title={t('The problem', 'दिक्कत')}>
       <div className="card space-y-3.5 p-4">
-        {x.detail ? <p className="whitespace-pre-line leading-snug [overflow-wrap:anywhere]">{x.detail}</p> : <p className="text-ink-3">{t('Nothing more was written', 'और कुछ नहीं लिखा')}</p>}
+        {x.detail ? <p className="whitespace-pre-line leading-snug [overflow-wrap:anywhere]">{asWritten(x.detail, t)}</p> : <p className="text-ink-3">{t('Nothing more was written', 'और कुछ नहीं लिखा')}</p>}
         <Shown ticket={x} />
         {x.contact && (
           <div className="flex items-center gap-3 border-t border-line pt-3">

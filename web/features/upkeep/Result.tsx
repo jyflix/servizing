@@ -14,7 +14,7 @@ import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { ToComplaint } from './Record'
 import { InspectionTag, Room } from './Room'
-import { nameOf, useUpkeepWords, whereOf, type Outcome } from './words'
+import { isAsked, nameOf, useUpkeepWords, whereOf, type Outcome } from './words'
 import { walkOf } from './walk'
 
 /** Long enough to see the lamp still waiting, short enough not to wait for it. */
@@ -43,7 +43,7 @@ export function Result({ outcome: o, onLeave }: { outcome: Outcome; onLeave: () 
     return () => clearTimeout(timer)
   }, [clean, calm])
   const mine = useQuery(api.assets.myWork.queryOptions(undefined, { enabled: me.can('upkeep.work') }))
-  const next = walkOf((mine.data?.items ?? []).filter((x) => x.id !== o.id && !x.back))[0]?.list[0]
+  const next = walkOf((mine.data?.items ?? []).filter((x) => x.id !== o.id && isAsked(x)))[0]?.list[0]
   const run = useAct(api.assets.setStatus.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Marked as running', 'चालू लिख दिया') })
   // The lamp of the check is green, but the machine keeps the state somebody gave it until a supervisor changes that.
   const still = clean && (o.assetStatus === 'attention' || o.assetStatus === 'down')
@@ -104,7 +104,7 @@ export function Kept({ name, back, busy, loose, onLeave, onAgain }: { name: stri
       <span className="grid size-24 place-items-center rounded-[34%] bg-bay-soft text-bay-text"><CellSignalSlash size={52} weight="duotone" aria-hidden /></span>
       <div>
         <h2 className="t-title">{loose ? t('Keep the app open', 'ऐप खुला रखें') : t('Kept on this phone', 'फ़ोन में सुरक्षित है')}</h2>
-        <p className="mx-auto mt-2 max-w-[30ch] text-lg text-ink-2">{back ? t(`There is no signal here. Your supervisor is told about ${name} by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की खबर नेटवर्क आते ही सुपरवाइज़र को अपने आप चली जाएगी।`) : t(`There is no signal here. The check of ${name} goes in by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की जांच नेटवर्क आते ही अपने आप चली जाएगी।`)} {loose && t('This phone is full, so please do not close the app before that.', 'फ़ोन भरा है, इसलिए तब तक ऐप बंद न करें।')}</p>
+        <p className="mx-auto mt-2 max-w-[30ch] text-lg text-ink-2">{back ? t(`There is no signal here. Your supervisor will hear about ${name} as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की खबर नेटवर्क आते ही सुपरवाइज़र को अपने आप चली जाएगी।`) : t(`There is no signal here. The check of ${name} goes in by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की जांच नेटवर्क आते ही अपने आप चली जाएगी।`)} {loose && t('This phone is full, so please do not close the app before that.', 'फ़ोन भरा है, इसलिए तब तक ऐप बंद न करें।')}</p>
       </div>
       <div className="w-full space-y-2.5">
         <Button size="xl" full onClick={onLeave}>{t('Carry on', 'आगे बढ़ें')}</Button>

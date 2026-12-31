@@ -23,7 +23,8 @@ export function Cover({ order: w, here, onStart, onStuck }: { order: Order; here
   const { helpdesk } = useSociety()
   const last = useLastTime(w)
   const morph = useMorph(here)
-  const other = w.status === 'in_progress' && !w.mine ? w.assignee : null
+  // With a colleague, by name or because they have begun. It can be taken over, but not by accident.
+  const other = w.mine || w.back ? null : w.assignee
   const start = () => {
     haptic('light')
     sound.unlock()
@@ -64,7 +65,7 @@ export function Cover({ order: w, here, onStart, onStuck }: { order: Order; here
     <div className="flex items-start gap-3 rounded-card bg-slab/70 p-4 text-ink-2">
       <HandPalm size={26} weight="duotone" className="shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="font-[600]">{w.assignee && !other ? t(`${w.assignee} has this one. ${w.everyDays ? `${often(w.everyDays, t)}.` : ''}`, `यह ${w.assignee} के पास है। ${w.everyDays ? `${often(w.everyDays, t)}।` : ''}`) : t(`Anyone who can do this trade may take it: ${skill(w.skill ?? '').toLowerCase()}.`, `इसे यही कर सकते हैं: ${skill(w.skill ?? '')}।`)}</p>
+        <p className="font-[600]">{w.assignee ? t(`${w.assignee} has this one. ${w.everyDays ? `${often(w.everyDays, t)}.` : ''}`, `यह ${w.assignee} के पास है। ${w.everyDays ? `${often(w.everyDays, t)}।` : ''}`) : t(`Anyone who can do this trade may take it: ${skill(w.skill ?? '').toLowerCase()}.`, `इसे यही कर सकते हैं: ${skill(w.skill ?? '')}।`)}</p>
         {me.active.role === 'technician' && helpdesk.phone && <CallButton phone={helpdesk.phone} name={t('the office', 'ऑफिस')} full className="mt-3" />}
       </div>
     </div>
@@ -78,7 +79,7 @@ export function Cover({ order: w, here, onStart, onStuck }: { order: Order; here
       </div>
       <div className="space-y-5">
         {wide && <HandedBack order={w} />}
-        {other && <p className="flex items-center gap-3 rounded-card bg-enamel-soft p-4 font-[620] text-enamel-text"><UserCheck size={26} weight="fill" className="shrink-0" aria-hidden />{w.startedAt ? t(`${first(other)} started this ${on(w.startedAt)} at ${words.time(w.startedAt)}`, `${first(other)} ने यह ${on(w.startedAt)} ${words.time(w.startedAt)} पर शुरू की`) : t(`${first(other)} is on this`, `यह ${first(other)} कर रहे हैं`)}</p>}
+        {other && (w.canDo || w.status === 'in_progress') && <p className="flex items-center gap-3 rounded-card bg-enamel-soft p-4 font-[620] text-enamel-text"><UserCheck size={26} weight="fill" className="shrink-0" aria-hidden />{w.startedAt ? t(`${first(other)} started this ${on(w.startedAt)} at ${words.time(w.startedAt)}`, `${first(other)} ने यह ${on(w.startedAt)} ${words.time(w.startedAt)} पर शुरू की`) : w.status === 'in_progress' ? t(`${first(other)} is on this`, `यह ${first(other)} कर रहे हैं`) : t(`This one is with ${first(other)}`, `यह ${first(other)} के पास है`)}</p>}
         {list}
         {wide && action}
       </div>

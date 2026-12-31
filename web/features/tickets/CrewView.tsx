@@ -26,7 +26,8 @@ import { placeHi } from '@/features/gate/placeWords'
 import { PromiseClock } from './PromiseClock'
 import { Rated } from './Rating'
 import { Composer, Story } from './Story'
-import { jobTitle, onWhen, type Detail } from './words'
+import { asWritten, jobTitle } from './jobWords'
+import { onWhen, type Detail } from './words'
 
 /**
  * One job, for the person doing it. The door to find, what is wrong, who to ring, what to carry, and the next step held at the
@@ -54,7 +55,7 @@ export function CrewView({ ticket: x, early, onLeave }: { ticket: Detail; early:
         {(x.priority === 'emergency' || x.priority === 'high') && <span className={cx('font-[700]', x.priority === 'emergency' ? 'text-stop-text' : 'text-bay-text')}>{t(priorityWords[x.priority].en, priorityWords[x.priority].hi)}, </span>}
         {kindOf(x, main, t)}
       </p>
-      {x.detail && <p className="mt-3 whitespace-pre-line text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{x.detail}</p>}
+      {x.detail && <p className="mt-3 whitespace-pre-line text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{asWritten(x.detail, t)}</p>}
       <Shown ticket={x} className="mt-4" />
       {over && <Proof ticket={x} className="mt-4" />}
       <PromiseClock ticket={x} className="mt-5 border-t border-line pt-4" />

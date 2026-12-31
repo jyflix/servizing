@@ -17,7 +17,8 @@ import { priorityWords } from './face'
 import { nextFor } from './NextStep'
 import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
-import { holdWords, jobTitle, onWhen, type Job } from './words'
+import { asWritten, jobTitle } from './jobWords'
+import { holdWords, onWhen, type Job } from './words'
 
 /** The door, as large as it can be read from: a flat's plate, or the name of a shared place. */
 export function Door({ job: x, size = 'xl' }: { job: Pick<Job, 'unit' | 'place'>; size?: 'm' | 'l' | 'xl' }) {
@@ -53,7 +54,7 @@ export function InHand({ job: x }: { job: Job }) {
             {more}
           </span>
         )}
-        {x.detail && <span className="mt-1.5 line-clamp-2 text-[1.0625rem] leading-snug text-ink-2">{x.detail}</span>}
+        {x.detail && <span className="mt-1.5 line-clamp-2 text-[1.0625rem] leading-snug text-ink-2">{asWritten(x.detail, t)}</span>}
       </Link>
       {x.contact && (
         <div className="mx-5 mt-3.5 flex items-center gap-3 border-t border-line pt-3">

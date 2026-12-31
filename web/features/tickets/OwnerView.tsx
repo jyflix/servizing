@@ -23,6 +23,7 @@ import { Outcome } from './Outcome'
 import { Shown } from './Photos'
 import { PromiseClock } from './PromiseClock'
 import { Rated, Rating } from './Rating'
+import { asWritten } from './jobWords'
 import { Printed, Slip } from './Slip'
 import { Composer, Story } from './Story'
 import { crewWords, firstOf, inWords, onWhen, saysNow, type Detail } from './words'
@@ -84,7 +85,7 @@ export function OwnerView({ ticket: x, here, early, fresh, onPrinted }: { ticket
   const problem = (x.detail || x.photos.some((p) => p.stage !== 'after') || x.slotFrom) && (
     <Section title={x.you.owner ? t('What you told us', 'आपने क्या बताया') : t('The problem', 'दिक्कत')}>
       <div className="card space-y-3.5 p-4">
-        {x.detail && <p className="whitespace-pre-line leading-snug [overflow-wrap:anywhere]">{x.detail}</p>}
+        {x.detail && <p className="whitespace-pre-line leading-snug [overflow-wrap:anywhere]">{asWritten(x.detail, t)}</p>}
         <Shown ticket={x} />
         {x.slotFrom && x.slotTo && <p className="t-label text-ink-2">{t(`Asked to come ${onWhen(x.slotFrom, words)} to ${words.time(x.slotTo)}`, `आने का समय: ${onWhen(x.slotFrom, words)} से ${words.time(x.slotTo)}`)}</p>}
       </div>

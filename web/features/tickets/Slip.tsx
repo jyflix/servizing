@@ -12,6 +12,7 @@ import { Stamp } from '@/ui/Moments'
 import { Plate } from '@/ui/Plate'
 import { CategoryIcon } from './face'
 import { placeHi } from '@/features/gate/placeWords'
+import { asWritten } from './jobWords'
 import { crewWords, inWords, titleOf } from './words'
 
 /** Torn along the perforation, above and below. */
@@ -95,7 +96,7 @@ export function Slip({ ticket: x, land, unstamped, small, to }: { ticket: SlipTi
           <div className="flex gap-3">
             <CategoryIcon id={x.category} size={26} className="mt-0.5 shrink-0 text-[#6b5a22]" />
             <div className="min-w-0">
-              <h1 className="text-[1.1875rem] font-[720] leading-tight [overflow-wrap:anywhere]">{titleOf(x, t)}</h1>
+              <h1 className="text-[1.1875rem] font-[720] leading-tight [overflow-wrap:anywhere]">{asWritten(titleOf(x, t), t)}</h1>
               <p className="mt-1 t-small text-[#6b5a22]">
                 {t(`Raised ${inWords(x.createdAt, words)}`, `दर्ज: ${when(x.createdAt)}`)}
                 {x.raisedBy && t(` by ${x.raisedBy}`, `, ${x.raisedBy}`)}

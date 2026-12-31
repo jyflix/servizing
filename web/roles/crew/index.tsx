@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { CalendarCheck, Medal, Megaphone, QrCode, Siren, UserCheck, WarningCircle, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
@@ -10,6 +11,7 @@ import { SosRecord } from '@/features/care/SosRecord'
 import { Jobs } from '@/features/tickets/Jobs'
 import { useApi } from '@/lib/api'
 
+const Outbox = page(() => import('@/features/upkeep/Outbox'), 'Outbox')
 const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
 const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const MyDuty = page(() => import('@/features/team/MyDuty'), 'MyDuty')
@@ -37,6 +39,7 @@ export default function Crew() {
   return (
     <BaseProvider base="/crew">
       <Shell nav={nav}>
+        <Suspense><Outbox /></Suspense>
         <Routes>
           <Route index element={<Jobs />} />
           <Route path="complaints/new" element={<RaisePage />} />

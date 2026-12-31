@@ -53,6 +53,9 @@ export const often = (days: number, t: Say): string => {
   return r ? t(r.en, r.hi) : t(`Every ${days} days`, `हर ${days} दिन`)
 }
 
+/** Whether a check is still asked of the person who is looking: no colleague has it, and nobody has said that it cannot be done. */
+export const isAsked = (x: Pick<Work, 'mine' | 'assigneeId' | 'back'>): boolean => !x.back && (x.mine || !x.assigneeId)
+
 /** `Ramesh Kumar` to `Ramesh`, and `Md. Imran Khan` to `Md. Imran`. */
 export const first = (name: string): string => /^((md|mohd|dr|smt|shri|mr|mrs|ms)\.?\s+)?\S+/i.exec(name)?.[0] ?? name
 

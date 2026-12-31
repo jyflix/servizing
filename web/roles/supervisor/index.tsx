@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { AirplaneTakeoff, CalendarBlank, CalendarCheck, Certificate, ChartBar, ClipboardText, Footprints, Gauge, IdentificationCard, Kanban, Megaphone, Package, Siren, Storefront, UserCheck, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
@@ -8,6 +9,7 @@ import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
 import { Board } from '@/features/tickets/Board'
 
+const Outbox = page(() => import('@/features/upkeep/Outbox'), 'Outbox')
 const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
 const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const GateLog = page(() => import('@/features/security/GateLog'), 'GateLog')
@@ -58,6 +60,7 @@ export default function Supervisor() {
   return (
     <BaseProvider base="/supervisor">
       <Shell nav={nav}>
+        <Suspense><Outbox /></Suspense>
         <Routes>
           <Route index element={<Board />} />
           <Route path="complaints" element={<Board />} />

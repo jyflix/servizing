@@ -4,10 +4,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { CheckItem } from '@shared/settings'
 import { isAnswered, isFine } from '@shared/upkeep'
 import { useMe } from '@/app/me'
-import { sayError, useApi, useApiClient } from '@/lib/api'
+import { sayError, sayUnreached, useApi, useApiClient } from '@/lib/api'
 import { now } from '@/lib/clock'
 import { upload } from '@/lib/files'
-import { useWords } from '@/lib/i18n'
+import { sayHere, useWords } from '@/lib/i18n'
 import { useLiveState } from '@/lib/live'
 import { refresh } from '@/lib/refresh'
 import { toast } from '@/lib/toast'
@@ -171,7 +171,8 @@ function useWaiting(): Waiting[] {
   return useSyncExternalStore(subscribe, () => allWaiting(who))
 }
 
-const noSignal = (e: unknown) => e instanceof TypeError || (e instanceof Error && e.name === 'AbortError') || (e instanceof TRPCClientError && !e.data)
+/** Nobody was reached. An upload says so in a sentence, and the rest of the app by the kind of error. */
+const noSignal = (e: unknown) => e instanceof TypeError || (e instanceof TRPCClientError && !e.data) || (e instanceof Error && (e.name === 'AbortError' || e.message === sayUnreached()))
 
 /** Long enough for a weak signal on the stairs, short enough that nobody stands there wondering. */
 const PATIENCE = 12_000
@@ -184,16 +185,17 @@ const send = (file: Blob, patience: number): Promise<string> =>
 
 /** Photos that are being taken in right now. A check that is handed in meanwhile waits for its own. */
 const taking = new Map<string, Promise<void>[]>()
-/** Takes a photo in. Without a signal it stays on the phone, small, and goes up together with the check. */
-function takePhoto(key: string, at: string, file: Blob): Promise<void> {
+/** Takes a photo in. Whatever keeps it from going up now, it stays on the phone, small, and goes up together with the check. */
+export function takePhoto(key: string, at: string, file: Blob): Promise<void> {
   const job = (async () => {
     let shot: Shot
     try {
       shot = { id: await send(file, PATIENCE) }
     } catch (e) {
-      if (!noSignal(e)) throw e
-      const { name, safe } = await keepPicture(`${key.slice(SHELF.length)}/${at}`, file)
-      shot = { kept: name, loose: !safe }
+      const kept = await keepPicture(`${key.slice(SHELF.length)}/${at}`, file).catch(() => null)
+      // One that cannot be opened is no picture.
+      if (!kept) throw e
+      shot = { kept: kept.name, loose: !kept.safe }
     }
     // Written beside what has been said in the meantime, or not at all when there is no such answer any more.
     if (at === WHOLE || read(key).given[at]) write(key, withShot(read(key), at, shot))
@@ -205,21 +207,24 @@ function takePhoto(key: string, at: string, file: Blob): Promise<void> {
   return job
 }
 
-/** Sends the pictures ahead of the answers, one by one. False when they have to wait. */
+/**
+ * Sends the pictures ahead of the answers, one by one. False when they have to wait. One that the server will not have does not hold the
+ * answers back for ever: it is let go once they have arrived without it, and never before.
+ */
 async function sendPictures(key: string): Promise<boolean> {
   for (const at of places(read(key))) {
     const shot = shotAt(read(key), at)
-    const data = pictureOf(shot?.kept)
     if (!shot?.kept) continue
-    let sent: Shot | null = null
+    const data = pictureOf(shot.kept)
     try {
-      if (data) sent = { id: await send(asBlob(data), PATIENCE_PICTURE) }
+      const sent = data ? { id: await send(asBlob(data), PATIENCE_PICTURE) } : null
+      write(key, withShot(read(key), at, sent))
     } catch (e) {
+      if (noSignal(e)) return false
       const tries = (shot.tries ?? 0) + 1
-      if (!noSignal(e) && tries < TRIES) write(key, withShot(read(key), at, { ...shot, tries }))
-      if (noSignal(e) || tries < TRIES) return false
+      write(key, withShot(read(key), at, { ...shot, tries }))
+      if (tries < TRIES) return false
     }
-    write(key, withShot(read(key), at, sent))
   }
   return true
 }
@@ -245,6 +250,7 @@ async function hand(client: Client, who: string, id: string, back: string | unde
     const results = Object.entries(given).map(([check, g]) => ({ id: check, ok: g.ok, value: g.value, note: g.note?.trim() ?? '', photoId: g.shot?.id }))
     const out = await client.assets.finishWork.mutate({ workId: id, results, note: note.trim(), photoId: shot?.id }, { signal: stop.signal })
     outcomes.set(id, out)
+    if (keptIn(read(key)).length) toast(sayHere('A photo could not be sent. Everything else has gone in.', 'एक फ़ोटो नहीं जा पाई। बाकी सब पहुंच गया।'), { tone: 'bad' })
     write(key, null)
     return 'in'
   } catch (e) {
@@ -255,7 +261,7 @@ async function hand(client: Client, who: string, id: string, back: string | unde
   }
 }
 /** The same check is never on its way twice, however many taps and retries there are. */
-const handOnce = (client: Client, who: string, id: string, back: string | undefined) => {
+export const handOnce = (client: Client, who: string, id: string, back: string | undefined) => {
   const known = going.get(id)
   if (known) return known
   const job = hand(client, who, id, back).finally(() => {

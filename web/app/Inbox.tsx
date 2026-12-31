@@ -1,4 +1,4 @@
-import { BellSlash, CalendarCheck, Checks, CurrencyInr, HandHeart, Megaphone, Package, ShieldWarning, UserCheck, Wrench, type Icon } from '@phosphor-icons/react'
+import { BellSlash, CalendarCheck, Checks, CurrencyInr, HandHeart, HandPalm, Megaphone, Package, ShieldWarning, UserCheck, Wrench, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useAct, useApi } from '@/lib/api'
@@ -18,6 +18,8 @@ const faces: [RegExp, Icon, 'off' | 'enamel' | 'go' | 'stop' | 'bay'][] = [
   [/^(bill|payment|expense)/, CurrencyInr, 'go'],
   [/^kudos/, HandHeart, 'go'],
   [/^booking/, CalendarCheck, 'go'],
+  [/^upkeep_back/, HandPalm, 'bay'],
+  [/^upkeep/, CalendarCheck, 'enamel'],
 ]
 
 export function InboxSheet({ open, onClose }: { open: boolean; onClose: () => void }) {

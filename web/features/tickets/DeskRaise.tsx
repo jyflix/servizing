@@ -2,7 +2,7 @@ import { Headset, PaperPlaneRight, Phone } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
@@ -46,6 +46,8 @@ export function DeskRaise() {
   // Whoever looks at one of the flat's other complaints first, and comes back, finds the form as they left it. The flat is in the address.
   const [problem, setProblem] = useAsLeft<Problem | null>('raise problem', null)
   const [source, setSource] = useAsLeft<Source>('raise source', 'phone')
+  // From a round or an incident nobody rang and nobody stands at the desk.
+  const [found] = useAsLeft('raise found', new URLSearchParams(useLocation().search).has('words'))
   const [worse, setWorse] = useAsLeft<Priority | null>('raise worse', null)
   const [draft, setDraft] = useAsLeft<Draft>('raise draft', blankDraft)
   usePreset(setCaller, setDraft)
@@ -66,7 +68,7 @@ export function DeskRaise() {
   const send = () => {
     if (!caller || !problem || mustSay) return
     void raise.run({
-      category: problem.category.id, sub: problem.sub.id, unitId: caller.unitId, place: caller.unitId ? '' : caller.place, photoIds: draft.photos, ...titleFrom(problem.sub, draft.words), priority, source,
+      category: problem.category.id, sub: problem.sub.id, unitId: caller.unitId, place: caller.unitId ? '' : caller.place, photoIds: draft.photos, ...titleFrom(problem.sub, draft.words), priority, source: found ? undefined : source,
       slot: picksTime ? (slotFor(draft, clock()) ?? undefined) : undefined,
       contact: draft.name || draft.phone ? { name: draft.name, phone: draft.phone || undefined } : undefined,
     })
@@ -85,9 +87,9 @@ export function DeskRaise() {
 
   return (
     <Page wide={72} title={t('New complaint', 'नई शिकायत')} back={`${base}/complaints`}>
-      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-10' : 'space-y-6'}>
+      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-6 min-[1180px]:grid-cols-[minmax(0,1fr)_23rem] min-[1180px]:gap-10' : 'space-y-6'}>
         <div className="min-w-0 space-y-7">
-          <Section title={t('Who is it for?', 'किसके लिए?')} action={<Segmented<Source> className="w-60" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
+          <Section title={t('Who is it for?', 'किसके लिए?')} action={!found && <Segmented<Source> className="w-60" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
             {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => choose(null)} /> : <FindCaller onPick={choose} />}
           </Section>
           {caller && <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-7">
@@ -127,17 +129,20 @@ export function DeskRaise() {
   )
 }
 
-/** A flat's own page links here with the flat already chosen. */
+/** A flat's own page links here with the flat already chosen, a round or an incident with the place and what was found there. */
 function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAction<Draft>>) {
   const api = useApi()
   const [params] = useSearchParams()
   // Only what the page was opened with. Later on the address follows what is chosen here.
-  const [{ unitId, place }] = useState({ unitId: params.get('unit') ?? params.get('unitId'), place: params.get('place') })
+  const [{ unitId, place, words }] = useState({ unitId: params.get('unit') ?? params.get('unitId'), place: params.get('place'), words: params.get('words') })
   const flat = useQuery(api.people.flat.queryOptions({ unitId: unitId ?? '' }, { enabled: Boolean(unitId) }))
   const [used, setUsed] = useState(false)
   useEffect(() => {
     if (used) return
-    if (place) setCaller({ place })
+    if (place) {
+      setCaller({ place })
+      if (words) setDraft((d) => (d.words ? d : { ...d, words: words.slice(0, 1000) }))
+    }
     else if (flat.data) {
       const main = flat.data.people.find((p) => p.primary && p.livesHere) ?? flat.data.people.find((p) => p.livesHere && !p.child)
       setCaller({ unitId: flat.data.id, unit: flat.data.label, place: '' })
@@ -145,5 +150,5 @@ function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAc
       setDraft((d) => (d.name || d.phone ? d : { ...d, name: main?.name ?? '', phone: main?.phone ?? home }))
     } else return
     setUsed(true)
-  }, [used, place, flat.data, setCaller, setDraft])
+  }, [used, place, words, flat.data, setCaller, setDraft])
 }

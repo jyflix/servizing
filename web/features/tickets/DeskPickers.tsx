@@ -118,10 +118,14 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
   const base = useBase()
   const { t } = useWords()
   const [edit, setEdit] = useState(false)
-  const open = useQuery(api.tickets.list.queryOptions({ unitId: caller.unitId, status: [...OPEN_STATUSES, 'resolved'] }, { enabled: Boolean(caller.unitId) }))
+  // A dark staircase is reported by everybody who walks up it. Whoever takes the fifth call should see the first.
+  const about = caller.unitId ? { unitId: caller.unitId } : { search: caller.place.slice(0, 60) }
+  const open = useQuery(api.tickets.list.queryOptions({ ...about, status: [...OPEN_STATUSES, 'resolved'] }, { enabled: Boolean(caller.unitId || caller.place) }))
   const flat = useQuery(api.people.flat.queryOptions({ unitId: caller.unitId ?? '' }, { enabled: Boolean(caller.unitId) }))
   const phone = draft.phone || flat.data?.people.find((p) => p.name === draft.name)?.phone || flat.data?.homePhone || ''
-  const known = open.data?.items ?? []
+  const known = (open.data?.items ?? []).filter((x) => caller.unitId || (!x.unit && x.place.toLowerCase() === caller.place.toLowerCase()))
+  const spot = caller.unit ?? caller.place
+  const spotHi = caller.unit ?? placeHi(caller.place)
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-3">
       <div className="card p-4">
@@ -143,7 +147,7 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
       </div>
       {known.length > 0 && (
         <div>
-          <p className="mb-1.5 px-1 text-bay-text t-label">{known.length === 1 ? t(`${caller.unit} already has one open`, `${caller.unit} की एक शिकायत पहले से खुली है`) : t(`${caller.unit} already has ${known.length} open`, `${caller.unit} की ${known.length} शिकायतें पहले से खुली हैं`)}</p>
+          <p className="mb-1.5 px-1 text-bay-text t-label">{known.length === 1 ? t(`${spot} already has one open`, `${spotHi} की एक शिकायत पहले से खुली है`) : t(`${spot} already has ${known.length} open`, `${spotHi} की ${known.length} शिकायतें पहले से खुली हैं`)}</p>
           <Rows>{known.slice(0, 4).map((x) => <TicketRow key={x.id} ticket={x} to={`${base}/complaints/${x.id}`} />)}</Rows>
         </div>
       )}

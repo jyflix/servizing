@@ -25,7 +25,7 @@ import { PilotLamp } from './fittings'
 import { BackLine } from './HandedBack'
 import { MachinePicture } from './machineArt'
 import { Room } from './Room'
-import { first, lampOf, nameOf, useUpkeepWords, whereOf, type Work } from './words'
+import { first, isAsked, lampOf, nameOf, useUpkeepWords, whereOf, type Work } from './words'
 import { walkOf } from './walk'
 
 type Job = Out['assets']['myWork']['items'][number]
@@ -69,7 +69,9 @@ export function MyUpkeep() {
       <Await query={q} skeleton={q.fetchStatus === 'paused' ? <NoSignal /> : <div className="space-y-5"><Skeleton className="h-9 w-56" /><Skeleton className="h-80 rounded-card" /><Skeleton className="h-20 rounded-card" /></div>}>
         {(d) => {
           const sent = new Map(waiting.map((w) => [w.id, w]))
-          const todo = d.items.filter((x) => !sent.has(x.id) && !x.back)
+          const todo = d.items.filter((x) => !sent.has(x.id) && isAsked(x))
+          // Begun by a colleague, and perhaps left there at the end of the shift.
+          const others = d.items.filter((x) => !sent.has(x.id) && !x.back && !isAsked(x))
           const back = returnedOf([...d.items, ...early.filter((x) => sent.has(x.id) && !d.items.some((y) => y.id === x.id))], sent)
           const stops = walkOf(todo)
           const [next] = stops[0]?.list ?? []
@@ -92,6 +94,11 @@ export function MyUpkeep() {
                 )}
                 <Meters />
                 {back.length > 0 && <WithSupervisor list={back} />}
+                {others.length > 0 && (
+                  <Section title={t('Somebody is on it', 'कोई कर रहा है')} count={others.length}>
+                    <ul className="space-y-2">{others.map((x) => <li key={x.id}><JobRow work={x} end={<span className="max-w-[38%] shrink-0 text-right font-[600] text-ink-2 t-label">{first(x.assignee ?? '')}</span>} /></li>)}</ul>
+                  </Section>
+                )}
                 {!wide && more}
                 <ScanRow />
               </div>

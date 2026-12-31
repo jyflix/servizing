@@ -7,28 +7,17 @@ export type Item = Out['tickets']['board']['items'][number]
 export type Job = Out['tickets']['jobs']['open'][number]
 export type StoryEvent = Detail['events'][number]
 type Both = { en: string; hi: string }
-type T = (en: string, hi: string) => string
+export type T = (en: string, hi: string) => string
 
 /** `Ramesh Kumar` to `Ramesh`, and `Md. Imran Khan` to `Md. Imran`. */
 export const firstOf = (name: string): string => /^((md|mohd|dr|smt|shri|mr|mrs|ms)\.?\s+)?\S+/i.exec(name)?.[0] ?? name
 
-type Named = { title: string; category: string; sub?: string }
+export type Named = { title: string; category: string; sub?: string }
 /** The name of a complaint. One that was never given its own is called after its kind, in the reader's language. */
 export const titleOf = (x: Named, t: T): string => {
   const s = x.sub ? subOf(x.category, x.sub) : undefined
   return s && s.en === x.title ? t(s.en, s.hi) : x.title
 }
-/**
- * For the people who do the work. Most complaints are written in English and most of the crew read Hindi, so they get the kind of
- * problem in Hindi first, and what the resident wrote below it.
- */
-export function jobTitle(x: Named, t: T): { main: string; more: string | null } {
-  const s = x.sub ? subOf(x.category, x.sub) : undefined
-  const hindi = t('', 'hi') !== ''
-  if (!hindi || !s || s.id === 'other' || /[\u0900-\u097f]/.test(x.title)) return { main: titleOf(x, t), more: null }
-  return { main: s.hi, more: s.en === x.title ? null : x.title }
-}
-
 interface Times {
   t: T
   day: (at: Date | number | string) => string

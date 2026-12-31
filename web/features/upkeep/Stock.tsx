@@ -36,7 +36,7 @@ export function Stock() {
   const [gone, setGone] = useParam('gone')
   if (!me.can('stock.use'))
     return (
-      <Page title={t('Store room', 'स्टोर')} actions={<TopActions />}>
+      <Page wide title={t('Store room', 'स्टोर')} actions={<TopActions />}>
         <Empty icon={LockSimple} title={t('The society keeps its own store', 'स्टोर सोसाइटी खुद संभालती है')}>{t('What is on the shelves is seen by the supervisor and the society admin.', 'स्टोर का सामान सुपरवाइज़र और एडमिन देखते हैं।')}</Empty>
       </Page>
     )

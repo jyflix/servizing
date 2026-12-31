@@ -12,7 +12,8 @@ import { Plate } from '@/ui/Plate'
 import { statusWords } from './face'
 import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
-import { firstOf, holdWords, inWords, jobTitle, type Item } from './words'
+import { jobTitle } from './jobWords'
+import { firstOf, holdWords, inWords, type Item } from './words'
 
 export const canGive = (x: Item): boolean => TICKET_FLOW.assign.from.includes(x.status)
 

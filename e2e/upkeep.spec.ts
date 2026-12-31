@@ -19,6 +19,8 @@ test('a check that finds a weak pump raises a complaint, and the supervisor has 
   await crew.open('/crew/upkeep')
 
   await phone.getByRole('link', { name: `${pump.name} ${title}` }).click()
+  // The list has a Start button of its own, for the first check on it.
+  await phone.waitForURL(/\/crew\/upkeep\/[^/]+$/)
   await phone.getByRole('button', { name: 'Start', exact: true }).click()
   for (const key of ['1', 'Point', '2']) await phone.getByRole('button', { name: key, exact: true }).click()
   await expect(phone.getByText('Too low. It should be 2 to 4 bar')).toBeVisible()
