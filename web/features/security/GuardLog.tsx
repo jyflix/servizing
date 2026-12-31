@@ -60,7 +60,7 @@ function Open({ log, onEntry }: { log: Log; onEntry: (k: EntryKind) => void }) {
   )
   return wide ? (
     <div className="grid grid-cols-[22rem_minmax(0,1fr)] items-start gap-8">
-      <div className="sticky top-20">{desk}</div>
+      <div className="sticky top-[calc(5rem+var(--strip,0px))]">{desk}</div>
       <Register />
     </div>
   ) : (

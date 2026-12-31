@@ -71,7 +71,7 @@ function Document({ bill: b }: { bill: Invoice }) {
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-8' : 'space-y-5'}>
         {!wide && b.cancelled && side}
         <BillPaper bill={b} onReceipt={setReceipt} morph={travels() ? morph : undefined} />
-        {(wide || !b.cancelled) && <div className={wide ? 'sticky top-20' : ''}>{side}</div>}
+        {(wide || !b.cancelled) && <div className={wide ? 'sticky top-[calc(5rem+var(--strip,0px))]' : ''}>{side}</div>}
       </div>
       {!wide && (pay || take) && <ActionBar>{pay || take}</ActionBar>}
       <ReceiptSheet id={receipt} known={[]} onClose={() => setReceipt(null)} />

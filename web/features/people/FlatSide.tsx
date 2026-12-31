@@ -8,6 +8,7 @@ import { fmtDate, fmtDayName, fmtTime, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { passFace } from '@/features/gate/words'
+import { toPayBy } from '@/features/money/toPay'
 import { categoryIcon, statusWords } from '@/features/tickets/face'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
@@ -42,13 +43,14 @@ export function Dues({ flat }: { flat: Flat }) {
   const a = q.data
   const late = a.daysLate > 0
   const last = a.payments.find((p) => p.status === 'confirmed' && !p.reversed)
+  const [first, ...later] = toPayBy({ bills: a.bills, checkingPaise: 0, toPayPaise: a.outstandingPaise })
   return (
     <Section title="Dues" action={me.can('bill.view') ? <ButtonLink to={`${base}/dues/${flat.id}`} tone="ghost" size="s">Account</ButtonLink> : undefined}>
       <div className="card p-5">
         {a.outstandingPaise ? (
           <>
             <p className="text-[2.25rem] t-figure t-num">{rupees(a.outstandingPaise)}</p>
-            <p className={late ? 'mt-2 t-label text-stop-text' : 'mt-2 t-label text-ink-2'}>{late ? `${a.daysLate} days past the due date` : a.dueOn ? `Due on ${fmtDate(a.dueOn)}` : ''}{a.latePaise > 0 && `, with ${rupees(a.latePaise)} interest`}</p>
+            <p className={late ? 'mt-2 t-label text-stop-text' : 'mt-2 t-label text-ink-2'}>{first && (later.length ? `${rupees(first.paise)} of it ${first.daysLate > 0 ? `is ${first.daysLate} days late` : `by ${fmtDate(first.dueOn)}`}` : first.daysLate > 0 ? `${first.daysLate} days past the due date` : `Due on ${fmtDate(first.dueOn)}`)}{a.latePaise > 0 && `, with ${rupees(a.latePaise)} interest`}</p>
           </>
         ) : (
           <p className="flex items-center gap-2.5 t-heading"><CheckCircle size={26} weight="duotone" className="text-go-text" aria-hidden />Nothing to pay</p>

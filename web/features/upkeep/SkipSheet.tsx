@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { Choice, Input } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { WHY_SKIP } from './hindi'
-import { useOnce } from './once'
 import { nameOf, useUpkeepWords } from './words'
 
 /** Leaving one check out. It is allowed, it needs a reason, and the reason stays with the machine. */
@@ -24,7 +23,7 @@ function Reasons({ id, onDone }: { id: string; onDone: () => void }) {
   const api = useApi()
   const { t } = useUpkeepWords()
   const [why, setWhy] = useState('')
-  const skip = useOnce(api.assets.skipWork.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Left out this time', 'इस बार छोड़ दिया'), onDone })
+  const skip = useAct(api.assets.skipWork.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Left out this time', 'इस बार छोड़ दिया'), onDone })
   const known = WHY_SKIP.some(([en]) => en === why)
   return (
     <form className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (why.trim() && !skip.busy) void skip.run({ workId: id, reason: why.trim() }) }}>

@@ -8,6 +8,7 @@ import { fmtDate, fmtTime, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { kindFace, visitorName } from '@/features/gate/words'
+import { toPayBy, type Part } from '@/features/money/toPay'
 import { categoryIcon, statusWords } from '@/features/tickets/face'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -41,6 +42,9 @@ export function CallCard({ unitId, who, onClose }: { unitId: string; who: string
     </motion.section>
   )
 }
+
+/** `61 days late`, or `₹6,050 of it by 31 Dec` when a later bill is open as well. */
+const duePart = (p: Part, more: boolean): string => `${more ? `${rupees(p.paise)} of it ` : ''}${p.daysLate > 0 ? `${more ? 'is ' : ''}${p.daysLate} days late` : `${more ? 'by' : 'due'} ${fmtDate(p.dueOn)}`}`
 
 function Card({ flat, who, onClose }: { flat: Flat; who: string | null; onClose: () => void }) {
   const base = useBase()
@@ -95,11 +99,13 @@ function Owes({ flat }: { flat: Flat }) {
   const q = useAccount(flat.id)
   if (q.fetchStatus === 'idle' && !q.data) return null
   const a = q.data
+  // Two bills are often open at the end of a month. The caller wants to know which part is wanted when.
+  const [first, ...later] = a ? toPayBy({ bills: a.bills, checkingPaise: 0, toPayPaise: a.outstandingPaise }) : []
   const last = a?.payments.find((p) => p.status === 'confirmed' && !p.reversed)
   return (
     <Block title="Dues" className="border-b">
       {!a ? <Skeleton className="h-12" /> : a.outstandingPaise ? (
-        <p><span className="text-[1.75rem] t-figure t-num">{rupees(a.outstandingPaise)}</span><span className={cx('ml-2.5 t-label', a.daysLate > 0 ? 'text-stop-text' : 'text-ink-2')}>{a.daysLate > 0 ? `${a.daysLate} days late` : a.dueOn ? `due ${fmtDate(a.dueOn)}` : ''}</span></p>
+        <p><span className="text-[1.75rem] t-figure t-num">{rupees(a.outstandingPaise)}</span><span className={cx('ml-2.5 t-label', first && first.daysLate > 0 ? 'text-stop-text' : 'text-ink-2')}>{first && duePart(first, later.length > 0)}</span></p>
       ) : <p className="flex items-center gap-2 font-[660]"><CheckCircle size={22} weight="duotone" className="text-go-text" aria-hidden />Nothing to pay</p>}
       {a && <p className="mt-1.5 t-small text-ink-2">{a.checkingPaise ? `${rupees(a.checkingPaise)} is being checked by accounts.` : last ? `Last paid ${rupees(last.amountPaise)} on ${fmtDate(last.paidOn)}.` : 'No payment recorded yet.'}</p>}
     </Block>

@@ -24,7 +24,16 @@ export interface BillingRules {
   payee: string
   /** True only for a merchant UPI ID from the bank. Payment apps can decline a personal ID that carries a merchant reference. */
   upiMerchant?: boolean
+  /** For those who pay from their bank. The account carries the same name as the UPI ID. */
+  bank?: BankAccount | null
 }
+export interface BankAccount {
+  account: string
+  ifsc: string
+}
+/** What a bank account number and a branch code look like in India. */
+export const looksLikeAccount = (s: string): boolean => /^\d{9,18}$/.test(s)
+export const looksLikeIfsc = (s: string): boolean => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(s)
 
 export interface InvoiceLine {
   key: string

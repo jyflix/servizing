@@ -17,18 +17,18 @@ export type PickedFlat = Tower['flats'][number]
  * Choosing a flat the way you would point at one: the tower, then its window. Nothing to spell and nothing to type.
  * Each window shows who lives there, which catches a wrong house number before anyone is rung.
  */
-export function FlatPicker({ picked, onPick, many }: { picked: string[]; onPick: (flat: PickedFlat, on: boolean) => void; many?: boolean }) {
+export function FlatPicker({ picked, onPick, many, rings }: { picked: string[]; onPick: (flat: PickedFlat, on: boolean) => void; many?: boolean; /** For the guard, who has to know which flats will not hear the app. */ rings?: boolean }) {
   const api = useApi()
   const { t } = useWords()
   const q = useQuery(api.gate.flats.queryOptions(undefined, { staleTime: 5 * 60_000 }))
   return (
     <Await query={q} skeleton={<div className="space-y-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>}>
-      {(towers) => (towers.length ? <Facade towers={towers} picked={picked} onPick={onPick} many={many} /> : <p className="py-8 text-center text-ink-2">{t('No towers have been added yet.', 'अभी कोई टावर नहीं जोड़ा गया।')}</p>)}
+      {(towers) => (towers.length ? <Facade towers={towers} picked={picked} onPick={onPick} many={many} rings={rings} /> : <p className="py-8 text-center text-ink-2">{t('No towers have been added yet.', 'अभी कोई टावर नहीं जोड़ा गया।')}</p>)}
     </Await>
   )
 }
 
-function Facade({ towers, picked, onPick, many }: { towers: Tower[]; picked: string[]; onPick: (f: PickedFlat, on: boolean) => void; many?: boolean }) {
+function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; picked: string[]; onPick: (f: PickedFlat, on: boolean) => void; many?: boolean; rings?: boolean }) {
   const { t } = useWords()
   const [last, setLast] = useStored('guard-tower', '')
   const [tower, setTower] = useState(towers.find((x) => x.id === last)?.id ?? towers[0]!.id)
@@ -90,7 +90,7 @@ function Facade({ towers, picked, onPick, many }: { towers: Tower[]; picked: str
                   >
                     <span className="text-xl font-[720] leading-none [font-stretch:86%] t-num">{f.number}</span>
                     <span className={cx('mt-1 w-full truncate text-center text-[0.75rem] leading-none', on ? 'text-white/85' : 'text-ink-3')}>{empty ? t('empty', 'खाली') : (f.names[0]?.split(' ')[0] ?? '')}</span>
-                    {!empty && !on && (f.callFirst ? <PhoneCall size={13} weight="fill" className="absolute right-1 top-1 text-enamel-text" aria-label={t('Call this flat', 'फ़ोन करें')} /> : !f.reach && <WifiSlash size={12} weight="bold" className="absolute right-1 top-1 text-ink-3" aria-label={t('App alerts are off', 'ऐप अलर्ट बंद')} />)}
+                    {rings && !empty && !on && (f.callFirst ? <PhoneCall size={13} weight="fill" className="absolute right-1 top-1 text-enamel-text" aria-label={t('Call this flat', 'फ़ोन करें')} /> : !f.reach && <WifiSlash size={12} weight="bold" className="absolute right-1 top-1 text-ink-3" aria-label={t('App alerts are off', 'ऐप अलर्ट बंद')} />)}
                   </button>
                 )
               })}

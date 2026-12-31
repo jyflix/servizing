@@ -6,7 +6,7 @@ import { plural } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { useNow, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
@@ -18,7 +18,6 @@ import { ExpiryLine } from './ExpiryLine'
 import { HeadAction } from './HeadAction'
 import { LicenceForm } from './LicenceForm'
 import { LicencePanel } from './LicencePanel'
-import { useOnce } from './once'
 import { useUpkeepWords, type Licence } from './words'
 
 /** Every paper the society has to keep valid, on one wall, in the order they run out. */
@@ -126,7 +125,7 @@ function Gone({ onBack }: { onBack: () => void }) {
   const { t, dated } = useUpkeepWords()
   const q = useQuery(api.assets.licences.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
-  const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back on the wall', 'फिर लगा दिया') })
+  const back = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back on the wall', 'फिर लगा दिया') })
   return (
     <Page title={t('Taken down', 'हटाए गए')} actions={<Button size="s" tone="line" onClick={onBack}>{t('Back to the wall', 'सभी लाइसेंस')}</Button>} className="!max-w-3xl">
       <Await query={q} skeleton={<SkeletonRows />} isEmpty={(d) => !d.items.length} empty={<Empty icon={Archive} title={t('Nothing has been taken down', 'कुछ नहीं हटाया गया')}>{t('A paper that is no longer needed can be taken down. It stays here, and can be put back.', 'जो कागज़ अब ज़रूरी नहीं, उसे हटा सकते हैं। वह यहां रहेगा और वापस आ सकता है।')}</Empty>}>

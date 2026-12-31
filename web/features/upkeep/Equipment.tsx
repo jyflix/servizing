@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useSettled, useWide } from '@/lib/hooks'
 import { goto, useGo, useMorph, useParam } from '@/lib/nav'
@@ -17,12 +17,12 @@ import { Page } from '@/ui/Page'
 import { Segmented } from '@/ui/Segmented'
 import { Section } from '@/ui/Surface'
 import { Table, type Column } from '@/ui/Table'
+import { useFind } from './find'
 import { PilotLamp, RatingPlate } from './fittings'
 import { HeadAction } from './HeadAction'
 import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { MachineForm } from './MachineForm'
-import { useOnce } from './once'
 import { PlatesSheet } from './Plates'
 import { PlatesPicker } from './PlatesPicker'
 import { RingButton } from './RingButton'
@@ -45,7 +45,7 @@ export function Equipment() {
   const [by, setBy] = useParam('by')
   const [asked, setAsked] = useParam('status')
   const [gone, setGone] = useParam('gone')
-  const [text, setText] = useState('')
+  const [text, setText] = useFind()
   const [add, setAdd] = useState(false)
   const [pick, setPick] = useState(false)
   const [plates, setPlates] = useState<Machine[] | null>(null)
@@ -200,7 +200,7 @@ function Gone({ onBack }: { onBack: () => void }) {
   const base = useBase()
   const q = useQuery(api.assets.list.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
-  const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
+  const back = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
   return (
     <Page title={t('Taken out of use', 'काम से हटाई गईं')} actions={<Button size="s" tone="line" onClick={onBack}>{t('Back to all', 'सभी मशीनें')}</Button>} className="!max-w-4xl">
       <Await query={q} skeleton={<SkeletonRows />} isEmpty={(d) => !d.items.length} empty={<Empty icon={Archive} title={t('Nothing has been taken out of use', 'कोई मशीन नहीं हटाई गई')}>{t('When a machine is replaced, open it and choose "Take out of use". Its history stays here.', 'मशीन बदलने पर उसे खोलकर "काम से हटाएं" चुनें। उसका रिकॉर्ड यहां रहेगा।')}</Empty>}>

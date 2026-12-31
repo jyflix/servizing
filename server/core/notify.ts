@@ -8,7 +8,10 @@ import { schema, type Db } from '../db/client'
 import type { Services } from './context'
 
 export interface Audience {
+  /** By name. With a society, only those who still belong to it: whoever has left hears nothing more of what goes on there. */
   userIds?: string[]
+  /** With `userIds`: even somebody who does not belong, because this is what they are told about that. */
+  evenGone?: boolean
   /** Active members with these roles in the society: of the residents, those the office has confirmed. `hq` reaches head office. */
   roles?: Role[]
   /** Adults linked to these flats who have the app. */
@@ -38,9 +41,17 @@ export interface NotifyInput<K extends MessageKind> {
   transient?: boolean
 }
 
+/** Of these people, the ones who still have a role in this society or at head office. */
+async function stillHere(db: Db, orgId: string, societyId: string, userIds: string[]): Promise<string[]> {
+  const { memberships: m } = schema
+  const found = await db.select({ userId: m.userId }).from(m).where(and(inArray(m.userId, userIds), eq(m.orgId, orgId), eq(m.status, 'active'), or(eq(m.societyId, societyId), isNull(m.societyId))))
+  return found.map((x) => x.userId)
+}
+
 /** Everyone the audience describes, once each. */
 export async function findRecipients(db: Db, orgId: string, societyId: string | null, to: Audience): Promise<string[]> {
-  const ids = new Set(to.userIds ?? [])
+  const named = to.userIds ?? []
+  const ids = new Set(named.length && societyId && !to.evenGone ? await stillHere(db, orgId, societyId, named) : named)
   if (to.roles?.length) {
     // Anybody can sign up and say which flat is theirs. Until the office agrees, what is said to residents is not for them.
     const confirmed = db

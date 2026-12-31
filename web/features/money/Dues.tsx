@@ -11,7 +11,7 @@ import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
-import { useGo, useParam } from '@/lib/nav'
+import { useGo, useParam, useSearchBox } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Bars } from '@/ui/charts'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
@@ -21,7 +21,6 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Table, type Column } from '@/ui/Table'
 import { Filters } from './Filters'
-import { useSearchBox } from './hooks'
 import { canRemind, RemindSheet } from './RemindSheet'
 import { Walk } from './Walk'
 import type { Owing } from './words'
@@ -92,7 +91,7 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
         </Walk>
         {more && <p className="px-1 t-small text-ink-3">The 300 oldest are listed. The sums above count everyone.</p>}
       </div>
-      <aside className="hidden pt-1 min-[1340px]:sticky min-[1340px]:top-20 min-[1340px]:block">
+      <aside className="hidden pt-1 min-[1340px]:sticky min-[1340px]:top-[calc(5rem+var(--strip,0px))] min-[1340px]:block">
         <h2 className="t-heading">How late each flat is</h2>
         <p className="mb-4 mt-1 t-small text-ink-2">All that a flat owes stands under its oldest bill.</p>
         <Bars data={ages.map((a) => ({ key: a.label, label: <span className={cx(bucket === a.i && 'font-[720] text-enamel-text')}>{a.label}</span>, value: a.paise, text: a.count ? rupeesShort(a.paise) : 'None', tone: tones[a.i], onClick: a.count ? () => pick(a.i) : undefined }))} />

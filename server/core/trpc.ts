@@ -87,7 +87,7 @@ export const allow = (...permissions: Permission[]) =>
   signedIn.use(({ ctx, next }) => {
     const { me, member, society } = ctx
     if (!me || !member) throw new TRPCError({ code: 'FORBIDDEN', message: 'You no longer have access to this society.' })
-    if (!permissions.some((p) => me.can(p))) throw new TRPCError({ code: 'FORBIDDEN', message: 'Your role does not allow this.' })
+    if (!permissions.some((p) => me.can(p))) throw new TRPCError({ code: 'FORBIDDEN', message: me.child && permissions.includes('gate.approve') ? 'A grown-up in the flat has to do this.' : 'Your role does not allow this.' })
     if (!permissions.includes('sos.raise')) mustBeConfirmed(me)
     if (!society) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a society first.' })
     return next({ ctx: { ...ctx, member, society, me: { ...me, societyId: society.id } } })

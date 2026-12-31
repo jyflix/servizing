@@ -10,7 +10,7 @@ import { useMe } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useSlow, useStored, useWide } from '@/lib/hooks'
-import { useGo, useParam } from '@/lib/nav'
+import { useGo, useMorph, useParam } from '@/lib/nav'
 import { CallButton } from '@/ui/Call'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -33,9 +33,10 @@ export function FlatAccount() {
   const api = useApi()
   const base = useBase()
   const wide = useWide()
+  const morph = useMorph(`${base}/dues/${id}`)
   const q = useQuery(api.billing.account.queryOptions({ unitId: id }))
   return (
-    <Page title={q.data ? <span className="flex min-w-0 items-center gap-3"><Plate label={q.data.unit} size={wide ? 'l' : 'm'} /><span className="line-clamp-2 min-w-0 pt-1 max-[899px]:text-[1.25rem] max-[899px]:leading-[1.15]">{q.data.billedTo ?? 'Nobody on record'}</span></span> : 'Flat'} back={`${base}/dues`} wide>
+    <Page title={q.data ? <span className="flex min-w-0 items-center gap-3"><Plate label={q.data.unit} size={wide ? 'l' : 'm'} style={morph} /><span className="line-clamp-2 min-w-0 pt-1 max-[899px]:text-[1.25rem] max-[899px]:leading-[1.15]">{q.data.billedTo ?? 'Nobody on record'}</span></span> : 'Flat'} back={`${base}/dues`} wide>
       <Await query={q} skeleton={<div className="space-y-6"><Skeleton className="h-24 w-80" /><SkeletonRows rows={8} /></div>}>
         {(a) => <Book account={a} />}
       </Await>
@@ -61,7 +62,7 @@ function Book({ account: a }: { account: Account }) {
         ))}
         <Ledger account={a} onPayment={setOpen} />
       </div>
-      <aside className="mt-8 space-y-8 min-[1240px]:sticky min-[1240px]:top-20 min-[1240px]:mt-0">
+      <aside className="mt-8 space-y-8 min-[1240px]:sticky min-[1240px]:top-[calc(5rem+var(--strip,0px))] min-[1240px]:mt-0">
         <Charges unitId={a.unitId} unit={a.unit} mayEdit={me.can('bill.manage')} />
         <Reach account={a} />
       </aside>

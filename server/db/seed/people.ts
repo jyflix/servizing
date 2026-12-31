@@ -117,7 +117,7 @@ function settingsFor(p: Profile, clock: Clock, phones: Phones): SocietySettings 
     helpdesk: { ...s.helpdesk, phone: phones.next() },
     billing: {
       ...s.billing, fixedPaisePerSqft: perSqft, servicePct, capitalPaisePerSqft: capital, commonPowerPaise: power, waterPaise: water, dueDays: p.bills.dueDays || dueDaysFor(clock), lateMonthlyPct,
-      prefix: p.code, upiId: `${p.tree}@example`, payee: p.name,
+      prefix: p.code, upiId: `${p.tree}@example`, payee: p.name, bank: { account: '000011112222', ifsc: 'DEMO0000001' },
     },
     emergency: [...s.emergency, { label: 'Lift rescue', phone: phones.next() }],
     site: { lat: p.lat, lng: p.lng, radiusMetres: 300 },

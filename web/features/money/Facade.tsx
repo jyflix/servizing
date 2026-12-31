@@ -31,7 +31,7 @@ export function Facade({ towers, tree, lit, next = NONE, progress, className, ch
   const [frame, setFrame] = useState({ w: 1060, h: 352, words: 432 })
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setFrame({ w: el.clientWidth, h: Math.max(1, el.clientHeight), words: el.querySelector<HTMLElement>(':scope > div > *')?.offsetWidth ?? 0 })
+    const measure = () => el.clientWidth && setFrame({ w: el.clientWidth, h: Math.max(1, el.clientHeight), words: el.querySelector<HTMLElement>(':scope > div > *')?.offsetWidth ?? 0 })
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(el)

@@ -5,7 +5,7 @@ import { rupees } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
@@ -17,7 +17,6 @@ import { BandMonths, ContractBand, spanOf } from './ContractBand'
 import { PilotLamp } from './fittings'
 import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
-import { useOnce } from './once'
 import { RingButton } from './RingButton'
 import { stateFace, useUpkeepWords, type Vendor } from './words'
 import { VendorForm } from './VendorForm'
@@ -43,7 +42,7 @@ function Body({ vendor: v, onClose }: { vendor: Vendor; onClose: () => void }) {
   const { machines } = useRegister({ enabled: v.assets.length > 0 })
   const [edit, setEdit] = useState<'edit' | 'renew' | null>(null)
   const [off, setOff] = useState(false)
-  const remove = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'expenses'], done: t('Taken off the list', 'सूची से हटा दी'), onDone: () => { setOff(false); onClose() } })
+  const remove = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'expenses'], done: t('Taken off the list', 'सूची से हटा दी'), onDone: () => { setOff(false); onClose() } })
   const runs = me.can('asset.manage')
   const span = spanOf([v.contractTo], today)
   return (

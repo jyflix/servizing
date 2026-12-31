@@ -21,6 +21,9 @@ const OUTSIDE = new Set<AssetKind>(['solar', 'transformer', 'gate', 'pool', 'stp
 const SLOT = 158
 const GAP = 14
 const PAGE = 60
+const fit = (width: number) => Math.max(2, Math.floor((width + GAP) / (SLOT + GAP)))
+/** The width before it can be measured. With it the page has its full height at once, and going back lands where one was. */
+const roughly = () => (window.innerWidth < 900 ? window.innerWidth - 32 : Math.min(window.innerWidth - 248, 1440) - 48)
 
 /** The wall behind a machine and the floor under it, painted in one background so that sixty of them cost nothing. */
 function wall(list: Machine[], light: Light): CSSProperties {
@@ -35,12 +38,12 @@ function wall(list: Machine[], light: Light): CSSProperties {
  */
 export function Rooms({ groups, by, apart }: { groups: Group[]; by: 'place' | 'kind'; /** What does not run also has a card of its own above, and that one travels to its page. Two of a name and nothing would move. */ apart: boolean }) {
   const box = useRef<HTMLDivElement>(null)
-  const [cols, setCols] = useState(0)
+  const [cols, setCols] = useState(() => fit(roughly()))
   const [most, setMost] = useState(PAGE)
   const part = dayPart(useNow(300_000))
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setCols(Math.max(2, Math.floor((el.clientWidth + GAP) / (SLOT + GAP))))
+    const measure = () => setCols(fit(el.clientWidth))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -59,24 +62,22 @@ export function Rooms({ groups, by, apart }: { groups: Group[]; by: 'place' | 'k
   }, [groups, most, total])
   return (
     <div ref={box}>
-      {cols > 0 && (
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: GAP, gridAutoFlow: 'dense' }}>
-          {shown.map((g) => {
-            const span = Math.min(cols, g.list.length)
-            const look = wall(g.list, lights[part])
-            return (
-              <section key={g.key} aria-label={g.title} className="card flex flex-col overflow-clip" style={{ gridColumn: `span ${span}` }}>
-                <div className="relative grid flex-1 content-start" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
-                  <h3 className={cx('pointer-events-none absolute inset-x-0 top-0 z-10 px-3.5 pt-2.5 font-[720]', span === 1 && g.title.length > 15 ? 'line-clamp-2 text-[0.875rem] leading-[1.1]' : 'truncate text-[1.0625rem] leading-tight')} style={{ color: look.color }}>{g.title}</h3>
-                  {g.list.map((m, i) => <Slot key={m.id} machine={m} look={look} by={by} under={i >= span} still={apart && m.status !== 'running'} />)}
-                  {/* The wall goes on where the last row has no more machines. */}
-                  {g.list.length % span > 0 && <span className="h-[calc(10.5rem+1px)] border-t border-line" style={{ ...look, gridColumn: `span ${span - (g.list.length % span)}` }} aria-hidden />}
-                </div>
-              </section>
-            )
-          })}
-        </div>
-      )}
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: GAP, gridAutoFlow: 'dense' }}>
+        {shown.map((g) => {
+          const span = Math.min(cols, g.list.length)
+          const look = wall(g.list, lights[part])
+          return (
+            <section key={g.key} aria-label={g.title} className="card flex flex-col overflow-clip" style={{ gridColumn: `span ${span}` }}>
+              <div className="relative grid flex-1 content-start" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
+                <h3 className={cx('pointer-events-none absolute inset-x-0 top-0 z-10 px-3.5 pt-2.5 font-[720]', span === 1 && g.title.length > 15 ? 'line-clamp-2 text-[0.875rem] leading-[1.1]' : 'truncate text-[1.0625rem] leading-tight')} style={{ color: look.color }}>{g.title}</h3>
+                {g.list.map((m, i) => <Slot key={m.id} machine={m} look={look} by={by} under={i >= span} still={apart && m.status !== 'running'} />)}
+                {/* The wall goes on where the last row has no more machines. */}
+                {g.list.length % span > 0 && <span className="h-[calc(10.5rem+1px)] border-t border-line" style={{ ...look, gridColumn: `span ${span - (g.list.length % span)}` }} aria-hidden />}
+              </div>
+            </section>
+          )
+        })}
+      </div>
       <MoreRows shown={most} total={total} step={PAGE} onMore={setMost} className="mt-3" />
     </div>
   )

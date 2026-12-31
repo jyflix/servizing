@@ -1,7 +1,7 @@
 import { Archive, ArrowsClockwise, Certificate as Seal, PencilSimple } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { Button } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
@@ -10,7 +10,6 @@ import { Confirm, Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import { useLeft } from './Certificate'
 import { LicenceForm } from './LicenceForm'
-import { useOnce } from './once'
 import { ScanPicker, ScanView } from './scans'
 import { useUpkeepWords, type Licence } from './words'
 
@@ -33,8 +32,8 @@ function Body({ licence: l, onClose }: { licence: Licence; onClose: () => void }
   const left = useLeft()
   const [form, setForm] = useState<'edit' | 'renew' | null>(null)
   const [off, setOff] = useState(false)
-  const remove = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], done: t('Taken down', 'हटा दिया'), onDone: () => { setOff(false); onClose() } })
-  const attach = useOnce(api.assets.saveLicence.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('The copy is with it now', 'कॉपी जोड़ दी') })
+  const remove = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], done: t('Taken down', 'हटा दिया'), onDone: () => { setOff(false); onClose() } })
+  const attach = useAct(api.assets.saveLicence.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('The copy is with it now', 'कॉपी जोड़ दी') })
   const runs = me.can('asset.manage')
   return (
     <div className="space-y-6 pb-3">

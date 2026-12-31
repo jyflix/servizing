@@ -452,12 +452,26 @@ describe('settings', () => {
     expect(await save({ helpdesk: { ...s.helpdesk, sla: { magic: { respond: 60, resolve: 600 } } } })).toContain('not known')
     expect(await save(await billing({ prefix: 'GULMOHAR' }))).toContain('2 to 4 letters or digits')
     expect(await save(await billing({ upiId: 'nobody' }))).toContain('A UPI ID looks like name@bank.')
-    expect(await save(await billing({ payee: '' }))).toContain('Enter the name on the UPI account')
+    expect(await save(await billing({ payee: '' }))).toContain('Enter the name on the account')
+    expect(await save(await billing({ upiId: '', payee: '', bank: { account: '000011112222', ifsc: 'DEMO0000001' } }))).toContain('Enter the name on the account')
+    expect(await save(await billing({ bank: { account: '1234', ifsc: 'DEMO0000001' } }))).toContain('An account number has 9 to 18 digits.')
+    expect(await save(await billing({ bank: { account: '000011112222', ifsc: 'DEMO1000001' } }))).toContain('An IFSC has 11 characters')
     expect(await save({ emergency: [] })).toContain('Keep at least one emergency number.')
     expect(await save({ site: { lat: 0, lng: 0, radiusMetres: 200 } })).toContain('Mark where the society is')
     expect(await save({ retention: { visitorPhotoDays: 90, visitorLogDays: 60 } })).toContain('Photos cannot be kept longer')
     expect(await save({ holdBookingsAfterDays: 5 })).toContain('Wait at least 15 days')
     expect(await read()).toEqual(s)
+  })
+
+  it('takes a bank account as people write it, and keeps every digit', async () => {
+    // Twelve digits that begin with 91 are an account here, and not a phone number with its country code.
+    const { changes } = await admin.api.society.saveSettings(await billing({ bank: { account: '9100 1111 2222', ifsc: ' demo0000001 ' } }))
+    expect(changes).toContainEqual({ label: 'bank account', from: 'none', to: '910011112222, DEMO0000001' })
+    // Changing something else leaves it there. Taking it away does not need the UPI ID to go as well.
+    await admin.api.society.saveSettings(await billing({ dueDays: 20 }))
+    expect((await read()).billing.bank).toEqual({ account: '910011112222', ifsc: 'DEMO0000001' })
+    await admin.api.society.saveSettings(await billing({ bank: null }))
+    expect((await read()).billing.bank).toBeNull()
   })
 
   it('keeps late interest within the law of the state', async () => {

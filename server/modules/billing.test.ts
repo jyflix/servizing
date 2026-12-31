@@ -208,6 +208,10 @@ describe('paying', () => {
     expect(owed).toMatchObject({ unit: 'A-101', outstandingPaise: 5000_00, toPayPaise: 5000_00, advancePaise: 0, dueOn: '2027-01-09', upi: { upiId: 'gulmohar@example', payee: 'Gulmohar Greens' } })
     // The flat and the bill number travel with the money, so it can be found in the bank.
     expect(owed.upi!.link).toBe('upi://pay?pa=gulmohar@example&pn=Gulmohar%20Greens&am=5000.00&cu=INR&tn=A-101%20GUL%2F26-27%2F00001')
+    // An account to transfer to is only shown with the name it belongs to.
+    expect(owed.bank).toBeNull()
+    await setBilling({ bank: { account: '000011112222', ifsc: 'DEMO0000001' } })
+    expect((await meera.api.billing.myBills({})).bank).toEqual({ account: '000011112222', ifsc: 'DEMO0000001', payee: 'Gulmohar Greens' })
     await setBilling({ upiMerchant: true })
     expect((await meera.api.billing.myBills({})).upi!.link).toContain('&tr=GUL262700001')
 
@@ -537,7 +541,7 @@ describe('putting things right', () => {
     expect(await billOf()).toMatchObject({ status: 'due', paidPaise: 0, latePaise: 25_00 })
     const mine = await meera.api.billing.myBills({})
     expect(mine).toMatchObject({ outstandingPaise: 5025_00, advancePaise: 0, payments: [{ receiptNo: 'GUL-R/26-27/00001', status: 'rejected', reversed: true, note: 'Funds insufficient' }], nextBill: [{ label: 'Bank charge for returned cheque 000245', amountPaise: 1000_00, taxable: false }] })
-    expect((await inbox(meera, 'payment_reversed'))[0]).toMatchObject({ title: 'Your cheque for ₹6,000 came back', body: 'Funds insufficient' })
+    expect((await inbox(meera, 'payment_reversed'))[0]).toMatchObject({ title: 'Your cheque for ₹6,000 came back', body: 'Funds insufficient', link: `/resident/bills?payment=${cheque.paymentId}` })
     expect(await message(meera.api.billing.receipt({ paymentId: cheque.paymentId }))).toBe('Receipt GUL-R/26-27/00001 was cancelled: Funds insufficient')
     expect(await message(vikram.api.billing.bounce({ paymentId: cheque.paymentId, reason: 'Again' }))).toBe('This payment has already been taken back.')
     await checkBooks()

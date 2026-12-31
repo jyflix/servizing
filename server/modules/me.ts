@@ -1,12 +1,16 @@
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { MUTABLE_TOPICS } from '@shared/settings'
+import { limit } from '../core/limit'
 import { conflict, forbid, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
 const { users, memberships, societies, orgs, residents, units, towers, notifications, pushSubscriptions, sessions, files } = schema
+
+/** More than anybody carries. Every alert goes to all of them, so without an end one person could make the server send thousands. The latest stay. */
+const MOST_PHONES = 10
 
 export const meRouter = router({
   /** Everything the shell needs: who you are, which hats you have, and which one is on. */
@@ -106,10 +110,13 @@ export const meRouter = router({
 
   subscribePush: signedIn.input(z.object({ endpoint: z.url().max(1000), p256dh: z.string().max(200), auth: z.string().max(100) })).mutation(async ({ ctx, input }) => {
     if (!input.endpoint.startsWith('https://')) throw refuse('This browser gave an address we cannot use.')
+    const createdAt = ctx.platform.now()
     await ctx.db
       .insert(pushSubscriptions)
-      .values({ id: newId('psh'), userId: ctx.user.id, ...input })
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, p256dh: input.p256dh, auth: input.auth } })
+      .values({ id: newId('psh'), userId: ctx.user.id, ...input, createdAt })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, p256dh: input.p256dh, auth: input.auth, createdAt } })
+    const latest = ctx.db.select({ id: pushSubscriptions.id }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, ctx.user.id)).orderBy(desc(pushSubscriptions.createdAt), desc(pushSubscriptions.id)).limit(MOST_PHONES)
+    await ctx.db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, ctx.user.id), notInArray(pushSubscriptions.id, latest)))
     return { ok: true }
   }),
   unsubscribePush: signedIn.input(z.object({ endpoint: z.string().max(1000) })).mutation(async ({ ctx, input }) => {
@@ -119,6 +126,7 @@ export const meRouter = router({
   /** "Test my gate alert": rings this person's own phones and nobody else's. */
   testAlert: signedIn.mutation(async ({ ctx }) => {
     if (!ctx.platform.sendPush) throw conflict('Phone alerts are not set up on this server yet.')
+    limit(`test-alert:${ctx.user.id}`, 10, 3600, 'That is enough testing for now. Try again in an hour.')
     const subs = await ctx.db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, ctx.user.id))
     if (!subs.length) throw refuse('Alerts are off on this phone. Turn them on first.')
     const results = await Promise.all(

@@ -84,7 +84,7 @@ function EntryForm({ kind }: { kind: VisitKind }) {
         )}
         <section>
           <h2 className="mb-3 t-heading">{child ? t("Child's flat", 'बच्चे का फ्लैट') : many ? t('Which flats', 'कौन से फ्लैट') : t('Which flat', 'कौन सा फ्लैट')}</h2>
-          <FlatPicker picked={flats.map((x) => x.id)} onPick={pick} many={many} />
+          <FlatPicker picked={flats.map((x) => x.id)} onPick={pick} many={many} rings />
         </section>
         <AnimatePresence>
           {flats.length > 0 && (

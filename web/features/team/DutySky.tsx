@@ -41,7 +41,7 @@ export function DutySky({ phase, from, to, now, place, seed, ends, top, children
 
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    const measure = () => el.clientWidth && setSize({ w: el.clientWidth, h: el.clientHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

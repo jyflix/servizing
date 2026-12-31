@@ -12,7 +12,7 @@ import { audit } from '../core/audit'
 import { sinceIn } from '../core/context'
 import { notify, touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
-import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { flatsOwing } from './billing.books'
 import { freshGateCode } from './gate'
@@ -69,11 +69,17 @@ const showEntry = (ctx: InSociety, e: LogRow) => ({ ...e, canAck: e.kind === 'ha
 
 // ── Permits ──────────────────────────────────────────────────────────
 
+/**
+ * Whose permit it is: true for those who live in the flat, false for its owner who lives elsewhere, null when whoever asked has
+ * left it. What the office asked for is for those who live there.
+ */
+const fromHome = sql<boolean | null>`(select case when count(*) = 0 then true when bool_or(r.status = 'active') then bool_or(r.status = 'active' and r.lives_here) end from residents r where r.unit_id = ${permits.unitId} and r.user_id = ${permits.askedBy})`
+
 const selectPermits = (ctx: InSociety, where?: SQL) =>
   ctx.db
     .select({
       id: permits.id, kind: permits.kind, unitId: permits.unitId, unit: units.label, fromDay: permits.fromDay, toDay: permits.toDay, detail: permits.detail, contractor: permits.contractor, contractorPhone: permits.contractorPhone, vehicleNo: permits.vehicleNo, workers: permits.workers,
-      code: permits.code, status: permits.status, decisionNote: permits.decisionNote, askedBy: users.name, decidedBy: decider.name, decidedAt: permits.decidedAt, cancelledBy: permits.cancelledBy, createdAt: permits.createdAt,
+      code: permits.code, status: permits.status, decisionNote: permits.decisionNote, askedBy: users.name, decidedBy: decider.name, decidedAt: permits.decidedAt, cancelledBy: permits.cancelledBy, createdAt: permits.createdAt, askedById: permits.askedBy, fromHome,
     })
     .from(permits)
     .innerJoin(units, eq(units.id, permits.unitId))
@@ -93,6 +99,9 @@ const forMyFlats = (ctx: InSociety): SQL =>
       return and(eq(permits.unitId, unitId), or(ours, eq(permits.askedBy, ctx.me.userId)))
     }),
   )!
+
+/** The owner and the tenants of a flat hear of each other's permits, and neither calls off what the other has arranged. */
+const isOurs = ({ me }: InSociety, p: PermitRow): boolean => p.askedById === me.userId || p.fromHome === me.lives.some((h) => h.unitId === p.unitId)
 
 /** What these flats still owe, interest included. */
 async function unpaid(ctx: InSociety, unitIds: string[]): Promise<Map<string, number>> {
@@ -114,16 +123,17 @@ async function showPermits(ctx: InSociety, list: PermitRow[]) {
   const isLeaving = (p: PermitRow) => p.kind === 'move_out' && isOpen(p) && p.toDay >= today
   const seesDues = office || me.can('bill.manage')
   const owed = await unpaid(ctx, seesDues ? list.filter(isLeaving).map((p) => p.unitId) : [])
-  return list.map((p) => {
+  return list.map((row) => {
+    const { askedById: _askedById, fromHome: _fromHome, ...p } = row
     const over = p.toDay < today
     return {
       ...p, days: daysBetween(p.fromDay, p.toDay) + 1,
       contractorPhone: office || theirs ? p.contractorPhone : f.maskPhone(p.contractorPhone),
       code: (office || theirs) && p.status === 'approved' && !over ? p.code : null,
-      duesPaise: seesDues && isLeaving(p) ? (owed.get(p.unitId) ?? 0) : null,
-      over: isOpen(p) && over,
+      duesPaise: seesDues && isLeaving(row) ? (owed.get(p.unitId) ?? 0) : null,
+      over: isOpen(row) && over,
       canDecide: office && p.status === 'asked' && !over,
-      canCancel: (office || theirs) && isOpen(p) && !over,
+      canCancel: (office || (theirs && isOurs(ctx, row))) && isOpen(row) && !over,
       canFinish: (office || me.can('gate.operate')) && p.status === 'approved' && p.fromDay <= today,
     }
   })
@@ -143,9 +153,10 @@ async function movePermit(ctx: InSociety, p: PermitRow, from: PermitRow['status'
 
 const permitText = (p: PermitRow) => `${PERMIT_KINDS[p.kind].en.toLowerCase()} for ${p.unit}, ${fmtSpan(p.fromDay, p.toDay)}`
 
+/** Nobody, when whoever asked has left: the next family has nothing to do with it. */
 const tellFlat = (ctx: InSociety, p: PermitRow, ok: boolean, note: string) =>
   notify(ctx, {
-    orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [p.unitId], except: ctx.me.userId }, kind: 'permit_decided',
+    orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: p.fromHome === null ? [] : [p.unitId], except: ctx.me.userId }, kind: 'permit_decided',
     params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), code: p.code, note }, link: `/permits?id=${p.id}`, data: { permitId: p.id },
   })
 
@@ -497,6 +508,7 @@ export const securityRouter = router({
     const p = await findPermit(ctx, input.permitId)
     const office = me.role !== 'resident'
     if (p.status !== 'asked' && p.status !== 'approved') throw conflict('This permit is already closed.')
+    if (!office && !isOurs(ctx, p)) throw forbid(`${p.askedBy} asked for this, so only they or the office can cancel it.`)
     if (office && !input.note) throw refuse('Say why, so the family knows what to do next.')
     await movePermit(ctx, p, ['asked', 'approved'], { status: 'cancelled', cancelledBy: office ? 'office' : 'family', ...(input.note ? { decisionNote: input.note } : {}) })
     await audit(db, me, 'permit.cancel', 'permit', p.id, `${me.name} cancelled ${permitText(p)}${input.note ? `: ${input.note}` : ''}`)

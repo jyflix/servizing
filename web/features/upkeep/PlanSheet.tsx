@@ -6,7 +6,7 @@ import { SKILLS, type Skill } from '@shared/catalog'
 import { addDays, istDay } from '@shared/time'
 import { ASSET_KINDS } from '@shared/upkeep'
 import { useBase } from '@/app/base'
-import { useApi, type In } from '@/lib/api'
+import { type In, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
@@ -16,7 +16,6 @@ import { Confirm, Sheet } from '@/ui/Sheet'
 import { asLines, ChecklistEditor, type LineDraft } from './ChecklistEditor'
 import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
-import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
 import { forTowers, STARTERS, type Starter } from './starters'
 import { KINDS, often, RHYTHMS, SKILL_LIST, useUpkeepWords, type Detail, type Machine, type Plan } from './words'
@@ -66,7 +65,7 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
     queryClient.setQueriesData<{ items: Plan[] }>({ queryKey: [['assets', 'plans']] }, (d) => d && { ...d, items: d.items.map(put) })
     queryClient.setQueriesData<Detail>({ queryKey: [['assets', 'get']] }, (d) => d && { ...d, plans: d.plans.map(put) })
   }
-  const save = useOnce(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); onDone() } })
+  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); onDone() } })
 
   const take = (s: Starter) => {
     const its = forTowers(s, towers)

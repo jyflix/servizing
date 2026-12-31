@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { rupees, rupeesShort } from '@shared/money'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useSettled, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
@@ -14,13 +14,13 @@ import { Chips, SearchInput } from '@/ui/Form'
 import { Page } from '@/ui/Page'
 import { Section } from '@/ui/Surface'
 import { BuyList } from './BuyList'
+import { useFind } from './find'
 import { HeadAction } from './HeadAction'
 import { ItemForm } from './ItemForm'
 import { ItemPanel } from './ItemPanel'
 import { Level } from './Level'
 import { MoreRows } from './MoreRows'
 import { MoveSheet, type MoveAsk, type Way } from './MoveSheet'
-import { useOnce } from './once'
 import { byNeed, levelOf, shelfOf, type Item } from './store'
 import { useUpkeepWords } from './words'
 
@@ -49,7 +49,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
   const { t } = useUpkeepWords()
   const q = useQuery(api.stock.items.queryOptions())
   const [id, setId] = useParam('item')
-  const [text, setText] = useState('')
+  const [text, setText] = useFind()
   const [shelf, setShelf] = useState<string>('all')
   const [move, setMove] = useState<MoveAsk | null>(null)
   const [add, setAdd] = useState(false)
@@ -166,7 +166,7 @@ function Gone({ onBack }: { onBack: () => void }) {
   const { t } = useUpkeepWords()
   const q = useQuery(api.stock.items.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
-  const back = useOnce(api.stock.archive.mutationOptions(), { touch: ['stock'], feel: 'yes', done: t('Back on the shelves', 'फिर सूची में') })
+  const back = useAct(api.stock.archive.mutationOptions(), { touch: ['stock'], feel: 'yes', done: t('Back on the shelves', 'फिर सूची में') })
   return (
     <Page title={t('Taken off the list', 'सूची से हटाया गया')} actions={<Button size="s" tone="line" onClick={onBack}>{t('Back to the store', 'स्टोर पर वापस')}</Button>} className="!max-w-3xl">
       <Await query={q} skeleton={<SkeletonRows />} isEmpty={(d) => !d.items.length} empty={<Empty icon={Archive} title={t('Nothing has been taken off', 'कुछ नहीं हटाया गया')}>{t('Something that is no longer kept can go once its shelf is empty. What came and went stays on record.', 'जो सामान अब नहीं रखते, उसे शेल्फ़ खाली होने पर हटा सकते हैं। हिसाब दर्ज रहता है।')}</Empty>}>

@@ -7,6 +7,7 @@ import { daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
+import { dayNight } from '@/lib/dayNight'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
@@ -23,7 +24,7 @@ type Part = Spending['categories'][number]
 const NAMED = 5
 const OLDEST = 7
 /** What the small ones share. Dark enough for white figures by day and by night. */
-const REST = 'light-dark(var(--ink-3), color-mix(in oklab, var(--ink-3) 72%, var(--card)))'
+const REST = dayNight('var(--ink-3)', 'color-mix(in oklab, var(--ink-3) 72%, var(--card))')
 /** Salaries and most bills are entered at the end of a month. A quarter younger than this says nothing yet. */
 const YOUNG = 20
 

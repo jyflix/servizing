@@ -7,7 +7,7 @@ import { addDays, daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { goto, useGo, useParam } from '@/lib/nav'
@@ -19,7 +19,6 @@ import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { HeadAction } from './HeadAction'
 import { MachinePicture } from './machineArt'
-import { useOnce } from './once'
 import { PlanSheet, type PlanAsk } from './PlanSheet'
 import { PlanStrip } from './PlanStrip'
 import { SkipSheet } from './SkipSheet'
@@ -43,7 +42,10 @@ export function Upkeep() {
   const today = istDay(useNow(60_000))
   const [picked, setPicked] = useParam('plan')
   const [fresh, setFresh] = useState<PlanAsk | null>(null)
-  const [back, setBack] = useState(0)
+  // How many days the strip is moved. It stays in the address, so that reading an old check does not lead back to today.
+  const [moved, setMoved] = useParam('days')
+  const back = Math.min(28, Math.max(PAST, Math.trunc(Number(moved)) || 0))
+  const setBack = (n: number) => setMoved(n ? String(n) : null)
   const length = wide ? 28 : 14
   const from = addDays(today, back - (length - WEEK - (wide ? 0 : -2)))
   const days = useMemo(() => Array.from({ length }, (_, i) => addDays(from, i)), [from, length])
@@ -202,7 +204,7 @@ function Give({ plan: p, onDone }: { plan: Plan; onDone: () => void }) {
   const api = useApi()
   const { t } = useUpkeepWords()
   const [who, setWho] = useState(p.assigneeId)
-  const save = useOnce(api.assets.savePlan.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('Given', 'दे दी'), onDone })
+  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('Given', 'दे दी'), onDone })
   return (
     <div className="space-y-4 pb-2">
       <WhoPicker skill={p.skill as Skill} value={who} onChange={setWho} />

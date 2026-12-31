@@ -22,9 +22,6 @@ const WAY = `
 .has-strip { --above: var(--strip, 0px); --notch: var(--safe-top); }
 .has-strip > .inside { --strip: calc(var(--above) + var(--notch) + 2.75rem); --safe-top: 0px; }
 .hq-strip { position: fixed; inset: var(--above) 0 auto; z-index: 35; height: calc(2.75rem + var(--notch)); padding-top: var(--notch); }
-/* Panels that stand beside a list keep five rem from the top. In here they have to count the strip too. */
-.inside .top-20, .inside [class*=':top-20'] { top: calc(5rem + var(--strip)); }
-.inside [class*='top-[4.5rem]'] { top: calc(4.5rem + var(--strip)); }
 
 @media (prefers-reduced-motion: no-preference) {
   .walking [data-picture] { view-transition-name: walk; }

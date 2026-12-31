@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import type { AssetKind } from '@shared/upkeep'
 import { istDay } from '@shared/time'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { arrowKeys, tabStop } from '@/lib/keys'
 import { Button } from '@/ui/Button'
@@ -10,7 +10,6 @@ import { Field, Input, Select, Textarea, useFields } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
-import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
 import { KINDS, useUpkeepWords, type Detail } from './words'
 
@@ -41,7 +40,7 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
   const { machines } = useRegister()
   const vendors = useQuery(api.assets.vendors.queryOptions())
   const known = useMemo(() => [...new Set(machines.map((x) => x.place).filter(Boolean))].sort(), [machines])
-  const save = useOnce(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
+  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
   const { v } = f
   const missing = !kind ? t('Choose what it is', 'क्या है, चुनें') : !v.name.trim() ? t('Give it a name', 'नाम लिखें') : null
   return (

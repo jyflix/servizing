@@ -5,7 +5,7 @@ import { plural, rupees, rupeesShort } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
@@ -15,9 +15,9 @@ import { SearchInput } from '@/ui/Form'
 import { Page } from '@/ui/Page'
 import { Section } from '@/ui/Surface'
 import { BandMonths, ContractBand, spanOf, type Span } from './ContractBand'
+import { useFind } from './find'
 import { HeadAction } from './HeadAction'
 import { MoreRows } from './MoreRows'
-import { useOnce } from './once'
 import { RingButton } from './RingButton'
 import { useUpkeepWords, type Vendor } from './words'
 import { VendorForm } from './VendorForm'
@@ -40,7 +40,7 @@ function All({ runs, onGone }: { runs: boolean; onGone: () => void }) {
   const today = istDay(useNow(60_000))
   const q = useQuery(api.assets.vendors.queryOptions())
   const [id, setId] = useParam('id')
-  const [text, setText] = useState('')
+  const [text, setText] = useFind()
   const [add, setAdd] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const items = useMemo(() => q.data?.items ?? [], [q.data])
@@ -153,7 +153,7 @@ function Gone({ onBack }: { onBack: () => void }) {
   const { t } = useUpkeepWords()
   const q = useQuery(api.assets.vendors.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
-  const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'expenses'], feel: 'yes', done: t('Back on the list', 'फिर सूची में') })
+  const back = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'expenses'], feel: 'yes', done: t('Back on the list', 'फिर सूची में') })
   return (
     <Page title={t('Taken off the list', 'सूची से हटाई गईं')} actions={<Button size="s" tone="line" onClick={onBack}>{t('Back to the vendors', 'सभी कंपनियां')}</Button>} className="!max-w-3xl">
       <Await query={q} skeleton={<SkeletonRows />} isEmpty={(d) => !d.items.length} empty={<Empty icon={Archive} title={t('Nobody has been taken off', 'कोई नहीं हटाई गई')}>{t('When a company no longer works here, open it and choose "Take off the list". Its bills and history stay on record.', 'जब कोई कंपनी यहां काम न करे, उसे खोलकर "सूची से हटाएं" चुनें। उसके बिल और रिकॉर्ड रहेंगे।')}</Empty>}>

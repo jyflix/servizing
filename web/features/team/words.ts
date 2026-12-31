@@ -3,6 +3,7 @@ import { SKILLS, type Skill } from '@shared/catalog'
 import { SHIFTS, shiftHours, type DayStatus, type DutyState, type RosterShift, type Shift } from '@shared/duty'
 import { roleInfo, type Role } from '@shared/roles'
 import { fmtClock, fmtDate, istWeekday, minutesOf, startOfDay } from '@shared/time'
+import { dayNight } from '@/lib/dayNight'
 import { useMe } from '@/app/me'
 import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
@@ -12,10 +13,10 @@ import type { Tone } from '@/ui/Lamp'
  * darker the patch, which is also what keeps the four apart for people who do not see colour well.
  */
 export const shiftFace: Record<RosterShift, { icon: Icon; en: string; hi: string; key: string; bg: string; ink: string }> = {
-  A: { icon: SunHorizon, en: SHIFTS.A.en, hi: SHIFTS.A.hi, key: 'M', bg: 'light-dark(#ffdf9a, #b98f43)', ink: 'light-dark(#5a3a00, #1a1302)' },
-  G: { icon: Sun, en: SHIFTS.G.en, hi: SHIFTS.G.hi, key: 'G', bg: 'light-dark(#b4dcf6, #4688ac)', ink: 'light-dark(#0b3b5a, #03121b)' },
-  B: { icon: CloudMoon, en: SHIFTS.B.en, hi: SHIFTS.B.hi, key: 'E', bg: 'light-dark(#935f93, #84508c)', ink: '#fff' },
-  C: { icon: MoonStars, en: SHIFTS.C.en, hi: SHIFTS.C.hi, key: 'N', bg: 'light-dark(#22306b, #28367f)', ink: '#e9edff' },
+  A: { icon: SunHorizon, en: SHIFTS.A.en, hi: SHIFTS.A.hi, key: 'M', bg: dayNight('#ffdf9a', '#b98f43'), ink: dayNight('#5a3a00', '#1a1302') },
+  G: { icon: Sun, en: SHIFTS.G.en, hi: SHIFTS.G.hi, key: 'G', bg: dayNight('#b4dcf6', '#4688ac'), ink: dayNight('#0b3b5a', '#03121b') },
+  B: { icon: CloudMoon, en: SHIFTS.B.en, hi: SHIFTS.B.hi, key: 'E', bg: dayNight('#935f93', '#84508c'), ink: '#fff' },
+  C: { icon: MoonStars, en: SHIFTS.C.en, hi: SHIFTS.C.hi, key: 'N', bg: dayNight('#22306b', '#28367f'), ink: '#e9edff' },
   OFF: { icon: Umbrella, en: 'Off', hi: 'छुट्टी', key: 'O', bg: 'transparent', ink: 'var(--ink-3)' },
 }
 /** In the order the day runs. */

@@ -103,7 +103,8 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
   }, [step])
 
   const id = useId()
-  const ready = Boolean(paid) && !referenceProblem(said.method, said.reference, t)
+  const [going, setGoing] = useState(false)
+  const ready = Boolean(paid) && !going && !referenceProblem(said.method, said.reference, t)
   return (
     <Sheet
       open={open}
@@ -127,7 +128,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
           <div className="space-y-5 pb-1">
             <HowMuch due={due} first={first} bills={parts.reduce((n, p) => n + p.bills, 0)} much={due > 0 ? much : 'other'} onMuch={setMuch} other={other} onOther={setOther} />
             <Segmented<Way> label={t('How', 'कैसे')} value={way} onChange={setWay} options={[{ value: 'upi', label: 'UPI' }, { value: 'bank', label: t('Bank', 'बैंक') }, { value: 'office', label: t('At the office', 'ऑफ़िस में') }]} />
-            {way === 'upi' ? <ByUpi data={d} amount={amount} onGone={() => { setAway(true); onAway() }} /> : <ByHand way={way} unit={d.unit} />}
+            {way === 'upi' ? <ByUpi data={d} amount={amount} onGone={() => { setAway(true); onAway() }} /> : way === 'bank' && d.bank ? <ByBank bank={d.bank} amount={amount} unit={d.unit} /> : <ByHand way={way} unit={d.unit} />}
           </div>
         ) : (
           <form
@@ -138,7 +139,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
               if (ready && !claim.busy) void claim.run({ unitId: d.unitId, amountPaise: paid!, method: said.method, reference: said.reference, paidOn: said.on, photoId: said.photo[0] })
             }}
           >
-            <Tell amount={paid} onAmount={setPaid} said={said} say={say} error={no?.number ? no.words : null} />
+            <Tell amount={paid} onAmount={setPaid} said={said} say={say} error={no?.number ? no.words : null} onGoing={setGoing} />
           </form>
         )}
       </motion.div>
@@ -220,10 +221,9 @@ function ByUpi({ data: d, amount, onGone }: { data: MyBillsData; amount: Paise; 
   )
 }
 
-/** Something to be typed elsewhere, with a button that copies it. A UPI ID too long for the line breaks at its @. */
-function CopyLine({ text }: { text: string }) {
+function useCopy(text: string) {
   const { t } = useWords()
-  const copy = async () => {
+  return async () => {
     try {
       await navigator.clipboard.writeText(text)
       toast(t('Copied', 'कॉपी हो गया'), { tone: 'good' })
@@ -231,9 +231,44 @@ function CopyLine({ text }: { text: string }) {
       toast(t('Press and hold it to copy.', 'कॉपी करने के लिए दबाकर रखें।'))
     }
   }
+}
+
+/** Something to be typed elsewhere, with a button that copies it. A UPI ID too long for the line breaks at its @. */
+function CopyLine({ text }: { text: string }) {
+  const { t } = useWords()
+  const copy = useCopy(text)
   return (
     <button type="button" onClick={() => void copy()} className="-ml-2 flex min-h-11 max-w-full items-center gap-2 rounded-xl px-2 text-left font-[640] hover:bg-slab active:bg-slab" aria-label={t(`Copy ${text}`, `${text} कॉपी करें`)}>
       <span className="min-w-0 select-all [overflow-wrap:anywhere]">{text.split('@').map((part, i) => (i ? <Fragment key={i}><wbr />@{part}</Fragment> : part))}</span>
+      <Copy size={18} weight="bold" className="shrink-0 text-enamel-text" aria-hidden />
+    </button>
+  )
+}
+
+/** What a bank asks for when somebody new is to be paid, each to be copied by itself. */
+function ByBank({ bank, amount, unit }: { bank: NonNullable<MyBillsData['bank']>; amount: Paise; unit: string }) {
+  const { t } = useWords()
+  const lines = [
+    [t('Name', 'नाम'), bank.payee],
+    [t('Account number', 'अकाउंट नंबर'), bank.account],
+    ['IFSC', bank.ifsc],
+    [t('Write in the remarks', 'रिमार्क में लिखें'), unit],
+  ] as const
+  return (
+    <div className="rounded-card bg-slab/70 px-4 pb-2 pt-3">
+      <p className="t-label text-ink-2">{t('A transfer from your bank, by NEFT, IMPS or RTGS', 'आपके बैंक से ट्रांसफ़र, NEFT, IMPS या RTGS से')}{amount > 0 && `: ${rupees(amount)}`}</p>
+      <div className="mt-1 ruled">{lines.map(([label, value]) => <CopyRow key={label} label={label} value={value} />)}</div>
+    </div>
+  )
+}
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const { t } = useWords()
+  const copy = useCopy(value)
+  return (
+    <button type="button" onClick={() => void copy()} aria-label={t(`Copy ${label}: ${value}`, `${label} कॉपी करें: ${value}`)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left active:opacity-60">
+      <span className="shrink-0 t-label text-ink-2">{label}</span>
+      <span className="min-w-0 flex-1 select-all text-right font-[660] [overflow-wrap:anywhere] t-num">{value}</span>
       <Copy size={18} weight="bold" className="shrink-0 text-enamel-text" aria-hidden />
     </button>
   )
@@ -271,7 +306,7 @@ function Missing({ children }: { children: ReactNode }) {
 }
 
 /** The reference and the day. It is checked while it is typed, and the server's own words show under the field if it says no. */
-function Tell({ amount, onAmount, said, say, error }: { amount: Paise | null; onAmount: (v: Paise | null) => void; said: Telling; say: (more: Partial<Telling>) => void; error: string | null }) {
+function Tell({ amount, onAmount, said, say, error, onGoing }: { amount: Paise | null; onAmount: (v: Paise | null) => void; said: Telling; say: (more: Partial<Telling>) => void; error: string | null; onGoing: (busy: boolean) => void }) {
   const { t } = useWords()
   const { date } = useDates()
   const today = istDay()
@@ -299,7 +334,7 @@ function Tell({ amount, onAmount, said, say, error }: { amount: Paise | null; on
         />
       </Field>
       {pick && <Field label={t('The day you paid', 'भुगतान का दिन')}><Input type="date" value={said.on} max={today} min={addDays(today, -365)} onChange={(e) => e.target.value && say({ on: e.target.value })} /></Field>}
-      <PhotoPicker ids={said.photo} onChange={(photo) => say({ photo })} kind="payment" max={1} prompt={said.method === 'cheque' ? t('Add a photo of the cheque, if you have one', 'चेक की फ़ोटो हो तो जोड़ें') : t('Add a screenshot, if you have one', 'स्क्रीनशॉट हो तो जोड़ें')} />
+      <PhotoPicker ids={said.photo} onChange={(photo) => say({ photo })} onBusy={onGoing} kind="payment" max={1} prompt={said.method === 'cheque' ? t('Add a photo of the cheque, if you have one', 'चेक की फ़ोटो हो तो जोड़ें') : t('Add a screenshot, if you have one', 'स्क्रीनशॉट हो तो जोड़ें')} />
     </>
   )
 }

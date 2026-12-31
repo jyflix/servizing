@@ -2,6 +2,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { BillingRules } from '@shared/billing'
+import { looksLikeAccount, looksLikeIfsc } from '@shared/billing'
 import { CATEGORIES, categoryOf, HOLD_REASONS } from '@shared/catalog'
 import { currentDuty, dutyState, type Duty } from '@shared/duty'
 import * as f from '@shared/forms'
@@ -21,7 +22,7 @@ import { meantForMe } from './community'
 import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
 import { ofWaits } from './tickets.view'
 
-const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, allocations, rateChanges } = schema
+const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, rateChanges } = schema
 const responder = alias(users, 'responder')
 
 // ── Counting ─────────────────────────────────────────────────────────
@@ -83,7 +84,13 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
   const ended = sql`(case when ${tickets.status} in ('resolved', 'closed', 'cancelled') then coalesce(${tickets.resolvedAt}, ${tickets.closedAt}, ${tickets.updatedAt}) end)`
   // How a complaint stood at a moment gone by is in its story. The row has been changed since by every hold, reopening and new priority.
   const lastStep = (at: Date, which: SQL) => sql`coalesce((select e.kind from ticket_events e where e.ticket_id = tickets.id and e.created_at <= ${instant(at)} and ${which} order by e.created_at desc, e.id desc limit 1), '')`
-  const openAt = (at: Date) => and(lte(tickets.createdAt, at), sql`${lastStep(at, sql`e.kind in ('resolved', 'cancelled', 'reopened')`)} in ('', 'reopened')`)
+  // Few are ever reopened, and for the others the row still knows when they ended. That spares a look into thousands of stories.
+  const openAt = (at: Date) =>
+    and(
+      lte(tickets.createdAt, at),
+      or(isOpen, sql`${ended} > ${instant(at)}`),
+      or(and(eq(tickets.reopens, 0), ne(tickets.status, 'cancelled')), sql`${lastStep(at, sql`e.kind in ('resolved', 'cancelled', 'reopened')`)} in ('', 'reopened')`),
+    )
   // It was late once the office had been told so, until it got a new promise. On hold the clock stands still.
   const lateAt = (at: Date) =>
     and(openAt(at), sql`${lastStep(at, sql`(e.kind = 'reopened' or (e.kind = 'escalated' and e.data ->> 'level' = '2') or (e.kind = 'priority' and e.data ->> 'late' = 'false'))`)} = 'escalated'`, sql`${lastStep(at, ofWaits('e'))} <> 'held'`)
@@ -130,14 +137,9 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .groupBy(visits.societyId)
 
   const confirmed = and(inArray(payments.societyId, societyIds), eq(payments.status, 'confirmed'))
-  // What came in for a bill after the day being compared with, taken off it bill by bill: some of it was interest.
-  const later = db
-    .select({ invoiceId: allocations.invoiceId, paise: sql<number>`sum(${allocations.amountPaise})`.as('later_paise') })
-    .from(allocations)
-    .innerJoin(payments, eq(payments.id, allocations.paymentId))
-    .where(and(confirmed, gt(payments.paidOn, sameDay)))
-    .groupBy(allocations.invoiceId)
-    .as('later')
+  // What came in for a bill after the day being compared with, taken off it bill by bill: some of it was interest. Looked up for each
+  // bill and not joined: early in a month the database still thinks it has hardly any bills, and joins them one payment at a time.
+  const later = sql`(select coalesce(sum(a.amount_paise), 0) from allocations a join payments p on p.id = a.payment_id where a.invoice_id = invoices.id and p.status = 'confirmed' and p.paid_on > ${sameDay})`
   const outBySameDay = and(eq(invoices.period, lastMonth), lte(invoices.issuedOn, sameDay))
   const bills = db
     .select({
@@ -146,10 +148,9 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
       // Interest is not part of what was billed. The bills paid in part are added below.
       billedPaid: sumIf(sql`${invoices.totalPaise}`, and(eq(invoices.period, month), eq(invoices.status, 'paid'))),
       billedBefore: sumIf(sql`${invoices.totalPaise}`, outBySameDay),
-      billedPaidBefore: sumIf(sql`least(${invoices.totalPaise}, ${invoices.paidPaise} - coalesce(${later.paise}, 0))`, outBySameDay),
+      billedPaidBefore: sumIf(sql`least(${invoices.totalPaise}, ${invoices.paidPaise} - ${later})`, outBySameDay),
     })
     .from(invoices)
-    .leftJoin(later, eq(later.invoiceId, invoices.id))
     .where(and(inArray(invoices.societyId, societyIds), ne(invoices.status, 'void'), inArray(invoices.period, [month, lastMonth])))
     .groupBy(invoices.societyId)
   const money = db
@@ -587,8 +588,14 @@ const sections = {
       prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,4}$/, 'Use 2 to 4 letters or digits before the bill number.'),
       upiId: z.string().trim().max(130, 'A UPI ID looks like name@bank.').refine((s) => s === '' || /^[\w.-]{2,64}@[a-z][a-z0-9]{1,63}$/i.test(s), 'A UPI ID looks like name@bank.'),
       payee: f.line(60),
+      bank: z
+        .object({
+          account: z.string().max(40, 'Check the account number.').transform((s) => s.replace(/\D/g, '')).refine(looksLikeAccount, 'An account number has 9 to 18 digits.'),
+          ifsc: z.string().trim().toUpperCase().max(20, 'Check the IFSC.').refine(looksLikeIfsc, 'An IFSC has 11 characters, such as SBIN0001234.'),
+        })
+        .nullish(),
     })
-    .refine((b) => !b.upiId || b.payee, { message: 'Enter the name on the UPI account, so people know who they are paying.', path: ['payee'] }),
+    .refine((b) => !(b.upiId || b.bank) || b.payee, { message: 'Enter the name on the account, so people know who they are paying.', path: ['payee'] }),
   emergency: z
     .array(z.object({ label: f.need('a name for each emergency number', 40), phone: z.string().max(40, 'Check the emergency numbers. Each needs 3 to 12 digits.').transform(digits).refine((s) => /^\d{3,12}$/.test(s), 'Check the emergency numbers. Each needs 3 to 12 digits.') }))
     .min(1, 'Keep at least one emergency number.')
@@ -630,7 +637,8 @@ const IN_WORDS: [label: string, show: (s: SocietySettings) => string][] = [
   ['late interest', (s) => `${pct(s.billing.lateMonthlyPct)} a month`],
   ['bill number prefix', (s) => s.billing.prefix],
   ['UPI ID', (s) => s.billing.upiId || 'none'],
-  ['UPI account name', (s) => s.billing.payee || 'none'],
+  ['name on the account', (s) => s.billing.payee || 'none'],
+  ['bank account', (s) => (s.billing.bank ? `${s.billing.bank.account}, ${s.billing.bank.ifsc}` : 'none')],
   ['emergency numbers', (s) => s.emergency.map((e) => `${e.label} ${e.phone}`).join(', ')],
   ['society location', (s) => `${s.site.lat}, ${s.site.lng}`],
   ['attendance distance', (s) => (s.site.radiusMetres ? `${s.site.radiusMetres} metres` : 'off')],

@@ -139,7 +139,8 @@ export const TABLE: Table = {
   'security.todayPermits': { may: LOG },
   'security.askPermit': { may: `${FLAT} ${OFFICE}`, ask: (h) => ({ unitId: h.units.home.id, kind: 'goods_out', fromDay: h.today, toDay: h.today, detail: 'A table' }) },
   'security.decidePermit': { may: OFFICE, ask: (h) => ({ permitId: h.ids.permit, approve: true }) },
-  'security.cancelPermit': { may: `${FLAT} ${OFFICE}`, ask: (h) => ({ permitId: h.ids.permit, note: 'Not needed' }) },
+  // The tenant asked for this one. Its owner looks on.
+  'security.cancelPermit': { may: `tenant ${OFFICE}`, ask: (h) => ({ permitId: h.ids.permit, note: 'Not needed' }) },
   'security.finishPermit': { may: `guard ${OFFICE}`, ask: async (h) => { await h.staff.admin.api.security.decidePermit({ permitId: h.ids.permit, approve: true }); return { permitId: h.ids.permit } } },
 
   // ── Complaints ─────────────────────────────────────────────────────

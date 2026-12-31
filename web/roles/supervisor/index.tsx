@@ -1,4 +1,4 @@
-import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Megaphone, Package, Siren, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Megaphone, Package, Siren, UserCheck, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
 import { BaseProvider } from '@/app/base'
@@ -22,6 +22,7 @@ const Staff = page(() => import('@/features/team/Staff'), 'Staff')
 const StaffPage = page(() => import('@/features/team/StaffPage'), 'StaffPage')
 const RaisePage = page(() => import('@/features/tickets/RaisePage'), 'RaisePage')
 const TicketPage = page(() => import('@/features/tickets/TicketPage'), 'TicketPage')
+const Expenses = page(() => import('@/features/money/Expenses'), 'Expenses')
 const Equipment = page(() => import('@/features/upkeep/Equipment'), 'Equipment')
 const EquipmentPage = page(() => import('@/features/upkeep/EquipmentPage'), 'EquipmentPage')
 const Stock = page(() => import('@/features/upkeep/Stock'), 'Stock')
@@ -38,6 +39,7 @@ const nav: NavItem[] = [
   { to: '/supervisor/leaves', icon: AirplaneTakeoff, label: 'Leave', labelHi: 'छुट्टी' },
   { to: '/supervisor/equipment', icon: Wrench, label: 'Equipment', labelHi: 'मशीनें' },
   { to: '/supervisor/stock', icon: Package, label: 'Store room', labelHi: 'स्टोर' },
+  { to: '/supervisor/expenses', icon: Wallet, label: 'Spending', labelHi: 'खर्च' },
   { to: '/supervisor/gate-log', icon: IdentificationCard, label: 'Gate log', labelHi: 'गेट रजिस्टर' },
   { to: '/supervisor/incidents', icon: WarningDiamond, label: 'Incidents', labelHi: 'घटनाएं' },
   { to: '/supervisor/reports', icon: ChartBar, label: 'Reports', labelHi: 'रिपोर्ट' },
@@ -68,6 +70,7 @@ export default function Supervisor() {
           <Route path="patrols" element={<PatrolReview />} />
           <Route path="gate-log" element={<GateLog />} />
           <Route path="incidents" element={<Incidents />} />
+          <Route path="expenses" element={<Expenses />} />
           <Route path="reports" element={<Reports />} />
           <Route path="duty" element={<MyDuty />} />
           <Route path="notices" element={<Notices />} />

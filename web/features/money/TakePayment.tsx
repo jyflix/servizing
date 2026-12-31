@@ -216,7 +216,7 @@ function WhatItPays({ account: a, amount }: { account: Account; amount: Paise })
   const { applied, advancePaise } = useMemo(() => allocate(amount, open), [amount, open])
   const got = new Map(applied.map((x) => [x.invoiceId, x.amountPaise]))
   return (
-    <aside className="min-[1000px]:sticky min-[1000px]:top-20">
+    <aside className="min-[1000px]:sticky min-[1000px]:top-[calc(5rem+var(--strip,0px))]">
       <p className="t-label text-ink-2">{a.unit} owes</p>
       <p className={cx('mt-1.5 text-[3rem] t-figure t-num', a.overduePaise > 0 && 'text-stop-text')}>{rupees(a.outstandingPaise)}</p>
       {a.latePaise > 0 && <p className="mt-2 t-label text-ink-2">{rupees(a.latePaise)} of it is late charge</p>}

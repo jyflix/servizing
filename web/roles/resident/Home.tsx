@@ -13,11 +13,12 @@ import { useMe, useSociety } from '@/app/me'
 import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
 import { visitorName } from '@/features/gate/words'
+import { toPayBy, type Part } from '@/features/money/toPay'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow, useStored, useWide } from '@/lib/hooks'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
@@ -79,6 +80,8 @@ function Today() {
   const checkIn = useQuery(api.care.myCheckIn.queryOptions(undefined, { enabled: society.features.wellbeing }))
 
   const mine = tickets.data?.items ?? []
+  // At the end of a month two bills are often open, and only the older one is wanted now.
+  const [first, ...later] = bills.data ? toPayBy(bills.data) : []
   const toConfirm = mine.filter((x) => x.status === 'resolved' && saysIfFixed(x, me.homes))
   const moving = mine.filter((x) => x.status === 'on_the_way' || x.status === 'in_progress')
   const others = mine.filter((x) => isOpen(x.status) && !moving.includes(x))
@@ -109,9 +112,8 @@ function Today() {
     ...(parcels.data ?? []).slice(0, 2).map((p) => (
       <NowCard key={p.id} icon={Package} tone="bay" title={t(`${p.courier} parcel at the gate`, `गेट पर ${p.courier} का पार्सल`)} sub={t('Show this code to collect it', 'लेने के लिए यह कोड दिखाएं')} to="/resident/gate?tab=parcels" end={<span className="text-2xl font-[780] [font-stretch:92%] t-num">{p.code}</span>} />
     )),
-    bills.data && bills.data.toPayPaise > 0 && bills.data.checkingPaise === 0 && (
-      <NowCard key="bill" icon={CurrencyInr} tone={bills.data.daysLate > 0 ? 'stop' : 'enamel'} title={t(`${rupees(bills.data.toPayPaise)} to pay`, `${rupees(bills.data.toPayPaise)} बाकी`)} sub={bills.data.daysLate > 0 ? t(`${bills.data.daysLate} days past the due date`, `अंतिम तारीख से ${bills.data.daysLate} दिन ऊपर`) : bills.data.dueOn ? t(`Due ${fmtDate(bills.data.dueOn)}`, `अंतिम तारीख ${fmtDate(bills.data.dueOn)}`) : t('From earlier', 'पहले का बकाया')} to="/resident/bills" end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>} />
-    ),
+    first && bills.data!.checkingPaise === 0 && <BillCard key="bill" total={bills.data!.toPayPaise} first={first} more={later.length > 0} />,
+
     lives && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
     ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={x.status === 'on_hold' ? Hourglass : Wrench} title={x.title} sub={x.assignee ? t(`${x.assignee.name.split(' ')[0]} has it`, `${x.assignee.name.split(' ')[0]} के पास है`) : t('Being assigned', 'किसी को सौंपा जा रहा है')} end={<SlaClock ticket={x} />} to={`/resident/complaints/${x.id}`} />),
     pulse.data?.due && !ringing.length && <NowCard key="pulse" icon={Star} title={t('How is life here?', 'यहां रहना कैसा लग रहा है?')} sub={t('One question, once every three months', 'तीन महीने में एक सवाल')} to="/resident/society/pulse" />,
@@ -322,6 +324,15 @@ function ConfirmCard({ ticket: x }: { ticket: Ticket }) {
 }
 
 /** The daily "I am fine" for senior residents. If it is not tapped by mid-morning, somebody calls. */
+function BillCard({ total, first, more }: { total: number; first: Part; more: boolean }) {
+  const { t } = useWords()
+  const [sum, last] = [rupees(first.paise), t(fmtDate(first.dueOn), dateHi(fmtDate(first.dueOn)))]
+  const when = first.daysLate > 0
+    ? t(more ? `${sum} of it is ${first.daysLate} days late` : `${first.daysLate} days past the due date`, more ? `इसमें से ${sum} की तारीख ${first.daysLate} दिन पहले निकल गई` : `अंतिम तारीख ${first.daysLate} दिन पहले थी`)
+    : t(more ? `${sum} of it by ${last}` : `Due ${last}`, more ? `इसमें से ${sum}, ${last} तक` : `अंतिम तारीख ${last}`)
+  return <NowCard icon={CurrencyInr} tone={first.daysLate > 0 ? 'stop' : 'enamel'} title={t(`${rupees(total)} to pay`, `${rupees(total)} बाकी`)} sub={when} to="/resident/bills" end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>} />
+}
+
 function CheckInCard() {
   const api = useApi()
   const { t } = useWords()

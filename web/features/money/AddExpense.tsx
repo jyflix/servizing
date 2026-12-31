@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { expenseLabels, type ExpenseCategory } from '@shared/billing'
 import { rupees, rupeesInWords, type Paise } from '@shared/money'
 import { addDays, istDay } from '@shared/time'
@@ -44,7 +44,8 @@ function Add({ open, onClose, onAdded }: AddProps) {
   const { photo, amount, title, category, vendorId, on, note } = d
   const vendors = useQuery(api.expenses.vendors.queryOptions(undefined, { enabled: open }))
   const add = useAct(api.expenses.add.mutationOptions(), { touch: ['expenses'], feel: 'yes', done: me.can('expense.approve') ? 'Added. It is waiting for approval.' : t('Added. The admin has been asked to approve it.', 'जोड़ दिया। एडमिन से मंज़ूरी मांगी गई है।'), onDone: (r) => { clear(d); onAdded(r.id) } })
-  const ready = Boolean(amount) && title.trim().length > 0 && category !== null
+  const [going, setGoing] = useState(false)
+  const ready = Boolean(amount) && title.trim().length > 0 && category !== null && !going
   return (
     <Sheet
       open={open}
@@ -63,7 +64,7 @@ function Add({ open, onClose, onAdded }: AddProps) {
           if (ready && !add.busy) void add.run({ category, title: title.trim(), vendorId: vendorId || undefined, amountPaise: amount!, on, billFileId: photo[0], note: note.trim() })
         }}
       >
-        <PhotoPicker ids={photo} onChange={(photo) => set({ photo })} kind="bill" max={1} prompt={t('Photo of the bill', 'बिल की फ़ोटो')} />
+        <PhotoPicker ids={photo} onChange={(photo) => set({ photo })} onBusy={setGoing} kind="bill" max={1} prompt={t('Photo of the bill', 'बिल की फ़ोटो')} />
         <Field label={t('Amount', 'रकम')} hint={amount ? (lang === 'hi' ? hindiInWords(amount) : rupeesInWords(amount)) : ' '}><MoneyInput value={amount} onChange={(amount) => set({ amount })} /></Field>
         <Field label={t('What it was for', 'किस लिए')}><Input value={title} onChange={(e) => set({ title: e.target.value })} maxLength={120} placeholder={t('Pump repair, tower C', 'पंप की मरम्मत, टावर C')} autoComplete="off" /></Field>
         <Field label={t('Kind of spending', 'किस तरह का खर्च')}>

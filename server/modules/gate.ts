@@ -10,7 +10,7 @@ import type { InSociety } from '../core/trpc'
 import { limit } from '../core/limit'
 import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits } = schema
@@ -344,7 +344,7 @@ export const gateRouter = router({
   // ── The flat ───────────────────────────────────────────────────────
   /** Requests my flats can still answer. Drives the full-screen ring. */
   ringing: member.query(async ({ ctx }) => {
-    if (!ctx.me.lives.length) return []
+    if (!ctx.me.lives.length || !ctx.me.can('gate.approve')) return []
     const now = ctx.platform.now()
     const list = await selectVisits(ctx.db)
       .where(and(inArray(visits.unitId, myUnits(ctx)), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
@@ -361,9 +361,6 @@ export const gateRouter = router({
   }),
   decide: allow('gate.approve').input(z.object({ visitId: f.id, answer: z.enum(['approve', 'deny', 'leave_at_gate']), note: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
     const v = await myVisit(ctx, input.visitId)
-    // The guard asks before a child goes out alone. A child with a phone of its own must not be the one who says yes.
-    const [me] = await ctx.db.select({ child: residents.child }).from(residents).where(and(eq(residents.userId, ctx.me.userId), eq(residents.unitId, v.unitId), eq(residents.status, 'active')))
-    if (me?.child) throw forbid('A grown-up in the flat has to answer this.')
     if (input.answer === 'leave_at_gate' && v.kind !== 'delivery') throw refuse('Only deliveries can be left at the gate.')
     return move(ctx, v.id, input.answer, { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app', ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' } : {}) })
   }),

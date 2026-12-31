@@ -33,6 +33,8 @@ export interface Me {
   /** All of them, and from when the flat's complaints are their business: an owner's since the flat is theirs, everyone else's since they moved in. */
   belongs: { unitId: string; since: Date }[]
   committee: boolean
+  /** Listed as a child in their flat. A child may have a phone, but does not answer the gate or say who belongs to the family. */
+  child: boolean
   can: (permission: Permission) => boolean
 }
 
@@ -135,10 +137,11 @@ export async function createContext(services: Services, req: Request, answer?: H
   const homes =
     member.role === 'resident' && member.societyId
       ? await db
-          .select({ unitId: r.unitId, relation: r.relation, livesHere: r.livesHere, createdAt: r.createdAt, joined: joinedAt, since: movedInAt })
+          .select({ unitId: r.unitId, relation: r.relation, child: r.child, livesHere: r.livesHere, createdAt: r.createdAt, joined: joinedAt, since: movedInAt })
           .from(r)
           .where(and(eq(r.userId, member.userId), eq(r.societyId, member.societyId), eq(r.status, 'active')))
       : []
+  const child = homes.length > 0 && homes.every((h) => h.child)
   ctx.me = {
     userId: found.user.id,
     name: found.user.name,
@@ -152,7 +155,8 @@ export async function createContext(services: Services, req: Request, answer?: H
       return { unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < since ? h.createdAt : since }
     }),
     committee: member.committee,
-    can: (p) => can(member.role, p, member.committee),
+    child,
+    can: (p) => can(member.role, p, member.committee) && !(child && p === 'gate.approve'),
   }
   return ctx
 }

@@ -1,6 +1,6 @@
 import { Camera, ImageBroken, Images, Trash } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { cx } from '@/lib/cx'
 import { upload, useFileUrl, type PhotoKind } from '@/lib/files'
 import { haptic } from '@/lib/haptics'
@@ -36,7 +36,7 @@ export function Photo({ id, alt, className, still }: { id: string; alt: string; 
 }
 
 /** Take or choose photos. Each uploads by itself while the person carries on with the form. */
-export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt }: { ids: string[]; onChange: (ids: string[]) => void; kind: PhotoKind; max?: number; label?: string; prompt?: string }) {
+export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt, onBusy }: { ids: string[]; onChange: (ids: string[]) => void; kind: PhotoKind; max?: number; label?: string; prompt?: string; /** True while a photo is going up: a form sent now would leave it out. */ onBusy?: (busy: boolean) => void }) {
   const { t } = useWords()
   const [busy, setBusy] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -44,6 +44,8 @@ export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt }: { i
   const latest = useRef({ ids, onChange })
   latest.current = { ids, onChange }
   const id = useId()
+  const going = busy > 0
+  useEffect(() => onBusy?.(going), [going]) // eslint-disable-line react/exhaustive-deps
   const take = async (list: FileList | null) => {
     const files = [...(list ?? [])].slice(0, max - ids.length)
     setBusy((b) => b + files.length)

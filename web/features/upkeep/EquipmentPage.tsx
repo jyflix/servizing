@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { addDays, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { goto, useGo, useMorph } from '@/lib/nav'
@@ -18,7 +18,6 @@ import { Section } from '@/ui/Surface'
 import { CheckReadings } from './CheckReadings'
 import { useListed } from './known'
 import { MachineForm } from './MachineForm'
-import { useOnce } from './once'
 import { Papers } from './Papers'
 import { PlanSheet, type PlanAsk } from './PlanSheet'
 import { PlatesSheet } from './Plates'
@@ -209,7 +208,7 @@ function OutOfUse({ machine: m }: { machine: Detail }) {
   const { t, date } = useUpkeepWords()
   const me = useMe()
   const api = useApi()
-  const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
+  const back = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-slab p-4">
       <p className="min-w-0 flex-1 font-[620]"><Archive size={22} weight="duotone" className="mr-2 inline-block align-[-0.3em] text-ink-2" aria-hidden />{t(`Taken out of use on ${date(istDay(m.archivedAt!))}`, `${date(istDay(m.archivedAt!))} को हटाई गई`)}</p>
@@ -227,7 +226,7 @@ function Actions({ machine: m }: { machine: Detail }) {
   const [edit, setEdit] = useState(false)
   const [plate, setPlate] = useState(false)
   const [out, setOut] = useState(false)
-  const archive = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Taken out of use. Its history is kept.', 'सूची से हटा दी। पुराना रिकॉर्ड सुरक्षित है।'), onDone: () => setOut(false) })
+  const archive = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Taken out of use. Its history is kept.', 'सूची से हटा दी। पुराना रिकॉर्ड सुरक्षित है।'), onDone: () => setOut(false) })
   if (!me.can('asset.manage')) return null
   return (
     <>

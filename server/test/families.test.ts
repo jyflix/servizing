@@ -6,7 +6,7 @@ import { createApp } from '../app'
 import { resetLimits } from '../core/limit'
 import { schema } from '../db/client'
 import { allJobs } from '../jobs'
-import { BEFORE, furnish, type House, type Person } from './furnish'
+import { BEFORE, furnish, upload, type House, type Person } from './furnish'
 import { message } from './harness'
 
 const GONE = 'We could not find that complaint.'
@@ -54,6 +54,28 @@ describe('a complaint, when the family that made it has left', () => {
   })
 })
 
+describe('the owner and the tenants of one flat', () => {
+  it('do not call off what the other has arranged', async () => {
+    const { helpdesk } = h.staff
+    const day = istDay(h.w.clock.getTime() + 2 * DAY)
+    const flat = h.units.home.id
+    const ask = { unitId: flat, fromDay: day, toDay: day, detail: 'Two beds' }
+    const theirs = await tenant.api.security.askPermit({ ...ask, kind: 'goods_out' })
+    const works = await landlord.api.security.askPermit({ ...ask, kind: 'renovation', contractor: 'Sharma and sons' })
+    const can = async (who: Person) => Object.fromEntries((await who.api.security.permits({})).items.filter((p) => p.fromDay === day).map((p) => [p.kind, p.canCancel]))
+    expect(await can(landlord)).toEqual({ goods_out: false, renovation: true })
+    expect(await can(tenant)).toEqual({ goods_out: true, renovation: false })
+    expect(await message(landlord.api.security.cancelPermit({ permitId: theirs.id }))).toBe('Kavya Tenant asked for this, so only they or the office can cancel it.')
+    expect(await message(tenant.api.security.cancelPermit({ permitId: works.id }))).toBe('Suresh Landlord asked for this, so only they or the office can cancel it.')
+    // Her husband may, and what the office asked for is for those who live there.
+    await h.people.family.api.security.cancelPermit({ permitId: theirs.id })
+    const byPhone = await helpdesk.api.security.askPermit({ ...ask, kind: 'goods_out' })
+    expect(await message(landlord.api.security.cancelPermit({ permitId: byPhone.id }))).toContain('asked for this')
+    await tenant.api.security.cancelPermit({ permitId: byPhone.id })
+    await landlord.api.security.cancelPermit({ permitId: works.id })
+  })
+})
+
 describe('what else a family leaves behind', () => {
   it('keeps how they voted to themselves, and leaves the flat its vote', async () => {
     const { admin, helpdesk } = h.staff
@@ -76,9 +98,12 @@ describe('what else a family leaves behind', () => {
     h.w.later(DAY)
     await helpdesk.api.people.moveOut({ unitId: h.units.home.id, residentIds: [h.rows.tenant, h.rows.family] })
     const next = await h.w.person('resident', h.soc.id, { name: 'Ravi Next', unitIds: [h.units.home.id], relation: 'tenant' })
-    expect((await next.api.security.permits({ only: 'all' })).items).toEqual([])
+    expect((await next.api.security.permits({ only: 'all' })).items.map((p) => p.contractor)).not.toContain('Fast Movers')
     // The owner is told about work on the flat, whoever lives there.
     expect((await landlord.api.security.permits({})).items.map((p) => p.id)).toContain(id)
+    // Whatever becomes of it now is no news for them either.
+    await helpdesk.api.security.cancelPermit({ permitId: id, note: 'They have left' })
+    expect((await next.api.me.notifications({})).items).toEqual([])
   })
 })
 
@@ -132,6 +157,36 @@ describe('the day people moved in', () => {
     expect((await landlord.api.gate.history({})).items.map((v) => v.name)).toEqual(['A friend of the owner'])
     expect(await landlord.api.gate.passes()).toEqual([])
     for (const file of [h.files.visitor, h.old.visitPhoto, h.files.parcel]) expect(await mayOpen(landlord, file)).toBe(404)
+  })
+})
+
+describe('somebody who has left', () => {
+  it('hears nothing more of what they reported or followed, and has no seat on the committee to come back to', async () => {
+    const { w, soc, staff, units } = h
+    const { admin, helpdesk, technician, supervisor } = staff
+    const gita = await w.person('resident', soc.id, { name: 'Gita Goes', unitIds: [units.empty.id], committee: true })
+    const [mine, followed] = [await gita.api.tickets.raise({ category: 'lift', sub: 'panel', place: 'Tower A' }), await helpdesk.api.tickets.raise({ category: 'lift', sub: 'noise', place: 'Tower B' })]
+    await gita.api.tickets.follow({ ticketId: followed.id })
+    const inbox = async () => (await w.db.select({ kind: schema.notifications.kind }).from(schema.notifications).where(eq(schema.notifications.userId, gita.userId))).map((n) => n.kind)
+    await admin.api.tickets.comment({ ticketId: mine.id, note: 'The company comes on Friday' })
+    expect(await inbox()).toEqual(['ticket_comment'])
+    // She has asked for another flat, so she keeps the hat to wait in.
+    await gita.api.auth.joinFlat({ societyId: soc.id, unitLabel: units.later.label, name: 'Gita Goes', relation: 'owner' })
+    await helpdesk.api.people.moveOut({ unitId: units.empty.id, residentIds: [(await helpdesk.api.people.flat({ unitId: units.empty.id })).people[0]!.id] })
+    expect((await gita.api.me.get()).active).toMatchObject({ role: 'resident', committee: false })
+    await supervisor.api.expenses.add({ category: 'repairs', title: 'A new motor', amountPaise: 9000_00, on: istDay(w.clock) })
+    const [asked] = (await helpdesk.api.people.requests()).items.filter((r) => r.name === 'Gita Goes')
+    await helpdesk.api.people.decideRequest({ residentId: asked!.id, answer: 'reject', reason: 'Not your flat' })
+    // That is the last she hears.
+    await admin.api.tickets.comment({ ticketId: mine.id, note: 'They changed the panel' })
+    for (const ticketId of [mine.id, followed.id]) {
+      await supervisor.api.tickets.assign({ ticketId, userId: technician.userId })
+      await technician.api.tickets.act({ ticketId, action: 'start' })
+      await technician.api.tickets.act({ ticketId, action: 'resolve', note: 'Done', photoIds: [await upload(w, soc.id, technician, 'ticket')] })
+    }
+    w.later(3 * DAY)
+    await allJobs.find((job) => job.name === 'tickets.autoclose')!.run(w.services)
+    expect(await inbox()).toEqual(['ticket_comment', 'resident_declined'])
   })
 })
 
@@ -251,14 +306,43 @@ describe('whatever day the office writes down', () => {
 })
 
 describe('a child with a phone of its own', () => {
-  it('cannot be the one who answers for the flat', async () => {
-    const { guard } = h.staff
-    await h.people.neighbour.api.people.addFamily({ unitId: h.units.next.id, name: 'Little Dev', phone: '9855577773', child: true })
+  it('neither answers for the flat nor decides who belongs to it', async () => {
+    const { guard, helpdesk } = h.staff
+    const { neighbour } = h.people
+    const unitId = h.units.next.id
+    await neighbour.api.people.addFamily({ unitId, name: 'Little Dev', child: true })
+    await neighbour.api.people.addFamily({ unitId, name: 'Father Dev', phone: '9855577774' })
+    // Dev has found the app, and the office lets him in as the Dev who is on the list.
     const anyone = await h.w.as(null)
-    const { shown } = await anyone.auth.requestCode({ phone: '9855577773' })
-    const child = await h.w.as((await anyone.auth.verifyCode({ phone: '9855577773', code: shown! })).token)
-    const [v] = await guard.api.gate.askFlat({ unitIds: [h.units.next.id], kind: 'child_exit', name: 'Little Dev' })
-    expect(await message(child.gate.decide({ visitId: v!.id, answer: 'approve' }))).toBe('A grown-up in the flat has to answer this.')
-    expect((await h.people.neighbour.api.gate.decide({ visitId: v!.id, answer: 'approve' })).decidedBy).toBe('Arun Neighbour')
+    const phone = '9855577773'
+    const child = await h.w.as((await anyone.auth.verifyCode({ phone, code: (await anyone.auth.requestCode({ phone })).shown! })).token)
+    await child.auth.joinFlat({ societyId: h.soc.id, unitLabel: h.units.next.label, name: 'Little Dev', relation: 'family' })
+    const [asked] = (await helpdesk.api.people.requests()).items.filter((r) => r.phone === phone)
+    await helpdesk.api.people.decideRequest({ residentId: asked!.id, answer: 'approve' })
+    const people = (await child.people.myHome())[0]!.people
+    expect(people.find((p) => p.isMe)).toMatchObject({ name: 'Little Dev', child: true })
+
+    const [v] = await guard.api.gate.askFlat({ unitIds: [unitId], kind: 'child_exit', name: 'Little Dev' })
+    const father = people.find((p) => p.name === 'Father Dev')!.id
+    const { gate, helpers, security } = child
+    const soon = { validFrom: h.w.clock, validTo: new Date(h.w.clock.getTime() + HOUR) }
+    for (const ask of [
+      () => gate.decide({ visitId: v!.id, answer: 'approve' }),
+      // Nor by a way round: a grown-up of his own making, his own number for the guard to ring, or a pass.
+      () => child.people.addFamily({ unitId, name: 'An uncle', phone: '9855577775' }),
+      () => child.people.removeFamily({ residentId: father }),
+      () => gate.setRules({ unitId, delivery: 'allow', cab: 'allow', homePhone: phone, callFirst: true }),
+      () => gate.createPass({ unitId, kind: 'guest', name: 'A stranger', ...soon }),
+      () => helpers.link({ unitId, code: h.ids.helperCode }),
+      () => security.askPermit({ unitId, kind: 'goods_out', fromDay: istDay(h.w.clock), toDay: istDay(h.w.clock), detail: 'The television' }),
+    ])
+      expect(await message(ask())).toBe('A grown-up in the flat has to do this.')
+    // The flat's phones ring, and his does not.
+    expect(await gate.ringing()).toEqual([])
+    expect((await neighbour.api.gate.ringing()).map((r) => r.id)).toEqual([v!.id])
+    expect((await neighbour.api.gate.decide({ visitId: v!.id, answer: 'approve' })).decidedBy).toBe('Arun Neighbour')
+    // Everything else of the flat is his as well, and so is the button for help.
+    expect((await gate.history({})).items.map((x) => x.id)).toContain(v!.id)
+    expect((await child.care.raiseSos({ kind: 'medical', drill: true })).unit).toBe(h.units.next.label)
   })
 })

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Area } from '@shared/live'
 import { istMonth } from '@shared/time'
-import { useSettled } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 
 /** The last thing shown, held while its sheet slides away so its words do not vanish first. */
@@ -117,17 +116,6 @@ export function useWhole<I, P extends { items: I[]; more: boolean }>(area: Area,
     // Keep the rows on screen while a filter changes, so the table does not blink.
     placeholderData: (before) => before,
   })
-}
-
-/** What is typed in a search box, kept in the address once the typing pauses, so a filtered list can be reloaded or sent to somebody. */
-export function useSearchBox(name = 'q'): { text: string; setText: (v: string) => void; query: string } {
-  const [kept, keep] = useParam(name)
-  const [text, setText] = useState(kept ?? '')
-  const query = useSettled(text.trim(), 220)
-  useEffect(() => {
-    if ((kept ?? '') !== query) keep(query || null)
-  }, [query]) // eslint-disable-line react/exhaustive-deps
-  return { text, setText, query }
 }
 
 /**

@@ -1,5 +1,7 @@
-import { useCallback, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { useHref, useNavigate, useViewTransitionState, type NavigateOptions, type To, useSearchParams } from 'react-router'
+
+import { useSettled } from './hooks'
 
 export type Move = 'push' | 'pop' | 'tab'
 
@@ -64,3 +66,14 @@ export function useParam(name: string): [string | null, (value: string | null) =
 }
 /** What the address is about to be. Two changes in one tap would otherwise both start from the old one, and only the last would count. */
 let changing: URLSearchParams | null = null
+
+/** What is typed in a search box, kept in the address once the typing pauses, so a filtered list can be reloaded or sent to somebody. */
+export function useSearchBox(name = 'q'): { text: string; setText: (v: string) => void; query: string } {
+  const [kept, keep] = useParam(name)
+  const [text, setText] = useState(kept ?? '')
+  const query = useSettled(text.trim(), 220)
+  useEffect(() => {
+    if ((kept ?? '') !== query) keep(query || null)
+  }, [query]) // eslint-disable-line react/exhaustive-deps
+  return { text, setText, query }
+}

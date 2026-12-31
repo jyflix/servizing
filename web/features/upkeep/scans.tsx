@@ -18,14 +18,9 @@ export interface Scan {
 }
 const LIMIT = 4 * 1024 * 1024
 
-/**
- * Puts a scan or a photo of a paper on the server. It goes in as something of the plant room, which everyone who may see the licence
- * may open. The server takes only pictures there so far; a PDF it refuses is stored as a document, which others cannot open yet.
- */
+/** Puts a scan or a photo of a paper on the server. Once it hangs on a licence, everybody who may see the licence can open it. */
 async function send(body: Blob, name: string, scope: string | null): Promise<string> {
-  const post = (kind: string) => session.transport.fetch(`/api/files?kind=${kind}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...authHeaders(scope), 'content-type': body.type || 'application/octet-stream' }, body })
-  let res = await post('upkeep')
-  if (res.status === 415 && body.type === 'application/pdf') res = await post('document')
+  const res = await session.transport.fetch(`/api/files?kind=document&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...authHeaders(scope), 'content-type': body.type || 'application/octet-stream' }, body })
   const out = (await res.json().catch(() => null)) as { id?: string; message?: string } | null
   if (!res.ok || !out?.id) throw new Error(out?.message ?? 'The upload did not go through. Please try again.')
   return out.id
@@ -95,7 +90,7 @@ export function ScanView({ id, title }: { id: string; title: string }) {
       if (url) URL.revokeObjectURL(url)
     }
   }, [id, scope, again])
-  if (got === 'gone') return <div className="card"><Trouble compact error={new Error(t('This paper could not be opened. It was added by somebody else as a PDF, or it has been removed.', 'यह कागज़ नहीं खुला। शायद किसी और ने PDF में जोड़ा था, या हटा दिया गया है।'))} retry={() => setAgain(again + 1)} /></div>
+  if (got === 'gone') return <div className="card"><Trouble compact error={new Error(t('This paper could not be opened. It may have been removed.', 'यह कागज़ नहीं खुला। शायद हटा दिया गया है।'))} retry={() => setAgain(again + 1)} /></div>
   if (!got) return <Skeleton className="h-80 rounded-2xl" />
   const pdf = got.blob.type === 'application/pdf'
   return (

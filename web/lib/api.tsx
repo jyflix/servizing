@@ -23,11 +23,15 @@ export type In = inferRouterInputs<AppRouter>
 const code = (e: unknown) => (e instanceof TRPCClientError ? (e.data as { code?: string } | null)?.code : undefined)
 /** A sentence for people, whatever went wrong. */
 export function sayError(e: unknown): string {
+  // Said by whoever catches it, often outside a component, so the page itself has to tell the language.
+  const t = (en: string, hi: string) => (document.documentElement.lang === 'hi' ? hi : en)
   if (e instanceof TRPCClientError) {
     if (e.data) return e.message
-    return navigator.onLine ? 'We could not reach the society server. Please try again.' : 'You are offline. This will work when the signal is back.'
+    return navigator.onLine
+      ? t('We could not reach the society server. Please try again.', 'सोसाइटी के सर्वर से बात नहीं हो पाई। फिर कोशिश करें।')
+      : t('You are offline. Try again when the signal is back.', 'इंटरनेट नहीं है। सिग्नल आने पर फिर कोशिश करें।')
   }
-  return e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.'
+  return e instanceof Error && e.message ? e.message : t('Something went wrong. Please try again.', 'कुछ गड़बड़ हुई। फिर कोशिश करें।')
 }
 export const isSignedOut = (e: unknown): boolean => code(e) === 'UNAUTHORIZED'
 

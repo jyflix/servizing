@@ -8,6 +8,7 @@ import { sayError, useApiClient } from '@/lib/api'
 import { shrink, upload } from '@/lib/files'
 import { useWords } from '@/lib/i18n'
 import { useLiveState } from '@/lib/live'
+import { refresh } from '@/lib/refresh'
 import { toast } from '@/lib/toast'
 import type { Outcome } from './words'
 
@@ -202,6 +203,9 @@ const handOnce = (client: Client, who: string, id: string) => {
 /** On its way right now. The news that it is done may be back before the answer is, and the page must not jump in between. */
 export const useSending = (id: string): boolean => useSyncExternalStore(subscribe, () => going.has(id))
 
+/** What a finished check may have changed: the machine, a complaint, and the overview. */
+const CHANGED = ['assets', 'tickets', 'society'] as const
+
 /** Hands a check in. If there is no signal it is marked as waiting, and `useOutbox` sends it later. */
 export function useHandIn() {
   const client = useApiClient()
@@ -212,7 +216,7 @@ export function useHandIn() {
     const key = slot(who, id)
     if (out === 'kept') write(key, { ...read(key), waiting: { at: Date.now(), ...about } })
     else if (out !== 'in') write(key, out.gone ? null : { ...read(key), waiting: undefined })
-    if (out !== 'kept') for (const area of ['assets', 'tickets', 'society']) void queryClient.invalidateQueries({ queryKey: [[area]] })
+    if (out !== 'kept') refresh(queryClient, CHANGED)
     return out
   }
 }
@@ -239,7 +243,7 @@ export function useOutbox() {
           write(key, out.gone ? null : { ...read(key), waiting: undefined })
           toast(`${w.name}: ${out.no}`, { tone: 'bad' })
         } else toast(t(`${w.name}: the check has gone in`, `${w.name}: जांच पहुंच गई`), { tone: 'good' })
-        for (const area of ['assets', 'tickets', 'society']) void queryClient.invalidateQueries({ queryKey: [[area]] })
+        refresh(queryClient, CHANGED)
       }
     }
     const again = () => void flush()

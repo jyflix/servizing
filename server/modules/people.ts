@@ -204,8 +204,11 @@ async function openAccounts(tx: Db, ctx: InSociety, people: readonly { name: str
 
 /** A resident's hat goes with their last flat in the society, and every open session loses it at once. */
 async function closeAccounts(tx: Db, ctx: InSociety, userIds: readonly (string | null)[]) {
-  const stillLinked = tx.select({ id: residents.id }).from(residents).where(and(eq(residents.userId, memberships.userId), eq(residents.societyId, ctx.society.id), ne(residents.status, 'moved_out')))
-  await tx.delete(memberships).where(and(inArray(memberships.userId, real(userIds)), eq(memberships.societyId, ctx.society.id), eq(memberships.role, 'resident'), notExists(stillLinked)))
+  const linked = (status: SQL) => tx.select({ id: residents.id }).from(residents).where(and(eq(residents.userId, memberships.userId), eq(residents.societyId, ctx.society.id), status))
+  const theirs = and(inArray(memberships.userId, real(userIds)), eq(memberships.societyId, ctx.society.id), eq(memberships.role, 'resident'))
+  await tx.delete(memberships).where(and(theirs, notExists(linked(ne(residents.status, 'moved_out')))))
+  // Somebody who has asked for another flat keeps the hat to wait in. The seat on the committee was for those who live here.
+  await tx.update(memberships).set({ committee: false }).where(and(theirs, eq(memberships.committee, true), notExists(linked(eq(residents.status, 'active')))))
 }
 
 /** Their record stays. What they could do ends: passes they made, and their account when this was their last flat here. */
@@ -613,7 +616,7 @@ export const peopleRouter = router({
     })
     tell(ctx, approve ? [row.unitId] : [], [done.userId, ...accountsOf(done.lettings)])
     if (approve) await greet(ctx, [done.userId], done.lettings)
-    else await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: done.userId ? [done.userId] : [] }, kind: 'resident_declined', params: { unit: done.unit, reason: input.reason }, link: '/' })
+    else await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: done.userId ? [done.userId] : [], evenGone: true }, kind: 'resident_declined', params: { unit: done.unit, reason: input.reason }, link: '/' })
     return { name: done.name, unit: done.unit, letBy: namesOf(done.lettings) }
   }),
 

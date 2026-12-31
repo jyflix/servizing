@@ -121,8 +121,8 @@ const OFFICE: Who[] = ['helpdesk', 'accountant', 'admin', 'hq']
 export const test = base.extend<{
   /** Signs in as one of the people of the sample society, on the kind of screen they use. */
   as: (who: Who, size?: Size) => Promise<Person>
-  /** Somebody the app has never seen, with a phone in their hand. */
-  stranger: () => Promise<Person>
+  /** Somebody the app has never seen. */
+  stranger: (size?: Size) => Promise<Person>
   everyone: Person[]
 }>({
   everyone: async ({}, use) => {
@@ -143,8 +143,8 @@ export const test = base.extend<{
     })
   },
   stranger: async ({ browser, baseURL, everyone }, use) => {
-    await use(async () => {
-      const person = await arrive(browser, baseURL!, 'stranger', 'phone')
+    await use(async (size = 'phone') => {
+      const person = await arrive(browser, baseURL!, 'stranger', size)
       everyone.push(person)
       return person
     })

@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { addDays, daysBetween, istDay } from '@shared/time'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { Field, Input, Textarea, useFields } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
-import { useOnce } from './once'
 import { ScanPicker, type Scan } from './scans'
 import { SheetFoot } from './SheetFoot'
 import { useUpkeepWords, type Licence } from './words'
@@ -39,7 +38,7 @@ function Form({ licence: x, renew, have, onDone }: { licence?: Licence; renew?: 
   const next = x ? inAYear(x.expiresOn >= today ? x.expiresOn : today) : ''
   const f = useFields({ title: x?.title ?? '', authority: x?.authority ?? '', number: x?.number ?? '', issuedOn: renew ? today : (x?.issuedOn ?? ''), expiresOn: renew ? next : (x?.expiresOn ?? ''), note: x?.note ?? '' })
   const { v } = f
-  const save = useOnce(api.assets.saveLicence.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (renew ? t(`Renewed. It holds for ${r.daysLeft} days.`, `नया हो गया। ${r.daysLeft} दिन चलेगा।`) : x ? t('Saved', 'सेव हो गया') : t('On the wall. You are told 60, 30 and 7 days before it ends.', 'जोड़ दिया। खत्म होने से 60, 30 और 7 दिन पहले खबर मिलेगी।')), onDone: (r) => onDone(r.id) })
+  const save = useAct(api.assets.saveLicence.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (renew ? t(`Renewed. It holds for ${r.daysLeft} days.`, `नया हो गया। ${r.daysLeft} दिन चलेगा।`) : x ? t('Saved', 'सेव हो गया') : t('On the wall. You are told 60, 30 and 7 days before it ends.', 'जोड़ दिया। खत्म होने से 60, 30 और 7 दिन पहले खबर मिलेगी।')), onDone: (r) => onDone(r.id) })
   const missing = !v.title.trim() ? t('Say what it is', 'क्या है, लिखें') : !v.expiresOn ? t('Write its last day', 'आखिरी तारीख लिखें') : v.issuedOn && v.expiresOn < v.issuedOn ? t('It ends before it was given', 'तारीखें उल्टी हैं') : renew && x && v.expiresOn <= x.expiresOn ? t('The new one has to end later', 'नया वाला बाद में खत्म होना चाहिए') : null
   const left = v.expiresOn ? daysBetween(today, v.expiresOn) : null
   const ideas = USUAL.filter((u) => !have.some((h) => h.toLowerCase().includes(u.toLowerCase().split(',')[0]!)))

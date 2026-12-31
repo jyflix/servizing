@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { rupees } from '@shared/money'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { Button } from '@/ui/Button'
 import { Chips, Field, Input, MoneyInput } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { Level } from './Level'
-import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
 import { SHELVES, UNITS_COUNTED, type Item } from './store'
 import { useUpkeepWords } from './words'
@@ -38,7 +37,7 @@ function Form({ item: x, onDone }: { item?: Item; onDone: (id: string) => void }
   const [reorderAt, setReorderAt] = useState(x?.reorderAt ?? 5)
   const [price, setPrice] = useState<number | null>(x?.pricePaise ?? null)
   const [opening, setOpening] = useState(0)
-  const save = useOnce(api.stock.save.mutationOptions(), { touch: ['stock'], feel: 'yes', done: x ? t('Saved', 'सेव हो गया') : t('Added to the store', 'स्टोर में जोड़ दिया'), onDone: (r) => onDone(r.id) })
+  const save = useAct(api.stock.save.mutationOptions(), { touch: ['stock'], feel: 'yes', done: x ? t('Saved', 'सेव हो गया') : t('Added to the store', 'स्टोर में जोड़ दिया'), onDone: (r) => onDone(r.id) })
   const qty = x?.qty ?? opening
   const missing = !name.trim() ? t('Give it a name', 'नाम लिखें') : !unit.trim() ? t('Say how it is counted', 'कैसे गिनते हैं, लिखें') : null
   const chip = (on: boolean) => cx('min-h-10 rounded-full px-3.5 t-label', on ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')

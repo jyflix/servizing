@@ -1,11 +1,10 @@
 import { Check, Drop, GasPump, Lightning, Plus, Recycle, SolarPanel, Timer, Truck, type Icon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { READING_KINDS, type ReadingKind } from '@shared/upkeep'
-import { useApi, type Out } from '@/lib/api'
+import { type Out, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { Button, Spinner } from '@/ui/Button'
-import { useOnce } from './once'
 import { byDay, figure, usualOf, worthAsking } from './readings'
 import { useUpkeepWords, type Reading } from './words'
 
@@ -54,7 +53,7 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
   const [text, setText] = useState<string | null>(null)
   const [sure, setSure] = useState<number | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const save = useOnce(api.assets.logReading.mutationOptions(), { touch: ['assets'], feel: 'light' })
+  const save = useAct(api.assets.logReading.mutationOptions(), { touch: ['assets'], feel: 'light' })
   const band = usualOf(r)
   const typed = text === null || text === '' ? null : Number(text)
   const wrong = typed !== null && !Number.isFinite(typed)

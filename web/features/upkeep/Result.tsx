@@ -6,14 +6,13 @@ import { Link } from 'react-router'
 import { daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
 import { useCalm } from '@/lib/hooks'
 import { goto, useGo } from '@/lib/nav'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
-import { useOnce } from './once'
 import { InspectionTag, Room } from './Room'
 import { nameOf, useUpkeepWords, whereOf, type Outcome } from './words'
 import { walkOf } from './walk'
@@ -45,7 +44,7 @@ export function Result({ outcome: o, code, onLeave }: { outcome: Outcome; code: 
   }, [clean, calm])
   const mine = useQuery(api.assets.myWork.queryOptions(undefined, { enabled: me.can('upkeep.work') }))
   const next = walkOf((mine.data?.items ?? []).filter((x) => x.id !== o.id))[0]?.list[0]
-  const run = useOnce(api.assets.setStatus.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Marked as running', 'चालू लिख दिया') })
+  const run = useAct(api.assets.setStatus.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Marked as running', 'चालू लिख दिया') })
   // The lamp of the check is green, but the machine keeps the state somebody gave it until a supervisor changes that.
   const still = clean && (o.assetStatus === 'attention' || o.assetStatus === 'down')
   return (

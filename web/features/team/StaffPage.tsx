@@ -42,7 +42,7 @@ export function StaffPage() {
   return (
     <Page wide back={`${base}/team`} title={p?.name ?? t('Team', 'टीम')} actions={q.data && <StaffMenu person={q.data} staff={staff.data?.items ?? []} />}>
       <div className={cx('grid items-start gap-6', (p || q.isPending) && 'min-[900px]:grid-cols-[19.5rem_minmax(0,1fr)]')}>
-        {p ? <Card className="p-5 min-[900px]:sticky min-[900px]:top-20"><Identity person={p} />{wide && <About person={p} className="mt-5" />}</Card> : q.isPending && <Skeleton className="h-40 rounded-card min-[900px]:h-[26rem]" />}
+        {p ? <Card className="p-5 min-[900px]:sticky min-[900px]:top-[calc(5rem+var(--strip,0px))]"><Identity person={p} />{wide && <About person={p} className="mt-5" />}</Card> : q.isPending && <Skeleton className="h-40 rounded-card min-[900px]:h-[26rem]" />}
         <Await query={q} skeleton={<div className="space-y-6"><Skeleton className="h-40 rounded-card" /><SkeletonRows rows={4} /></div>}>{(d) => <Record person={d} wide={wide} />}</Await>
       </div>
     </Page>

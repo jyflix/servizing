@@ -31,7 +31,7 @@ export function RoundScene({ started, lit, wide, title, children }: { started: b
   const seed = seedOf(society.name)
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setSize({ width: el.clientWidth, more: Math.max(0, el.clientHeight - H) })
+    const measure = () => el.clientWidth && setSize({ width: el.clientWidth, more: Math.max(0, el.clientHeight - H) })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

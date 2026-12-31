@@ -6,7 +6,7 @@ import { rupees } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { goto } from '@/lib/nav'
@@ -19,7 +19,6 @@ import { Section } from '@/ui/Surface'
 import { ItemForm } from './ItemForm'
 import { Level } from './Level'
 import type { Way } from './MoveSheet'
-import { useOnce } from './once'
 import { canTakeBack, GIVEN, type Item, lastsFor, levelOf, MISTAKE, type Move, OUT_REASONS, shelfOf, WHY_COUNTED } from './store'
 import { first, useUpkeepWords } from './words'
 
@@ -45,8 +44,8 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
   const more = got.at(-1)?.data?.more ?? false
   const [edit, setEdit] = useState(false)
   const [off, setOff] = useState(false)
-  const remove = useOnce(api.stock.archive.mutationOptions(), { touch: ['stock'], done: t('Taken off the list', 'सूची से हटा दिया'), onDone: () => { setOff(false); onClose() } })
-  const back = useOnce(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
+  const remove = useAct(api.stock.archive.mutationOptions(), { touch: ['stock'], done: t('Taken off the list', 'सूची से हटा दिया'), onDone: () => { setOff(false); onClose() } })
+  const back = useAct(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
   const me = useMe()
   const state = levelOf(x)
   const lasts = lastsFor(x.qty, moves, now)

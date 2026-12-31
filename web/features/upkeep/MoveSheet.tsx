@@ -2,7 +2,7 @@ import { ArrowUUpLeft, Broom, CaretRight, Hammer, ListNumbers, Minus, Plus, Shop
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useMe } from '@/app/me'
-import { useApi, type In } from '@/lib/api'
+import { type In, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { toast } from '@/lib/toast'
@@ -12,7 +12,6 @@ import { Choice, Input } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Level } from './Level'
-import { useOnce } from './once'
 import { GIVEN, type Item, MISTAKE, OUT_REASONS, WHY_COUNTED } from './store'
 import { useUpkeepWords } from './words'
 
@@ -40,8 +39,8 @@ export function MoveSheet({ ask, inPanel = false, onClose }: { ask: MoveAsk | nu
 function useMove(item: Item, inPanel: boolean, onDone: () => void) {
   const api = useApi()
   const { t } = useUpkeepWords()
-  const back = useOnce(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
-  return useOnce(api.stock.move.mutationOptions(), {
+  const back = useAct(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
+  return useAct(api.stock.move.mutationOptions(), {
     touch: ['stock'],
     feel: 'yes',
     onDone: (now) => {
@@ -132,7 +131,7 @@ function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () 
   const { t } = useUpkeepWords()
   const q = useQuery(api.tickets.board.queryOptions())
   const [going, setGoing] = useState<string | null>(null)
-  const add = useOnce(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: (r) => t(`${qty} ${x.unit} put down to complaint #${r.number}`, `${qty} ${x.unit} शिकायत #${r.number} में लिखा`), onDone })
+  const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: (r) => t(`${qty} ${x.unit} put down to complaint #${r.number}`, `${qty} ${x.unit} शिकायत #${r.number} में लिखा`), onDone })
   return (
     <Await query={q}>
       {({ items }) => {

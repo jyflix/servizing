@@ -157,6 +157,8 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     /** One-off amounts that will be on the next bill. */
     nextBill: waiting.map((c) => ({ ...c, basis: chargeBasis(c), ...(since && c.createdAt < since ? fromBefore(c) : {}) })),
     upi: payBy(society, toPayPaise, flat.unit, unpaid.map((b) => b.number)),
+    /** For a transfer from the bank. The name has to be there, or people cannot tell whom they pay. */
+    bank: society.settings.billing.bank && society.settings.billing.payee ? { ...society.settings.billing.bank, payee: society.settings.billing.payee } : null,
   }
 }
 

@@ -117,7 +117,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 
 ### billing
 - `myBills` (bill.own): outstanding (with interest up to today), advance, bills, payments, pending claims, and the UPI details. `invoice` (own or bill.view): lines, payments applied.
-- `claim` (bill.own) {amountPaise, method, reference, paidOn}: a resident says they paid. UPI references are 12 digits. A reference already used in the society is refused. A picture of the payment may be added. Status `submitted` until checked.
+- `claim` (bill.own) {amountPaise, method, reference, paidOn}: a resident says they paid. UPI references are 12 digits. A reference already used in the society is refused. A picture of the payment may be added. Status `submitted` until checked. `myBills` says how to pay: the UPI link, and the bank account when the society has entered one.
 - `overview` (bill.view): billed, collected, outstanding, ageing buckets, twelve-month trend, to-check count. `invoices`, `payments`, `dues` (by flat, oldest first).
 - `preview` {month} (bill.manage): every flat's bill for a month before anything is issued, with totals and what is new. `issue` {month}: creates them all once (a second run adds only missing flats), numbers them `GUL/26-27/00042`, folds in waiting `charges`, applies advance money, notifies. `voidInvoice` {reason}.
 - `record` (payment.record): cash, cheque, transfer at the desk, confirmed at once. `decide` {confirm | reject, reason}. Confirming allocates oldest first with `allocate()`, issues a receipt number, notifies. `bounce`: a cheque came back.

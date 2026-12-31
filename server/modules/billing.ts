@@ -85,7 +85,7 @@ async function takeBack(ctx: InSociety, p: PaymentRow, reason: string, { bounced
     await settle(tx, society, now, [p.unitId])
     await audit(tx, me, bounced ? 'payment.bounce' : 'payment.cancel', 'payment', p.id, `${me.name} ${bounced ? 'returned' : 'cancelled'} ${inWords(p)}, receipt ${p.receiptNo}: ${reason}`, { reason, chargePaise })
   })
-  await notify(ctx, { ...toFlat(ctx, p.unitId), kind: 'payment_reversed', params: { amount: p.amountPaise, cheque: bounced, reason }, link: '/resident/bills' })
+  await notify(ctx, { ...toFlat(ctx, p.unitId), kind: 'payment_reversed', params: { amount: p.amountPaise, cheque: bounced, reason }, link: `/resident/bills?payment=${p.id}` })
   tellFlat(ctx, p.unitId)
   const [owes] = await flatsOwing(db, society, istDay(now), [p.unitId])
   return { outstandingPaise: owes?.outstandingPaise ?? 0, chargePaise }

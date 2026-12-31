@@ -33,7 +33,11 @@ const PROBLEMS: Record<string, string> = {
 }
 
 async function openPostgres(url: string): Promise<Database> {
-  const pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10_000, application_name: brand.name })
+  const pool = new pg.Pool({
+    connectionString: url, max: 10, connectionTimeoutMillis: 10_000, application_name: brand.name,
+    // Postgres compiles a question it takes for a big one, and that alone takes longer than answering any of ours. One that cannot be told so still works.
+    onConnect: (client) => client.query('set jit = off').then(() => undefined, () => undefined),
+  })
   // An idle connection can drop at any time. The pool replaces it; without this line the drop would end the process.
   pool.on('error', (error) => console.error('database connection lost:', error.message))
   const { host, pathname } = new URL(url)
