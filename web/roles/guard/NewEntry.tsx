@@ -48,7 +48,7 @@ function EntryForm({ kind }: { kind: VisitKind }) {
   const send = () => void ask.run({ unitIds: flats.map((x) => x.id), kind, company: f.v.company === 'Other' ? '' : f.v.company, name: f.v.name, phone: f.v.phone || undefined, vehicleNo: f.v.vehicleNo, people, photoId: photos[0], gate })
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <header className="sticky top-0 z-20 flex items-center gap-2 px-4 pb-3.5 pt-[calc(0.875rem+var(--safe-top))]" style={{ background: face.bg, color: face.fg }}>
+      <header className="sticky top-[var(--strip,0px)] z-20 flex items-center gap-2 px-4 pb-3.5 pt-[calc(0.875rem+var(--safe-top))]" style={{ background: face.bg, color: face.fg }}>
         <span className="[&_button]:text-current [&_button:hover]:bg-black/10"><BackButton to="/guard" /></span>
         <face.icon size={32} weight="fill" aria-hidden />
         <h1 className="ml-1 text-2xl font-[780] [font-stretch:108%]">{t(face.en, face.hi)}</h1>

@@ -33,4 +33,4 @@ const routes: RouteObject[] = [
 ]
 
 /** Phones on the demo stage and the static demo have no address bar of their own, so they keep their place in memory. */
-export const makeRouter = () => (session.framed || session.transport.virtual ? createMemoryRouter(routes, { initialEntries: ['/'] }) : createBrowserRouter(routes))
+export const makeRouter = () => (session.framed || session.transport.virtual ? createMemoryRouter(routes, { initialEntries: [session.framed ? '/' : '/demo'] }) : createBrowserRouter(routes))

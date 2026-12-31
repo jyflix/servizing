@@ -6,7 +6,7 @@ import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { lights, seedOf, steady } from './light'
-import { Cloud, Sky, SkyLight, Stars, Tower, Tree, towerHeight, towerWidth } from './parts'
+import { Barrier, Cabin, Cloud, FarCity, Sky, SkyLight, Stars, Tower, Tree, towerHeight, towerWidth } from './parts'
 
 export interface SkylineSociety {
   id: string
@@ -145,18 +145,33 @@ export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow 
   const inner = list.reduce((w, t) => w + towerWidth(t.perFloor, cell) + 11, 0)
   const tall = Math.max(90, ...list.map((t) => towerHeight(t.floors, cell)))
   // Fill the frame whatever its shape: more sky when it is tall, more street when it is wide.
-  const height = Math.max(tall + 62, (inner + 120) / aspect)
+  const height = Math.max(tall + 74, (inner + 120) / aspect)
   const width = Math.max(inner + 120, height * aspect)
   const n = seedOf(seed)
-  let x = (width - inner + 11) / 2
+  const left = (width - inner + 11) / 2
+  let x = left
+  // A row of trees fills the street on either side of the buildings.
+  const trees = Array.from({ length: Math.ceil(width / 46) }, (_, i) => i * 46 + 12).filter((t) => t < left - 150 || t > left + inner + 34)
   return (
     <svg ref={ref} viewBox={`0 0 ${width} ${height}`} className={className} preserveAspectRatio="xMidYMax slice" aria-hidden>
       <Sky id={`p${id}`} light={light} width={width} height={height} />
       {light.dark && <Stars width={width} height={height * 0.7} />}
       <SkyLight minutes={istMinutes(now)} width={width} height={height * 0.8} light={light} />
-      <rect y={height - 24} width={width} height={24} fill={light.ground} />
-      <rect y={height - 24} width={width} height={2.5} fill={light.groundEdge} />
-      <g transform={`translate(0 ${height - 22})`}>
+      <Cloud y={height * 0.12} seconds={150} delay={30} light={light} width={width} />
+      <Cloud y={height * 0.26} scale={0.7} seconds={120} delay={80} light={light} width={width} />
+      <FarCity width={width} base={height - 30} light={light} seed={n} />
+      <rect y={height - 34} width={width} height={34} fill={light.ground} />
+      <rect y={height - 34} width={width} height={2.5} fill={light.groundEdge} />
+      <rect y={height - 24} width={width} height={14} fill={light.road} />
+      <g fill={light.mark} opacity={0.75}>
+        {Array.from({ length: Math.ceil(width / 30) }, (_, i) => (
+          <rect key={i} x={i * 30 + 6} y={height - 17.6} width={13} height={1.4} />
+        ))}
+      </g>
+      <g transform={`translate(0 ${height - 32})`}>
+        {trees.map((x, i) => (
+          <Tree key={i} x={x} kind={tree} size={0.5 + (i % 3) * 0.09} light={light} seed={n + i} />
+        ))}
         {list.map((t, k) => {
           const here = x
           x += towerWidth(t.perFloor, cell) + 11
@@ -166,8 +181,14 @@ export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow 
             </motion.g>
           )
         })}
-        <Tree x={26} kind={tree} size={0.78} light={light} seed={n} />
-        <Tree x={width - 28} kind={tree} size={0.9} light={light} seed={n + 7} />
+        <Tree x={left - 20} kind={tree} size={0.86} light={light} seed={n + 20} />
+        <Tree x={left + inner + 8} kind={tree} size={0.94} light={light} seed={n + 27} />
+        {left > 190 && (
+          <>
+            <Cabin x={left - 128} light={light} />
+            <Barrier x={left - 136} open={false} tone="green" light={light} length={42} />
+          </>
+        )}
       </g>
     </svg>
   )

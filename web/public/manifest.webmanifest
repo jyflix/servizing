@@ -1,0 +1,19 @@
+{
+  "name": "Chowk",
+  "short_name": "Chowk",
+  "description": "Gate, complaints, bills and bookings for everyone in your society.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef1ec",
+  "theme_color": "#1d3ba8",
+  "categories": ["lifestyle", "utilities", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

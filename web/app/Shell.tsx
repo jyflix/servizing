@@ -41,7 +41,7 @@ const isOn = (path: string, item: NavItem) => (item.end ? path === item.to : pat
 export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tabs?: number; children: ReactNode; banner?: ReactNode }) {
   const wide = useWide()
   return (
-    <div className={cx('min-h-dvh', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
+    <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
       {wide && <Sidebar nav={nav} />}
       <div className="flex min-w-0 flex-col">
         <OfflineBar />
@@ -139,7 +139,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
   const me = useMe()
   let last: string | undefined
   return (
-    <aside className="tabbar sticky top-0 flex h-dvh flex-col border-r border-line bg-card">
+    <aside className="tabbar sticky top-[var(--strip,0px)] flex h-[calc(100dvh-var(--strip,0px))] flex-col border-r border-line bg-card">
       <div className="px-5 pb-4 pt-5">
         <Wordmark size={21} />
         <SocietyLine className="mt-4" />

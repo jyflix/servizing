@@ -40,11 +40,6 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
   useEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
-    const { overflow } = document.documentElement.style
-    document.documentElement.style.overflow = 'hidden'
-    return () => {
-      document.documentElement.style.overflow = overflow
-    }
   }, [])
 
   const motionProps = side
@@ -61,7 +56,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
         e.preventDefault()
         if (!firm) onClose()
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden overscroll-contain border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
     >
       <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={firm ? undefined : onClose} />
       <div className={cx('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : wide ? 'items-center justify-center p-6' : 'items-end')}>

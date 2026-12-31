@@ -27,7 +27,8 @@ export default defineConfig(({ mode }) => {
     define: { __DEMO_BUILD__: JSON.stringify(demo) },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     server: {
-      port: 5173,
+      port: Number(process.env.WEB_PORT ?? 5173),
+      strictPort: Boolean(process.env.WEB_PORT),
       proxy: { '/api': { target: `http://localhost:${process.env.PORT ?? 8787}`, changeOrigin: false } },
     },
     build: {

@@ -151,7 +151,6 @@
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     text-size-adjust: 100%;
-    scrollbar-gutter: stable;
   }
   /* A comfortable size for older eyes, chosen in the profile. Everything is in rem, so all of it grows. */
   html[data-large='1'] {

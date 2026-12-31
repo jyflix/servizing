@@ -34,14 +34,18 @@ export function SosAlarm() {
   const home = useQuery(api.care.mySos.queryOptions(undefined, { enabled: family, staleTime: 0, refetchInterval: 60_000 }))
   const [quiet, setQuiet] = useState<string[]>([])
   const alerts: Alert[] = responds ? (active.data?.alerts ?? []) : family ? (home.data?.open.filter((a) => !a.mine) ?? []) : []
-  if (pathname.endsWith('/sos')) return null
-  const loud = alerts.find((a) => a.status === 'active' && !quiet.includes(a.id))
-  const calm = alerts.filter((a) => a !== loud)
+  const here = pathname.endsWith('/sos')
+  const loud = here ? undefined : alerts.find((a) => a.status === 'active' && !quiet.includes(a.id))
+  const calm = here || loud ? [] : alerts.slice(0, 2)
+  // The strip sits above the page and pushes it down, so it never covers a button someone needs.
+  useEffect(() => {
+    document.documentElement.style.setProperty('--strip', calm.length ? `calc(${calm.length * 3.75}rem + 0.5rem)` : '0px')
+  }, [calm.length])
   return createPortal(
     <>
       <AnimatePresence>{loud && <Alarm key={loud.id} alert={loud} responds={responds} onQuiet={() => setQuiet((q) => [...q, loud.id])} />}</AnimatePresence>
-      <div className="fixed inset-x-3 bottom-[calc(var(--tabbar)+0.5rem)] z-40 mx-auto max-w-lg space-y-2 min-[900px]:bottom-5 min-[900px]:left-auto min-[900px]:right-5">
-        <AnimatePresence>{!loud && calm.map((a) => <Strip key={a.id} alert={a} responds={responds} />)}</AnimatePresence>
+      <div className="fixed inset-x-0 top-0 z-40 pt-[var(--safe-top)]">
+        <AnimatePresence>{calm.map((a) => <Strip key={a.id} alert={a} responds={responds} />)}</AnimatePresence>
       </div>
     </>,
     document.body,
@@ -112,7 +116,7 @@ function Strip({ alert: a, responds }: { alert: Alert; responds: boolean }) {
   const end = useAct(api.care.resolveSos.mutationOptions(), { touch: ['care'], done: t('Closed. Thank you.', 'बंद किया। धन्यवाद।'), onDone: () => setOpen(false) })
   const seen = a.status === 'acknowledged'
   return (
-    <motion.div layout initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }} transition={spring.calm} className={cx('flex items-center gap-3 rounded-2xl p-2.5 pl-3.5 text-white shadow-lift', seen ? 'bg-[#7c1509]' : 'bg-[#c22e1d]')}>
+    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className={cx('flex h-[3.75rem] items-center gap-3 px-4 text-white', seen ? 'bg-[#7c1509]' : 'bg-[#c22e1d]')}>
       {a.unitId ? <Plate label={a.unit} size="s" /> : null}
       <p className="min-w-0 flex-1 leading-tight">
         <span className="block truncate font-[700]">{a.drill && `${t('Drill', 'अभ्यास')}: `}{seen ? t(`${a.ackBy?.split(' ')[0]} is on it`, `${a.ackBy?.split(' ')[0]} देख रहे हैं`) : t('SOS, nobody has answered', 'SOS, किसी ने जवाब नहीं दिया')}</span>
