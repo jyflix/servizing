@@ -60,7 +60,8 @@ export function GateScene({ kind, state, at = present(), className, company }: {
       <g transform={closer === 1 ? undefined : `translate(${W / 2} ${H}) scale(${closer}) translate(${-W / 2} ${-H})`}>
         <Sky id={`g${id}`} light={light} width={W} height={GROUND + 4} />
         {light.dark && <Stars width={W} height={GROUND} />}
-        <SkyLight minutes={istMinutes(at)} width={W} height={GROUND} light={light} />
+        {/* A phone cuts off the sides, and has a button in the left corner and the countdown in the right one. */}
+        <SkyLight minutes={istMinutes(at)} width={W} height={GROUND} light={light} between={[132, 228]} />
         <FarCity width={W} base={GROUND} light={light} seed={5} />
         {/* the road runs away from us */}
         <rect y={GROUND - 2} width={W} height={H - GROUND + 2} fill={light.ground} />
