@@ -1,0 +1,147 @@
+# Product spec
+
+A society app for a builder that runs many housing societies. Residents, guards, maintenance crew, supervisors,
+helpdesk, accounts, society admins and head office all work on one live system.
+
+The product name lives in `shared/brand.ts`. "Servizing" is an existing product of another company, so this app has its own name.
+
+## Who uses it
+
+| Role id | Who | Device | Home |
+|---|---|---|---|
+| `resident` | Owner, tenant or family. `committee: true` adds oversight of money, complaints and spending | Phone | `/resident` |
+| `guard` | Gate, lobby and patrol guards | Shared phone or tablet, Hindi first | `/guard` |
+| `technician` | Plumber, electrician, lift, housekeeping, garden, plant | Own low-cost phone, Hindi first | `/crew` |
+| `supervisor` | Runs the shift | Phone or tablet | `/supervisor` |
+| `helpdesk` | Front office: calls, walk-ins, bookings, new families | Desktop | `/desk` |
+| `accountant` | Bills, payments, dues, spending | Desktop | `/accounts` |
+| `admin` | Society admin (facility manager). Everything in one society | Desktop and phone | `/admin` |
+| `hq` | Builder's head office. Every society, and may enter any one of them (`x-society` header) | Desktop | `/hq` |
+
+Permissions are in `shared/roles.ts`. The server enforces them on every call through `allow(...)`.
+
+## Rules that must always hold
+
+These come from the research in `docs/RESEARCH.md`: they are what existing apps get wrong.
+
+1. **Nobody closes their own work.** Crew can only mark a job `resolved`, with an "after" photo. The resident confirms (a tap, or the 4-digit code read out to the crew), or the helpdesk does it for common areas. Silence closes it after `autoCloseHours`. Reopening is one tap for `reopenDays`, on the same complaint.
+2. **One named owner.** Every open complaint shows who has it, their number to call, and the promised time.
+3. **Gate answers are one truth.** The first answer wins, every phone in the flat and the guard see the same thing at once, and it says who answered and how. Letting someone in without an answer needs a reason and is reviewed.
+4. **Money is explained.** Every bill line says how it was worked out. Residents can see where the society's money goes. A rise above 8% a year needs the committee's recorded consent.
+5. **Nothing essential is ever withheld.** Unpaid dues can pause optional bookings only. The app has no way to stop gate approvals, SOS, water, power or lifts for anyone.
+6. **Staff are treated fairly.** They see their own ratings and thank-you cards. No average is shown below five ratings.
+7. **Only what is needed.** Guards see no finances and no full phone numbers. Visitor photos and logs are deleted on schedule. Residents see their own flat.
+8. **No dead ends.** Every screen has content, an empty state that says what to do next, or an error with a retry.
+
+## Architecture
+
+- `shared/` is pure TypeScript used by both sides: roles, state machines, SLA clock, billing arithmetic, catalogue, messages in English and Hindi.
+- `server/` is a web-standard Hono app with tRPC. `server/app.ts` is the whole API as one `fetch` handler. Node hosts it (`server/node.ts`); the demo runs the same code inside the browser.
+- `server/db` is Drizzle on Postgres. With no `DATABASE_URL` it uses PGlite (real Postgres compiled to WebAssembly) in a local folder.
+- `web/` is React with one shell and one lazily loaded bundle per role.
+- Live updates are server-sent events. An event names the API areas that changed (`shared/live.ts`); the client refetches those.
+
+### Conventions for server modules
+
+- One file per area in `server/modules/`, exporting `<area>Router`. Keys match `AREAS`.
+- Start every procedure with `allow('permission')`, `member`, `signedIn` or `allowOrg('permission')` from `server/core/trpc.ts`.
+- **Every query filters by `ctx.society.id`.** Look a record up by id *and* society, and throw `notFound('thing')` when it is not there. Residents are further limited to `ctx.me.unitIds`.
+- Time comes from `ctx.platform.now()`, never `new Date()`. IST days are `YYYY-MM-DD` strings from `istDay()`.
+- Money is integer paise.
+- State changes go through the tables in `shared/tickets.ts` and `shared/visits.ts`, with a conditional `UPDATE … WHERE status IN (…) RETURNING` so races are decided by the database.
+- After a change call `touch(ctx, orgId, societyId, [areas], to?)`. Tell people with `notify(ctx, {...})`, using a message from `shared/messages.ts` (add one in both languages if needed).
+- Record anything a manager would ask about later with `audit(...)`, as a full sentence.
+- Errors are sentences a guard or a grandparent can act on: `throw refuse('This flat has been rung five times. Please call them.')`.
+- Inputs use the shared rules in `shared/forms.ts`.
+- Tests sit beside the module and use `World` from `server/test/harness.ts`. Cover the happy path, the rules above, a wrong role, another flat and another society.
+
+## API by area
+
+`gate.ts` and `auth.ts` are the reference implementations.
+
+### tickets (complaints and jobs)
+List items carry: id, number, title, category, sub, place, unit label, priority, status, assignee {id, name, phone}, createdAt, resolveBy, respondBy, heldAt, heldMs, resolvedAt, holdReason, rating, reopens, escalation, followers count, photo id of the first issue photo.
+- `mine` (member): a resident's complaints for their flats, open first. `common` (member): open common-area complaints with a followers count and whether I follow.
+- `get` (member): full detail with events, photos, parts and charges. Residents see it only for their flat, their own, or common areas, and never see `internal` events. The resident of the flat sees `closeCode`; nobody else does. Includes `can`: the actions this caller may take now (from `ticketActions`), and first-name owner with phone.
+- `raise` (ticket.raise): category, sub, title (defaults to the sub's label), detail, unitId or place, photoIds, slot, contact. Priority comes from the sub-category; the caller may only raise it. `ticket.raiseForOthers` may set unitId for any flat and source phone/walkin. Residents only their own flat or a common area. Computes deadlines with `deadlines()`. Notifies supervisors and helpdesk; emergencies also notify admin and everyone on duty with the matching skill. Auto-assigns emergencies and high priority to the best candidate.
+- `candidates` (ticket.triage): crew ranked for a ticket: right skill, present today, fewest open jobs, with a plain reason for the rank.
+- `assign`, `setPriority`, `setDefect` (ticket.triage).
+- `act` (member): `{ticketId, action, note?, holdReason?, until?, code?, photoIds?}` for accept, decline, travel, start, hold, resume, resolve, close, reopen, cancel. The server works out whether the caller is `worker` (assignee), `desk` (ticket.triage) or `owner` (resident of the flat, or whoever raised it). Rules: emergencies cannot be held; hold needs a reason; resolve needs at least one "after" photo and a fix note; a worker may pass `code` to close on the spot, with the resident's code; reopen only within `reopenDays`, clears the assignee's resolved state, keeps the assignee informed, and bumps `reopens`. Hold time is added to `heldMs`. `start` bumps `visits`.
+- `comment` (with `internal` for staff), `addPhoto`, `addPart` {itemId, qty} (ticket.work: reduces stock; in a flat it also creates a `charges` row for the next bill), `addLabour` (from the catalogue's labour price, flats only), `remind` (owner, at most once in 4 hours), `rate` {stars, note, thanks?: kudos kind} (owner, after resolved), `follow`/`unfollow`.
+- `board` (ticket.viewAll): everything open plus closed today, for boards. `list` (ticket.viewAll): filters (status, category, assignee, unit, search, late only, from, to), paged.
+- `jobs` (ticket.work): my jobs today: open ones ordered by urgency, plus finished today. `myStats`: jobs done this month, on-time share, first-visit share, average rating (null below 5 ratings), kudos.
+- Jobs: every minute escalate by `ESCALATION` (respond missed or 75% of the time used tells the supervisor; deadline missed tells admin; 1.5 times the deadline tells hq), once per level, as an `escalated` event. Hourly auto-close with a system event.
+
+### stock
+`items`, `save`, `move` (bought, returned, corrected), `history`, `low` (at or under the reorder level).
+
+### assets (equipment, upkeep, vendors, licences, log book)
+- `list`, `get` (with history: work orders, tickets, next service), `byCode` (QR), `save`, `setStatus`.
+- `plans`, `savePlan`, `work` (work orders by day range), `myWork` (assigned to me or matching my skills, due today or overdue), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date.
+- `vendors`, `saveVendor`, `licences`, `saveLicence` (with days left), `readings` (last 30 days by kind), `logReading`.
+- Jobs: daily, create the work orders due in the next 7 days; daily, warn at 60, 30, 7 and 0 days before a licence or vendor contract ends.
+
+### team (staff, attendance, roster, leave)
+- `staff` (staff.view): people with role, title, skills, shift, today's state, open jobs, average rating. `person`: one staff member in detail. `invite` (staff.manage): creates the user and membership (or reuses the person by phone) and returns a one-time joining link token. `reinvite`, `update`, `suspend`, `restore`.
+- `myDay` (attendance.mark): today's attendance, shift and post, this week's roster, leave. `punchIn` {lat, lng}: metres from the site when both are known, late after 15 minutes past shift start. `punchOut`.
+- `attendance` (attendance.manage): a day or a month grid; `markFor`. `roster`, `setRoster` (a week, many cells at once), `copyWeek`.
+- `askLeave`, `leaves`, `decideLeave` (marks attendance, and hands the person's open jobs back when leave covers today).
+- `kudos` (mine). Shifts: A 6 am to 2 pm, B 2 pm to 10 pm, C 10 pm to 6 am, G 9 am to 6 pm.
+
+### people (flats, residents, vehicles)
+- `flats` (people.view): every flat with tower, floor, place, occupancy, primary resident, people count. `flat`: one flat in full (people, vehicles, helpers, open tickets, dues only with bill.view, live passes). Phone numbers are masked for guards.
+- `search` (people.view): by flat, name, phone or vehicle.
+- `requests` (people.manage): pending residents with waiting time. `decideRequest` {approve | reject, reason}: approving sets occupancy and notifies.
+- `addResident`, `updateResident`, `moveOut` (ends membership when it was their last flat), `saveVehicle`, `removeVehicle`. Residents may manage their own flat's family and vehicles (`myHome`, `addFamily`, `removeFamily`, `saveMyVehicle`, `removeMyVehicle`).
+- `inviteResident`: joining link. `importResidents`: rows of flat, name, phone, relation; returns what was added and a reason for each row it could not use, and never half-applies a row.
+- `directory` (member): neighbours who chose to be listed: name and flat only.
+
+### helpers (house help, cooks, drivers)
+- `list` (helper.manage), `save`, `block` {reason}, `unblock`, `checkIn` {code or id}, `checkOut`, `today`.
+- `mine` (member): helpers linked to my flats with today's state, a month's attendance and rating. `link` {code}, `unlink`, `rate`. A helper with no police verification shows as such.
+
+### security (patrol, log book, incidents, permits)
+- `checkpoints`, `saveCheckpoint`, `startPatrol`, `scan` {code} (in any order, once each), `endPatrol` (incomplete when points were missed), `patrols` (review).
+- `log` and `addLog` (kinds in the schema), `ackHandover`. `incidents`, `report`, `closeIncident`.
+- `permits` (mine, or all for staff), `askPermit`, `decidePermit`, `todayPermits` (guard), `finishPermit`.
+
+### billing
+- `myBills` (bill.own): outstanding (with interest up to today), advance, bills, payments, pending claims, and the UPI details. `invoice` (own or bill.view): lines, payments applied.
+- `claim` (bill.own) {amountPaise, method, reference, paidOn}: a resident says they paid. UPI references are 12 digits. A reference already used in the society is refused. Status `submitted` until checked.
+- `overview` (bill.view): billed, collected, outstanding, ageing buckets, twelve-month trend, to-check count. `invoices`, `payments`, `dues` (by flat, oldest first).
+- `preview` {month} (bill.manage): every flat's bill for a month before anything is issued, with totals and what is new. `issue` {month}: creates them all once (a second run adds only missing flats), numbers them `GUL/26-27/00042`, folds in waiting `charges`, applies advance money, notifies. `voidInvoice` {reason}.
+- `record` (payment.record): cash, cheque, transfer at the desk, confirmed at once. `decide` {confirm | reject, reason}. Confirming allocates oldest first with `allocate()`, issues a receipt number, notifies. `bounce`: a cheque came back.
+- `receipt` (own or bill.view), `remind` {unitIds or all overdue}, `addCharge`, `waiveCharge`.
+- `rates`, `changeRates` {perSqft, effectiveOn, reason, consentNote}: above `YEARLY_RISE_CAP_PCT` in a year needs the consent note.
+- Jobs: daily, refresh `latePaise` on overdue bills.
+
+### expenses
+`list`, `add` (pending), `decide` (expense.approve), `markPaid`, `summary` (by category and month). `whereItGoes` (member): spend by category per square foot this quarter against last, collected against spent. No vendor names or bills for residents who are not on the committee.
+
+### community (notices, polls, documents, pulse)
+- `notices` (member): for me, by audience and tower, pinned first, with read, ack and RSVP state. `readNotice`, `ackNotice`, `rsvp`. `publish` (notice.publish), `noticeStats` (who has read, acknowledged, is coming), `removeNotice`.
+- `polls` (member) with my flat's vote, and results when allowed; `vote` (one per flat, can be changed until it closes, owners only when set), `createPoll`, `closePoll`.
+- `documents`, `addDocument`, `removeDocument`.
+- `pulse` (member): whether this quarter's question is due. `answerPulse` {score, comment}: 6 or less notifies admin. `pulseResults` (society.dashboard): NPS by quarter, comments, follow-ups. `followUp`.
+
+### amenities
+`list` (member), `slots` {amenityId, day}: each slot with places left, mine, and why it is closed. `book`: checks opening hours, past times, advance days, weekly limit per flat, capacity (under a lock), and the bookings hold for long-overdue dues. Paid bookings create a `charges` row when confirmed. `cancel` (own, up to the start; removes the unbilled charge). `mine`. Staff: `calendar`, `decide`, `bookFor`, `save`, `setStatus`.
+
+### society (dashboard and settings)
+- `overview` (society.dashboard): open, late and due-today complaints, on-time and first-visit shares, collections this month, visitors inside, staff present of expected, upkeep due, licences ending, requests waiting, NPS. Money only with bill.view.
+- `facade` (society.dashboard) {lens: complaints | dues | occupancy | visitors}: every tower and flat with a level from 0 to 4 and a short reason, for the building picture. `dues` needs bill.view.
+- `feed` (society.dashboard): what just happened, newest first, in sentences. `settings`, `saveSettings` (society.settings), `audit` (audit.view).
+
+### org (head office)
+- `portfolio` (org.view): every society with towers (name, floors, perFloor), flats, occupied, open and late complaints, on-time %, first-visit %, collection %, overdue, NPS, licences due, gate answers by residents %, plus last month for comparison, and a list of what needs attention in words.
+- `createSociety` (org.manage): name, code, kind, tree, city, address, towers [{name, floors, perFloor, layout, area}], admin {name, phone}. Generates every flat, default amenities for the kind, and an invite for the admin. `goLive`.
+- `broadcast` (org.manage): a notice to every or chosen societies. `admins`, `inviteAdmin`, `audit`.
+- `handovers` (org.view or people.manage), `saveHandover`, `tickStep`, across or within societies.
+
+### care (SOS and wellbeing)
+- `raiseSos` (sos.raise) {kind, unitId?, note?, drill?}: alerts guards, supervisors, helpdesk, admin and the caller's own family at once, urgently. `mySos`, `cancelSos` (false alarm, within a minute). `active` (sos.respond), `ackSos`, `resolveSos` {outcome}, `sosHistory` with response times.
+- `checkIn` (resident with `senior`), `myCheckIn`, `board` (wellbeing.watch): who has and has not checked in today, `markOk` {residentId, via, note}.
+- Jobs: 10:30 am daily, tell the helpdesk who has not checked in (only where `features.wellbeing`).
+
+### reports
+`desk` (society.dashboard) {from, to}: raised, closed, late, by category, by crew member, median time to fix, reopened, ratings. `gate` {from, to}: entries by kind and hour, answered by the flat, overrides, median answer time. `csv` {report, from, to} as text for download: tickets, invoices, payments, visits, expenses.
