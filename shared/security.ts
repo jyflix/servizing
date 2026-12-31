@@ -21,22 +21,22 @@ export type IncidentKind = keyof typeof INCIDENT_KINDS
 
 /** What the log book asks for besides the note. */
 export const LOG_FIELDS = {
-  key: { en: 'Which key', hi: 'कौन सी चाबी' },
-  person: { en: 'Given to or taken from', hi: 'किसे दी या किससे ली' },
-  item: { en: 'What it is', hi: 'क्या सामान है' },
-  litres: { en: 'Litres', hi: 'कितने लीटर' },
+  key: { en: 'Key', hi: 'चाबी' },
+  person: { en: 'Person', hi: 'किसका नाम' },
+  item: { en: 'Item', hi: 'सामान' },
+  litres: { en: 'Litres', hi: 'लीटर' },
   vehicle: { en: 'Vehicle number', hi: 'गाड़ी नंबर' },
 } as const
 export type LogField = keyof typeof LOG_FIELDS
 
-/** Kinds of entry in the guard post's log book. The first field must be filled. Entries without fields need a note. */
-export const LOG_KINDS = {
-  note: { en: 'Note', hi: 'नोट', fields: [] },
-  handover: { en: 'For the next shift', hi: 'अगली शिफ्ट के लिए', fields: [] },
-  key_out: { en: 'Key given', hi: 'चाबी दी', fields: ['key', 'person'] },
-  key_in: { en: 'Key returned', hi: 'चाबी वापस आई', fields: ['key', 'person'] },
-  material_in: { en: 'Material in', hi: 'सामान अंदर', fields: ['item', 'vehicle'] },
-  material_out: { en: 'Material out', hi: 'सामान बाहर', fields: ['item', 'vehicle'] },
-  tanker: { en: 'Water tanker', hi: 'पानी का टैंकर', fields: ['litres', 'vehicle'] },
-} as const satisfies Record<string, { en: string; hi: string; fields: readonly LogField[] }>
-export type LogKind = keyof typeof LOG_KINDS
+/** Kinds of entry in the guard post's log book, with the fields each one shows. A kind without fields needs a note. */
+export const LOG_KINDS: Record<LogKind, { en: string; hi: string; fields: readonly LogField[]; required: readonly LogField[] }> = {
+  note: { en: 'Note', hi: 'नोट', fields: [], required: [] },
+  handover: { en: 'For the next shift', hi: 'अगली शिफ्ट के लिए', fields: [], required: [] },
+  key_out: { en: 'Key given', hi: 'चाबी दी', fields: ['key', 'person'], required: ['key', 'person'] },
+  key_in: { en: 'Key returned', hi: 'चाबी वापस आई', fields: ['key', 'person'], required: ['key'] },
+  material_in: { en: 'Material in', hi: 'सामान अंदर आया', fields: ['item', 'vehicle'], required: ['item'] },
+  material_out: { en: 'Material out', hi: 'सामान बाहर गया', fields: ['item', 'vehicle'], required: ['item'] },
+  tanker: { en: 'Water tanker', hi: 'पानी का टैंकर', fields: ['litres', 'vehicle'], required: ['litres'] },
+}
+export type LogKind = 'note' | 'handover' | 'key_out' | 'key_in' | 'material_in' | 'material_out' | 'tanker'

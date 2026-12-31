@@ -189,9 +189,9 @@ export const messages = {
     en: { title: `You have a new role at ${p.society}`, body: `${p.role}. Switch to it from your profile.` },
     hi: { title: `${p.society} में आपको नया काम मिला है`, body: `${p.roleHi}. इसे अपनी प्रोफ़ाइल से चुनें।` },
   }),
-  shifts_changed: (p: { when: string }): Both => ({
+  shifts_changed: (p: { when: string; whenHi: string }): Both => ({
     en: { title: 'Your shifts have changed', body: p.when },
-    hi: { title: 'आपकी शिफ्ट बदल गई है', body: p.when },
+    hi: { title: 'आपकी शिफ्ट बदल गई है', body: p.whenHi },
   }),
   attendance_marked: (p: { by: string; day: string; status: string; statusHi: string }): Both => ({
     en: { title: `You are marked ${p.status} for ${p.day}`, body: `By ${p.by}. Talk to them if this is not right.` },
@@ -249,6 +249,42 @@ export const messages = {
   ticket_reminder: (p: { number: number; title: string; where: string; name: string }): Both => ({
     en: { title: `Reminder: ${p.title}`, body: `${p.name} is still waiting. #${p.number}, ${p.where}.` },
     hi: { title: `याद दिलाना: ${p.title}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${p.where}.` },
+  }),
+  bill_covered: (p: { month: string; amount: number }): Both => ({
+    en: { title: `${p.month} bill: ${rupees(p.amount)}, already paid`, body: 'We used your advance. There is nothing to pay.' },
+    hi: { title: `${p.month} का बिल: ${rupees(p.amount)}, भुगतान हो गया`, body: 'आपके एडवांस से भर दिया गया है। कुछ देना नहीं है।' },
+  }),
+  bill_cancelled: (p: { month: string; amount: number; reason: string }): Both => ({
+    en: { title: `${p.month} bill of ${rupees(p.amount)} is cancelled`, body: p.reason },
+    hi: { title: `${p.month} का ${rupees(p.amount)} का बिल रद्द हो गया`, body: p.reason },
+  }),
+  payment_reversed: (p: { amount: number; cheque: boolean; reason: string }): Both => ({
+    en: { title: p.cheque ? `Your cheque for ${rupees(p.amount)} came back` : `A payment of ${rupees(p.amount)} was taken off your account`, body: p.reason },
+    hi: { title: p.cheque ? `आपका ${rupees(p.amount)} का चेक वापस आ गया` : `${rupees(p.amount)} का भुगतान आपके खाते से हटाया गया`, body: p.reason },
+  }),
+  charge_added: (p: { label: string; amount: number }): Both => ({
+    en: { title: `${rupees(p.amount)} will be on your next bill`, body: p.label },
+    hi: { title: `आपके अगले बिल में ${rupees(p.amount)} जुड़ेंगे`, body: p.label },
+  }),
+  rate_change: (p: { month: string; before: string; after: string; reason: string }): Both => ({
+    en: { title: `Upkeep will be ${p.after} a sq ft from ${p.month}`, body: `It is ${p.before} now. ${p.reason}` },
+    hi: { title: `${p.month} से रखरखाव ${p.after} प्रति वर्ग फुट होगा`, body: `अभी ${p.before} है। ${p.reason}` },
+  }),
+  expense_decided: (p: { title: string; amount: number; ok: boolean; reason: string }): Both => ({
+    en: { title: `${rupees(p.amount)} ${p.ok ? 'approved' : 'not approved'}`, body: [p.title, p.reason].filter(Boolean).join('. ') },
+    hi: { title: `${rupees(p.amount)} ${p.ok ? 'मंज़ूर हो गए' : 'मंज़ूर नहीं हुए'}`, body: [p.title, p.reason].filter(Boolean).join('. ') },
+  }),
+  resident_declined: (p: { unit: string; reason: string }): Both => ({
+    en: { title: `We could not link you to ${p.unit}`, body: p.reason },
+    hi: { title: `आपको ${p.unit} से नहीं जोड़ा जा सका`, body: p.reason },
+  }),
+  flat_let: (p: { unit: string; tenant: string }): Both => ({
+    en: { title: `${p.unit} is now let to ${p.tenant}`, body: 'Gate alerts go to them. Bills still come to you.' },
+    hi: { title: `${p.unit} अब ${p.tenant} को किराए पर दिया गया है`, body: 'गेट की सूचनाएं अब उन्हें मिलेंगी। बिल आपको ही मिलते रहेंगे।' },
+  }),
+  moved_out: (p: { unit: string }): Both => ({
+    en: { title: `${p.unit} has finished moving out`, body: 'Update who lives there, so the old family stops getting its gate alerts.' },
+    hi: { title: `${p.unit} का सामान जा चुका है`, body: 'वहां रहने वालों की जानकारी बदलें, ताकि पुराने परिवार को गेट के अलर्ट न जाएं।' },
   }),
 } as const
 

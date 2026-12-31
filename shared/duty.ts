@@ -10,15 +10,26 @@ export const SHIFTS = {
 export type Shift = keyof typeof SHIFTS
 /** What a roster cell can hold. */
 export type RosterShift = Shift | 'OFF'
-export type DayStatus = 'present' | 'late' | 'half_day' | 'leave' | 'absent' | 'week_off'
+export const DAY_LABELS = {
+  present: { en: 'present', hi: 'हाज़िर' },
+  late: { en: 'late', hi: 'देर से आए' },
+  half_day: { en: 'half day', hi: 'आधा दिन' },
+  leave: { en: 'on leave', hi: 'छुट्टी पर' },
+  absent: { en: 'absent', hi: 'गैरहाज़िर' },
+  week_off: { en: 'day off', hi: 'साप्ताहिक छुट्टी' },
+} as const
+export type DayStatus = keyof typeof DAY_LABELS
+/** Days without work. A punch-in on one of these replaces it. */
+export const AWAY: readonly DayStatus[] = ['leave', 'absent', 'week_off']
 
 export function shiftSpan(day: string, shift: Shift): { from: Date; to: Date } {
   const { from, to } = SHIFTS[shift]
   return { from: atTime(day, from), to: atTime(to > from ? day : addDays(day, 1), to) }
 }
 
+const TO = { en: 'to', hi: 'से' } as const
 /** `10:00 pm to 6:00 am` */
-export const shiftHours = (shift: Shift): string => `${fmtClock(minutesOf(SHIFTS[shift].from))} to ${fmtClock(minutesOf(SHIFTS[shift].to))}`
+export const shiftHours = (shift: Shift, lang: 'en' | 'hi' = 'en'): string => `${fmtClock(minutesOf(SHIFTS[shift].from))} ${TO[lang]} ${fmtClock(minutesOf(SHIFTS[shift].to))}`
 
 /** Monday to Sunday of the week this day is in. */
 export function weekOf(day: string): string[] {
@@ -27,9 +38,9 @@ export function weekOf(day: string): string[] {
 }
 
 /** `Thu, 31 Dec`, or `Thu, 31 Dec to Sat, 2 Jan`. */
-export function fmtSpan(from: string, to: string): string {
+export function fmtSpan(from: string, to: string, lang: 'en' | 'hi' = 'en'): string {
   const name = (day: string) => fmtDate(day, { weekday: true, year: false })
-  return from === to ? name(from) : `${name(from)} to ${name(to)}`
+  return from === to ? name(from) : `${name(from)} ${TO[lang]} ${name(to)}`
 }
 
 /** False for a day that does not exist, such as 31 February. */
@@ -49,7 +60,7 @@ export interface Duty {
 }
 
 /** Everyone gets this many minutes before they count as late. */
-export const LATE_AFTER = 15
+const LATE_AFTER = 15
 /** People may come in this long before a shift. Any earlier is a slip of the thumb, usually just after a night shift ends. */
 const EARLY = 4 * HOUR
 /** People may stay this long after a shift. Any later means the punch-out was forgotten. */

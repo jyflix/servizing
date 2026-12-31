@@ -1,0 +1,165 @@
+import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm'
+import { categoryOf, SKILLS, subOf, type Skill } from '@shared/catalog'
+import { newId, numericCode } from '@shared/ids'
+import { plural } from '@shared/money'
+import { PERMISSIONS, type Role } from '@shared/roles'
+import type { SocietySettings } from '@shared/settings'
+import { deadlines } from '@shared/sla'
+import { addDays, HOUR, istDay } from '@shared/time'
+import { OPEN_STATUSES, type Priority, type TicketSource } from '@shared/tickets'
+import { nextNumber } from '../core/audit'
+import type { Services, Society } from '../core/context'
+import { notify, touch, type Audience } from '../core/notify'
+import { schema, type Db } from '../db/client'
+
+const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance } = schema
+
+/** Who can be given a job. */
+export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
+/** Every message about a complaint opens this address, whatever hat the reader wears. */
+export const linkTo = (ticketId: string): string => `/tickets/${ticketId}`
+/** Whose complaint it is: everyone in the flat, or whoever reported a shared area. */
+export const ownersOf = (t: { unitId: string | null; raisedBy: string }): Audience => (t.unitId ? { unitIds: [t.unitId] } : { userIds: [t.raisedBy] })
+export const whereOf = (t: { unit: string | null; place: string }): string => [t.unit, t.place].filter(Boolean).join(', ') || 'Common area'
+
+/** The night shift punches in before midnight, so for ten hours yesterday's attendance still counts. */
+const SHIFT_HOURS = 10
+
+/**
+ * Everyone who could take a job of this category, best first: the right trade and here now, then the fewest open jobs.
+ * `fits` marks the ones the system may choose by itself.
+ */
+export async function rankCrew(db: Db, societyId: string, category: string, now: Date) {
+  const wanted = categoryOf(category).skill
+  const today = istDay(now)
+  const people = await db
+    .select({ userId: users.id, name: users.name, phone: users.phone, photoId: users.photoId, role: memberships.role, title: memberships.title, skills: memberships.skills })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.societyId, societyId), eq(memberships.status, 'active'), inArray(memberships.role, WORKERS)))
+    .orderBy(asc(users.name), asc(users.id))
+  const marks = await db
+    .select({ userId: attendance.userId, day: attendance.day, inAt: attendance.inAt, outAt: attendance.outAt, status: attendance.status })
+    .from(attendance)
+    .where(and(eq(attendance.societyId, societyId), inArray(attendance.day, [today, addDays(today, -1)])))
+  const load = await db
+    .select({ userId: tickets.assigneeId, n: count() })
+    .from(tickets)
+    .where(and(eq(tickets.societyId, societyId), inArray(tickets.status, [...OPEN_STATUSES]), isNotNull(tickets.assigneeId)))
+    .groupBy(tickets.assigneeId)
+
+  // Someone who is both supervisor and technician here is still one person.
+  const crew = new Map<string, (typeof people)[number]>()
+  for (const p of people) {
+    const seen = crew.get(p.userId)
+    crew.set(p.userId, seen ? { ...seen, skills: [...seen.skills, ...p.skills] } : p)
+  }
+  return [...crew.values()]
+    .map((p) => {
+      const mine = marks.filter((m) => m.userId === p.userId)
+      const here = mine.some((m) => m.inAt && !m.outAt && (m.day === today || now.getTime() - m.inAt.getTime() < SHIFT_HOURS * HOUR))
+      const match = p.skills.includes(wanted) ? ('exact' as const) : p.skills.includes('multi_skill') ? ('multi' as const) : ('none' as const)
+      const openJobs = load.find((l) => l.userId === p.userId)?.n ?? 0
+      const trade = SKILLS[p.skills[0] as Skill]?.en
+      const words = [
+        match === 'exact' ? SKILLS[wanted].en : match === 'multi' ? SKILLS.multi_skill.en : trade ? `${trade} by trade` : 'No trade recorded',
+        here ? 'here now' : awayWords(mine.find((m) => m.day === today)),
+        openJobs ? plural(openJobs, 'open job') : 'no open jobs',
+      ]
+      return { ...p, match, here, openJobs, fits: here && match !== 'none', reason: words.join(', ') }
+    })
+    .sort((a, b) => rank(a) - rank(b) || a.openJobs - b.openJobs || Number(a.match !== 'exact') - Number(b.match !== 'exact'))
+}
+type Candidate = Awaited<ReturnType<typeof rankCrew>>[number]
+
+const rank = (c: { match: string; here: boolean }) => (c.match === 'none' ? 2 : 0) + (c.here ? 0 : 1)
+const awayWords = (m?: { status: string; outAt: Date | null }) =>
+  m?.status === 'leave' ? 'on leave today' : m?.status === 'week_off' ? 'day off today' : m?.outAt ? 'gone for the day' : 'not in yet'
+
+export interface NewTicket {
+  society: Society
+  /** Gets the updates when the complaint is not about a flat. */
+  raisedBy: string
+  role: Role | 'system'
+  unit: { id: string; label: string } | null
+  place: string
+  category: string
+  sub: string
+  title: string
+  detail: string
+  priority: Priority
+  source: TicketSource
+  contact?: { name: string; phone: string }
+  assetId?: string | null
+  /** When the resident wants someone to come. */
+  slot?: { from: Date; to: Date }
+  photoIds?: string[]
+}
+
+/** When someone must answer and when it must be fixed. Someone who asks for Saturday is not let down when it is not done by Thursday. */
+export function promisedTimes(from: Date, t: { category: string; priority: Priority; slotTo: Date | null }, settings: SocietySettings): { respondBy: Date; resolveBy: Date } {
+  const due = deadlines(from, t.category, t.priority, settings)
+  const canWait = t.priority !== 'emergency' && t.slotTo && t.slotTo > due.resolveBy
+  return { respondBy: due.respondBy, resolveBy: canWait ? t.slotTo! : due.resolveBy }
+}
+
+/** The one road every complaint takes in: numbered, timed, given to someone at once when it cannot wait, and announced. */
+export async function createTicket(services: Services, t: NewTicket): Promise<{ id: string; number: number }> {
+  const { db, platform } = services
+  const { society } = t
+  const now = platform.now()
+  const id = newId('tkt')
+  const slot = t.priority === 'emergency' ? undefined : t.slot
+  const cannotWait = t.priority === 'emergency' || t.priority === 'high'
+  const made = await db.transaction(async (tx) => {
+    // The counter row stays locked until this commits, so two urgent complaints at once go to two different people.
+    const number = await nextNumber(tx, `${society.id}:ticket`)
+    const crew = cannotWait ? await rankCrew(tx, society.id, t.category, now) : []
+    const best = crew.find((c) => c.fits)
+    await tx.insert(tickets).values({
+      id, number, societyId: society.id, unitId: t.unit?.id ?? null, place: t.place, category: t.category, sub: t.sub, title: t.title, detail: t.detail, priority: t.priority, source: t.source, raisedBy: t.raisedBy,
+      contactName: t.contact?.name ?? '', contactPhone: t.contact?.phone ?? '', assetId: t.assetId ?? null, slotFrom: slot?.from ?? null, slotTo: slot?.to ?? null,
+      status: best ? 'assigned' : 'new', assigneeId: best?.userId ?? null, ...promisedTimes(now, { ...t, slotTo: slot?.to ?? null }, society.settings), closeCode: numericCode(4), createdAt: now, updatedAt: now,
+    })
+    await tx.insert(ticketEvents).values({ id: newId('evt'), ticketId: id, actorId: t.raisedBy, actorRole: t.role, kind: 'created', createdAt: now })
+    if (best) await tx.insert(ticketEvents).values({ id: newId('evt'), ticketId: id, actorRole: 'system', kind: 'assigned', data: { to: best.name, toUserId: best.userId, auto: true, reason: best.reason }, createdAt: new Date(now.getTime() + 1) })
+    if (t.photoIds?.length) await tx.insert(ticketPhotos).values(t.photoIds.map((fileId) => ({ id: newId('pho'), ticketId: id, fileId, stage: 'issue' as const, byUserId: t.raisedBy, createdAt: now })))
+    return { number, crew, best }
+  })
+  await announce(services, t, { id, ...made })
+  refreshScreens(services, society, { unitId: t.unit?.id ?? null, raisedBy: t.raisedBy }, [made.best?.userId])
+  return { id, number: made.number }
+}
+
+/** Tells the office, the person chosen and the flat. An emergency also reaches the admin and everyone on duty who could help. */
+async function announce(services: Services, t: NewTicket, made: { id: string; number: number; crew: Candidate[]; best?: Candidate }) {
+  const { best } = made
+  const emergency = t.priority === 'emergency'
+  const nobody = !best && (emergency || t.priority === 'high')
+  const params = { number: made.number, title: t.title, where: whereOf({ unit: t.unit?.label ?? null, place: t.place }) }
+  // People may mute the everyday flow of complaints, but not the ones that cannot wait.
+  const base = { orgId: t.society.orgId, societyId: t.society.id, link: linkTo(made.id), tag: `ticket-${made.id}`, urgent: emergency, topic: emergency || nobody ? undefined : ('tickets' as const) }
+  const office: Role[] = emergency ? ['supervisor', 'helpdesk', 'admin'] : ['supervisor', 'helpdesk']
+  const onDuty = emergency ? made.crew.filter((c) => c.fits && c !== best).map((c) => c.userId) : []
+  await notify(services, { ...base, to: { roles: office, userIds: onDuty, except: nobody ? undefined : t.raisedBy }, kind: nobody ? 'ticket_nobody' : 'ticket_new', params })
+  const owners = ownersOf({ unitId: t.unit?.id ?? null, raisedBy: t.raisedBy })
+  if (best) {
+    await notify(services, { ...base, topic: undefined, to: { userIds: [best.userId] }, kind: 'ticket_assigned', params })
+    await notify(services, { ...base, to: owners, kind: 'ticket_owner', params: { title: t.title, name: best.name } })
+  } else if (t.unit && t.role !== 'resident') await notify(services, { ...base, to: owners, kind: 'ticket_new', params })
+}
+
+/** Marks this complaint stale on every screen that may show it. Shared areas are everyone's business. */
+export function refreshScreens(services: Services, society: Pick<Society, 'id' | 'orgId'>, t: { unitId: string | null; raisedBy: string }, people: (string | null | undefined)[] = []): void {
+  touch(services, society.orgId, society.id, ['tickets', 'society', 'team'], t.unitId ? { roles: ['supervisor', 'helpdesk', 'admin', 'hq'], unitIds: [t.unitId], userIds: [t.raisedBy, ...people.filter((p) => p != null)] } : undefined)
+}
+
+/** A complaint the system raises on somebody's behalf, such as an upkeep check that failed. It takes the same road as any other. */
+export function raiseSystemTicket(
+  services: Services,
+  input: { society: Society; actorId: string; category: string; sub: string; title: string; detail: string; place: string; assetId?: string | null; priority?: Priority },
+): Promise<{ id: string; number: number }> {
+  const { actorId, priority, ...rest } = input
+  const sub = subOf(input.category, input.sub)
+  return createTicket(services, { ...rest, title: input.title || sub?.en || categoryOf(input.category).en, priority: priority ?? sub?.priority ?? 'normal', raisedBy: actorId, role: 'system', source: 'upkeep', unit: null })
+}

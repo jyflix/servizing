@@ -1,5 +1,370 @@
-import type { Job } from '../core/jobs'
-import { router } from '../core/trpc'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { CATEGORIES } from '@shared/catalog'
+import * as f from '@shared/forms'
+import { newId } from '@shared/ids'
+import type { Role } from '@shared/roles'
+import { DAY, endOfDay, fmtTime, istDay, istMonth, startOfDay } from '@shared/time'
+import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type TicketSource } from '@shared/tickets'
+import { touch } from '../core/notify'
+import type { InSociety } from '../core/trpc'
+import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
+import { schema } from '../db/client'
+import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
+import { createTicket, ownersOf, rankCrew, refreshScreens, whereOf } from './tickets.create'
+import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
+import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isApproved, isShared, itemColumns, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
 
-export const ticketsRouter = router({})
-export const ticketJobs: Job[] = []
+export { raiseSystemTicket } from './tickets.create'
+export { ticketJobs } from './tickets.jobs'
+
+const { tickets, ticketEvents, ticketFollowers, ticketPhotos, units, users, residents, kudos } = schema
+const PAGE = 40
+const BOARD = 400
+/** Below this many ratings an average says more about luck than about the person. */
+const RATINGS_FOR_AVERAGE = 5
+/** What a thank-you card says when the resident adds no words. The crew read Hindi first. */
+const thanksWords = { quick: 'फटाफट काम. Quick work.', polite: 'अच्छा व्यवहार. Very polite.', neat: 'साफ़-सुथरा काम. Neat work.', extra_mile: 'उम्मीद से बढ़कर. Went the extra mile.' }
+
+const one = z.object({ ticketId: f.id })
+const paged = z.object({ page: z.number().int().min(0).max(1000).default(0) })
+const cut = <T>(rows: T[]) => ({ items: rows.slice(0, PAGE), more: rows.length > PAGE })
+const live = inArray(tickets.status, [...OPEN_STATUSES])
+const over = sql`case when ${tickets.status} in ('closed', 'cancelled') then 1 else 0 end`
+/** Emergencies first, then whatever is due soonest. Work that is waiting or finished goes to the end. */
+const byUrgency = [sql`case ${tickets.status} when 'on_hold' then 1 when 'resolved' then 2 when 'closed' then 3 else 0 end`, sql`case ${tickets.priority} when 'emergency' then 0 else 1 end`, asc(dueAt), asc(tickets.number)]
+
+/** Every change answers with the complaint as it now stands, in the same shape as `get`. */
+async function after(ctx: InSociety, ticketId: string, change: Promise<void>) {
+  await change
+  return ticketDetail(ctx, ticketId)
+}
+
+/** Who the crew should call: the person named, or else someone who lives there. */
+async function contactFor(ctx: InSociety, unitId: string | null) {
+  const { me, user, db } = ctx
+  if (!unitId || me.role === 'resident') return { name: me.name, phone: user.phone }
+  const [home] = await db
+    .select({ name: residents.name, phone: residents.phone, homePhone: units.homePhone })
+    .from(units)
+    .leftJoin(residents, and(eq(residents.unitId, units.id), eq(residents.status, 'active'), eq(residents.child, false)))
+    .where(eq(units.id, unitId))
+    .orderBy(desc(residents.primary), asc(residents.createdAt))
+    .limit(1)
+  return { name: home?.name ?? '', phone: home?.phone || home?.homePhone || '' }
+}
+const sourceFor = (role: Role): TicketSource => (role === 'guard' ? 'guard' : role === 'technician' || role === 'supervisor' ? 'inspection' : 'app')
+
+const writesHere = (ctx: InSociety, t: Ticket) => actorsOf(ctx, t).length > 0 || ctx.me.can('ticket.viewAll') || ctx.me.can('ticket.work')
+const isOver = (t: Ticket) => t.status === 'closed' || t.status === 'cancelled'
+
+export const ticketsRouter = router({
+  // ── Reading ────────────────────────────────────────────────────────
+  /** Complaints about my flats, and any I raised myself. The ones still going on come first. */
+  mine: member.input(paged).query(async ({ ctx, input }) => {
+    const { db, me, society } = ctx
+    const own = me.unitIds.length ? or(eq(tickets.raisedBy, me.userId), inArray(tickets.unitId, me.unitIds)) : eq(tickets.raisedBy, me.userId)
+    const rows = await selectItems(db)
+      .where(and(eq(tickets.societyId, society.id), own))
+      .orderBy(over, desc(tickets.createdAt), desc(tickets.number))
+      .limit(PAGE + 1)
+      .offset(input.page * PAGE)
+    return cut(rows.map((t) => present(ctx, t)))
+  }),
+
+  /** What is wrong in the shared areas, so neighbours add "me too" instead of raising it again. */
+  common: member.input(paged).query(async ({ ctx, input }) => {
+    const { db, me, society } = ctx
+    if (!isApproved(ctx)) return { items: [], more: false }
+    const rows = await db
+      .select({
+        ...itemColumns,
+        following: sql<boolean>`exists (select 1 from ${ticketFollowers} where ${ticketFollowers.ticketId} = ${tickets.id} and ${ticketFollowers.userId} = ${me.userId})`,
+        raisedByMe: sql<boolean>`(${tickets.raisedBy} = ${me.userId})`,
+      })
+      .from(tickets)
+      .leftJoin(units, eq(units.id, tickets.unitId))
+      .leftJoin(assigneeUser, eq(assigneeUser.id, tickets.assigneeId))
+      .where(and(eq(tickets.societyId, society.id), isShared, live))
+      .orderBy(desc(tickets.createdAt), desc(tickets.number))
+      .limit(PAGE + 1)
+      .offset(input.page * PAGE)
+    return cut(rows.map((t) => present(ctx, t)))
+  }),
+
+  get: member.input(one).query(({ ctx, input }) => ticketDetail(ctx, input.ticketId)),
+
+  /** Everything still going on, plus what was closed today. */
+  board: allow('ticket.viewAll').query(async ({ ctx }) => {
+    const now = ctx.platform.now()
+    const rows = await selectItems(ctx.db)
+      .where(and(eq(tickets.societyId, ctx.society.id), or(live, eq(tickets.status, 'resolved'), and(eq(tickets.status, 'closed'), gte(tickets.closedAt, startOfDay(istDay(now)))))))
+      .orderBy(...byUrgency)
+      .limit(BOARD + 1)
+    return { now, items: rows.slice(0, BOARD).map((t) => present(ctx, t)), more: rows.length > BOARD }
+  }),
+
+  list: allow('ticket.viewAll')
+    .input(
+      paged.extend({
+        /** Any of these. Empty means all. */
+        status: z.array(z.enum(TICKET_STATUSES)).max(TICKET_STATUSES.length).default([]),
+        category: z.string().max(40).optional(),
+        priority: z.enum(PRIORITIES).optional(),
+        /** Null finds the ones nobody has. */
+        assigneeId: f.id.nullable().optional(),
+        unitId: f.id.optional(),
+        search: z.string().trim().max(60).default(''),
+        lateOnly: z.boolean().default(false),
+        defectOnly: z.boolean().default(false),
+        from: f.day.optional(),
+        to: f.day.optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const { db, me, society, platform } = ctx
+      const now = platform.now()
+      const q = `%${input.search.replace(/[%_\\]/g, '')}%`
+      const number = /^#?(\d{1,9})$/.exec(input.search)?.[1]
+      const where = and(
+        eq(tickets.societyId, society.id),
+        input.status.length ? inArray(tickets.status, input.status) : undefined,
+        input.category ? eq(tickets.category, input.category) : undefined,
+        input.priority ? eq(tickets.priority, input.priority) : undefined,
+        input.assigneeId === undefined ? undefined : input.assigneeId === null ? isNull(tickets.assigneeId) : eq(tickets.assigneeId, input.assigneeId),
+        input.unitId ? eq(tickets.unitId, input.unitId) : undefined,
+        input.defectOnly ? eq(tickets.defect, true) : undefined,
+        input.from ? gte(tickets.createdAt, startOfDay(input.from)) : undefined,
+        input.to ? lt(tickets.createdAt, endOfDay(input.to)) : undefined,
+        input.lateOnly ? and(live, isNull(tickets.heldAt), sql`${dueAt} < ${now.toISOString()}::timestamptz`) : undefined,
+        input.search
+          ? or(
+              ilike(tickets.title, q), ilike(tickets.place, q), ilike(units.label, q), ilike(assigneeUser.name, q), number ? eq(tickets.number, Number(number)) : undefined,
+              // Committee members look over complaints, not their neighbours' names and numbers.
+              ...(me.role === 'resident' ? [] : [ilike(tickets.contactName, q), ilike(tickets.contactPhone, q)]),
+            )
+          : undefined,
+      )
+      const rows = await selectItems(db).where(where).orderBy(desc(tickets.number)).limit(PAGE + 1).offset(input.page * PAGE)
+      const [all] = await db.select({ n: count() }).from(tickets).leftJoin(units, eq(units.id, tickets.unitId)).leftJoin(assigneeUser, eq(assigneeUser.id, tickets.assigneeId)).where(where)
+      return { now, ...cut(rows.map((t) => present(ctx, t))), total: all?.n ?? 0, pageSize: PAGE }
+    }),
+
+  /** My jobs: open ones with the most pressing first, and what I finished today. */
+  jobs: allow('ticket.work').query(async ({ ctx }) => {
+    const { db, me, society, platform } = ctx
+    const now = platform.now()
+    const mine = and(eq(tickets.societyId, society.id), eq(tickets.assigneeId, me.userId))
+    const open = await selectJobs(db).where(and(mine, live)).orderBy(...byUrgency).limit(PAGE + 1)
+    const done = await selectJobs(db).where(and(mine, inArray(tickets.status, ['resolved', 'closed']), gte(tickets.resolvedAt, startOfDay(istDay(now))))).orderBy(desc(tickets.resolvedAt)).limit(PAGE)
+    const job = (t: (typeof open)[number]) => ({ ...present(ctx, t), contact: someone(t.contact) })
+    return { now, open: open.slice(0, PAGE).map(job), done: done.map(job), more: open.length > PAGE }
+  }),
+
+  /** How I am doing. Everything a manager can see about me, I can see too. */
+  myStats: allow('ticket.work').query(async ({ ctx }) => {
+    const { db, me, society, platform } = ctx
+    const month = istMonth(platform.now())
+    const mine = and(eq(tickets.societyId, society.id), eq(tickets.assigneeId, me.userId))
+    const [done] = await db
+      .select({
+        n: count(),
+        onTime: sql`count(*) filter (where ${tickets.resolvedAt} <= ${dueAt})`.mapWith(Number),
+        firstVisit: sql`count(*) filter (where ${tickets.visits} = 1 and ${tickets.reopens} = 0)`.mapWith(Number),
+      })
+      .from(tickets)
+      .where(and(mine, gte(tickets.resolvedAt, startOfDay(`${month}-01`))))
+    const [stars] = await db.select({ n: count(tickets.rating), average: sql<number | null>`avg(${tickets.rating})::float8` }).from(tickets).where(mine)
+    const latest = await db
+      .select({ ticketId: tickets.id, number: tickets.number, title: tickets.title, stars: sql`${tickets.rating}`.mapWith(Number), note: tickets.ratingNote, resolvedAt: tickets.resolvedAt })
+      .from(tickets)
+      .where(and(mine, isNotNull(tickets.rating)))
+      .orderBy(desc(tickets.resolvedAt))
+      .limit(10)
+    const thanks = and(eq(kudos.societyId, society.id), eq(kudos.toUserId, me.userId))
+    const kinds = await db.select({ kind: kudos.kind, n: count() }).from(kudos).where(thanks).groupBy(kudos.kind)
+    const cards = await db.select({ id: kudos.id, kind: kudos.kind, note: kudos.note, from: users.name, createdAt: kudos.createdAt }).from(kudos).innerJoin(users, eq(users.id, kudos.fromUserId)).where(thanks).orderBy(desc(kudos.createdAt)).limit(5)
+    const n = done?.n ?? 0
+    const share = (part = 0) => (n ? Math.round((part / n) * 100) : null)
+    const rated = stars?.n ?? 0
+    return {
+      month,
+      done: n,
+      onTimePct: share(done?.onTime),
+      firstVisitPct: share(done?.firstVisit),
+      rating: rated >= RATINGS_FOR_AVERAGE ? Math.round((stars?.average ?? 0) * 10) / 10 : null,
+      ratings: rated,
+      ratingsNeeded: Math.max(0, RATINGS_FOR_AVERAGE - rated),
+      latestRatings: latest,
+      kudos: { total: kinds.reduce((sum, k) => sum + k.n, 0), byKind: kinds, latest: cards },
+    }
+  }),
+
+  // ── Raising ────────────────────────────────────────────────────────
+  raise: allow('ticket.raise')
+    .input(
+      z.object({
+        category: z.string(),
+        sub: z.string(),
+        title: f.line(120).default(''),
+        detail: f.line(1000).default(''),
+        /** A flat, or else say where in the shared areas. */
+        unitId: f.id.optional(),
+        place: f.line(80).default(''),
+        priority: z.enum(PRIORITIES).optional(),
+        photoIds: photoIds.default([]),
+        slot: z.object({ from: z.date(), to: z.date() }).optional(),
+        contact: z.object({ name: f.line(80).default(''), phone: f.optionalPhone }).optional(),
+        source: z.enum(['phone', 'walkin']).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { db, me, society, platform } = ctx
+      const category = CATEGORIES.find((c) => c.id === input.category)
+      const sub = category?.subs.find((x) => x.id === input.sub)
+      if (!category || !sub) throw refuse('Choose what the problem is.')
+      if (!isApproved(ctx)) throw forbid('The office has not approved your flat yet. Please call the helpdesk.')
+      const forOthers = me.can('ticket.raiseForOthers')
+      const [unit] = input.unitId ? await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id))) : []
+      if (input.unitId && (!unit || (me.role === 'resident' && !me.unitIds.includes(unit.id)))) throw notFound('flat')
+      if (unit && !forOthers && me.role !== 'resident') throw forbid('You can report problems in shared areas. For a flat, ask the helpdesk.')
+      if (unit && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`)
+      if (!unit && category.where === 'home') throw refuse('Choose the flat.')
+      if (!unit && !input.place) throw refuse('Say where it is, such as "Tower A lobby".')
+      const now = platform.now()
+      const { slot } = input
+      if (slot && slot.to <= slot.from) throw refuse('The end of the visit time must be after its start.')
+      if (slot && slot.to <= now) throw refuse('That visit time has already passed.')
+      if (slot && slot.from.getTime() > now.getTime() + 30 * DAY) throw refuse('Choose a visit time in the next 30 days.')
+      const usual = await contactFor(ctx, unit?.id ?? null)
+      const { id } = await createTicket(ctx, {
+        society, raisedBy: me.userId, role: me.role, unit: unit ?? null, place: input.place, category: category.id, sub: sub.id, title: input.title || sub.en, detail: input.detail, slot,
+        // The catalogue knows what cannot wait. A person may say it is worse, never better.
+        priority: input.priority && PRIORITIES.indexOf(input.priority) > PRIORITIES.indexOf(sub.priority) ? input.priority : sub.priority,
+        source: (forOthers && input.source) || sourceFor(me.role),
+        contact: { name: input.contact?.name || usual.name, phone: input.contact?.phone || usual.phone },
+        photoIds: await ownPhotos(ctx, input.photoIds),
+      })
+      return ticketDetail(ctx, id)
+    }),
+
+  // ── The desk ───────────────────────────────────────────────────────
+  /** Who could take this, best first, and why. */
+  candidates: allow('ticket.triage').input(one).query(async ({ ctx, input }) => {
+    const t = await findTicket(ctx, input.ticketId)
+    const crew = await rankCrew(ctx.db, ctx.society.id, t.category, ctx.platform.now())
+    return crew.map((c) => ({ ...c, current: c.userId === t.assigneeId }))
+  }),
+  assign: allow('ticket.triage').input(one.extend({ userId: f.id, note: f.line(300).default('') })).mutation(({ ctx, input }) => after(ctx, input.ticketId, assign(ctx, input))),
+  setPriority: allow('ticket.triage').input(one.extend({ priority: z.enum(PRIORITIES), note: f.line(300).default('') })).mutation(({ ctx, input }) => after(ctx, input.ticketId, setPriority(ctx, input))),
+  setDefect: allow('ticket.triage').input(one.extend({ defect: z.boolean() })).mutation(({ ctx, input }) => after(ctx, input.ticketId, setDefect(ctx, input))),
+
+  // ── The work ───────────────────────────────────────────────────────
+  /** Every step but `assign`. What a caller may do depends on what they are to this complaint, not only on their role. */
+  act: member.input(actInput).mutation(({ ctx, input }) => after(ctx, input.ticketId, act(ctx, input))),
+  addPart: allow('ticket.work').input(one.extend({ itemId: f.id, qty: z.number().int().min(1, 'Add at least one.').max(100, 'A hundred at most in one go.') })).mutation(({ ctx, input }) => after(ctx, input.ticketId, addPart(ctx, input))),
+  addLabour: allow('ticket.work').input(one).mutation(({ ctx, input }) => after(ctx, input.ticketId, addLabour(ctx, input))),
+  removePart: allow('ticket.work').input(one.extend({ id: f.id })).mutation(({ ctx, input }) => after(ctx, input.ticketId, removePart(ctx, input))),
+
+  // ── The conversation ───────────────────────────────────────────────
+  comment: member.input(one.extend({ note: f.need('your message', 1000), internal: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
+    const { db, me } = ctx
+    const t = await findTicket(ctx, input.ticketId)
+    if (!writesHere(ctx, t)) throw forbid('Only the person who raised this and the staff can write here. You can follow it instead.')
+    if (input.internal && me.role === 'resident') throw forbid('Private notes are for staff only.')
+    if (isOver(t) && !input.internal) throw refuse('This complaint is finished. Reopen it if the problem is still there.')
+    await addEvent(ctx, db, t.id, 'comment', { note: input.note, internal: input.internal })
+    const params = { name: me.name, title: t.title, note: input.note }
+    const crew = t.assigneeId ? [t.assigneeId] : []
+    const office = { roles: ['supervisor', 'helpdesk'] as Role[] }
+    const actors = actorsOf(ctx, t)
+    const fromOwner = actors.includes('owner') && !actors.includes('desk') && !actors.includes('worker')
+    if (input.internal) await tell(ctx, t, { userIds: crew, roles: ['supervisor'] }, 'ticket_comment', params)
+    else if (fromOwner) await tell(ctx, t, crew.length ? { userIds: crew } : office, 'ticket_comment', params)
+    else await tell(ctx, t, { ...ownersOf(t), userIds: [...(ownersOf(t).userIds ?? []), ...crew] }, 'ticket_comment', params)
+    refreshScreens(ctx, ctx.society, t, crew)
+    return ticketDetail(ctx, t.id)
+  }),
+
+  addPhoto: member.input(one.extend({ photoIds: photoIds.min(1, 'Add a photo.'), stage: z.enum(ticketPhotos.stage.enumValues).default('issue') })).mutation(async ({ ctx, input }) => {
+    const t = await findTicket(ctx, input.ticketId)
+    const actors = actorsOf(ctx, t)
+    if (!actors.length) throw forbid('Only the person who raised this and the people working on it can add photos.')
+    if (isOver(t)) throw refuse('This complaint is finished. Reopen it if the problem is still there.')
+    // Before and after are the crew's proof of work, so only they can file a photo there.
+    const stage = actors.some((a) => a !== 'owner') ? input.stage : 'issue'
+    const ids = await ownPhotos(ctx, input.photoIds)
+    await ctx.db.transaction(async (tx) => {
+      await addPhotos(ctx, tx, t.id, ids, stage)
+      await addEvent(ctx, tx, t.id, 'photo', { data: { stage, count: ids.length } })
+    })
+    refreshScreens(ctx, ctx.society, t, [t.assigneeId])
+    return ticketDetail(ctx, t.id)
+  }),
+
+  /** "When will someone come?" Goes to whoever has the job and the supervisor. */
+  remind: member.input(one).mutation(async ({ ctx, input }) => {
+    const { me, platform } = ctx
+    const t = await findTicket(ctx, input.ticketId)
+    if (!actorsOf(ctx, t).includes('owner')) throw forbid('Only the person who raised this can send a reminder.')
+    if (!isOpen(t.status)) throw refuse('This has already been fixed. Reopen it if the problem is still there.')
+    await ctx.db.transaction(async (tx) => {
+      // Holding the row makes two people in one flat, tapping together, send one reminder.
+      await tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, t.id)).for('update')
+      const [last] = await tx.select({ at: ticketEvents.createdAt }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, t.id), eq(ticketEvents.kind, 'reminded'))).orderBy(desc(ticketEvents.createdAt)).limit(1)
+      if (last && platform.now().getTime() - last.at.getTime() < REMIND_EVERY) throw refuse(`A reminder went out at ${fmtTime(last.at)}. You can send the next one after ${fmtTime(last.at.getTime() + REMIND_EVERY)}.`)
+      await addEvent(ctx, tx, t.id, 'reminded')
+    })
+    await tell(ctx, t, t.assigneeId ? { userIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { number: t.number, title: t.title, where: whereOf(t), name: me.name }, { must: true })
+    refreshScreens(ctx, ctx.society, t, [t.assigneeId])
+    return ticketDetail(ctx, t.id)
+  }),
+
+  /** One answer per repair, from the people it was for. */
+  rate: member
+    .input(one.extend({ stars: z.number().int().min(1, 'Choose one to five stars.').max(5, 'Choose one to five stars.'), note: f.line(300).default(''), thanks: z.enum(kudos.kind.enumValues).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const { me, society, platform } = ctx
+      const t = await findTicket(ctx, input.ticketId)
+      if (!canRate(ctx, t)) throw forbid('Only the person this work was done for can rate it.')
+      if (t.status !== 'resolved' && t.status !== 'closed') throw refuse('You can rate this once it is fixed.')
+      const now = platform.now()
+      const card = input.thanks && t.assigneeId ? { kind: input.thanks, toUserId: t.assigneeId } : null
+      await ctx.db.transaction(async (tx) => {
+        const [rated] = await tx
+          .update(tickets)
+          .set({ rating: input.stars, ratingNote: input.note, updatedAt: now })
+          .where(and(eq(tickets.id, t.id), isNull(tickets.rating), inArray(tickets.status, ['resolved', 'closed'])))
+          .returning({ id: tickets.id })
+        if (!rated) throw conflict('This job has already been rated.')
+        await addEvent(ctx, tx, t.id, 'rated', { note: input.note, data: { stars: input.stars, thanks: card?.kind ?? null } })
+        if (card) await tx.insert(kudos).values({ ...card, id: newId('kud'), societyId: society.id, fromUserId: me.userId, ticketId: t.id, note: input.note, createdAt: now })
+      })
+      if (card) await tell(ctx, t, { userIds: [card.toUserId] }, 'kudos', { name: me.name, note: input.note || thanksWords[card.kind] })
+      refreshScreens(ctx, society, t, [t.assigneeId])
+      return ticketDetail(ctx, t.id)
+    }),
+
+  /** "Me too." The neighbour hears when it is fixed. */
+  follow: member.input(one).mutation(async ({ ctx, input }) => {
+    const t = await findTicket(ctx, input.ticketId)
+    if (!t.shared) throw refuse('Only problems in shared areas can be followed.')
+    if (!isApproved(ctx)) throw notFound('complaint')
+    if (t.raisedBy === ctx.me.userId) throw refuse('You raised this one, so you will hear about it anyway.')
+    if (isOver(t)) throw refuse('This complaint is finished. Raise a new one if the problem is back.')
+    await ctx.db.insert(ticketFollowers).values({ ticketId: t.id, userId: ctx.me.userId, createdAt: ctx.platform.now() }).onConflictDoNothing()
+    return followed(ctx, t)
+  }),
+  unfollow: member.input(one).mutation(async ({ ctx, input }) => {
+    const t = await findTicket(ctx, input.ticketId)
+    await ctx.db.delete(ticketFollowers).where(and(eq(ticketFollowers.ticketId, t.id), eq(ticketFollowers.userId, ctx.me.userId)))
+    return followed(ctx, t)
+  }),
+})
+
+/** Only the office's boards change at once: two hundred neighbours tapping in a power cut should not reload everybody's phone. */
+async function followed(ctx: InSociety, t: Ticket) {
+  const people = await ctx.db.select({ userId: ticketFollowers.userId }).from(ticketFollowers).where(eq(ticketFollowers.ticketId, t.id))
+  touch(ctx, ctx.society.orgId, ctx.society.id, ['tickets'], { roles: ['supervisor', 'helpdesk', 'admin', 'hq'], userIds: [ctx.me.userId, t.raisedBy] })
+  return { following: people.some((p) => p.userId === ctx.me.userId), followers: people.length }
+}

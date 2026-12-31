@@ -1,0 +1,111 @@
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { newId } from '@shared/ids'
+import { clockOf } from '@shared/ticketClock'
+import { HOUR } from '@shared/time'
+import { ESCALATION, OPEN_STATUSES, type TicketStatus } from '@shared/tickets'
+import type { Services, Society } from '../core/context'
+import { liveSocieties, type Job } from '../core/jobs'
+import { notify } from '../core/notify'
+import { schema } from '../db/client'
+import { linkTo, ownersOf, refreshScreens, whereOf } from './tickets.create'
+import { dueAt, itemColumns } from './tickets.view'
+
+const { tickets, ticketEvents, units, societies } = schema
+/** Open work whose clock is running. */
+const RUNNING: TicketStatus[] = OPEN_STATUSES.filter((s) => s !== 'on_hold')
+
+interface Lateness {
+  status: TicketStatus
+  clockFrom: Date
+  respondBy: Date
+  respondedAt: Date | null
+  resolveBy: Date
+  heldAt: Date | null
+  heldMs: number
+  resolvedAt: Date | null
+}
+const unanswered = (t: Lateness, now: Date) => !t.respondedAt && t.respondBy < now
+
+/**
+ * How far up the ladder a complaint belongs right now: 1 when nobody took it up in time or three quarters of the time is gone,
+ * 2 past the deadline, 3 at one and a half times the time allowed. 0 while all is well.
+ */
+export function lateLevel(t: Lateness, now: Date): number {
+  const clock = clockOf(t, now.getTime())
+  if (clock.state === 'paused' || clock.state === 'done') return 0
+  const allowed = t.resolveBy.getTime() - t.clockFrom.getTime()
+  if (-clock.leftMs >= allowed / 2) return 3
+  if (clock.leftMs < 0) return 2
+  return clock.used >= 0.75 || unanswered(t, now) ? 1 : 0
+}
+const why = (level: number, t: Lateness, now: Date): string =>
+  level === 3 ? 'It has taken one and a half times as long as promised' : level === 2 ? 'It is past its deadline' : unanswered(t, now) ? 'Nobody has taken it up in time' : 'Three quarters of its time is gone'
+
+/** Tells the next person up when a complaint is running late. Every level speaks once. */
+async function escalate(s: Services): Promise<void> {
+  const now = s.platform.now()
+  const stamp = sql`${now.toISOString()}::timestamptz`
+  const found = await s.db
+    .select({
+      id: tickets.id, number: tickets.number, title: tickets.title, place: tickets.place, unit: units.label, unitId: tickets.unitId, raisedBy: tickets.raisedBy, assigneeId: tickets.assigneeId, priority: tickets.priority, status: tickets.status, escalation: tickets.escalation,
+      clockFrom: itemColumns.clockFrom, respondBy: tickets.respondBy, respondedAt: tickets.respondedAt, resolveBy: tickets.resolveBy, heldAt: tickets.heldAt, heldMs: tickets.heldMs, resolvedAt: tickets.resolvedAt, societyId: tickets.societyId, orgId: societies.orgId,
+    })
+    .from(tickets)
+    .innerJoin(societies, eq(societies.id, tickets.societyId))
+    .leftJoin(units, eq(units.id, tickets.unitId))
+    .where(
+      and(
+        inArray(tickets.status, RUNNING),
+        lt(tickets.escalation, ESCALATION.length),
+        // Leaves out everything that is clearly on time; `lateLevel` has the last word.
+        or(and(isNull(tickets.respondedAt), lt(tickets.respondBy, now)), sql`${stamp} >= ${tickets.createdAt} + (${dueAt} - ${tickets.createdAt}) * 0.75`),
+      ),
+    )
+    .orderBy(asc(tickets.escalation), asc(tickets.resolveBy))
+    .limit(2000)
+
+  for (const t of found) {
+    const level = lateLevel(t, now)
+    const steps = ESCALATION.filter((e) => e.level > t.escalation && e.level <= level)
+    if (!steps.length) continue
+    const claimed = await s.db.transaction(async (tx) => {
+      const [row] = await tx.update(tickets).set({ escalation: level }).where(and(eq(tickets.id, t.id), eq(tickets.escalation, t.escalation), inArray(tickets.status, RUNNING))).returning({ id: tickets.id })
+      if (!row) return false
+      await tx.insert(ticketEvents).values(steps.map((e, i) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, kind: 'escalated' as const, note: why(e.level, t, now), data: { level: e.level, tell: e.tell }, createdAt: new Date(now.getTime() + i) })))
+      return true
+    })
+    if (!claimed) continue
+    for (const e of steps)
+      await notify(s, { orgId: t.orgId, societyId: t.societyId, to: { roles: [e.tell] }, kind: 'ticket_late', params: { number: t.number, title: t.title, where: whereOf(t), why: why(e.level, t, now) }, link: linkTo(t.id), tag: `ticket-${t.id}`, urgent: t.priority === 'emergency' })
+    refreshScreens(s, { id: t.societyId, orgId: t.orgId }, t, [t.assigneeId])
+  }
+}
+
+/** Silence is taken as "yes, it is fixed" once the society's waiting time is over. The resident can still reopen it. */
+async function closeQuietOnes(s: Services, society: Society): Promise<void> {
+  const now = s.platform.now()
+  const { autoCloseHours, reopenDays } = society.settings.helpdesk
+  if (!autoCloseHours) return
+  const closed = await s.db.transaction(async (tx) => {
+    const done = await tx
+      .update(tickets)
+      .set({ status: 'closed', closedAt: now, updatedAt: now })
+      .where(and(eq(tickets.societyId, society.id), eq(tickets.status, 'resolved'), lte(tickets.resolvedAt, new Date(now.getTime() - autoCloseHours * HOUR))))
+      .returning({ id: tickets.id, title: tickets.title, unitId: tickets.unitId, raisedBy: tickets.raisedBy })
+    if (done.length) await tx.insert(ticketEvents).values(done.map((t) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, kind: 'closed' as const, note: `Closed by itself after ${autoCloseHours} hours without an answer.`, data: { silence: true }, createdAt: now })))
+    return done
+  })
+  for (const t of closed) await notify(s, { orgId: society.orgId, societyId: society.id, to: ownersOf(t), kind: 'ticket_closed', params: { title: t.title, how: 'silence', days: reopenDays }, link: linkTo(t.id), tag: `ticket-${t.id}`, topic: 'tickets' })
+  for (const t of closed) refreshScreens(s, society, t)
+}
+
+export const ticketJobs: Job[] = [
+  { name: 'tickets.escalate', every: { seconds: 60 }, run: escalate },
+  {
+    name: 'tickets.autoclose',
+    every: { seconds: 3600 },
+    run: async (s) => {
+      for (const society of await liveSocieties(s)) await closeQuietOnes(s, society)
+    },
+  },
+]
