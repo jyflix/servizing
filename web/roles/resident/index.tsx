@@ -2,7 +2,9 @@ import { CurrencyInr, House, IdentificationCard, Wrench } from '@phosphor-icons/
 import { Route, Routes } from 'react-router'
 import { NotFound } from '@/app/Root'
 import { Shell, type NavItem } from '@/app/Shell'
+import { SosPage } from '@/features/care/SosPage'
 import { GatePage } from './GatePage'
+import { Home } from './Home'
 import { RingProvider } from './Ring'
 
 const nav: NavItem[] = [
@@ -17,6 +19,8 @@ export default function Resident() {
     <RingProvider>
       <Shell nav={nav}>
         <Routes>
+          <Route index element={<Home />} />
+          <Route path="sos" element={<SosPage back="/resident" />} />
           <Route path="gate" element={<GatePage />} />
           <Route path="*" element={<NotFound home="/resident" />} />
         </Routes>

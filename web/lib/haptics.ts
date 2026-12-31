@@ -3,8 +3,10 @@ const patterns = { tap: 8, light: 15, heavy: 35, yes: [30, 60, 40], warn: [40, 1
 
 export function haptic(kind: keyof typeof patterns = 'tap'): void {
   try {
+    // Browsers refuse, and complain, until the person has touched the page once.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
     navigator.vibrate?.(patterns[kind] as number | number[])
   } catch {
-    /* not allowed before the first touch */
+    /* not supported here */
   }
 }

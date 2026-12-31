@@ -34,7 +34,7 @@ export const meRouter = router({
         ? await db
             .select({
               residentId: residents.id, unitId: units.id, label: units.label, tower: towers.name, floor: units.floor, place: units.place, perFloor: towers.perFloor, floors: towers.floors,
-              relation: residents.relation, status: residents.status, senior: residents.senior, layout: units.layout, areaSqft: units.areaSqft,
+              relation: residents.relation, status: residents.status, livesHere: residents.livesHere, senior: residents.senior, layout: units.layout, areaSqft: units.areaSqft,
             })
             .from(residents)
             .innerJoin(units, eq(units.id, residents.unitId))

@@ -1,4 +1,132 @@
-/** Filled in with the care area: the full-screen alarm for people who respond to an SOS. */
+import { PersonSimpleRun, PhoneCall } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router'
+import { clock, sosFace } from '@/features/care/words'
+import { useAct, useApi, type Out } from '@/lib/api'
+import { cx } from '@/lib/cx'
+import { haptic } from '@/lib/haptics'
+import { useNow } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { sound } from '@/lib/sound'
+import { spring } from '@/motion/tokens'
+import { Button } from '@/ui/Button'
+import { Chips, Input } from '@/ui/Form'
+import { Plate } from '@/ui/Plate'
+import { Sheet } from '@/ui/Sheet'
+import { useMe } from './me'
+
+type Alert = Out['care']['active']['alerts'][number] | Out['care']['mySos']['open'][number]
+
+/**
+ * When somebody presses SOS, everyone who can help sees this over whatever they were doing. The first to tap "I am going"
+ * is named to the person in trouble and to everyone else, and the alarm quietens to a strip that stays until it is over.
+ */
 export function SosAlarm() {
-  return null
+  const me = useMe()
+  const { pathname } = useLocation()
+  const api = useApi()
+  const responds = me.can('sos.respond') && Boolean(me.society)
+  const family = me.active.role === 'resident'
+  const active = useQuery(api.care.active.queryOptions(undefined, { enabled: responds, staleTime: 0, refetchInterval: 60_000 }))
+  const home = useQuery(api.care.mySos.queryOptions(undefined, { enabled: family, staleTime: 0, refetchInterval: 60_000 }))
+  const [quiet, setQuiet] = useState<string[]>([])
+  const alerts: Alert[] = responds ? (active.data?.alerts ?? []) : family ? (home.data?.open.filter((a) => !a.mine) ?? []) : []
+  if (pathname.endsWith('/sos')) return null
+  const loud = alerts.find((a) => a.status === 'active' && !quiet.includes(a.id))
+  const calm = alerts.filter((a) => a !== loud)
+  return createPortal(
+    <>
+      <AnimatePresence>{loud && <Alarm key={loud.id} alert={loud} responds={responds} onQuiet={() => setQuiet((q) => [...q, loud.id])} />}</AnimatePresence>
+      <div className="fixed inset-x-3 bottom-[calc(var(--tabbar)+0.5rem)] z-40 mx-auto max-w-lg space-y-2 min-[900px]:bottom-5 min-[900px]:left-auto min-[900px]:right-5">
+        <AnimatePresence>{!loud && calm.map((a) => <Strip key={a.id} alert={a} responds={responds} />)}</AnimatePresence>
+      </div>
+    </>,
+    document.body,
+  )
+}
+
+function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolean; onQuiet: () => void }) {
+  const api = useApi()
+  const { t } = useWords()
+  const ref = useRef<HTMLDialogElement>(null)
+  const now = useNow(1000)
+  const face = sosFace[a.kind]
+  const go = useAct(api.care.ackSos.mutationOptions(), { touch: ['care'], feel: 'yes', onDone: onQuiet })
+  useEffect(() => {
+    if (!ref.current!.open) ref.current!.showModal()
+    const wail = () => {
+      sound.siren()
+      haptic('no')
+    }
+    wail()
+    const timer = setInterval(wail, 2600)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onQuiet() }} aria-label="SOS" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="flex h-full flex-col bg-[#a92414] text-white">
+        <motion.div className="absolute inset-0 bg-[#d3301d]" animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} aria-hidden />
+        <div className="relative flex flex-1 flex-col items-center justify-center px-6 text-center" role="alert">
+          {a.drill && <p className="mb-5 rounded-full bg-white px-5 py-1.5 text-lg font-[760] text-[#a92414]">{t('DRILL, not real', 'अभ्यास, असली नहीं')}</p>}
+          <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className="grid size-28 place-items-center rounded-[34%] bg-white text-[#a92414]"><face.icon size={66} weight="fill" aria-hidden /></motion.span>
+          <p className="mt-6 text-[clamp(2.4rem,11vw,3.75rem)] font-[830] leading-[1.02] [font-stretch:110%]">{t(face.en, face.hi)}</p>
+          <div className="mt-5">{a.unitId ? <Plate label={a.unit} size="xl" /> : <span className="text-2xl font-[720]">{a.unit}</span>}</div>
+          <p className="mt-5 text-xl font-[640]">{a.name}{a.tower && a.floor !== null && `, ${t(`tower ${a.tower}, floor ${a.floor}`, `टावर ${a.tower}, मंज़िल ${a.floor}`)}`}</p>
+          {a.note && <p className="mt-2 text-lg opacity-90">{a.note}</p>}
+          <p className="mt-3 text-2xl font-[760] t-num">{clock(now - a.createdAt.getTime())}</p>
+        </div>
+        <div className="relative mx-auto w-full max-w-md space-y-3 px-6 pb-[calc(1.5rem+var(--safe-bottom))]">
+          {responds && (
+            <button type="button" disabled={go.busy} onClick={() => void go.run({ alertId: a.id })} className="flex min-h-[5rem] w-full items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[770] text-[#a92414] active:scale-[0.985]">
+              <PersonSimpleRun size={34} weight="bold" aria-hidden />
+              {t('I am going', 'मैं जा रहा हूं')}
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <a href={`tel:${a.phone}`} className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-black/25 font-[680]"><PhoneCall size={22} weight="fill" aria-hidden />{t('Call them', 'फ़ोन करें')}</a>
+            <button type="button" onClick={onQuiet} className="min-h-14 rounded-2xl bg-black/25 font-[680]">{responds ? t('Someone else can', 'कोई और जाए') : t('Quieten', 'आवाज़ बंद')}</button>
+          </div>
+        </div>
+      </motion.div>
+    </dialog>
+  )
+}
+
+const outcomes: [string, string][] = [
+  ['Person is safe', 'व्यक्ति ठीक है'],
+  ['Taken to hospital', 'अस्पताल ले गए'],
+  ['Freed from the lift', 'लिफ्ट से निकाला'],
+  ['Fire put out', 'आग बुझाई'],
+]
+
+function Strip({ alert: a, responds }: { alert: Alert; responds: boolean }) {
+  const api = useApi()
+  const { t } = useWords()
+  const now = useNow(1000)
+  const [open, setOpen] = useState(false)
+  const [said, setSaid] = useState('')
+  const ack = useAct(api.care.ackSos.mutationOptions(), { touch: ['care'], feel: 'yes' })
+  const end = useAct(api.care.resolveSos.mutationOptions(), { touch: ['care'], done: t('Closed. Thank you.', 'बंद किया। धन्यवाद।'), onDone: () => setOpen(false) })
+  const seen = a.status === 'acknowledged'
+  return (
+    <motion.div layout initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }} transition={spring.calm} className={cx('flex items-center gap-3 rounded-2xl p-2.5 pl-3.5 text-white shadow-lift', seen ? 'bg-[#7c1509]' : 'bg-[#c22e1d]')}>
+      {a.unitId ? <Plate label={a.unit} size="s" /> : null}
+      <p className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate font-[700]">{a.drill && `${t('Drill', 'अभ्यास')}: `}{seen ? t(`${a.ackBy?.split(' ')[0]} is on it`, `${a.ackBy?.split(' ')[0]} देख रहे हैं`) : t('SOS, nobody has answered', 'SOS, किसी ने जवाब नहीं दिया')}</span>
+        <span className="t-small opacity-85 t-num">{clock(now - a.createdAt.getTime())}, {a.name}</span>
+      </p>
+      {responds && (seen ? <Button size="s" tone="line" className="!text-ink" onClick={() => setOpen(true)}>{t('It is over', 'खत्म हुआ')}</Button> : <Button size="s" tone="line" className="!text-ink" busy={ack.busy} onClick={() => void ack.run({ alertId: a.id })}>{t('I am going', 'मैं जा रहा हूं')}</Button>)}
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('How did it end?', 'क्या हुआ?')} width={440}>
+        <div className="space-y-4 pb-2">
+          <Chips label={t('Outcome', 'नतीजा')} value={said} onChange={setSaid} options={outcomes.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
+          <Input aria-label={t('What happened', 'क्या हुआ')} placeholder={t('Or write what happened', 'या लिखें क्या हुआ')} value={outcomes.some(([en]) => en === said) ? '' : said} onChange={(e) => setSaid(e.target.value)} />
+          <Button size="l" full busy={end.busy} disabled={said.trim().length < 3} onClick={() => void end.run({ alertId: a.id, outcome: said })}>{t('Close this alert', 'अलर्ट बंद करें')}</Button>
+          <Button tone="ghost" full busy={end.busy} onClick={() => void end.run({ alertId: a.id, outcome: 'Pressed by mistake', falseAlarm: true })}>{t('It was a false alarm', 'गलती से दबा था')}</Button>
+        </div>
+      </Sheet>
+    </motion.div>
+  )
 }
