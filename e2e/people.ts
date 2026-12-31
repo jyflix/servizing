@@ -58,9 +58,11 @@ async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone'
   return { who, page, context, trouble, call, read, open }
 }
 
-/** Waits until nothing is loading any more. */
+/** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */
 export async function settled(page: Page): Promise<void> {
-  await expect(page.locator('main')).toBeVisible()
+  const main = page.locator('main')
+  await expect(main).toBeVisible()
+  await expect.poll(async () => (await main.innerText()).trim().length, { message: `${new URL(page.url()).pathname} stays empty` }).toBeGreaterThan(20)
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
 }
 
