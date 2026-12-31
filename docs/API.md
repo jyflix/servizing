@@ -195,7 +195,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, pieces: number, note: string, photoId: string | null, status: "collected" | "held" | "returned", unit: string, unitId: string, receivedAt: Date, collectedAt: Date | null, receivedBy: string | null, code: string, courier: string, collectedBy: string }[]`
 
 **gate.keepParcel** !
-- in: `{ unitId: string, courier: string, pieces?: number, note?: string, photoId?: string }`
+- in: `{ unitId: string, visitId?: string, courier: string, pieces?: number, note?: string, photoId?: string }`
 - out: `{ id: string }`
 
 **gate.handOver** !
@@ -350,7 +350,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **tickets.mine**
 - in: `{ page?: number }`
-- out: `{ items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean }`
+- out: `{ items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null, raisedByMe: boolean } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean }`
 
 **tickets.common**
 - in: `{ page?: number }`
@@ -509,7 +509,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, assetCode: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, ticketId: string | null, away: boolean, note: string, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[], back: { by: string | null, byId: string | null, at: Date, reason: string, mine: boolean } | null, checks: { id: string, label: string, kind: 'tick' | 'number', unit?: string, min?: number, max?: number, ok: boolean | null, value: number | null, note: string, photoId: string | null }[], ticket: Raised | null }[], more: boolean, doneToday: number }`
 
 **assets.startWork** !
-- in: `{ workId: string }`
+- in: `{ workId: string, after?: boolean }`
 - out: `{ id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, assetCode: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, ticketId: string | null, away: boolean, note: string, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[], back: { by: string | null, byId: string | null, at: Date, reason: string, mine: boolean } | null, checks: { id: string, label: string, kind: 'tick' | 'number', unit?: string, min?: number, max?: number, ok: boolean | null, value: number | null, note: string, photoId: string | null }[], ticket: Raised | null }`
 
 **assets.finishWork** !

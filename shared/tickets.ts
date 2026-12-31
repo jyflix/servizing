@@ -13,8 +13,9 @@ export const OPEN_STATUSES: readonly TicketStatus[] = ['new', 'assigned', 'accep
 /** A crew member is on it right now. */
 export const ACTIVE_STATUSES: readonly TicketStatus[] = ['on_the_way', 'in_progress']
 export const isOpen = (s: TicketStatus): boolean => OPEN_STATUSES.includes(s)
-/** Whoever lives in a flat says whether a job there is done. An owner who has let it only looks on. Shared areas are everybody's. */
-export const saysIfFixed = (t: { unitId: string | null }, homes: readonly { unitId: string; livesHere: boolean }[]): boolean => !t.unitId || homes.some((h) => h.unitId === t.unitId && h.livesHere)
+/** Whoever lives in a flat says whether a job there is done. An owner who has let it only looks on, and a child answers for what it has reported itself. */
+export const saysIfFixed = (t: { unitId: string | null; raisedByMe: boolean }, homes: readonly { unitId: string; livesHere: boolean }[], child: boolean): boolean =>
+  t.raisedByMe || !t.unitId || (!child && homes.some((h) => h.unitId === t.unitId && h.livesHere))
 
 export type TicketAction = 'assign' | 'accept' | 'decline' | 'travel' | 'start' | 'hold' | 'resume' | 'resolve' | 'close' | 'reopen' | 'cancel'
 /** Who is acting on the ticket, worked out by the server from the caller and the ticket. */

@@ -174,6 +174,7 @@ const reasonsHi: [RegExp, (...m: string[]) => string][] = [
   [/^This day has passed/, () => 'यह दिन निकल गया। आगे का दिन चुनें।'],
   [/^Bookings for (.+) open on (.+)\.$/, (_, day = '', on = '') => `${dateHi(day)} की बुकिंग ${dateHi(on)} को खुलेगी।`],
   [/^(\S+) has used its (\d+) bookings? here for that week\..*choose a day from (.+)\.$/, (_, flat = '', n = '', from = '') => `${flat} की उस हफ़्ते की ${n} बुकिंग हो चुकी। एक रद्द करें, या ${dateHi(from)} या उसके बाद का दिन चुनें।`],
+  [/^A grown-up at home books this/, () => 'यह घर के बड़े बुक करते हैं।'],
   [/^Bookings are for the people living in the flat/, () => 'बुकिंग फ्लैट में रहने वालों के लिए है। ज़रूरत हो तो ऑफिस आपके लिए बुक कर सकता है।'],
   [/^(.+) is closed\.\s*(.*)$/, (_, place = '', note = '') => `${place} बंद है। ${note}`.trim()],
 ]

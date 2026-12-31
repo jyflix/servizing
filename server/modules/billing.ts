@@ -11,7 +11,7 @@ import { audit } from '../core/audit'
 import { liveSocieties, type Job } from '../core/jobs'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, notFound, refuse, router, type InSociety } from '../core/trpc'
+import { allow, conflict, mustBeGrown, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
 import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
@@ -194,6 +194,7 @@ export const billingRouter = router({
   /** "I have paid." It counts once the office has matched it with the bank. */
   claim: allow('bill.own').input(z.object({ unitId: f.id.optional(), ...paying, paidOn: f.day, photoId: f.id.nullable().default(null) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
+    mustBeGrown(me)
     limit(`claim:${me.userId}`, 20, 3600, 'That is a lot of payments in one hour. Please wait a while, or call the office.', 'एक घंटे में बहुत सारे भुगतान हो गए। थोड़ी देर बाद कोशिश करें, या ऑफिस को फ़ोन करें।')
     const now = platform.now()
     if (!input.unitId && me.unitIds.length > 1) throw refuse('Choose which flat this payment is for.', 'चुनें कि यह भुगतान किस फ्लैट का है।')

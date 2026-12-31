@@ -34,10 +34,6 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
   const [code, setCode] = useState('')
   const [shake, setShake] = useState(0)
   const [found, setFound] = useState<Found | null>(null)
-  const reset = () => {
-    setCode('')
-    setFound(null)
-  }
   const close = () => {
     onClose()
     setTimeout(reset, 280)
@@ -58,6 +54,12 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
       setFound(f)
     },
   })
+  const reset = () => {
+    setCode('')
+    setFound(null)
+    // What was wrong with the last visitor's code is no greeting for the next one.
+    check.reset()
+  }
   const look = async (v: string) => {
     const digits = v.replace(/\D/g, '')
     if (digits.length !== 6) return

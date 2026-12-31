@@ -97,7 +97,7 @@ function Today() {
   const mine = tickets.data?.items ?? []
   // At the end of a month two bills are often open, and only the older one is wanted now.
   const [first, ...later] = bills.data ? toPayBy(bills.data) : []
-  const toConfirm = mine.filter((x) => x.status === 'resolved' && saysIfFixed(x, me.homes))
+  const toConfirm = mine.filter((x) => x.status === 'resolved' && saysIfFixed(x, me.homes, me.child))
   const moving = mine.filter((x) => x.status === 'on_the_way' || x.status === 'in_progress')
   const others = mine.filter((x) => isOpen(x.status) && !moving.includes(x))
   const inside = history.data?.items.filter((v) => v.status === 'inside' && istDay(v.createdAt) === istDay(now)) ?? []
@@ -133,7 +133,7 @@ function Today() {
     ...(parcels.data ?? []).slice(0, 2).map((p) => (
       <NowCard key={p.id} icon={Package} tone="bay" title={t(`${p.courier} parcel at the gate`, `गेट पर ${p.courier} का पार्सल`)} sub={t('Show this code to collect it', 'लेने के लिए यह कोड दिखाएं')} to="/resident/gate?tab=parcels" end={<span className="text-2xl font-[780] [font-stretch:92%] t-num">{p.code}</span>} />
     )),
-    first && <BillCard key="bill" bill={bills.data!} first={first} more={later.length > 0} many={flats.length > 1} />,
+    first && <BillCard key="bill" bill={bills.data!} first={first} more={later.length > 0} many={flats.length > 1} grown={grown} />,
     settling && <NowCard key="settling" icon={UsersThree} tone="enamel" title={t(`Who else lives in ${settling.label}?`, `${settling.label} में और कौन रहता है?`)} sub={t('Add your family and vehicles, and the gate knows them', 'परिवार और गाड़ियां जोड़ें, गेट उन्हें पहचानेगा')} to="/resident/home" />,
     lives && grown && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
     ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={categoryIcon(x.category)} title={titleOf(x, t)} sub={saysNow(x, t)} end={<TimeLeft ticket={x} />} to={`/resident/complaints/${x.id}`} />),
@@ -326,7 +326,7 @@ function MovingCard({ ticket: x }: { ticket: Ticket }) {
 }
 
 /** What is wanted first and by when, with the way to pay it. */
-function BillCard({ bill: d, first, more, many }: { bill: Out['billing']['myBills']; first: Part; more: boolean; many: boolean }) {
+function BillCard({ bill: d, first, more, many, grown }: { bill: Out['billing']['myBills']; first: Part; more: boolean; many: boolean; /** A child sees what is due and does not pay it. */ grown: boolean }) {
   const { t } = useWords()
   const [sum, last] = [rupees(first.paise), t(fmtDate(first.dueOn), dateHi(fmtDate(first.dueOn)))]
   const late = first.daysLate
@@ -342,8 +342,8 @@ function BillCard({ bill: d, first, more, many }: { bill: Out['billing']['myBill
       tone={late > 0 ? 'stop' : 'enamel'}
       title={<>{t(`${rupees(d.toPayPaise)} to pay`, `${rupees(d.toPayPaise)} बाकी`)}{many && <Plate label={d.unit} size="s" className="ml-2 align-[0.1em]" />}</>}
       sub={<>{when}{others.map((f) => <span key={f.unitId} className="block">{t(`${rupees(f.outstandingPaise)} for ${f.unit} too`, `${f.unit} के ${rupees(f.outstandingPaise)} भी`)}</span>)}</>}
-      to={`/resident/bills?${many ? `flat=${d.unitId}&` : ''}pay=pay`}
-      end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>}
+      to={`/resident/bills?${many ? `flat=${d.unitId}&` : ''}${grown ? 'pay=pay' : ''}`}
+      end={grown && <span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>}
     />
   )
 }

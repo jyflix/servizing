@@ -10,7 +10,7 @@ import { DAY, endOfDay, fmtTime, istDay, istMonth, startOfDay } from '@shared/ti
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type TicketSource } from '@shared/tickets'
 import { touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
-import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, forbid, member, mustBeGrown, notFound, refuse, router } from '../core/trpc'
 import { schema } from '../db/client'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
 import { createTicket, rankCrew, refreshScreens, whereOf } from './tickets.create'
@@ -76,8 +76,12 @@ export const ticketsRouter = router({
   // ── Reading ────────────────────────────────────────────────────────
   /** Complaints about my flats, and any I raised myself. The ones still going on come first. */
   mine: member.input(paged).query(async ({ ctx, input }) => {
-    const { db, society } = ctx
-    const rows = await selectItems(db)
+    const { db, society, me } = ctx
+    const rows = await db
+      .select({ ...itemColumns, raisedByMe: sql<boolean>`(${tickets.raisedBy} = ${me.userId})` })
+      .from(tickets)
+      .leftJoin(units, eq(units.id, tickets.unitId))
+      .leftJoin(assigneeUser, eq(assigneeUser.id, tickets.assigneeId))
       .where(and(eq(tickets.societyId, society.id), isMine(ctx)))
       .orderBy(over, desc(tickets.createdAt), desc(tickets.number))
       .limit(PAGE + 1)
@@ -340,7 +344,10 @@ export const ticketsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { me, society, platform } = ctx
       const t = await findTicket(ctx, input.ticketId)
-      if (!canRate(ctx, t)) throw forbid('Only the person this work was done for can rate it.', 'रेटिंग सिर्फ़ वही दे सकते हैं जिनके लिए काम हुआ।')
+      if (!canRate(ctx, t)) {
+        mustBeGrown(me)
+        throw forbid('Only the person this work was done for can rate it.', 'रेटिंग सिर्फ़ वही दे सकते हैं जिनके लिए काम हुआ।')
+      }
       if (t.status !== 'resolved' && t.status !== 'closed') throw refuse('You can rate this once it is fixed.', 'काम ठीक होने के बाद रेटिंग दे सकते हैं।')
       const now = platform.now()
       const card = input.thanks && t.assigneeId ? { kind: input.thanks, toUserId: t.assigneeId } : null

@@ -59,7 +59,7 @@ function Gatekeeper() {
   }, [at])
 
   const door = useDoorLang()
-  const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'] })
+  const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'], byItself: true })
   const own = me.data?.user.lang
   // Somebody who chose Hindi before signing in means it for good.
   useEffect(() => {
@@ -71,7 +71,8 @@ function Gatekeeper() {
   if (OPEN.test(pathname)) {
     if (status.data?.setupNeeded && !pathname.startsWith('/setup')) return <Navigate to="/setup" replace />
     if (status.data && !status.data.setupNeeded && pathname.startsWith('/setup')) return <Navigate to="/login" replace />
-    if (me.data && /^\/(login|setup)/.test(pathname)) return <Navigate to="/" replace />
+    // What was known before is still there when somebody has been signed out from elsewhere, and does not count any more.
+    if (me.data && !signedOut && /^\/(login|setup)/.test(pathname)) return <Navigate to="/" replace />
     return <LangProvider lang={door.lang}><Outlet /></LangProvider>
   }
   if (signedOut && status.data) {

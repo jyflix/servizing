@@ -135,7 +135,7 @@ function MyHome() {
   return (
     <Section title={t('My home', 'मेरा घर')} action={<span className="flex gap-1.5">{homes.slice(0, 3).map((h) => <Plate key={h.unitId} label={h.label} size="s" />)}</span>}>
       <ul className="ruled card overflow-clip">
-        <Line to={`${base}/home`} title={lives ? t('Family and vehicles', 'परिवार और गाड़ियां') : t('My flat', 'मेरा फ्लैट')} value={lives ? flats && t(`${plural(people, 'person', 'people')}${cars ? `, ${plural(cars, 'vehicle')}` : ''}`, `${people} लोग${cars ? `, ${cars} गाड़ी` : ''}`) : t('let to tenants', 'किराये पर')} />
+        <Line to={`${base}/home`} title={lives ? t('Family and vehicles', 'परिवार और गाड़ियां') : t('My flat', 'मेरा फ्लैट')} value={lives ? flats && t(`${plural(people, 'person', 'people')}${cars ? `, ${plural(cars, 'vehicle')}` : ''}`, `${people} लोग${cars ? `, ${cars} गाड़ी` : ''}`) : undefined} />
         {lives && <Line to={`${base}/helpers`} title={t('House help', 'घरेलू सहायक')} value={helpers !== undefined && (helpers ? t(plural(helpers, 'person', 'people'), `${helpers} लोग`) : grown ? t('add someone', 'जोड़ें') : t('nobody yet', 'अभी कोई नहीं'))} />}
         <Line to={`${base}/permits`} title={t('Moving and works', 'शिफ्टिंग और काम')} value={permits && (asked ? t('with the office', 'ऑफिस के पास') : permits.length ? t('approved', 'मंज़ूर') : grown ? t('ask for a permit', 'अनुमति लें') : t('nothing planned', 'कुछ तय नहीं'))} />
       </ul>

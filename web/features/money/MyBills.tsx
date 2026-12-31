@@ -81,7 +81,8 @@ function Book({ data: d }: { data: MyBillsData }) {
   /** The bill whose page they pressed Pay on. */
   const [settle, setSettle] = useParam('for')
   const news = useArrival(d.payments)
-  const pay = asked === 'tell' || asked === 'pay' ? (asked as PayStep) : null
+  const grown = useMe().can('gate.approve')
+  const pay = grown && (asked === 'tell' || asked === 'pay') ? (asked as PayStep) : null
   const open = d.bills.filter((b) => b.outstandingPaise > 0)
   const shown = open.length ? open : d.bills.filter((b) => b.status !== 'void').slice(0, 1)
   const billTo = (id: string) => `${base}/bills/${id}`
@@ -100,10 +101,10 @@ function Book({ data: d }: { data: MyBillsData }) {
   return (
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] items-start gap-x-12' : 'space-y-7')}>
       <div className="space-y-7">
-        <Due data={d} news={news} onPay={() => setAsked('pay')} onReceipt={setReceipt} />
+        <Due data={d} news={news} onPay={grown ? () => setAsked('pay') : undefined} onReceipt={setReceipt} />
         {/* When a payment goes through, the words above change size. The papers below slide to their new place instead of jumping there. */}
         <motion.div layout="position" transition={spring.calm} className="space-y-7">
-          <Notes data={d} onTell={() => setAsked('tell')} onOpen={setReceipt} />
+          <Notes data={d} onTell={grown ? () => setAsked('tell') : undefined} onOpen={setReceipt} />
           <RateNews unit={d.unit} areaSqft={d.areaSqft} />
           {shown.length > 0 && <OpenedBills bills={shown} billTo={billTo} checking={allBeingChecked(d)} />}
           {d.nextBill.length > 0 && <NextBill data={d} />}
@@ -115,7 +116,7 @@ function Book({ data: d }: { data: MyBillsData }) {
         {wide && <Whereabouts />}
       </div>
       <PaySheet data={d} start={pay} settle={settle} onClose={() => { setAsked(null); setSettle(null) }} onAway={() => setAsked('tell')} />
-      <ReceiptSheet id={receipt} known={[...d.claims, ...d.payments]} onClose={() => setReceipt(null)} onTellAgain={() => setAsked('tell')} />
+      <ReceiptSheet id={receipt} known={[...d.claims, ...d.payments]} onClose={() => setReceipt(null)} onTellAgain={grown ? () => setAsked('tell') : undefined} />
       <span className="sr-only" aria-live="polite">{news && t(`Payment of ${rupees(news.amountPaise)} received, ${date(news.paidOn)}`, `${rupees(news.amountPaise)} का भुगतान मिल गया`)}</span>
     </div>
   )
@@ -131,7 +132,7 @@ function useArrival(payments: readonly Payment[]): Payment | null {
 }
 
 /** Things that would otherwise lead to a second payment or a phone call: part of it being checked, or one that did not count. */
-function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => void; onOpen: (id: string) => void }) {
+function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell?: () => void; onOpen: (id: string) => void }) {
   const { t } = useWords()
   const { date } = useDates()
   // One payment that covers everything is already said at the top. Two are listed, because the top only names their sum.
@@ -166,7 +167,7 @@ function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => v
               </span>
             </p>
             <div className="mt-3.5 flex flex-wrap gap-2">
-              {!trouble.reversed && <Button size="s" tone="line" onClick={onTell}>{t('Send the number again', 'नंबर फिर से भेजें')}</Button>}
+              {!trouble.reversed && onTell && <Button size="s" tone="line" onClick={onTell}>{t('Send the number again', 'नंबर फिर से भेजें')}</Button>}
               <Button size="s" tone="line" onClick={() => onOpen(trouble.id)}>{t('Details', 'पूरी जानकारी')}</Button>
             </div>
           </motion.li>

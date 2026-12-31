@@ -39,7 +39,7 @@ export function MyHelpers() {
   if (!lives.length)
     return (
       <Page title={t('House help', 'घरेलू सहायक')} back="/resident">
-        <Empty icon={Broom} title={t('This is for whoever lives in the flat', 'यह फ्लैट में रहने वालों के लिए है')}>{t('You have let your flat, so its helpers belong to your tenants.', 'आपका फ्लैट किराये पर है, इसलिए सहायक किरायेदार के पास दिखेंगे।')}</Empty>
+        <Empty icon={Broom} title={t('This is for whoever lives in the flat', 'यह फ्लैट में रहने वालों के लिए है')}>{t('You do not live in the flat yourself. Whoever does looks after its helpers.', 'आप खुद फ्लैट में नहीं रहते। वहां रहने वाले ही अपने घरेलू सहायक देखते हैं।')}</Empty>
       </Page>
     )
   return (

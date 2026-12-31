@@ -2,6 +2,7 @@ import type { Icon } from '@phosphor-icons/react'
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react'
 import { Link, type LinkProps } from 'react-router'
 import { cx } from '@/lib/cx'
+import { useWords } from '@/lib/i18n'
 import { goto } from '@/lib/nav'
 
 export type ButtonTone = 'enamel' | 'go' | 'stop' | 'bay' | 'slab' | 'ghost' | 'line'
@@ -71,10 +72,11 @@ export function ButtonLink({ tone = 'enamel', size = 'm', icon: I, full, classNa
 }
 
 export function IconButton({ icon: I, label, tone = 'plain', size = 44, badge, className, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { icon: Icon; label: string; tone?: 'plain' | 'slab' | 'card'; size?: number; badge?: number }) {
+  const { t } = useWords()
   return (
     <button
       type="button"
-      aria-label={badge ? `${label}, ${badge} new` : label}
+      aria-label={badge ? t(`${label}, ${badge} new`, `${label}, ${badge} नए`) : label}
       title={label}
       style={{ width: size, height: size }}
       className={cx(

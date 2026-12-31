@@ -8,7 +8,7 @@ import { DAY, HOUR } from '@shared/time'
 import { isOpen, statusHi, statusShort, TICKET_FLOW, ticketActions, type TicketAction, type TicketActor, type TicketStatus } from '@shared/tickets'
 import { sinceIn } from '../core/context'
 import type { Audience } from '../core/notify'
-import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
+import { conflict, forbid, mustBeGrown, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { tickets, ticketEvents, ticketPhotos, ticketFollowers, units, users, residents, assets, stockItems, stockMoves, charges } = schema
@@ -138,6 +138,8 @@ export type Ticket = Awaited<ReturnType<typeof findTicket>>
 export const isMyFlat = (ctx: InSociety, t: Pick<Ticket, 'unitId' | 'mine'>): boolean => t.mine && t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
 /** Their home, or a flat of theirs that stands empty. */
 const isHome = (ctx: InSociety, t: Ticket): boolean => isMyFlat(ctx, t) && (!t.occupied || ctx.me.lives.some((home) => home.unitId === t.unitId))
+/** They answer for the flat it is about. A child does so only for what it has reported itself. */
+const answersFor = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) && !ctx.me.child
 /** They raised it, and have not left the flat it is about. */
 const raisedIt = (ctx: InSociety, t: Ticket): boolean => t.raisedBy === ctx.me.userId && t.mine
 /** When this household came, or this owner, when the complaint was made by somebody before them. */
@@ -146,7 +148,7 @@ function takenOver(ctx: InSociety, t: Ticket): Date | null {
   return since && t.createdAt < since && t.raisedBy !== ctx.me.userId ? since : null
 }
 /** The person the work was for. Office staff who typed in a phone call are not, so they never confirm or rate in the resident's name. */
-export const isServed = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) || (raisedIt(ctx, t) && (t.unitId === null || ctx.me.role === 'resident'))
+export const isServed = (ctx: InSociety, t: Ticket): boolean => answersFor(ctx, t) || (raisedIt(ctx, t) && (t.unitId === null || ctx.me.role === 'resident'))
 /** They did this job, or said it was done. */
 export const didTheWork = (ctx: InSociety, t: Ticket): boolean => t.assigneeId === ctx.me.userId || t.handsOn
 
@@ -156,7 +158,7 @@ export function actorsOf(ctx: InSociety, t: Ticket): TicketActor[] {
   const actors: TicketActor[] = []
   if (t.assigneeId === me.userId && me.can('ticket.work')) actors.push('worker')
   if (me.can('ticket.triage')) actors.push('desk')
-  if (raisedIt(ctx, t) || isHome(ctx, t)) actors.push('owner')
+  if (raisedIt(ctx, t) || answersFor(ctx, t)) actors.push('owner')
   return actors
 }
 
@@ -185,12 +187,14 @@ export function mustAllow(ctx: InSociety, t: Ticket, action: TicketAction): Tick
   const actors = actorsOf(ctx, t)
   const why = actors.length ? whyNot(ctx, t, action) : null
   if (why) throw refuse(...why)
-  if (!actors.some((a) => by.includes(a)))
+  if (!actors.some((a) => by.includes(a))) {
+    if (by.includes('owner')) mustBeGrown(ctx.me)
     throw by.includes('owner')
       ? forbid('Only the resident or the office can do that.', 'यह सिर्फ़ निवासी या ऑफिस कर सकते हैं।')
       : by.includes('desk')
         ? forbid('Only the person who has this job, or the office, can do that.', 'यह सिर्फ़ वही कर सकते हैं जिनके पास यह काम है, या ऑफिस।')
         : forbid('Only the person who has this job can do that.', 'यह सिर्फ़ वही कर सकते हैं जिनके पास यह काम है।')
+  }
   if (!from.includes(t.status)) throw conflict(`This complaint is "${statusShort[t.status]}" now, so that cannot be done.`, `इस शिकायत पर अब "${statusHi[t.status]}" लिखा है, इसलिए यह नहीं हो सकता।`)
   return to
 }

@@ -9,7 +9,8 @@ import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
 import { Board } from '@/features/tickets/Board'
 
-const Outbox = page(() => import('@/features/upkeep/Outbox'), 'Outbox')
+// Nobody sees it, so if its file does not arrive nobody misses it either: what waits is sent from the page of the check.
+const Outbox = page(() => import('@/features/upkeep/Outbox').catch(() => ({ Outbox: () => null })), 'Outbox')
 const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
 const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const GateLog = page(() => import('@/features/security/GateLog'), 'GateLog')

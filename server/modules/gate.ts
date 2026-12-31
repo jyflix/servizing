@@ -174,7 +174,7 @@ export const gateRouter = router({
     const now = platform.now()
     const recent = new Date(now.getTime() - 6 * 60 * MINUTE)
     const open = await selectVisits(db)
-      .where(and(eq(visits.societyId, society.id), inArray(visits.status, ['waiting', 'no_reply', 'approved', 'denied', 'leave_at_gate']), gte(visits.createdAt, recent), isNull(visits.enteredAt)))
+      .where(and(eq(visits.societyId, society.id), inArray(visits.status, ['waiting', 'no_reply', 'approved', 'denied', 'leave_at_gate']), gte(visits.createdAt, recent), isNull(visits.enteredAt), isNull(visits.leftAt)))
       .orderBy(desc(visits.askedAt))
       .limit(40)
     const inside = await selectVisits(db).where(and(eq(visits.societyId, society.id), eq(visits.status, 'inside'))).orderBy(asc(visits.enteredAt)).limit(200)
@@ -477,8 +477,9 @@ export const gateRouter = router({
       .limit(120)
     return list.map((p) => ({ ...p, courier: toRead(ctx, p.courier), collectedBy: toRead(ctx, p.collectedBy) }))
   }),
+  /** `visitId` is the delivery the flat wants kept here. With a phone at each of two gates it is still one parcel, and whoever writes it down first has it. */
   keepParcel: allow('gate.operate')
-    .input(z.object({ unitId: f.id, courier: f.need('the courier', 'कूरियर का नाम लिखें।', 40), pieces: z.number().int().min(1).max(50).default(1), note: f.line(120).default(''), photoId: f.id.optional() }))
+    .input(z.object({ unitId: f.id, visitId: f.id.optional(), courier: f.need('the courier', 'कूरियर का नाम लिखें।', 40), pieces: z.number().int().min(1).max(50).default(1), note: f.line(120).default(''), photoId: f.id.optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const [unit] = await db.select().from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id)))
@@ -486,7 +487,13 @@ export const gateRouter = router({
       const id = newId('par')
       const code = numericCode(4)
       const courier = toKeep(input.courier)
-      await db.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
+      await db.transaction(async (tx) => {
+        if (input.visitId) {
+          const [first] = await tx.update(visits).set({ leftAt: platform.now(), leftVia: 'guard' }).where(and(eq(visits.id, input.visitId), eq(visits.societyId, society.id), eq(visits.unitId, unit.id), eq(visits.status, 'leave_at_gate'), isNull(visits.leftAt))).returning({ id: visits.id })
+          if (!first) throw conflict('This parcel has already been written down.', 'यह पार्सल पहले ही लिख लिया गया है।')
+        }
+        await tx.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
+      })
       await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id], livingThere: true }, kind: 'parcel_in', params: { courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
       touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [unit.id], livingThere: true, roles: ['guard', 'admin', 'helpdesk'] })
       return { id }

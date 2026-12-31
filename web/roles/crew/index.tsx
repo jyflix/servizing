@@ -11,7 +11,8 @@ import { SosRecord } from '@/features/care/SosRecord'
 import { Jobs } from '@/features/tickets/Jobs'
 import { useApi } from '@/lib/api'
 
-const Outbox = page(() => import('@/features/upkeep/Outbox'), 'Outbox')
+// Nobody sees it, so if its file does not arrive nobody misses it either: what waits is sent from the page of the check.
+const Outbox = page(() => import('@/features/upkeep/Outbox').catch(() => ({ Outbox: () => null })), 'Outbox')
 const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
 const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const MyDuty = page(() => import('@/features/team/MyDuty'), 'MyDuty')

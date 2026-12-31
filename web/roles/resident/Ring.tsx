@@ -24,7 +24,7 @@ import { Countdown } from '@/ui/Time'
 export type Ringing = Out['gate']['ringing'][number]
 /** What an answer looks like at the gate. A parcel to be kept there opens nothing. */
 const sceneOf = (status: string): GateState => (status === 'denied' ? 'refused' : status === 'leave_at_gate' ? 'kept' : 'allowed')
-const RingContext = createContext<{ list: Ringing[]; open: (id: string) => void }>({ list: [], open: () => {} })
+const RingContext = createContext<{ list: Ringing[]; /** It is known what rings, and what does not. */ ready: boolean; open: (id: string) => void }>({ list: [], ready: false, open: () => {} })
 /** Requests waiting for this flat, and a way to bring one back up after "Not now". */
 export const useRinging = () => use(RingContext)
 
@@ -40,7 +40,7 @@ export function RingProvider({ children }: { children: ReactNode }) {
   const [hidden, setHidden] = useState<string[]>([])
   /** What just happened, shown for a moment before the screen goes back. */
   const [ended, setEnded] = useState<{ visit: Ringing; state: GateState; by: string | null } | null>(null)
-  const seen = useAct(api.gate.seen.mutationOptions(), { quiet: true, feel: 'none' })
+  const seen = useAct(api.gate.seen.mutationOptions(), { quiet: true, feel: 'none', byItself: true })
   // This phone's own answer can come back as news before the server has said "done" to the tap.
   const mine = useMe().user.name
   const someoneElse = (name: string | null) => (name && name !== mine ? name.split(' ')[0]! : null)
@@ -73,7 +73,8 @@ export function RingProvider({ children }: { children: ReactNode }) {
     void seen.run({ visitId: shown.id })
   }, [shown, ended]) // eslint-disable-line react/exhaustive-deps
 
-  const value = useMemo(() => ({ list, open: (id: string) => { told.current.add(`${id}:${list.find((v) => v.id === id)?.rings}`); setHidden((h) => h.filter((x) => x !== id)) } }), [list])
+  const ready = q.isSuccess && !q.isFetching
+  const value = useMemo(() => ({ list, ready, open: (id: string) => { told.current.add(`${id}:${list.find((v) => v.id === id)?.rings}`); setHidden((h) => h.filter((x) => x !== id)) } }), [list, ready])
   return (
     <RingContext value={value}>
       {children}

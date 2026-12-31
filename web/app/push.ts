@@ -26,7 +26,7 @@ let told = false
 /** Whether this phone will ring for the gate, and how to make it. */
 export function usePush(pushKey: string | null | undefined) {
   const api = useApi()
-  const save = useAct(api.me.subscribePush.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true })
+  const save = useAct(api.me.subscribePush.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true, byItself: true })
   const drop = useAct(api.me.unsubscribePush.mutationOptions(), { touch: ['me'], feel: 'none' })
   const [state, setState] = useState<AlertState>('checking')
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(pushKey) && !session.transport.virtual && !session.framed

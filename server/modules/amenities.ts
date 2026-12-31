@@ -9,7 +9,7 @@ import { say, type Pair } from '@shared/say'
 import { addDays, dateHi, DAY, daysBetween, endOfDay, fmtClock, fmtDate, fmtTime, istDay, istWeekday, MINUTE, minutesOf, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, member, notFound, refuse, router, type InSociety } from '../core/trpc'
+import { allow, conflict, member, mustBeGrown, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { amenities, bookings, charges, invoices, units, users } = schema
@@ -20,6 +20,7 @@ type Booking = typeof bookings.$inferSelect
 type Flat = Pick<typeof units.$inferSelect, 'id' | 'label'>
 type Slot = Pick<Booking, 'startsAt' | 'endsAt'>
 const CALENDAR_MAX = 500
+const FOR_GROWN_UPS: Pair = ['A grown-up at home books this.', 'यह घर के बड़े बुक करते हैं।']
 const NOT_LIVING_HERE: Pair = ['Bookings are for the people living in the flat. The office can book for you if you need a place.', 'बुकिंग फ्लैट में रहने वालों के लिए है। ज़रूरत हो तो ऑफिस आपके लिए बुक कर सकता है।']
 
 // ── Times ────────────────────────────────────────────────────────────
@@ -326,7 +327,7 @@ export const amenitiesRouter = router({
     const flat = unitId ? await flatFor(ctx, unitId) : null
     const { used, problem } = await standing(ctx, db, a, input.day, flat)
     // The booking pages know each reason by its English and say it in Hindi themselves (see `reason` in features/community/words.ts).
-    const [whyDay] = problem ?? (me.role === 'resident' && !flat ? NOT_LIVING_HERE : [null])
+    const [whyDay] = me.child ? FOR_GROWN_UPS : (problem ?? (me.role === 'resident' && !flat ? NOT_LIVING_HERE : [null]))
     const slots = slotsOf(a, input.day)
     const ofThisFlat = flat ? and(eq(bookings.unitId, flat.id), me.role === 'resident' ? isMine(ctx) : undefined) : undefined
     const held = slots.length ? await heldBetween(db, now, a.id, slots[0]!.startsAt, slots.at(-1)!.endsAt, ofThisFlat) : []
@@ -350,6 +351,7 @@ export const amenitiesRouter = router({
   }),
 
   book: allow('booking.own').input(bookingInput).mutation(async ({ ctx, input }) => {
+    mustBeGrown(ctx.me)
     const b = await makeBooking(ctx, input, false)
     if (b.status === 'pending') await notify(ctx, { ...about(ctx, b.id), to: { roles: theOffice }, kind: 'booking_asked', params: { unit: b.unit, amenity: b.amenity, when: when(b) } })
     return show(ctx, b)
@@ -359,6 +361,7 @@ export const amenitiesRouter = router({
   cancel: allow('booking.own', 'booking.manage').input(z.object({ bookingId: f.id, reason: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
     const { db, me, platform } = ctx
     const office = me.can('booking.manage')
+    mustBeGrown(me)
     const b = await findBooking(ctx, input.bookingId, office ? undefined : isMine(ctx))
     if (b.status === 'cancelled') throw conflict('This booking is already cancelled.', 'यह बुकिंग पहले ही रद्द हो चुकी है।')
     if (b.status === 'rejected') throw conflict('The office declined this request, so there is nothing to cancel.', 'ऑफिस ने यह बुकिंग मंज़ूर नहीं की थी, इसलिए रद्द करने को कुछ नहीं है।')

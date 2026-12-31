@@ -270,7 +270,7 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
         {status === 'no_reply' && <Button tone="slab" icon={X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{t('Gone', 'चले गए')}</Button>}
       </div>
       <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} onKeep={() => setParcel(true)} />
-      <KeepParcel open={parcel} onClose={() => setParcel(false)} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
+      <KeepParcel open={parcel} onClose={() => setParcel(false)} visitId={v.id} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
     </article>
   )
 }
@@ -322,16 +322,17 @@ function Verdicts({ board }: { board?: Board }) {
     const now = new Map(board.waiting.map((v) => [v.id, v.status]))
     if (before.current) {
       const fresh = board.waiting.filter((v) => ['approved', 'denied', 'leave_at_gate'].includes(v.status) && ['waiting', 'no_reply'].includes(before.current!.get(v.id) ?? '') && v.decidedVia === 'app')
-      if (fresh.length) setQueue((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))])
+      // What the guard at the other gate has dealt with meanwhile needs nobody here any more.
+      setQueue((q) => (fresh.length || q.some((x) => !now.has(x.id)) ? [...q.filter((x) => now.has(x.id)), ...fresh.filter((f) => !q.some((x) => x.id === f.id))] : q))
     }
     before.current = now
   }, [board])
   const v = queue[0]
-  const next = () => setQueue((q) => q.slice(1))
+  const done = (id: string) => setQueue((q) => q.filter((x) => x.id !== id))
   return (
     <>
-      {createPortal(<AnimatePresence>{v && <Verdict key={v.id} visit={v} onDone={() => { if (v.status === 'denied') dismiss(v.id); if (v.status === 'leave_at_gate') setParcel({ visit: v, open: true }); next() }} />}</AnimatePresence>, document.body)}
-      {parcel && <KeepParcel key={parcel.visit.id} open={parcel.open} onClose={() => setParcel({ ...parcel, open: false })} flat={{ id: parcel.visit.unitId, label: parcel.visit.unit }} courier={parcel.visit.company || parcel.visit.name} onKept={() => dismiss(parcel.visit.id)} />}
+      {createPortal(<AnimatePresence>{v && <Verdict key={v.id} visit={v} onDone={() => { if (v.status === 'denied') dismiss(v.id); if (v.status === 'leave_at_gate') setParcel({ visit: v, open: true }); done(v.id) }} />}</AnimatePresence>, document.body)}
+      {parcel && <KeepParcel key={parcel.visit.id} open={parcel.open} onClose={() => setParcel({ ...parcel, open: false })} visitId={parcel.visit.id} flat={{ id: parcel.visit.unitId, label: parcel.visit.unit }} courier={parcel.visit.company || parcel.visit.name} onKept={() => dismiss(parcel.visit.id)} />}
     </>
   )
 }

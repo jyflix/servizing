@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { newId } from '@shared/ids'
+import { newId, secretToken, sha256 } from '@shared/ids'
 import { DAY, HOUR, istDay } from '@shared/time'
 import { createApp } from '../app'
 import { resetLimits } from '../core/limit'
@@ -10,7 +10,7 @@ import { BEFORE, furnish, upload, type House, type Person } from './furnish'
 import { message } from './harness'
 
 const GONE = 'We could not find that complaint.'
-const { residents, units } = schema
+const { memberships, residents, sessions, tickets, units } = schema
 
 let h: House
 let tenant: Person
@@ -354,5 +354,34 @@ describe('a child with a phone of its own', () => {
     // Everything else of the flat is his as well, and so is the button for help.
     expect((await gate.history({})).items.map((x) => x.id)).toContain(v!.id)
     expect((await child.care.raiseSos({ kind: 'medical', drill: true })).unit).toBe(h.units.next.label)
+  })
+
+  it('neither binds the family nor spends its money, and answers for what it has reported itself', async () => {
+    const { neighbour } = h.people
+    const unitId = h.units.next.id
+    const [him] = await h.w.db.select({ userId: residents.userId }).from(residents).where(and(eq(residents.unitId, unitId), eq(residents.name, 'Little Dev')))
+    const [seat] = await h.w.db.select({ id: memberships.id }).from(memberships).where(eq(memberships.userId, him!.userId!))
+    const token = secretToken()
+    await h.w.db.insert(sessions).values({ id: await sha256(token), userId: him!.userId!, membershipId: seat!.id, createdAt: h.w.clock, lastSeenAt: h.w.clock, expiresAt: new Date(h.w.clock.getTime() + DAY) })
+    const child = await h.w.as(token)
+    const fixed = async (who: typeof child) => {
+      const { id } = await who.tickets.raise({ category: 'plumbing', sub: 'leak', unitId })
+      await h.w.db.update(tickets).set({ status: 'resolved', resolvedAt: h.w.clock }).where(eq(tickets.id, id))
+      return id
+    }
+    const theirs = await fixed(neighbour.api)
+    for (const ask of [
+      () => child.amenities.book({ amenityId: h.ids.court, unitId, startsAt: new Date(h.ids.slot.getTime() + 2 * DAY) }),
+      () => child.billing.claim({ unitId, amountPaise: 100_00, method: 'upi', reference: '999988880001', paidOn: istDay(h.w.clock) }),
+      () => child.tickets.act({ ticketId: theirs, action: 'close' }),
+      () => child.tickets.act({ ticketId: theirs, action: 'reopen', note: 'It drips again' }),
+      () => child.tickets.rate({ ticketId: theirs, stars: 1 }),
+    ])
+      expect(await message(ask())).toBe('A grown-up in the flat has to do this.')
+    expect((await child.amenities.slots({ amenityId: h.ids.court, day: istDay(new Date(h.ids.slot.getTime() + 2 * DAY)) })).why).toBe('A grown-up at home books this.')
+    expect((await child.tickets.get({ ticketId: theirs })).can).toEqual([])
+    const own = await fixed(child)
+    expect((await child.tickets.mine({ page: 0 })).items.map((x) => [x.id, x.raisedByMe])).toEqual(expect.arrayContaining([[own, true], [theirs, false]]))
+    expect(await child.tickets.act({ ticketId: own, action: 'close' })).toMatchObject({ status: 'closed' })
   })
 })

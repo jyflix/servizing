@@ -36,7 +36,7 @@ function Inbox({ onClose }: { onClose: () => void }) {
   const go = useGo()
   const { t, ago } = useWords()
   const list = useQuery(api.me.notifications.queryOptions({}, { staleTime: 0 }))
-  const mark = useAct(api.me.markRead.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true })
+  const mark = useAct(api.me.markRead.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true, byItself: true })
   const unread = list.data?.items.some((n) => !n.readAt)
   // Opening the list is reading it. The dots stay until it is closed, so you can still see what was new.
   useEffect(() => () => void mark.run({}), []) // eslint-disable-line react/exhaustive-deps

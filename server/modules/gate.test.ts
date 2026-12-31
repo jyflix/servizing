@@ -172,6 +172,22 @@ describe('parcels', () => {
     await guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'Dev' })
     expect(await meera.api.gate.parcels({})).toHaveLength(0)
   })
+  it('is written down once, though the flat’s answer stands on the phones at both gates', async () => {
+    const other = await w.person('guard', soc.id, { name: 'Balram' })
+    const [v] = await guard.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'delivery', company: 'Amazon' })
+    await meera.api.gate.decide({ visitId: v!.id, answer: 'leave_at_gate' })
+    expect((await other.api.gate.board()).waiting.map((x) => x.id)).toEqual([v!.id])
+    const parcel = { unitId: soc.units[0]!.id, visitId: v!.id, courier: 'Amazon' }
+    const both = await Promise.allSettled([guard.api.gate.keepParcel(parcel), other.api.gate.keepParcel(parcel)])
+    expect(both.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
+    expect(await message(other.api.gate.keepParcel(parcel))).toBe('This parcel has already been written down.')
+    expect(await meera.api.gate.parcels({})).toHaveLength(1)
+    expect((await other.api.gate.board()).waiting).toEqual([])
+    // It is about this flat and this delivery, or about none.
+    expect(await message(guard.api.gate.keepParcel({ ...parcel, unitId: soc.units[1]!.id }))).toBe('This parcel has already been written down.')
+    await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Amazon' })
+    expect(await meera.api.gate.parcels({})).toHaveLength(2)
+  })
   it('keeps the words of the app in English on record, whatever language the guard reads', async () => {
     const guardHi = await w.as(guard.token, undefined, 'hi')
     // Of no known company, so the form is filled with what the visit is called on this phone.

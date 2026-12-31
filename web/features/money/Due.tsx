@@ -22,7 +22,7 @@ export const allBeingChecked = (d: Pick<MyBillsData, 'toPayPaise' | 'checkingPai
  * The figure is the page: what to pay now, by when, and one button. When the office confirms a payment while this is open, the
  * figure runs down to zero and the stamp lands on it.
  */
-export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; news: Payment | null; onPay: () => void; onReceipt: (id: string) => void }) {
+export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; news: Payment | null; /** Nothing for a child, who sees the bill and does not pay it. */ onPay?: () => void; onReceipt: (id: string) => void }) {
   const { t } = useWords()
   const { date } = useDates()
   const calm = useCalm()
@@ -81,13 +81,13 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
       <AnimatePresence initial={false} mode="popLayout">
         {(mood === 'due' || mood === 'late') && (
           <motion.div key="pay" exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}>
-            <Button size="xl" full className="mt-5" onClick={onPay}>{d.checkingPaise > 0 ? t('Pay the rest', 'बाकी भुगतान करें') : t('Pay', 'भुगतान करें')}</Button>
+            {onPay ? <Button size="xl" full className="mt-5" onClick={onPay}>{d.checkingPaise > 0 ? t('Pay the rest', 'बाकी भुगतान करें') : t('Pay', 'भुगतान करें')}</Button> : <p className="mt-3 text-ink-2">{t('A grown-up at home pays this.', 'यह घर के बड़े देते हैं।')}</p>}
           </motion.div>
         )}
         {mood === 'clear' && last && (
           <motion.div key="clear" initial={news ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.calm, delay: calm ? 0 : 1.5 }} className="mt-4 flex flex-wrap gap-2.5">
             <Button tone="line" onClick={() => onReceipt((news ?? last).id)}>{t('See the receipt', 'रसीद देखें')}</Button>
-            <Button tone="ghost" onClick={onPay}>{t('Pay in advance', 'एडवांस में दें')}</Button>
+            {onPay && <Button tone="ghost" onClick={onPay}>{t('Pay in advance', 'एडवांस में दें')}</Button>}
           </motion.div>
         )}
       </AnimatePresence>

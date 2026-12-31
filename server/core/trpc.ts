@@ -94,6 +94,11 @@ export interface InSociety extends SignedIn {
 function mustBeConfirmed(me: Me): void {
   if (me.role === 'resident' && !me.unitIds.length) throw forbid(...UNCONFIRMED)
 }
+/** A child with an account sees the flat. Whatever binds the family or costs money is for a grown-up. */
+const FOR_GROWN_UPS: Pair = ['A grown-up in the flat has to do this.', 'यह घर के किसी बड़े को करना है।']
+export function mustBeGrown(me: Me): void {
+  if (me.child) throw forbid(...FOR_GROWN_UPS)
+}
 const NOT_HERE: Pair = ['You no longer have access to this society.', 'इस सोसाइटी में अब आपका अकाउंट चालू नहीं है।']
 const noSociety = () => refuse('Choose a society first.', 'पहले सोसाइटी चुनें।')
 
@@ -105,7 +110,7 @@ export const allow = (...permissions: Permission[]) =>
   signedIn.use(({ ctx, next }) => {
     const { me, member, society } = ctx
     if (!me || !member) throw forbid(...NOT_HERE)
-    if (!permissions.some((p) => me.can(p))) throw me.child && permissions.includes('gate.approve') ? forbid('A grown-up in the flat has to do this.', 'यह घर के किसी बड़े को करना है।') : notAllowed()
+    if (!permissions.some((p) => me.can(p))) throw me.child && permissions.includes('gate.approve') ? forbid(...FOR_GROWN_UPS) : notAllowed()
     if (!permissions.includes('sos.raise')) mustBeConfirmed(me)
     if (!society) throw noSociety()
     return next({ ctx: { ...ctx, member, society, me: { ...me, societyId: society.id } } })

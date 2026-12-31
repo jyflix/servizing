@@ -106,6 +106,8 @@ interface ActOptions<I, O> {
   /** Leave errors to the caller, for forms that show them in place. */
   quiet?: boolean
   feel?: 'yes' | 'light' | 'none'
+  /** Sent by the page and not by a tap. Nobody waits for it, so nobody is told that it takes long. */
+  byItself?: boolean
 }
 
 /**
@@ -129,7 +131,7 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
     going.current.add(tap)
     let rest = 0
     let waiting: number | undefined
-    const tell = setTimeout(() => (waiting = toast(sayHere('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।'), { ms: 60_000 })), LATE)
+    const tell = extra.byItself ? undefined : setTimeout(() => (waiting = toast(sayHere('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।'), { ms: 60_000 })), LATE)
     try {
       const out = await m.mutateAsync(input)
       rest = 350

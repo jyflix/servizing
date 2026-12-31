@@ -48,7 +48,7 @@ function Pages() {
   const { list } = useRinging()
   const { search } = useLocation()
   const tickets = useQuery(api.tickets.mine.queryOptions({}))
-  const toConfirm = tickets.data?.items.filter((t) => t.status === 'resolved' && saysIfFixed(t, me.homes)).length ?? 0
+  const toConfirm = tickets.data?.items.filter((t) => t.status === 'resolved' && saysIfFixed(t, me.homes, me.child)).length ?? 0
   const nav: NavItem[] = [
     { to: '/resident', icon: House, label: 'Home', labelHi: 'होम', end: true },
     { to: '/resident/gate', icon: IdentificationCard, label: 'Gate', labelHi: 'गेट', badge: list.length },

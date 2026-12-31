@@ -108,8 +108,8 @@ function MineList() {
 }
 
 function useSays() {
-  const { homes } = useMe()
-  return (x: Mine): boolean => saysIfFixed(x, homes)
+  const { homes, child } = useMe()
+  return (x: Mine): boolean => saysIfFixed(x, homes, child)
 }
 
 /** Finished with, one way or another. */

@@ -30,7 +30,7 @@ export function NoticeReader({ id, bar = true }: { id: string; bar?: boolean }) 
   const { t } = useWords()
   const here = useHere()
   const q = useNotice(id)
-  const read = useAct(api.community.readNotice.mutationOptions(), { touch: ['community'], quiet: true, feel: 'none' })
+  const read = useAct(api.community.readNotice.mutationOptions(), { touch: ['community'], quiet: true, feel: 'none', byItself: true })
   const told = useRef('')
   const fresh = q.data?.id === id && !q.isPlaceholderData && q.data.mine && !q.data.readAt
   useEffect(() => {

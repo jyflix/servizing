@@ -42,11 +42,6 @@ if (__DEMO_BUILD__ && !session.framed) {
     ),
   )
 } else {
-  try {
-    sessionStorage.removeItem('reloaded')
-  } catch {
-    /* private mode */
-  }
   sameAgain()
   root.render(
     <StrictMode>

@@ -35,13 +35,13 @@ export function GatePage() {
   return useLived().length ? <MyGate /> : <TheirGate />
 }
 
-/** For an owner who has let the flat. Its gate rings the tenants, so there is nobody to invite and nothing to set here. */
+/** For an owner who does not live there. Its gate rings whoever does, if anybody does, so there is nobody to invite and nothing to set here. */
 function TheirGate() {
   const { t } = useWords()
   return (
     <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
-      <Empty icon={Key} title={t('The gate rings your tenants', 'गेट की घंटी किरायेदार को जाती है')} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
-        {t('You have let this flat, so its visitors, passes and parcels are with your tenants. Its bills, notices and votes still come to you.', 'आपका यह फ्लैट किराये पर है, इसलिए मेहमान, पास और पार्सल किरायेदार के पास हैं। बिल, सूचनाएं और वोट आपको ही मिलते रहेंगे।')}
+      <Empty icon={Key} title={t('The gate rings whoever lives in the flat', 'गेट की घंटी फ्लैट में रहने वालों को जाती है')} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
+        {t('You do not live here yourself, so its visitors, passes and parcels are not shown to you. Its bills, notices and votes still come to you.', 'आप खुद यहां नहीं रहते, इसलिए मेहमान, पास और पार्सल आपको नहीं दिखते। बिल, सूचनाएं और वोट आपको ही मिलते रहेंगे।')}
       </Empty>
     </Page>
   )
@@ -60,7 +60,7 @@ function MyGate() {
   const api = useApi()
   const parcels = useQuery(api.gate.parcels.queryOptions({ status: 'all' }))
   const passes = useQuery(api.gate.passes.queryOptions())
-  const { list, open } = useRinging()
+  const { list, ready, open } = useRinging()
   const held = parcels.data?.filter((p) => p.status === 'held').length ?? 0
 
   // A tapped notification lands here with the visit in the address: bring its question straight up. Once it has been answered, or
@@ -100,7 +100,7 @@ function MyGate() {
             { value: 'parcels', label: t('Parcels', 'पार्सल'), count: held },
           ]}
         />
-        {tab === 'visitors' && <Visitors asked={rings ? null : asked} onSeen={() => setAsked(null)} />}
+        {tab === 'visitors' && <Visitors asked={ready && !rings ? asked : null} onSeen={() => setAsked(null)} />}
         {tab === 'passes' && <Await query={passes} empty={<Empty icon={Ticket} title={t('No passes yet', 'अभी कोई पास नहीं')}>{t('Invite someone and they walk straight in with a six-digit code.', 'किसी को बुलाएं, वे छह अंकों के कोड से सीधे अंदर आ जाएंगे।')}</Empty>}>{(d) => <Passes list={d} />}</Await>}
         {tab === 'parcels' && <Await query={parcels} empty={<Empty icon={Package} title={t('No parcels', 'कोई पार्सल नहीं')}>{t('Anything the guard keeps for you shows here with its collection code.', 'गार्ड जो पार्सल रखेगा वह यहां कोड के साथ दिखेगा।')}</Empty>}>{(d) => <Parcels list={d} />}</Await>}
       </div>
@@ -119,13 +119,14 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
   const client = useApiClient()
   const many = useLived().length > 1
   const { t, day, time } = useWords()
-  const [picked, setPicked] = useState<Visit | null>(null)
+  // Its number and not a copy, which would go on saying what was true when it was opened.
+  const [picked, setPicked] = useState<string | null>(null)
   const { query: q, items, more, loadMore, loadingMore } = usePages('gate', 'history', {}, (before) => client.gate.history.query({ before }), (v) => v.createdAt)
   const days = [...new Set(items.map((v) => istDay(v.createdAt)))]
   const found = asked ? items.find((v) => v.id === asked) : undefined
   useEffect(() => {
     if (!found) return
-    setPicked(found)
+    setPicked(found.id)
     onSeen()
   }, [found]) // eslint-disable-line react/exhaustive-deps
   return (
@@ -140,13 +141,13 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
                   .map((v) => {
                     const s = visitWords[v.status]
                     const face = kindFace[v.kind]
-                    return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={<>{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</>} sub={<><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v)} />
+                    return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={<>{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</>} sub={<><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v.id)} />
                   })}
               </Rows>
             </Section>
           ))}
           {more && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>{t('Show older', 'और पुराने')}</Button>}
-          <VisitSheet visit={picked} onClose={() => setPicked(null)} />
+          <VisitSheet visit={items.find((v) => v.id === picked) ?? null} onClose={() => setPicked(null)} />
         </div>
       )}
     </Await>
