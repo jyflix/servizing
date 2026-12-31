@@ -28,6 +28,13 @@ export async function setUp(): Promise<void> {
   w.events.length = 0
 }
 
+/** Owns A-101 but has let it to Meera, so belongs to the flat without living there. */
+export const landlord = async (): Promise<Person> => {
+  const who = await w.person('resident', soc.id, { name: 'Suresh Rao', unitIds: [soc.units[0]!.id] })
+  await w.db.update(schema.residents).set({ livesHere: false }).where(eq(schema.residents.userId, who.userId))
+  return who
+}
+
 export const raise = (over: Partial<Raise> = {}, who = meera) => who.api.tickets.raise({ category: 'plumbing', sub: 'leak', unitId: soc.units[0]!.id, ...over })
 /** A shared-area complaint has a place and no flat. */
 export const raiseCommon = (over: Partial<Raise> = {}, who = meera) => who.api.tickets.raise({ category: 'lift', sub: 'noise', place: 'Tower A lobby', ...over })

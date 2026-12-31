@@ -19,7 +19,7 @@ export const selectPayments = (db: Db) =>
   db
     .select({
       id: payments.id, unitId: payments.unitId, unit: units.label, amountPaise: payments.amountPaise, method: payments.method, reference: payments.reference, status: payments.status, receiptNo: payments.receiptNo,
-      paidOn: payments.paidOn, note: payments.note, claimedBy: claimant.name, decidedBy: decider.name, decidedAt: payments.decidedAt, createdAt: payments.createdAt,
+      paidOn: payments.paidOn, note: payments.note, claimedBy: claimant.name, decidedBy: decider.name, decidedAt: payments.decidedAt, createdAt: payments.createdAt, photoId: payments.photoId,
     })
     .from(payments)
     .innerJoin(units, eq(units.id, payments.unitId))
@@ -133,8 +133,9 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     overduePaise: sumOf(owing, (b) => (b.daysLate > 0 ? b.outstandingPaise : 0)),
     /** The part of the outstanding that is interest. */
     latePaise: sumOf(owing, (b) => b.lateOwedPaise),
-    dueOn: owing[0]?.dueOn ?? null,
-    daysLate: owing[0]?.daysLate ?? 0,
+    /** The oldest unpaid bill's last day, or null when nothing is owed. */
+    dueOn: owing.length ? owing[0]!.dueOn : null,
+    daysLate: owing.length ? owing[0]!.daysLate : 0,
     advancePaise: advance.get(unitId) ?? 0,
     checkingPaise: sumOf(claims, (c) => c.amountPaise),
     toPayPaise,

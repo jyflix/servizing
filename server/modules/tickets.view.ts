@@ -8,14 +8,14 @@ import { isOpen, statusShort, TICKET_FLOW, ticketActions, type TicketAction, typ
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
-const { tickets, ticketEvents, ticketPhotos, ticketFollowers, units, users, assets, stockItems, stockMoves, charges } = schema
+const { tickets, ticketEvents, ticketPhotos, ticketFollowers, units, users, residents, assets, stockItems, stockMoves, charges } = schema
 const worker = alias(users, 'worker')
 const raiser = alias(users, 'raiser')
 
 export const REMIND_EVERY = 4 * HOUR
 const EVENTS_SHOWN = 200
 
-/** The promised time in SQL: the deadline plus whatever the job spent on hold. */
+/** The promised time in SQL: the deadline, moved by as much as holds have moved it. */
 export const dueAt = sql`(${tickets.resolveBy} + ${tickets.heldMs} * interval '1 millisecond')`
 
 /** What lists, boards and phones all show about a complaint. */
@@ -51,6 +51,9 @@ const PRIVATE = ['security.wrong_parking', 'security.guard', 'security.noise', '
 /** Everyone in the society may read this one and say "me too". */
 export const isShared = sql<boolean>`(${isNull(tickets.unitId)} and ${notInArray(sql`${tickets.category} || '.' || ${tickets.sub}`, PRIVATE)})`
 
+/** Whoever raised it belongs to the flat. Only a query that joins other tables may use this: alone, the column names would not say whose they are. */
+export const raisedFromFlat = sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.userId} = ${tickets.raisedBy} and ${residents.status} = 'active')`
+
 /** A complaint with everything the rules look at. Only ever returned through `ticketDetail`: it holds the closing code. */
 export async function findTicket(ctx: InSociety, id: string) {
   const { me, society } = ctx
@@ -61,6 +64,7 @@ export async function findTicket(ctx: InSociety, id: string) {
       closeCode: tickets.closeCode, closedWithCode: tickets.closedWithCode, asset: { id: assets.id, name: assets.name, code: assets.code },
       handsOn: sql<boolean>`exists (select 1 from ${ticketEvents} where ${ticketEvents.ticketId} = ${tickets.id} and ${ticketEvents.actorId} = ${me.userId} and ${ticketEvents.kind} in ('started', 'resolved'))`,
       shared: isShared,
+      raisedFromFlat,
     })
     .from(tickets)
     .innerJoin(raiser, eq(raiser.id, tickets.raisedBy))
@@ -69,17 +73,16 @@ export async function findTicket(ctx: InSociety, id: string) {
     .leftJoin(assets, eq(assets.id, tickets.assetId))
     .where(and(eq(tickets.id, id), eq(tickets.societyId, society.id)))
   if (!t) throw notFound('complaint')
-  const mine = me.can('ticket.viewAll') || me.can('ticket.work') || t.raisedBy === me.userId || isMyFlat(ctx, t)
-  if (!mine && !(t.shared && isApproved(ctx))) throw notFound('complaint')
+  if (!t.shared && !me.can('ticket.viewAll') && !me.can('ticket.work') && t.raisedBy !== me.userId && !isMyFlat(ctx, t)) throw notFound('complaint')
   return t
 }
 export type Ticket = Awaited<ReturnType<typeof findTicket>>
 
-/** A resident whose flat the office has not approved yet is still a stranger. */
-export const isApproved = (ctx: InSociety): boolean => ctx.me.role !== 'resident' || ctx.me.unitIds.length > 0
-const isMyFlat = (ctx: InSociety, t: { unitId: string | null }): boolean => t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
+/** An owner who has let the flat still belongs to it: they pay its bills, so they may look on. */
+export const isMyFlat = (ctx: InSociety, t: { unitId: string | null }): boolean => t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
+const livesThere = (ctx: InSociety, t: { unitId: string | null }): boolean => ctx.me.lives.some((home) => home.unitId === t.unitId)
 /** The person the work was for. Office staff who typed in a phone call are not, so they never confirm or rate in the resident's name. */
-export const isServed = (ctx: InSociety, t: Ticket): boolean => isMyFlat(ctx, t) || (t.raisedBy === ctx.me.userId && (t.unitId === null || ctx.me.role === 'resident'))
+export const isServed = (ctx: InSociety, t: Ticket): boolean => livesThere(ctx, t) || (t.raisedBy === ctx.me.userId && (t.unitId === null || ctx.me.role === 'resident'))
 /** They did this job, or said it was done. */
 export const didTheWork = (ctx: InSociety, t: Ticket): boolean => t.assigneeId === ctx.me.userId || t.handsOn
 
@@ -89,7 +92,7 @@ export function actorsOf(ctx: InSociety, t: Ticket): TicketActor[] {
   const actors: TicketActor[] = []
   if (t.assigneeId === me.userId && me.can('ticket.work')) actors.push('worker')
   if (me.can('ticket.triage')) actors.push('desk')
-  if (t.raisedBy === me.userId || isMyFlat(ctx, t)) actors.push('owner')
+  if (t.raisedBy === me.userId || livesThere(ctx, t)) actors.push('owner')
   return actors
 }
 
@@ -133,11 +136,11 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const { db, me, society, platform } = ctx
   const now = platform.now()
   const t = await findTicket(ctx, id)
-  const { closeCode, raisedBy, raiser: raisedByName, shared, handsOn: _handsOn, assigneeId: _assigneeId, ...shown } = t
+  const { closeCode, raisedBy, raiser: raisedByName, shared, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, ...shown } = t
   const actors = actorsOf(ctx, t)
   const oversees = me.can('ticket.viewAll') || me.can('ticket.work')
   // Neighbours looking at a shared area learn what is being done about it, not who complained.
-  const insider = actors.length > 0 || oversees
+  const insider = actors.length > 0 || oversees || isMyFlat(ctx, t)
   // A rating is between the people served, whoever did the work and the office. Not for colleagues, not for neighbours.
   const seesRating = actors.length > 0 || me.can('ticket.viewAll')
   const mask = (phone: string) => (me.role === 'guard' ? maskPhone(phone) : phone)
@@ -192,7 +195,7 @@ export async function ticketDetail(ctx: InSociety, id: string) {
     raisedByMe: raisedBy === me.userId,
     contact: actors.length > 0 || me.role === 'hq' ? someone({ name: t.contact.name, phone: mask(t.contact.phone) }) : null,
     /** Read out to the crew when the work is really done. Only the flat ever sees it, never the person doing the job, and only while it still opens something. */
-    closeCode: isMyFlat(ctx, t) && isOpen(t.status) && !didTheWork(ctx, t) ? closeCode : null,
+    closeCode: isMyFlat(ctx, t) && actors.includes('owner') && isOpen(t.status) && !didTheWork(ctx, t) ? closeCode : null,
     you: { worker: actors.includes('worker'), desk: actors.includes('desk'), owner: actors.includes('owner') },
     can: allowedActions(ctx, t),
     canRate: canRate(ctx, t) && t.rating === null && (t.status === 'resolved' || t.status === 'closed'),

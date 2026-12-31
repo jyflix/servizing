@@ -35,7 +35,7 @@ describe('raising', () => {
     expect(await message(raise({}, guard))).toContain('For a flat, ask the helpdesk')
     expect(await raiseCommon({}, guard)).toMatchObject({ source: 'guard', unit: null, place: 'Tower A lobby' })
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
-    expect(await message(raiseCommon({}, newcomer))).toContain('has not approved your flat yet')
+    expect(await message(raiseCommon({}, newcomer))).toBe('The office has to confirm your flat first.')
     const accounts = await w.person('accountant', soc.id)
     expect(await message(raiseCommon({}, accounts))).toBe('Your role does not allow this.')
   })
@@ -115,11 +115,19 @@ describe('complaints that cannot wait', () => {
   it('find the night shift after midnight, but not someone who forgot to punch out', async () => {
     const vijay = await w.person('technician', soc.id, { name: 'Vijay', skills: ['plumber'] })
     w.clock = atTime('2026-12-31', '02:00')
+    await w.db.update(schema.memberships).set({ shift: 'C' }).where(eq(schema.memberships.id, raju.membershipId))
     await onDuty(raju, { day: '2026-12-30', inAt: atTime('2026-12-30', '22:00') })
     await onDuty(vijay, { day: '2026-12-30', inAt: atTime('2026-12-30', '09:00') })
     expect((await raise({ sub: 'burst' })).assignee?.name).toBe('Raju Kumar')
     const crew = await ramesh.api.tickets.candidates({ ticketId: (await raise()).id })
     expect(crew.map((c) => [c.name, c.here])).toEqual([['Raju Kumar', true], ['Vijay', false], ['Ramesh Yadav', false]])
+  })
+
+  it('find someone the supervisor marked present by hand, until their shift is over', async () => {
+    await onDuty(raju, { inAt: null })
+    expect((await raise({ sub: 'burst' })).assignee?.name).toBe('Raju Kumar')
+    w.clock = atTime('2026-12-30', '18:30')
+    expect((await raise({ sub: 'burst' })).assignee).toBeNull()
   })
 
   it('are raised the same way by the system, linked to their asset', async () => {
@@ -262,6 +270,31 @@ describe('doing the work', () => {
     const back = await act(ramesh, t.id, 'resume')
     expect(back).toMatchObject({ status: 'in_progress', heldAt: null, heldMs: 5 * HOUR, holdReason: '', holdUntil: null, visits: 1, dueAt: new Date(t.dueAt.getTime() + 5 * HOUR) })
     expect((await inbox(raju)).at(-1)).toMatchObject({ kind: 'ticket_resumed' })
+  })
+
+  it('gives back working time, not a free night', async () => {
+    // Due on 1 January at 10:30 am. Put on hold at 7 pm and taken up again at 9 the next morning: two working hours lost.
+    const t = await raise()
+    await start(t.id)
+    w.clock = atTime('2026-12-30', '19:00')
+    await act(raju, t.id, 'hold', { holdReason: 'resident' })
+    w.clock = atTime('2026-12-31', '09:00')
+    expect(await act(raju, t.id, 'resume')).toMatchObject({ heldMs: 2 * HOUR, dueAt: atTime('2027-01-01', '12:30') })
+  })
+
+  it('does not count a wait twice when two people take the job off hold', async () => {
+    const t = await raise()
+    await start(t.id)
+    await act(raju, t.id, 'hold', { holdReason: 'part' })
+    w.later(HOUR)
+    // Raju takes it up and has to stop again while Ramesh is still looking at the first hold.
+    meanwhile(async () => {
+      await act(raju, t.id, 'resume')
+      w.later(HOUR)
+      await act(raju, t.id, 'hold', { holdReason: 'vendor' })
+    })
+    expect(await message(act(ramesh, t.id, 'resume'))).toBe(TOO_LATE)
+    expect(await ramesh.api.tickets.get({ ticketId: t.id })).toMatchObject({ status: 'on_hold', heldMs: HOUR, holdReason: 'vendor' })
   })
 
   it('counts a wait of many weeks in full', async () => {

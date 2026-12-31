@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { authHeaders, session } from './session'
 
-export type PhotoKind = 'ticket' | 'visitor' | 'parcel' | 'helper' | 'avatar' | 'document' | 'bill' | 'patrol' | 'incident' | 'upkeep'
+export type PhotoKind = 'ticket' | 'visitor' | 'parcel' | 'helper' | 'avatar' | 'document' | 'bill' | 'payment' | 'patrol' | 'incident' | 'upkeep'
 
 /** Shrinks a phone photo from megabytes to about 150 KB before it leaves the phone. */
 export async function shrink(file: Blob, max = 1400): Promise<Blob> {

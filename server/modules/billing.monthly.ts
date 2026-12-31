@@ -176,7 +176,7 @@ export async function issueMonth(tx: Db, societyId: string, month: string, now: 
   })
   if (missing.length) {
     const numbers = await takeNumbers(tx, society, 'invoice', today, missing.length)
-    const about = { societyId, period: month, title: plan.title, issuedOn: plan.issuedOn, dueOn: plan.dueOn, createdBy: byUserId, createdAt: now }
+    const about = { societyId, period: month, title: plan.title, issuedOn: plan.issuedOn, dueOn: plan.dueOn, lateMonthlyPct: society.settings.billing.lateMonthlyPct, createdBy: byUserId, createdAt: now }
     for (const part of chunks(missing.map(({ bill }, i) => ({ ...bill, ...about, number: numbers[i]! })))) await tx.insert(invoices).values(part)
     for (const part of chunks(missing.flatMap((m) => m.chargeIds)))
       await tx

@@ -308,4 +308,8 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0004_omniscient_wallflower", statements: [
     "CREATE UNIQUE INDEX \"residents_one_each\" ON \"residents\" USING btree (\"unit_id\",\"user_id\") WHERE status <> 'moved_out';"
   ] },
+  { id: "0005_many_toad", statements: [
+    "ALTER TABLE \"invoices\" ADD COLUMN \"late_monthly_pct\" double precision;",
+    "ALTER TABLE \"payments\" ADD COLUMN \"photo_id\" text;"
+  ] },
 ]

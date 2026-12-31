@@ -208,7 +208,7 @@ export const files = pgTable(
     orgId: text().references(() => orgs.id),
     societyId: text().references(() => societies.id, { onDelete: 'cascade' }),
     ownerId: text().references(() => users.id, { onDelete: 'set null' }),
-    kind: text({ enum: ['ticket', 'visitor', 'parcel', 'helper', 'avatar', 'document', 'bill', 'patrol', 'incident', 'upkeep'] }).notNull(),
+    kind: text({ enum: ['ticket', 'visitor', 'parcel', 'helper', 'avatar', 'document', 'bill', 'payment', 'patrol', 'incident', 'upkeep'] }).notNull(),
     name: text().notNull().default(''),
     mime: text().notNull(),
     size: integer().notNull(),

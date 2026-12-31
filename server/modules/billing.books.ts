@@ -33,6 +33,8 @@ interface Billed {
   id: string
   dueOn: string
   totalPaise: Paise
+  /** The interest that applied when the bill went out. */
+  lateMonthlyPct?: number | null
 }
 /** Days during which the unpaid part of a bill did not change, and the interest they cost. */
 export interface Stretch {
@@ -57,7 +59,9 @@ export const sumOf = <T>(list: readonly T[], amount: (item: T) => number): numbe
 export const chunks = <T>(list: readonly T[], size = 500): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 
 /** Where a bill stands at the end of `day`. `applied` must be in the order it was paid. */
-export function standing(bill: Billed & { applied: readonly Omit<Money, 'paymentId'>[] }, day: string, monthlyPct: number) {
+export function standing(bill: Billed & { applied: readonly Omit<Money, 'paymentId'>[] }, day: string, currentPct: number) {
+  // Nobody pays more for being late than they were told when the bill came. If the society has become kinder since, that counts.
+  const monthlyPct = Math.min(bill.lateMonthlyPct ?? currentPct, currentPct)
   let unpaid = bill.totalPaise
   let latePaise = 0
   let lateOwedPaise = 0
@@ -81,7 +85,7 @@ export function standing(bill: Billed & { applied: readonly Omit<Money, 'payment
     toInterestPaise.push(toInterest)
   }
   runTo(day)
-  return { latePaise, lateOwedPaise, owedPaise: unpaid + lateOwedPaise, paidPaise: sumOf(bill.applied, (a) => a.amountPaise), stretches, toInterestPaise }
+  return { monthlyPct, latePaise, lateOwedPaise, owedPaise: unpaid + lateOwedPaise, paidPaise: sumOf(bill.applied, (a) => a.amountPaise), stretches, toInterestPaise }
 }
 
 /** Which money pays which bill, worked out afresh. Bills come oldest due first and money oldest paid first. */
@@ -124,7 +128,7 @@ export const selectBills = (db: Db) =>
   db
     .select({
       id: invoices.id, unitId: invoices.unitId, unit: units.label, number: invoices.number, title: invoices.title, period: invoices.period, issuedOn: invoices.issuedOn, dueOn: invoices.dueOn,
-      totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status,
+      totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
     })
     .from(invoices)
     .innerJoin(units, eq(units.id, invoices.unitId))

@@ -13,7 +13,7 @@ import { schema } from '../db/client'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
 import { createTicket, ownersOf, rankCrew, refreshScreens, whereOf } from './tickets.create'
 import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
-import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isApproved, isShared, itemColumns, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
+import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMyFlat, isShared, itemColumns, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
 
 export { raiseSystemTicket } from './tickets.create'
 export { ticketJobs } from './tickets.jobs'
@@ -40,22 +40,22 @@ async function after(ctx: InSociety, ticketId: string, change: Promise<void>) {
   return ticketDetail(ctx, ticketId)
 }
 
-/** Who the crew should call: the person named, or else someone who lives there. */
+/** Who the crew should call when nobody was named: the person raising it, unless it is about a flat somebody else lives in. */
 async function contactFor(ctx: InSociety, unitId: string | null) {
   const { me, user, db } = ctx
-  if (!unitId || me.role === 'resident') return { name: me.name, phone: user.phone }
+  if (!unitId || me.lives.some((home) => home.unitId === unitId)) return { name: me.name, phone: user.phone }
   const [home] = await db
     .select({ name: residents.name, phone: residents.phone, homePhone: units.homePhone })
     .from(units)
     .leftJoin(residents, and(eq(residents.unitId, units.id), eq(residents.status, 'active'), eq(residents.child, false)))
     .where(eq(units.id, unitId))
-    .orderBy(desc(residents.primary), asc(residents.createdAt))
+    .orderBy(desc(residents.livesHere), desc(residents.primary), asc(residents.createdAt))
     .limit(1)
   return { name: home?.name ?? '', phone: home?.phone || home?.homePhone || '' }
 }
 const sourceFor = (role: Role): TicketSource => (role === 'guard' ? 'guard' : role === 'technician' || role === 'supervisor' ? 'inspection' : 'app')
 
-const writesHere = (ctx: InSociety, t: Ticket) => actorsOf(ctx, t).length > 0 || ctx.me.can('ticket.viewAll') || ctx.me.can('ticket.work')
+const writesHere = (ctx: InSociety, t: Ticket) => actorsOf(ctx, t).length > 0 || ctx.me.can('ticket.viewAll') || ctx.me.can('ticket.work') || isMyFlat(ctx, t)
 const isOver = (t: Ticket) => t.status === 'closed' || t.status === 'cancelled'
 
 export const ticketsRouter = router({
@@ -75,7 +75,6 @@ export const ticketsRouter = router({
   /** What is wrong in the shared areas, so neighbours add "me too" instead of raising it again. */
   common: member.input(paged).query(async ({ ctx, input }) => {
     const { db, me, society } = ctx
-    if (!isApproved(ctx)) return { items: [], more: false }
     const rows = await db
       .select({
         ...itemColumns,
@@ -223,7 +222,6 @@ export const ticketsRouter = router({
       const category = CATEGORIES.find((c) => c.id === input.category)
       const sub = category?.subs.find((x) => x.id === input.sub)
       if (!category || !sub) throw refuse('Choose what the problem is.')
-      if (!isApproved(ctx)) throw forbid('The office has not approved your flat yet. Please call the helpdesk.')
       const forOthers = me.can('ticket.raiseForOthers')
       const [unit] = input.unitId ? await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id))) : []
       if (input.unitId && (!unit || (me.role === 'resident' && !me.unitIds.includes(unit.id)))) throw notFound('flat')
@@ -281,7 +279,7 @@ export const ticketsRouter = router({
     const fromOwner = actors.includes('owner') && !actors.includes('desk') && !actors.includes('worker')
     if (input.internal) await tell(ctx, t, { userIds: crew, roles: ['supervisor'] }, 'ticket_comment', params)
     else if (fromOwner) await tell(ctx, t, crew.length ? { userIds: crew } : office, 'ticket_comment', params)
-    else await tell(ctx, t, { ...ownersOf(t), userIds: [...(ownersOf(t).userIds ?? []), ...crew] }, 'ticket_comment', params)
+    else await tell(ctx, t, { ...ownersOf(t), userIds: [...ownersOf(t).userIds, ...crew] }, 'ticket_comment', params)
     refreshScreens(ctx, ctx.society, t, crew)
     return ticketDetail(ctx, t.id)
   }),

@@ -122,6 +122,8 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
     }
     case 'bill':
       return me.can('expense.view')
+    case 'payment':
+      return me.can('payment.record') || me.can('bill.view')
     case 'patrol':
     case 'incident':
       return me.can('patrol.review') || me.can('incident.report')

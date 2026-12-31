@@ -8,7 +8,7 @@ import { liveSocieties, type Job } from '../core/jobs'
 import { notify } from '../core/notify'
 import { schema } from '../db/client'
 import { linkTo, ownersOf, refreshScreens, whereOf } from './tickets.create'
-import { dueAt, itemColumns } from './tickets.view'
+import { dueAt, itemColumns, raisedFromFlat } from './tickets.view'
 
 const { tickets, ticketEvents, units, societies } = schema
 /** Open work whose clock is running. */
@@ -90,12 +90,18 @@ async function closeQuietOnes(s: Services, society: Society): Promise<void> {
   const { autoCloseHours, reopenDays } = society.settings.helpdesk
   if (!autoCloseHours) return
   const closed = await s.db.transaction(async (tx) => {
-    const done = await tx
+    const ids = await tx
       .update(tickets)
       .set({ status: 'closed', closedAt: now, updatedAt: now })
       .where(and(eq(tickets.societyId, society.id), eq(tickets.status, 'resolved'), lte(tickets.resolvedAt, new Date(now.getTime() - autoCloseHours * HOUR))))
-      .returning({ id: tickets.id, title: tickets.title, unitId: tickets.unitId, raisedBy: tickets.raisedBy })
-    if (done.length) await tx.insert(ticketEvents).values(done.map((t) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, kind: 'closed' as const, note: `Closed by itself after ${autoCloseHours} hours without an answer.`, data: { silence: true }, createdAt: now })))
+      .returning({ id: tickets.id })
+    if (!ids.length) return []
+    const done = await tx
+      .select({ id: tickets.id, title: tickets.title, unitId: tickets.unitId, raisedBy: tickets.raisedBy, raisedFromFlat })
+      .from(tickets)
+      .innerJoin(societies, eq(societies.id, tickets.societyId))
+      .where(inArray(tickets.id, ids.map((t) => t.id)))
+    await tx.insert(ticketEvents).values(done.map((t) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, kind: 'closed' as const, note: `Closed by itself after ${autoCloseHours} hours without an answer.`, data: { silence: true }, createdAt: now })))
     return done
   })
   for (const t of closed) await notify(s, { orgId: society.orgId, societyId: society.id, to: ownersOf(t), kind: 'ticket_closed', params: { title: t.title, how: 'silence', days: reopenDays }, link: linkTo(t.id), tag: `ticket-${t.id}`, topic: 'tickets' })

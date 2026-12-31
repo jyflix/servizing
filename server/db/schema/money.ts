@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core'
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core'
 import type { InvoiceLine } from '@shared/billing'
 import { at, createdAt, day, id } from './_shared'
 import { societies, units, users } from './people'
@@ -21,6 +21,8 @@ export const invoices = pgTable(
     gstPaise: integer().notNull().default(0),
     /** Interest added after the due date. Recomputed daily until paid. */
     latePaise: integer().notNull().default(0),
+    /** The interest that applied when this bill went out. A later rise does not reach back to it; a cut does. */
+    lateMonthlyPct: doublePrecision(),
     totalPaise: integer().notNull(),
     paidPaise: integer().notNull().default(0),
     status: text({ enum: ['due', 'part_paid', 'paid', 'void'] }).notNull().default('due'),
@@ -53,6 +55,8 @@ export const payments = pgTable(
     decidedBy: text().references(() => users.id, { onDelete: 'set null' }),
     decidedAt: at(),
     note: text().notNull().default(''),
+    /** A picture of the payment, from the resident who made it. */
+    photoId: text(),
     createdAt: createdAt(),
   },
   (t) => [index('payments_society').on(t.societyId, t.status, t.paidOn), index('payments_unit').on(t.unitId, t.paidOn)],

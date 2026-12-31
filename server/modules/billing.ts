@@ -16,7 +16,7 @@ import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, lockFlats
 import { chargeBasis, checkMonth, firstMonthFrom, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
 import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, letterhead, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
-const { allocations, auditLog, charges, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
+const { allocations, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
 const waiver = alias(users, 'waiver')
 const PAGE = 60
 
@@ -152,11 +152,13 @@ export const billingRouter = router({
     const billed = (await contacts(db, society.id, [row.unitId])).get(row.unitId)
 
     const until = bill.outstandingPaise > 0 ? today : (applied.at(-1)?.paidOn ?? row.dueOn)
-    const worked = standing({ ...row, applied }, until, lateMonthlyPct)
-    // When the society changes its interest after a bill was paid, the steps can no longer be worked out, only the sum.
+    // A paid bill was worked out at the interest of its time, which may since have been lowered.
+    const ways = [lateMonthlyPct, row.lateMonthlyPct ?? lateMonthlyPct].map((pct) => standing({ ...row, applied }, until, pct))
+    const worked = ways.find((w) => w.latePaise === bill.latePaise) ?? ways[0]!
+    // Without a match the steps can no longer be worked out, only the sum.
     const known = worked.latePaise === bill.latePaise
     const late = known
-      ? worked.stretches.map((s) => ({ ...s, basis: `${lateMonthlyPct}% a month on ${rupees(s.onPaise)} for ${plural(s.days, 'day')}` }))
+      ? worked.stretches.map((s) => ({ ...s, basis: `${worked.monthlyPct}% a month on ${rupees(s.onPaise)} for ${plural(s.days, 'day')}` }))
       : [{ from: addDays(row.dueOn, 1), to: until, days: daysBetween(row.dueOn, until), onPaise: row.totalPaise, amountPaise: bill.latePaise, basis: 'For paying after the due date' }]
     const [cancelled] =
       row.status === 'void'
@@ -186,7 +188,7 @@ export const billingRouter = router({
   }),
 
   /** "I have paid." It counts once the office has matched it with the bank. */
-  claim: allow('bill.own').input(z.object({ unitId: f.id.optional(), ...paying, paidOn: f.day })).mutation(async ({ ctx, input }) => {
+  claim: allow('bill.own').input(z.object({ unitId: f.id.optional(), ...paying, paidOn: f.day, photoId: f.id.nullable().default(null) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     limit(`claim:${me.userId}`, 20, 3600, 'That is a lot of payments in one hour. Please wait a while, or call the office.')
     const now = platform.now()
@@ -196,13 +198,17 @@ export const billingRouter = router({
     if (input.method === 'cash') throw refuse('Cash is recorded at the office when you pay it there. Ask for your receipt.')
     checkPastDay(input.paidOn, istDay(now))
     const reference = cleanReference(input.method, input.reference)
+    if (input.photoId) {
+      const [photo] = await db.select({ id: files.id }).from(files).where(and(eq(files.id, input.photoId), eq(files.ownerId, me.userId), eq(files.kind, 'payment')))
+      if (!photo) throw refuse('We could not find that picture. Please add it again.')
+    }
     const id = newId('pay')
     await db.transaction(async (tx) => {
       await refuseRepeat(tx, ctx, input.method, reference)
-      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'submitted', paidOn: input.paidOn, submittedBy: me.userId, createdAt: now })
+      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'submitted', paidOn: input.paidOn, submittedBy: me.userId, photoId: input.photoId, createdAt: now })
     })
     const { unit } = await findFlat(ctx, unitId)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['accountant', 'admin'] }, kind: 'payment_to_check', params: { amount: input.amountPaise, unit }, link: `/billing/payments?id=${id}`, data: { paymentId: id } })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['accountant', 'admin'] }, kind: 'payment_to_check', params: { amount: input.amountPaise, unit }, link: `/payments?id=${id}`, data: { paymentId: id } })
     tellFlat(ctx, unitId)
     return { paymentId: id }
   }),

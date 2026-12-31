@@ -250,6 +250,18 @@ describe('paying', () => {
     expect(await message(claim(5000, { paidOn: '2026-02-31' }))).toContain('Pick a date.')
   })
 
+  it('takes a picture of the payment, but only the payer\'s own', async () => {
+    const picture = async (ownerId: string) => {
+      const id = newId('fil')
+      await w.db.insert(schema.files).values({ id, orgId: w.orgId, societyId: soc.id, ownerId, kind: 'payment', mime: 'image/png', size: 1, bytes: new Uint8Array([1]) })
+      return id
+    }
+    expect(await message(claim(100, { photoId: await picture(arun.userId) }))).toContain('could not find that picture')
+    const photoId = await picture(meera.userId)
+    const { paymentId } = await claim(100, { photoId })
+    expect((await vikram.api.billing.payments({})).items.find((p) => p.id === paymentId)).toMatchObject({ photoId, status: 'submitted' })
+  })
+
   it('takes a reference once in the whole society', async () => {
     await claim(5000, { reference: '612233445566' })
     expect(await message(claim(5000, { reference: '6122-3344-5566' }))).toBe('You have already told us about this payment. We are checking it.')
@@ -410,9 +422,12 @@ describe('interest for paying late', () => {
     await cash(3030)
     expect(await billOf()).toMatchObject({ paidPaise: 5105_00, latePaise: 105_00, status: 'paid' })
     expect(await full()).toMatchObject({ latePaise: 105_00, late: steps.map((basis) => ({ basis })), payments: [{ amountPaise: 2075_00, toInterestPaise: 75_00 }, { amountPaise: 3030_00, toInterestPaise: 30_00 }] })
-    // Once the society changes its interest, a paid bill keeps its sum but not its steps.
+    // The society changes its interest later. A paid bill keeps its sum and the steps that led to it.
     await setBilling({ lateMonthlyPct: 1 })
-    expect(await full()).toMatchObject({ latePaise: 105_00, outstandingPaise: 0, late: [{ amountPaise: 105_00, basis: 'For paying after the due date' }], payments: [{ toInterestPaise: null }, { toInterestPaise: null }] })
+    expect(await full()).toMatchObject({ latePaise: 105_00, outstandingPaise: 0, late: steps.map((basis) => ({ basis })) })
+    // From before bills kept their own rate, only the sum is known.
+    await w.db.update(schema.invoices).set({ lateMonthlyPct: null }).where(eq(schema.invoices.id, (await billOf()).id))
+    expect(await full()).toMatchObject({ latePaise: 105_00, late: [{ amountPaise: 105_00, basis: 'For paying after the due date' }], payments: [{ toInterestPaise: null }, { toInterestPaise: null }] })
     await checkBooks()
   })
 
@@ -455,6 +470,17 @@ describe('interest for paying late', () => {
     // ₹2,025 for 20 days is ₹20.25, so ₹20; ₹1,000 clears that and leaves ₹1,045.
     expect(await account()).toMatchObject({ outstandingPaise: 1045_00 })
     expect(await billOf()).toMatchObject({ paidPaise: 4000_00, latePaise: 45_00 })
+    await checkBooks()
+  })
+
+  it('is never more than the bill said it would be', async () => {
+    await setBilling({ lateMonthlyPct: 1 })
+    const bill = await billOf()
+    await w.db.update(schema.invoices).set({ lateMonthlyPct: 1 }).where(eq(schema.invoices.id, bill.id))
+    await setBilling({ lateMonthlyPct: 1.5 })
+    w.later(40 * DAY) // 30 days late at 1%, not at the new 1.5%
+    expect((await account()).outstandingPaise).toBe(5050_00)
+    expect((await vikram.api.billing.invoice({ invoiceId: bill.id })).late.map((l) => l.basis)).toEqual(['1% a month on ₹5,000 for 30 days'])
     await checkBooks()
   })
 

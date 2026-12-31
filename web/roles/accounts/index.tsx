@@ -27,7 +27,7 @@ export default function Accounts() {
   const toCheck = useQuery(api.billing.overview.queryOptions()).data?.toCheck
   const nav: NavItem[] = [
     { to: '/accounts', icon: SquaresFour, label: 'Overview', end: true },
-    { to: '/accounts/payments', icon: CheckSquareOffset, label: 'Payments', badge: typeof toCheck === 'number' ? toCheck : undefined },
+    { to: '/accounts/payments', icon: CheckSquareOffset, label: 'Payments', badge: toCheck?.count },
     { to: '/accounts/bills', icon: Receipt, label: 'Bills' },
     { to: '/accounts/dues', icon: HandCoins, label: 'Dues' },
     { to: '/accounts/expenses', icon: Wallet, label: 'Spending' },

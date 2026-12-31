@@ -1,53 +1,64 @@
 import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm'
 import { categoryOf, SKILLS, subOf, type Skill } from '@shared/catalog'
+import { currentDuty, dutyState, type Duty, type DutyState, type Shift } from '@shared/duty'
 import { newId, numericCode } from '@shared/ids'
 import { plural } from '@shared/money'
 import { PERMISSIONS, type Role } from '@shared/roles'
 import type { SocietySettings } from '@shared/settings'
 import { deadlines } from '@shared/sla'
-import { addDays, HOUR, istDay } from '@shared/time'
+import { addDays, istDay } from '@shared/time'
 import { OPEN_STATUSES, type Priority, type TicketSource } from '@shared/tickets'
 import { nextNumber } from '../core/audit'
 import type { Services, Society } from '../core/context'
 import { notify, touch, type Audience } from '../core/notify'
 import { schema, type Db } from '../db/client'
 
-const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance } = schema
+const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance, roster } = schema
 
 /** Who can be given a job. */
 export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
 /** Every message about a complaint opens this address. The app puts the reader's own area in front of it. */
 export const linkTo = (ticketId: string): string => `/complaints/${ticketId}`
-/** Whose complaint it is: everyone in the flat, or whoever reported a shared area. */
-export const ownersOf = (t: { unitId: string | null; raisedBy: string }): Audience => (t.unitId ? { unitIds: [t.unitId] } : { userIds: [t.raisedBy] })
+/**
+ * Whose complaint it is: whoever reported a shared area, or else the people living in the flat. An owner who has let the
+ * flat only hears about the ones they raised themselves.
+ */
+export const ownersOf = (t: { unitId: string | null; raisedBy: string; raisedFromFlat: boolean }): { userIds: string[] } & Audience =>
+  t.unitId ? { unitIds: [t.unitId], livingThere: true, userIds: t.raisedFromFlat ? [t.raisedBy] : [] } : { userIds: [t.raisedBy] }
 export const whereOf = (t: { unit: string | null; place: string }): string => [t.unit, t.place].filter(Boolean).join(', ') || 'Common area'
 
-/** The night shift punches in before midnight, so for ten hours yesterday's attendance still counts. */
-const SHIFT_HOURS = 10
+const ON_DUTY: Record<DutyState, string> = { on_duty: 'here now', expected: 'shift not started', missing: 'not in yet', finished: 'gone for the day', leave: 'on leave today', absent: 'absent today', week_off: 'day off today' }
 
 /**
  * Everyone who could take a job of this category, best first: the right trade and here now, then the fewest open jobs.
- * `fits` marks the ones the system may choose by itself.
+ * `fits` marks the ones the system may choose by itself. Who is here follows the same rule as the team page.
  */
 export async function rankCrew(db: Db, societyId: string, category: string, now: Date) {
   const wanted = categoryOf(category).skill
   const today = istDay(now)
+  const yesterday = addDays(today, -1)
   const people = await db
-    .select({ userId: users.id, name: users.name, phone: users.phone, photoId: users.photoId, role: memberships.role, title: memberships.title, skills: memberships.skills })
+    .select({ userId: users.id, name: users.name, phone: users.phone, photoId: users.photoId, role: memberships.role, title: memberships.title, skills: memberships.skills, shift: memberships.shift })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.societyId, societyId), eq(memberships.status, 'active'), inArray(memberships.role, WORKERS)))
     .orderBy(asc(users.name), asc(users.id))
-  const marks = await db
-    .select({ userId: attendance.userId, day: attendance.day, inAt: attendance.inAt, outAt: attendance.outAt, status: attendance.status })
+  const book = await db
+    .select({ userId: attendance.userId, day: attendance.day, status: attendance.status, inAt: attendance.inAt, outAt: attendance.outAt })
     .from(attendance)
-    .where(and(eq(attendance.societyId, societyId), inArray(attendance.day, [today, addDays(today, -1)])))
+    .where(and(eq(attendance.societyId, societyId), inArray(attendance.day, [yesterday, today])))
+  const plan = await db.select({ userId: roster.userId, day: roster.day, shift: roster.shift }).from(roster).where(and(eq(roster.societyId, societyId), inArray(roster.day, [yesterday, today])))
   const load = await db
     .select({ userId: tickets.assigneeId, n: count() })
     .from(tickets)
     .where(and(eq(tickets.societyId, societyId), inArray(tickets.status, [...OPEN_STATUSES]), isNotNull(tickets.assigneeId)))
     .groupBy(tickets.assigneeId)
 
+  const dutyOn = (p: { userId: string; shift: Shift }, day: string): Duty => {
+    const planned = plan.find((r) => r.userId === p.userId && r.day === day)
+    const written = book.find((a) => a.userId === p.userId && a.day === day)
+    return { day, shift: planned?.shift ?? p.shift, usual: p.shift, rostered: Boolean(planned), status: written?.status ?? null, inAt: written?.inAt ?? null, outAt: written?.outAt ?? null }
+  }
   // Someone who is both supervisor and technician here is still one person.
   const crew = new Map<string, (typeof people)[number]>()
   for (const p of people) {
@@ -55,15 +66,16 @@ export async function rankCrew(db: Db, societyId: string, category: string, now:
     crew.set(p.userId, seen ? { ...seen, skills: [...seen.skills, ...p.skills] } : p)
   }
   return [...crew.values()]
-    .map((p) => {
-      const mine = marks.filter((m) => m.userId === p.userId)
-      const here = mine.some((m) => m.inAt && !m.outAt && (m.day === today || now.getTime() - m.inAt.getTime() < SHIFT_HOURS * HOUR))
+    .map(({ shift, ...p }) => {
+      const on = { userId: p.userId, shift }
+      const duty = dutyState(currentDuty(now, dutyOn(on, yesterday), dutyOn(on, today)), now)
+      const here = duty === 'on_duty'
       const match = p.skills.includes(wanted) ? ('exact' as const) : p.skills.includes('multi_skill') ? ('multi' as const) : ('none' as const)
       const openJobs = load.find((l) => l.userId === p.userId)?.n ?? 0
       const trade = SKILLS[p.skills[0] as Skill]?.en
       const words = [
         match === 'exact' ? SKILLS[wanted].en : match === 'multi' ? SKILLS.multi_skill.en : trade ? `${trade} by trade` : 'No trade recorded',
-        here ? 'here now' : awayWords(mine.find((m) => m.day === today)),
+        ON_DUTY[duty],
         openJobs ? plural(openJobs, 'open job') : 'no open jobs',
       ]
       return { ...p, match, here, openJobs, fits: here && match !== 'none', reason: words.join(', ') }
@@ -73,8 +85,6 @@ export async function rankCrew(db: Db, societyId: string, category: string, now:
 type Candidate = Awaited<ReturnType<typeof rankCrew>>[number]
 
 const rank = (c: { match: string; here: boolean }) => (c.match === 'none' ? 2 : 0) + (c.here ? 0 : 1)
-const awayWords = (m?: { status: string; outAt: Date | null }) =>
-  m?.status === 'leave' ? 'on leave today' : m?.status === 'week_off' ? 'day off today' : m?.outAt ? 'gone for the day' : 'not in yet'
 
 export interface NewTicket {
   society: Society
@@ -142,7 +152,7 @@ async function announce(services: Services, t: NewTicket, made: { id: string; nu
   const office: Role[] = emergency ? ['supervisor', 'helpdesk', 'admin'] : ['supervisor', 'helpdesk']
   const onDuty = emergency ? made.crew.filter((c) => c.fits && c !== best).map((c) => c.userId) : []
   await notify(services, { ...base, to: { roles: office, userIds: onDuty, except: nobody ? undefined : t.raisedBy }, kind: nobody ? 'ticket_nobody' : 'ticket_new', params })
-  const owners = ownersOf({ unitId: t.unit?.id ?? null, raisedBy: t.raisedBy })
+  const owners = ownersOf({ unitId: t.unit?.id ?? null, raisedBy: t.raisedBy, raisedFromFlat: t.role === 'resident' })
   if (best) {
     await notify(services, { ...base, topic: undefined, to: { userIds: [best.userId] }, kind: 'ticket_assigned', params })
     await notify(services, { ...base, to: owners, kind: 'ticket_owner', params: { title: t.title, name: best.name } })

@@ -5,6 +5,7 @@ import { HOLD_REASONS } from '@shared/catalog'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
 import type { MessageKind, MessageParams } from '@shared/messages'
+import { heldAfterResume } from '@shared/sla'
 import { DAY, fmtDayName, fmtTime } from '@shared/time'
 import { isOpen, TICKET_FLOW, type Priority, type TicketAction, type TicketStatus } from '@shared/tickets'
 import { audit } from '../core/audit'
@@ -21,6 +22,8 @@ type EventKind = (typeof ticketEvents.$inferSelect)['kind']
 export type PhotoStage = (typeof ticketPhotos.$inferSelect)['stage']
 
 const CODE_TRIES = 5
+/** What the `heldMs` column can hold, a little under 25 days. */
+const MAX_HELD = 2_147_483_647
 /** How each step reads in the complaint's story. */
 const STORY: Record<TicketAction, EventKind> = { assign: 'assigned', accept: 'accepted', decline: 'declined', travel: 'on_the_way', start: 'started', hold: 'held', resume: 'resumed', resolve: 'resolved', close: 'closed', reopen: 'reopened', cancel: 'cancelled' }
 /** What a photo sent along with a step shows. Anything else is a photo from before the work. */
@@ -79,6 +82,15 @@ interface Move extends Step {
   photos?: { ids: string[]; stage: PhotoStage }
 }
 
+const stamp = (at: Date) => sql`${at.toISOString()}::timestamptz`
+/** Still as this person saw it: with the same crew member, just as urgent, and neither paused nor taken up again since. */
+const unchanged = (ctx: InSociety, t: Ticket) =>
+  and(
+    eq(tickets.id, t.id), eq(tickets.societyId, ctx.society.id), eq(tickets.priority, t.priority),
+    t.assigneeId ? eq(tickets.assigneeId, t.assigneeId) : isNull(tickets.assigneeId),
+    t.heldAt ? sql`date_trunc('milliseconds', ${tickets.heldAt}) = ${stamp(t.heldAt)}` : isNull(tickets.heldAt),
+  )
+
 /**
  * Moves a complaint one step, but only if nobody moved it or gave it away first. The database decides the race, and the
  * step is saved together with its place in the story.
@@ -89,7 +101,7 @@ async function move(ctx: InSociety, t: Ticket, m: Move): Promise<void> {
     const [moved] = await tx
       .update(tickets)
       .set({ ...m.set, status: m.closes ? 'closed' : m.to, updatedAt: now })
-      .where(and(eq(tickets.id, t.id), eq(tickets.societyId, ctx.society.id), inArray(tickets.status, [...TICKET_FLOW[m.action].from]), t.assigneeId ? eq(tickets.assigneeId, t.assigneeId) : isNull(tickets.assigneeId)))
+      .where(and(unchanged(ctx, t), inArray(tickets.status, [...TICKET_FLOW[m.action].from])))
       .returning({ id: tickets.id })
     if (!moved) throw conflict('Someone else has just changed this complaint. Please look again.')
     await addEvent(ctx, tx, t.id, STORY[m.action], { note: m.note, data: m.data })
@@ -99,17 +111,12 @@ async function move(ctx: InSociety, t: Ticket, m: Move): Promise<void> {
   })
 }
 
-const stamp = (at: Date) => sql`${at.toISOString()}::timestamptz`
-/** The clock runs again: the time the job stood still is added to what the crew are allowed. */
-function offHold(now: Date) {
-  const held = sql`(${tickets.heldMs} + coalesce(extract(epoch from ${stamp(now)} - ${tickets.heldAt}) * 1000, 0))`
-  return {
-    heldAt: null,
-    holdReason: '',
-    heldMs: sql`least(${held}, 2147483647)::int`,
-    // The column tops out at 24 days. A longer wait moves the deadline itself, so nobody is called late for it.
-    resolveBy: sql`${tickets.resolveBy} + greatest(${held} - 2147483647, 0) * interval '1 millisecond'`,
-  }
+/** The clock runs again, with the working time that was left when it stopped. */
+function offHold(t: Ticket, now: Date) {
+  if (!t.heldAt) return {}
+  const heldMs = heldAfterResume({ ...t, heldAt: t.heldAt }, now)
+  // What the column cannot hold moves the deadline itself, so nobody is called late for a very long wait.
+  return { heldAt: null, holdReason: '', heldMs: Math.min(heldMs, MAX_HELD), resolveBy: new Date(t.resolveBy.getTime() + Math.max(0, heldMs - MAX_HELD)) }
 }
 
 /** A right code is the resident's word that the work is done. Guessing is cut off quickly and leaves a trace. */
@@ -154,7 +161,7 @@ async function prepare(ctx: InSociety, t: Ticket, input: ActInput): Promise<Step
       return { set: { ...responded, heldAt: now, holdReason: input.holdReason }, data: { reason: input.holdReason, until: input.until?.toISOString() ?? null } }
     case 'resume':
       // Work that went on hold before anyone started it starts here.
-      return { set: { ...offHold(now), ...began, visits: sql`${tickets.visits} + case when ${tickets.startedAt} is null then 1 else 0 end` } }
+      return { set: { ...offHold(t, now), ...began, visits: sql`${tickets.visits} + case when ${tickets.startedAt} is null then 1 else 0 end` } }
     case 'resolve':
       if (!input.note) throw refuse('Write what you did, so the resident knows.')
       if (!input.photoIds.length && !(await hasAfterPhoto(ctx, t))) throw refuse('Add a photo of the finished work.')
@@ -199,7 +206,7 @@ async function tellAbout(ctx: InSociety, t: Ticket, input: ActInput): Promise<vo
     case 'hold': {
       const day = input.until && fmtDayName(input.until, platform.now()).replace(/^To/, 'to')
       const reason = `${HOLD_REASONS.find((r) => r.id === input.holdReason)!.en}${input.until ? ` until ${day}, ${fmtTime(input.until)}` : ''}.`
-      return void (await tell(ctx, t, { ...owners, userIds: [...(owners.userIds ?? []), ...crew] }, 'ticket_held', { title: t.title, reason }))
+      return void (await tell(ctx, t, { ...owners, userIds: [...owners.userIds, ...crew] }, 'ticket_held', { title: t.title, reason }))
     }
     case 'resume':
       return void (await tell(ctx, t, { userIds: crew }, 'ticket_resumed', job, work(t)))
@@ -246,7 +253,7 @@ export async function assign(ctx: InSociety, input: { ticketId: string; userId: 
     .limit(1)
   if (!person) throw notFound('crew member')
   if (person.id === t.assigneeId) throw conflict(`${person.name} already has this job.`)
-  await move(ctx, t, { action: 'assign', to, note: input.note, set: { ...offHold(platform.now()), assigneeId: person.id }, data: { to: person.name, toUserId: person.id } })
+  await move(ctx, t, { action: 'assign', to, note: input.note, set: { ...offHold(t, platform.now()), assigneeId: person.id }, data: { to: person.name, toUserId: person.id } })
   const job = { number: t.number, title: t.title, where: whereOf(t) }
   await tell(ctx, t, { userIds: [person.id] }, 'ticket_assigned', job, work(t))
   await tell(ctx, t, ownersOf(t), 'ticket_owner', { title: t.title, name: person.name })
@@ -269,7 +276,7 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
       .update(tickets)
       // A gentler promise that is not late yet starts the ladder again from where it now belongs.
       .set({ priority, ...times, escalation: Math.min(t.escalation, lateLevel({ ...t, ...times }, now)), updatedAt: now })
-      .where(and(eq(tickets.id, t.id), eq(tickets.priority, t.priority), eq(tickets.status, t.status)))
+      .where(and(unchanged(ctx, t), eq(tickets.status, t.status)))
       .returning({ id: tickets.id })
     if (!changed) throw conflict('Someone else has just changed this complaint. Please look again.')
     await addEvent(ctx, tx, t.id, 'priority', { note, data: { from: t.priority, to: priority } })

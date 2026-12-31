@@ -5,7 +5,8 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { atTime, DAY, HOUR, MINUTE } from '@shared/time'
 import { schema } from '../db/client'
 import { message } from '../test/harness'
-import { act, finish, give, inbox, kinds, meanwhile, meera, photo, priya, raise, raiseCommon, raju, ramesh, refusesAll, setUp, soc, start, TOO_LATE, w, type Person } from './tickets.testkit'
+import { ticketJobs } from './tickets'
+import { act, finish, give, inbox, kinds, landlord, meanwhile, meera, photo, priya, raise, raiseCommon, raju, ramesh, refusesAll, setUp, soc, start, TOO_LATE, w, type Person } from './tickets.testkit'
 
 beforeEach(setUp)
 
@@ -229,16 +230,49 @@ describe('who sees what', () => {
     expect(seen).toMatchObject({ owner: { name: 'Raju', phone: raju.phone }, raisedBy: null, contact: null, can: [], canFollow: true, charges: [] })
     expect(JSON.stringify(seen)).not.toContain('Meera')
     expect(JSON.stringify(seen)).not.toContain(meera.phone)
-    const about = await raiseCommon({ category: 'security', sub: 'guard', place: 'Main gate' })
-    expect(await message(arun.api.tickets.get({ ticketId: about.id }))).toBe('We could not find that complaint.')
+    for (const [category, sub] of [['security', 'guard'], ['security', 'noise'], ['security', 'wrong_parking'], ['other', 'billing'], ['other', 'app']] as const) {
+      const personal = await raiseCommon({ category, sub, place: 'Main gate' })
+      expect(await message(arun.api.tickets.get({ ticketId: personal.id })), sub).toBe('We could not find that complaint.')
+    }
     const guard = await w.person('guard', soc.id)
     expect((await guard.api.tickets.common({})).items.map((x) => x.id)).toEqual([t.id])
     // Guards never see a whole phone number.
     expect((await guard.api.tickets.get({ ticketId: t.id })).owner?.phone).toMatch(/^\d{2}x{6}\d{2}$/)
     expect((await guard.api.tickets.common({})).items[0]!.assignee?.phone).toMatch(/^\d{2}x{6}\d{2}$/)
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id], status: 'pending' })
-    expect((await newcomer.api.tickets.common({})).items).toEqual([])
-    expect(await message(newcomer.api.tickets.get({ ticketId: t.id }))).toBe('We could not find that complaint.')
+    await refusesAll('The office has to confirm your flat first.', [
+      () => newcomer.api.tickets.common({}),
+      () => newcomer.api.tickets.get({ ticketId: t.id }),
+      () => newcomer.api.tickets.follow({ ticketId: t.id }),
+    ])
+  })
+
+  it('leaves a complaint to the people living there, and lets the owner who pays for it look on', async () => {
+    const owner = await landlord()
+    const t = await raise()
+    await start(t.id)
+    await raju.api.tickets.addLabour({ ticketId: t.id })
+    const seen = await owner.api.tickets.get({ ticketId: t.id })
+    expect(seen).toMatchObject({ closeCode: null, can: [], canRate: false, canRemind: false, you: { owner: false }, raisedBy: 'Meera Rao', contact: null })
+    expect(seen.charges).toHaveLength(1)
+    expect((await owner.api.tickets.mine({})).items).toHaveLength(1)
+    await refusesAll('Only the resident or the office can do that.', [() => act(owner, t.id, 'cancel'), () => act(owner, t.id, 'close'), () => act(owner, t.id, 'reopen')])
+    expect(await kinds(owner)).toEqual([])
+    await owner.api.tickets.comment({ ticketId: t.id, note: 'Please fit a brass one' })
+    for (const who of [meera, raju]) expect((await inbox(who)).at(-1)?.body).toBe('Please fit a brass one')
+  })
+
+  it('counts the owner in when they raised it themselves, and sends the crew to whoever lives there', async () => {
+    const owner = await landlord()
+    const t = await raise({}, owner)
+    expect(t).toMatchObject({ you: { owner: true }, contact: { name: 'Meera Rao', phone: meera.phone } })
+    expect(t.closeCode).toMatch(/^\d{4}$/)
+    expect((await meera.api.tickets.get({ ticketId: t.id })).closeCode).toBe(t.closeCode)
+    await finish(t.id)
+    for (const who of [owner, meera]) expect((await kinds(who)).at(-1)).toBe('ticket_resolved')
+    w.later(3 * DAY)
+    await ticketJobs[1]!.run(w.services)
+    for (const who of [owner, meera]) expect((await kinds(who)).at(-1)).toBe('ticket_closed')
   })
 
   it('keeps a rating between the resident, the person rated and the office', async () => {
