@@ -170,6 +170,22 @@
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     text-size-adjust: 100%;
+    /* What takes the focus, or is jumped to, stays clear of the title above it and of the tabs and buttons below. */
+    scroll-padding: calc(4.5rem + var(--strip, 0px)) 0 calc(var(--tabbar) + 0.75rem);
+  }
+  html:has([data-action-bar]) {
+    scroll-padding-bottom: calc(var(--tabbar) + 6.5rem);
+  }
+  html:has([data-action-bar='tall']) {
+    scroll-padding-bottom: calc(var(--tabbar) + 12rem);
+  }
+  @media (min-width: 56.25rem) {
+    html {
+      scroll-padding-bottom: 1rem;
+    }
+    html:has([data-action-bar='wide']) {
+      scroll-padding-bottom: 6.5rem;
+    }
   }
   /* A comfortable size for older eyes, chosen in the profile. Everything is in rem, so all of it grows. */
   html[data-large='1'] {

@@ -78,7 +78,7 @@ export function WeekStrip({ week, today, children }: { week: DayBook[]; today: s
           const Icon = shiftFace[x.shift].icon
           const Mark = x.status ? statusIcon[x.status] : undefined
           return (
-            <button key={x.day} type="button" aria-pressed={x.day === picked} aria-label={`${date(x.day)}: ${shiftLong(x.shift)}`} onClick={() => setPicked(x.day === picked ? null : x.day)} className={cx('flex min-w-0 flex-col items-center rounded-2xl px-0.5 pb-1.5 pt-1.5 transition-transform duration-100 active:scale-95', x.day === picked && 'bg-slab')}>
+            <button key={x.day} type="button" aria-pressed={x.day === picked} aria-label={`${date(x.day)}: ${away ? t('Leave', 'छुट्टी') : shiftLong(x.shift)}${away || x.shift === 'OFF' ? '' : `, ${startsAt(x.shift)}`}`} onClick={() => setPicked(x.day === picked ? null : x.day)} className={cx('flex min-w-0 flex-col items-center rounded-2xl px-0.5 pb-1.5 pt-1.5 transition-transform duration-100 active:scale-95', x.day === picked && 'bg-slab')}>
               <span className={cx('t-small', x.day === today ? 'font-[720] text-enamel-text' : 'text-ink-3')}>{lang === 'hi' ? date(x.day).split(',')[0] : fmtWeekday(x.day, false)}</span>
               <span className={cx('text-lg font-[720] leading-tight t-num', past && 'text-ink-2')}>{Number(x.day.slice(8))}</span>
               <span className={cx('mt-1.5 grid h-[3.6rem] w-full place-items-center content-center gap-0.5 rounded-xl', x.day === today && 'outline-[2.5px] outline-offset-2 outline-enamel-text')} style={away ? { background: 'var(--slab)', color: 'var(--ink-3)' } : patchStyle(x.shift, past ? 'past' : !x.rostered)}>

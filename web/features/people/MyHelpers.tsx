@@ -88,6 +88,7 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
   const blocked = h.status === 'blocked'
   const { came, without, from } = countDays(month, h.days)
   const days = new Map(h.days.map((x) => [x.day, x]))
+  const sofar = !came ? t('No entry this month', 'इस महीने एंट्री नहीं') : without ? t(`No entry on ${without}`, `${without} दिन एंट्री नहीं`) : t('Every day so far', 'अब तक हर दिन')
   return (
     <article className="relative overflow-hidden rounded-card bg-card shadow-[inset_0_0_0_1px_var(--line)]">
       <div className="flex items-start gap-3.5 p-4 pb-3.5">
@@ -101,12 +102,12 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
       </div>
       {blocked && <p className="mx-4 mb-3.5 flex items-start gap-2 rounded-control bg-stop-soft p-3 t-label text-stop-text"><Prohibit size={18} weight="bold" className="mt-0.5 shrink-0" aria-hidden />{t('The office has stopped them at the gate. Ask the helpdesk why.', 'ऑफिस ने इन्हें गेट पर रोका है। कारण हेल्पडेस्क से पूछें।')}</p>}
       {/* It reaches up over the name and the face, because that is where people tap. The phone stays above it. */}
-      <button type="button" onClick={onOpen} aria-label={t(`${h.name}: days, rating and more`, `${h.name}: दिन, रेटिंग और बाकी`)} className="relative block w-full border-t border-line text-left transition-colors duration-100 before:absolute before:inset-x-0 before:bottom-full before:h-60 before:content-[''] hover:bg-slab/40 active:bg-slab">
+      <button type="button" onClick={onOpen} aria-label={[`${h.name}: ${came} ${t(came === 1 ? 'day came' : 'days came', 'दिन आए')}`, sofar, usualWords(h.usualAt, t), t('Days, rating and more', 'दिन, रेटिंग और बाकी')].filter(Boolean).join('. ')} className="relative block w-full border-t border-line text-left transition-colors duration-100 before:absolute before:inset-x-0 before:bottom-full before:h-60 before:content-[''] hover:bg-slab/40 active:bg-slab">
         <span className="flex items-center gap-4 px-4 pb-3.5 pt-3.5">
         <span className="min-w-0 flex-1">
           <span className="block text-[clamp(2.75rem,15vw,3.75rem)] t-figure t-num">{came}</span>
           <span className="mt-1.5 block font-[600] leading-snug">{t(came === 1 ? 'day came' : 'days came', 'दिन आए')}</span>
-          <span className="mt-1 block t-small text-ink-3">{!came ? t('No entry this month', 'इस महीने एंट्री नहीं') : without ? t(`No entry on ${without}`, `${without} दिन एंट्री नहीं`) : t('Every day so far', 'अब तक हर दिन')}</span>
+          <span className="mt-1 block t-small text-ink-3">{sofar}</span>
           {from && <span className="block t-small text-ink-3">{t('First came', 'पहली बार')} {dated(fmtDate(from), t)}</span>}
         </span>
         <span className="block w-[clamp(8.5rem,42vw,10.25rem)] shrink-0" aria-label={dated(fmtMonth(month), t)}>

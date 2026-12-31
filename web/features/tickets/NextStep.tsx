@@ -80,7 +80,7 @@ export function NextStep({ ticket: x, onParts, onLeave, docked = true }: { ticke
   return (
     <>
       {shows && (
-        <section aria-label={t('Next step', 'अगला कदम')} className={cx(docked ? 'sticky bottom-[var(--tabbar)] z-10 -mx-4 rounded-t-[1.75rem] bg-card px-5 pb-4 pt-5 shadow-[0_-10px_30px_-12px_rgb(0_0_0/0.28),inset_0_1px_0_var(--line)] min-[900px]:static min-[900px]:mx-0 min-[900px]:rounded-card min-[900px]:shadow-[inset_0_0_0_1px_var(--line)]' : 'card p-5')}>
+        <section data-action-bar={docked ? 'tall' : undefined} aria-label={t('Next step', 'अगला कदम')} className={cx(docked ? 'sticky bottom-[var(--tabbar)] z-10 -mx-4 rounded-t-[1.75rem] bg-card px-5 pb-4 pt-5 shadow-[0_-10px_30px_-12px_rgb(0_0_0/0.28),inset_0_1px_0_var(--line)] min-[900px]:static min-[900px]:mx-0 min-[900px]:rounded-card min-[900px]:shadow-[inset_0_0_0_1px_var(--line)]' : 'card p-5')}>
           {waiting || body}
         </section>
       )}

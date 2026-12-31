@@ -149,7 +149,7 @@ function Board() {
               <>
                 {by === 'day' ? <RosterByDay week={w} d={d} brush={brush} gate={gate} flagged={flagged} day={w.days.some((x) => x.day === day) ? day : w.from} onDay={setDay} /> : <RosterByPerson week={w} d={d} brush={brush} gate={gate} flagged={flagged} person={person} onPerson={setPerson} />}
                 {!over && (
-                  <div className="sticky bottom-[var(--tabbar)] z-10 -mx-4 space-y-2 bg-gradient-to-t from-paper from-80% to-transparent px-4 pb-2.5 pt-5">
+                  <div data-action-bar className="sticky bottom-[var(--tabbar)] z-10 -mx-4 space-y-2 bg-gradient-to-t from-paper from-80% to-transparent px-4 pb-2.5 pt-5">
                     {bar}
                     <div className="rounded-[1.35rem] bg-card p-2 shadow-lift"><Palette compact brush={brush} onBrush={setBrush} /></div>
                   </div>

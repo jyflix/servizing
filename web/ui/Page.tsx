@@ -43,6 +43,6 @@ export function BackButton({ to, className }: { to: string; className?: string }
 /** Stays at the bottom of a phone screen above the tabs, and in the flow on wide ones. */
 export function ActionBar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx('sticky bottom-[var(--tabbar)] z-10 -mx-4 bg-gradient-to-t from-paper from-70% to-transparent px-4 pb-3 pt-6 min-[900px]:static min-[900px]:mx-0 min-[900px]:bg-none min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2', className)}>{children}</div>
+    <div data-action-bar className={cx('sticky bottom-[var(--tabbar)] z-10 -mx-4 bg-gradient-to-t from-paper from-70% to-transparent px-4 pb-3 pt-6 min-[900px]:static min-[900px]:mx-0 min-[900px]:bg-none min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2', className)}>{children}</div>
   )
 }

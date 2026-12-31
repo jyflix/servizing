@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from 'react'
 import { now } from './clock'
 
 const tickers = new Map<number, { listeners: Set<() => void>; timer: ReturnType<typeof setInterval>; now: number }>()
@@ -66,6 +66,16 @@ export function useSettled<T>(value: T, ms = 250): T {
     return () => clearTimeout(t)
   }, [value, ms])
   return settled
+}
+
+/**
+ * For a button that has to be held or pulled. A screen reader, a voice ("tap SOS") or a switch can do neither: all they have is a click,
+ * and no finger or mouse has been near the button just before it. That click does it at once.
+ */
+export function useAssistedClick(run: () => void) {
+  const touched = useRef(-Infinity)
+  const note = (e: PointerEvent) => void (touched.current = e.timeStamp)
+  return { onPointerDownCapture: note, onPointerUpCapture: note, onClick: (e: MouseEvent) => void (e.timeStamp - touched.current > 700 && run()) }
 }
 
 /** State remembered on this device. Falls back to memory when storage is blocked. */

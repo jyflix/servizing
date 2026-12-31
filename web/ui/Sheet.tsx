@@ -25,7 +25,7 @@ export interface SheetProps {
   width?: number
   /** Something that must be answered: no swipe, no tap outside. */
   firm?: boolean
-  /** For a form that starts from what is saved each time: once something has been typed, a tap beside it no longer throws that away. */
+  /** For a form that starts from what is saved each time: once something has been typed, a tap beside it or a swipe no longer throws that away. */
   careful?: boolean
 }
 
@@ -95,7 +95,7 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0.04, bottom: 1 }}
           onDragEnd={(_, info) => {
-            if (info.offset.y > 140 || info.velocity.y > 550) onClose()
+            if (info.offset.y > 140 || info.velocity.y > 550) beside()
           }}
           style={wide ? { width: width ?? (side ? 520 : 500) } : undefined}
           className={cx(

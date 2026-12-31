@@ -86,7 +86,7 @@ export function VehicleRow({ vehicle: v, onEdit }: { vehicle: VehicleLine; onEdi
   return (
     <li>
       {onEdit ? (
-        <button type="button" onClick={onEdit} aria-label={t(`Change ${v.number ? fmtVehicle(v.number) : 'the cycle'}`, `${v.number ? fmtVehicle(v.number) : 'साइकिल'} बदलें`)} className={cx(line, 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab')}>
+        <button type="button" onClick={onEdit} aria-label={`${t(`Change ${v.number ? fmtVehicle(v.number) : 'the cycle'}`, `${v.number ? fmtVehicle(v.number) : 'साइकिल'} बदलें`)}. ${vehicleLine(v, t)}${v.electric ? `. ${t('Electric', 'इलेक्ट्रिक')}` : ''}`} className={cx(line, 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab')}>
           {inner}
           <PencilSimple size={17} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
         </button>

@@ -221,6 +221,10 @@ export function Lines({ labels, lines, height = 200, format = String, fullLabels
   const x = useCallback((i: number) => gutter + ((width - gutter - 12) * i) / Math.max(1, labels.length - 1), [gutter, width, labels.length])
   const y = (v: number) => 8 + plot - ((v - lo) / (top - lo || 1)) * plot
   const every = Math.ceil(labels.length / Math.max(1, Math.floor((width - gutter) / 48)))
+  // The first label begins at its point and the last one ends there, so these two reach further towards their neighbours.
+  const long = Math.max(0, ...labels.map((l) => l.length)) * 6.4
+  const end = labels.length - 1
+  const named = (i: number) => i % every === 0 && (i === 0 || x(i) - (i === end ? long : long / 2) > x(0) + long + 5) && (i === end || end % every !== 0 || x(i) + long / 2 < x(end) - long - 5)
   const find = (clientX: number, box: DOMRect) => setAt(Math.min(labels.length - 1, Math.max(0, Math.round(((clientX - box.left - gutter) / Math.max(1, width - gutter - 12)) * (labels.length - 1)))))
   const path = (values: (number | null)[]) => values.reduce((d, v, i) => (v === null ? d : `${d}${d && values[i - 1] !== null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`), '')
   return (
@@ -259,8 +263,8 @@ export function Lines({ labels, lines, height = 200, format = String, fullLabels
             )
           })}
           {labels.map((l, i) =>
-            i % every === 0 ? (
-              <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'} className="fill-ink-3 text-[0.75rem]">
+            named(i) ? (
+              <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : i === end ? 'end' : 'middle'} className="fill-ink-3 text-[0.75rem]">
                 {l}
               </text>
             ) : null,

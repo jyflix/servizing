@@ -159,7 +159,7 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
         }
         onOpen(next.flat)
       }}
-      className={cx('absolute left-0 top-0 rounded-[1.1rem] outline-none focus-visible:outline-3 focus-visible:-outline-offset-6 focus-visible:outline-white', now && !touch && 'cursor-pointer')}
+      className={cx('absolute left-0 top-0 rounded-[1.1rem] focus-visible:outline-3 focus-visible:-outline-offset-6 focus-visible:outline-white', now && !touch && 'cursor-pointer')}
       style={{ width, height }}
     >
       <Buildings spots={spots} width={width} height={height} light={light} tree={tree} seed={n} floors={Boolean(floors)} />

@@ -174,7 +174,7 @@ function Booker({ place: a }: { place: Place }) {
             {times}
             <Rules rules={a.rules} />
           </div>
-          <div className="sticky bottom-[var(--tabbar)] z-10 px-3">{booking}</div>
+          <div data-action-bar className="sticky bottom-[var(--tabbar)] z-10 px-3">{booking}</div>
         </div>
       )}
       <TornTicket torn={torn} onDone={() => go(`${here}/bookings`, 'pop', { replace: true, state: { fresh: torn?.visit.first.id } })} />

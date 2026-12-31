@@ -107,7 +107,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
           {!mayDecide ? (
             <p className="mt-6 t-label text-ink-3">Accounts and the society admin confirm payments.</p>
           ) : saying ? (
-            <div ref={reasons} className="mt-6 scroll-mb-[calc(var(--tabbar)+0.75rem)] min-[1000px]:scroll-mb-4">
+            <div ref={reasons} className="mt-6 scroll-mb-4">
               <p className="mb-2 font-[640]">What should {c.unit} be told?</p>
               <ul className="space-y-1.5">
                 {USUAL.map((r, i) => (

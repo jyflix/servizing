@@ -64,7 +64,7 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: (sent: b
     },
   })
   return (
-    <section ref={box} className="card scroll-mb-[calc(var(--tabbar)+0.75rem)] scroll-mt-20 p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>
+    <section ref={box} className="card scroll-my-3 p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>
       <div className="flex items-center gap-3">
         {x.assignee && <Avatar name={x.assignee.name} size={44} />}
         <h2 className="min-w-0 !text-[1.4375rem] t-title [overflow-wrap:anywhere]">{who ? t(`How did ${who} do?`, `${who} का काम कैसा रहा?`) : t('How was the work?', 'काम कैसा रहा?')}</h2>
@@ -120,7 +120,7 @@ export function Rated({ ticket: x, fresh }: { ticket: Detail; fresh?: boolean })
   const sent = x.events.findLast((e) => e.kind === 'rated')?.data?.thanks as Thanks | null | undefined
   const card = sent ? thanksFace[sent] : null
   return (
-    <div ref={box} className="card flex min-h-24 scroll-mb-24 scroll-mt-20 overflow-hidden">
+    <div ref={box} className="card flex min-h-24 scroll-my-4 overflow-hidden">
       <div className="min-w-0 flex-1 self-center py-4 pl-5 pr-4">
         <Stars value={x.rating} label={t(`${x.rating} of 5 stars`, `5 में से ${x.rating} स्टार`)} />
         <p className="mt-1.5 t-label text-ink-2 [overflow-wrap:anywhere]">{x.ratingNote || t(starWords[x.rating - 1]!.en, starWords[x.rating - 1]!.hi)}</p>

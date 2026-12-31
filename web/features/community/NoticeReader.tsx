@@ -143,7 +143,7 @@ function Rsvp({ notice: n }: { notice: Full }) {
     )
   }
   return (
-    <section ref={box} className="mt-6 scroll-mb-[calc(var(--tabbar)+1rem)] border-t border-line pt-5" aria-label={t('Are you coming?', 'क्या आप आ रहे हैं?')}>
+    <section ref={box} className="mt-6 scroll-mb-4 border-t border-line pt-5" aria-label={t('Are you coming?', 'क्या आप आ रहे हैं?')}>
       <h3 className="t-heading">{t('Are you coming?', 'क्या आप आ रहे हैं?')}</h3>
       <div role="radiogroup" aria-label={t('Your answer', 'आपका जवाब')} className="mt-3 grid grid-cols-2 gap-2.5">
         {choice('yes', t('Coming', 'आ रहे हैं'))}

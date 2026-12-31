@@ -145,7 +145,7 @@ function OneMark({ m, days, label, loose }: { m: Mark; days: string[]; label: st
   // Hundreds of finished checks are not hundreds of stops for the Tab key. What still has to be done is.
   const stop = m.kind === 'overdue' || m.kind === 'today' || m.kind === 'due' || m.wrong
   return (
-    <Link to={`${base}/upkeep/${m.work.id}`} viewTransition onClick={() => goto('push')} tabIndex={stop ? undefined : -1} aria-label={label.join(', ')} className={cx('group absolute inset-y-0 grid place-items-center outline-none hover:z-10 focus-visible:z-10', loose && 'before:absolute before:-inset-x-2.5 before:inset-y-0')} style={style}>
+    <Link to={`${base}/upkeep/${m.work.id}`} viewTransition onClick={() => goto('push')} tabIndex={stop ? undefined : -1} aria-label={label.join(', ')} className={cx('group absolute inset-y-0 grid place-items-center hover:z-10 focus-visible:z-10', loose && 'before:absolute before:-inset-x-2.5 before:inset-y-0')} style={style}>
       {face}
       {tip}
     </Link>

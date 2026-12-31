@@ -253,7 +253,7 @@ export function AccountButton({ full }: { full?: boolean }) {
   const info = roleInfo[me.active.role]
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={t('Your account', 'आपका अकाउंट')} className={cx('flex min-w-0 items-center gap-2.5 rounded-2xl text-left transition-transform active:scale-95', full && 'flex-1 p-2 hover:bg-slab/60')}>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`${t('Your account', 'आपका अकाउंट')}: ${me.user.name}`} className={cx('flex min-w-0 items-center gap-2.5 rounded-2xl text-left transition-transform active:scale-95', full && 'flex-1 p-2 hover:bg-slab/60')}>
         <Avatar name={me.user.name || '?'} photoId={me.user.photoId} size={full ? 36 : 44} />
         {full && (
           <span className="min-w-0">

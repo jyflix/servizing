@@ -8,7 +8,7 @@ import { useMe, useSociety } from '@/app/me'
 import { useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow } from '@/lib/hooks'
+import { useAssistedClick, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { refresh } from '@/lib/refresh'
 import { sound } from '@/lib/sound'
@@ -100,6 +100,7 @@ function HoldButton({ onDone }: { onDone: () => void }) {
     run.current?.stop()
     if (p.get() < 1) animate(p, 0, spring.calm)
   }
+  const assisted = useAssistedClick(onDone)
   return (
     // As large as fits: on a short phone, or with large letters, the numbers to call below it must stay in sight.
     <div className="my-4 flex w-full flex-col items-center overflow-x-clip [--dial:min(17.5rem,74vw,max(9.5rem,calc(100dvh-28.4rem)))]">
@@ -112,6 +113,7 @@ function HoldButton({ onDone }: { onDone: () => void }) {
         <motion.button
           type="button"
           style={{ scale }}
+          {...assisted}
           onPointerDown={press}
           onPointerUp={release}
           onPointerCancel={release}
@@ -119,7 +121,7 @@ function HoldButton({ onDone }: { onDone: () => void }) {
           onContextMenu={(e) => e.preventDefault()}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && (e.preventDefault(), press())}
           onKeyUp={release}
-          aria-label={t('Press and hold to call for help', 'मदद बुलाने के लिए दबाकर रखें')}
+          aria-label={t('SOS: press and hold to call for help', 'SOS: मदद बुलाने के लिए दबाकर रखें')}
           className="relative grid size-[80%] touch-none select-none place-items-center rounded-full bg-white text-[#a92414] shadow-[inset_0_-10px_0_rgb(0_0_0/0.12),0_18px_50px_-12px_rgb(0_0_0/0.6)]"
         >
           <span className="text-[calc(var(--dial)*0.257)] font-[840] leading-none [font-stretch:112%]">SOS</span>

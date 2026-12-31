@@ -170,7 +170,7 @@ function Import({ flats }: { flats: FlatLine[] }) {
             }}
             onDrop={(i) => setRows((list) => list.filter((_, n) => n !== i))}
           />
-          <div className="sticky bottom-[var(--tabbar)] z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-paper/95 px-4 py-3 md:-mx-6 md:px-6 min-[900px]:bottom-0">
+          <div data-action-bar="wide" className="sticky bottom-[var(--tabbar)] z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-paper/95 px-4 py-3 md:-mx-6 md:px-6 min-[900px]:bottom-0">
             <p className="min-w-0 flex-1 basis-56 font-[600]" aria-live="polite">
               {ready ? `${plural(ready, 'row is', 'rows are')} ready` : 'No row is ready yet'}
               {wrong > 0 && <span className="text-bay-text">{`, ${count(wrong)} ${wrong === 1 ? 'needs' : 'need'} a look`}</span>}

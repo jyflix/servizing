@@ -3,7 +3,7 @@ import { animate, motion, PresenceContext, useMotionValue, useTransform } from '
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useCalm } from '@/lib/hooks'
+import { useAssistedClick, useCalm } from '@/lib/hooks'
 import { sound } from '@/lib/sound'
 import { easeOut, spring } from '@/motion/tokens'
 import { Spinner } from './Button'
@@ -111,6 +111,7 @@ export function Slide({ children, done, onDone, tone = 'go', busy, disabled }: {
     } else setState('done')
   }
   const working = state === 'working' || busy
+  const assisted = useAssistedClick(() => void finish())
   return (
     <div ref={track} className={cx('relative h-16 select-none overflow-hidden rounded-[1.25rem] bg-slab', disabled && 'opacity-50')}>
       <motion.div className={cx('absolute inset-y-0 left-0 rounded-[1.25rem]', bg)} style={{ width: fill }} />
@@ -127,6 +128,7 @@ export function Slide({ children, done, onDone, tone = 'go', busy, disabled }: {
         dragElastic={0}
         dragMomentum={false}
         style={{ x }}
+        {...assisted}
         onDragStart={() => clearTimeout(hold.current)}
         onDragEnd={(_, i) => (x.get() > max * 0.72 || (i.velocity.x > 700 && x.get() > max * 0.35) ? void finish() : animate(x, 0, spring.calm))}
         onPointerDown={() => {
