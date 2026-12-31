@@ -1,13 +1,13 @@
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { DAY } from '@shared/time'
-import { schema } from '../db/client'
+import { schema, type Db } from '../db/client'
 import { SESSION_COOKIE, SESSION_DAYS, type Ctx } from './context'
 
 export { newId }
 
 /** Starts a session in the hat the person used last, and sets the cookie. Returns the bearer token for non-browser clients. */
-export async function startSession(ctx: Ctx, userId: string, membershipId?: string): Promise<string> {
+export async function startSession(ctx: Ctx, userId: string, membershipId?: string, viaLink = false): Promise<string> {
   const { db, platform } = ctx
   const now = platform.now()
   let chosen = membershipId ?? null
@@ -25,6 +25,7 @@ export async function startSession(ctx: Ctx, userId: string, membershipId?: stri
     id: await sha256(token),
     userId,
     membershipId: chosen,
+    viaLink,
     userAgent: ctx.userAgent,
     createdAt: now,
     lastSeenAt: now,
@@ -32,6 +33,20 @@ export async function startSession(ctx: Ctx, userId: string, membershipId?: stri
   })
   ctx.resHeaders.append('set-cookie', cookie(token, SESSION_DAYS * 86_400, platform.secureCookies))
   return token
+}
+
+/**
+ * Whether this person has another role that is active. Somebody else has held a joining link before it reaches its owner, so a
+ * link must never lead into a role other than the one it was made for.
+ */
+export async function hasOtherRole(db: Db, userId: string, membershipId: string | null): Promise<boolean> {
+  const { memberships } = schema
+  const [other] = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), eq(memberships.status, 'active'), membershipId ? ne(memberships.id, membershipId) : undefined))
+    .limit(1)
+  return Boolean(other)
 }
 
 export function endCookie(ctx: Ctx): void {

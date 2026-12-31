@@ -37,6 +37,8 @@ export interface Ctx {
   ip: string
   userAgent: string
   sessionId: string | null
+  /** Signed in with a joining link and not yet with a code or PIN, so this session stays in the one role the link was for. */
+  viaLink: boolean
   user: User | null
   member: Membership | null
   society: Society | null
@@ -65,6 +67,7 @@ export async function createContext(services: Services, req: Request, resHeaders
     ip,
     userAgent: (req.headers.get('user-agent') ?? '').slice(0, 200),
     sessionId: null,
+    viaLink: false,
     user: null,
     member: null,
     society: null,
@@ -84,6 +87,7 @@ export async function createContext(services: Services, req: Request, resHeaders
   if (!found || found.session.expiresAt < now) return ctx
 
   ctx.sessionId = sessionId
+  ctx.viaLink = found.session.viaLink
   ctx.user = found.user
   // Touch the session at most every ten minutes: enough for "last seen", cheap enough for every request.
   if (now.getTime() - found.session.lastSeenAt.getTime() > 600_000) {

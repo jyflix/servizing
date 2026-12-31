@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
-import { fmtSpan, isRealDay } from '@shared/duty'
+import { fmtSpan } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken } from '@shared/ids'
 import { rupees } from '@shared/money'
@@ -22,7 +22,7 @@ const decider = alias(users, 'decider')
 
 /** Everyone who watches the gate and the grounds. */
 const WATCH: Role[] = ['guard', 'supervisor', 'helpdesk', 'admin', 'hq']
-const day = f.day.refine(isRealDay, 'Pick a date.')
+const { day } = f
 
 const refresh = (ctx: InSociety, to: { unitIds?: string[]; userIds?: string[] } = {}) => touch(ctx, ctx.society.orgId, ctx.society.id, ['security', 'society'], { roles: WATCH, ...to })
 const during = (d: string | undefined, column: typeof patrols.startedAt | typeof logEntries.createdAt) => (d ? and(gte(column, startOfDay(d)), lt(column, endOfDay(d))) : undefined)
@@ -147,7 +147,7 @@ const permitText = (p: PermitRow) => `${PERMIT_KINDS[p.kind].en.toLowerCase()} f
 const tellFlat = (ctx: InSociety, p: PermitRow, ok: boolean, note: string) =>
   notify(ctx, {
     orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [p.unitId], except: ctx.me.userId }, kind: 'permit_decided',
-    params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), code: p.code, note }, link: '/resident/permits', data: { permitId: p.id },
+    params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), code: p.code, note }, link: '/permits', data: { permitId: p.id },
   })
 
 export const securityRouter = router({
@@ -237,12 +237,12 @@ export const securityRouter = router({
         return { round, point }
       })
       if (!input.ok)
-        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'patrol_problem', params: { place: point.name, note: input.note, by: ctx.me.name }, link: '/security/patrols', data: { patrolId: round.id } })
+        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'patrol_problem', params: { place: point.name, note: input.note, by: ctx.me.name }, link: '/patrols', data: { patrolId: round.id } })
       refresh(ctx)
       return { point: point.name, ...(await showRound(db, society.id, round)) }
     }),
 
-  endPatrol: allow('patrol.walk').mutation(async ({ ctx }) => {
+  endPatrol: allow('patrol.walk').input(z.object({ reason: f.line(200).default('') }).default({ reason: '' })).mutation(async ({ ctx, input }) => {
     const { db, society, platform } = ctx
     const endedAt = platform.now()
     const ended = await db.transaction(async (tx) => {
@@ -250,9 +250,9 @@ export const securityRouter = router({
       const { points, total, done } = await showRound(tx, society.id, { id, startedAt })
       const missed = points.filter((p) => !p.at).map((p) => p.name)
       const status = missed.length ? ('incomplete' as const) : ('done' as const)
-      await tx.update(patrols).set({ status, endedAt, total }).where(eq(patrols.id, id))
-      // The names go on record here: checkpoints change later, and what this guard missed does not.
-      if (missed.length) await audit(tx, ctx.me, 'patrol.incomplete', 'patrol', id, `${ctx.me.name} ended a round without checking ${missed.join(', ')}`, { missed })
+      // The names are kept with the round: checkpoints change later, and what this guard missed does not.
+      await tx.update(patrols).set({ status, endedAt, total, missed, reason: missed.length ? input.reason : '' }).where(eq(patrols.id, id))
+      if (missed.length) await audit(tx, ctx.me, 'patrol.incomplete', 'patrol', id, `${ctx.me.name} ended a round without checking ${missed.join(', ')}${input.reason ? `: ${input.reason}` : ''}`)
       return { id, status, startedAt, endedAt, total, done, missed }
     })
     refresh(ctx)
@@ -266,7 +266,7 @@ export const securityRouter = router({
       const { db, society } = ctx
       const withProblems = db.select({ id: patrolScans.patrolId }).from(patrolScans).where(eq(patrolScans.ok, false))
       const list = await db
-        .select({ id: patrols.id, guardId: patrols.guardId, guard: users.name, guardPhotoId: users.photoId, status: patrols.status, total: patrols.total, startedAt: patrols.startedAt, endedAt: patrols.endedAt })
+        .select({ id: patrols.id, guardId: patrols.guardId, guard: users.name, guardPhotoId: users.photoId, status: patrols.status, total: patrols.total, startedAt: patrols.startedAt, endedAt: patrols.endedAt, missed: patrols.missed, reason: patrols.reason })
         .from(patrols)
         .innerJoin(users, eq(users.id, patrols.guardId))
         .where(
@@ -287,11 +287,10 @@ export const securityRouter = router({
         .innerJoin(checkpoints, eq(checkpoints.id, patrolScans.checkpointId))
         .where(inArray(patrolScans.patrolId, ids))
         .orderBy(asc(patrolScans.at))
-      const missed = await db.select({ patrolId: auditLog.entityId, data: auditLog.data }).from(auditLog).where(and(eq(auditLog.societyId, society.id), eq(auditLog.action, 'patrol.incomplete'), inArray(auditLog.entityId, ids)))
       return {
         items: list.map((p) => {
           const done = scans.filter((s) => s.patrolId === p.id)
-          return { ...p, done: done.length, problems: done.filter((s) => !s.ok).length, missed: (missed.find((m) => m.patrolId === p.id)?.data?.missed ?? []) as string[], scans: done }
+          return { ...p, done: done.length, problems: done.filter((s) => !s.ok).length, scans: done }
         }),
         more: list.length === 40,
       }
@@ -384,7 +383,7 @@ export const securityRouter = router({
       await db.insert(incidents).values({ id, societyId: society.id, ...input, photoId: input.photoId ?? null, reportedBy: me.userId, createdAt: platform.now() })
       await notify(ctx, {
         orgId: society.orgId, societyId: society.id, to: { roles: high ? ['supervisor', 'admin', 'hq'] : ['supervisor', 'admin'], except: me.userId }, kind: 'incident_new',
-        params: { kind: INCIDENT_KINDS[input.kind].en, kindHi: INCIDENT_KINDS[input.kind].hi, title: input.title, place: input.place, by: me.name, high }, link: `/security/incidents?id=${id}`, urgent: high, data: { incidentId: id },
+        params: { kind: INCIDENT_KINDS[input.kind].en, kindHi: INCIDENT_KINDS[input.kind].hi, title: input.title, place: input.place, by: me.name, high }, link: `/incidents?id=${id}`, urgent: high, data: { incidentId: id },
       })
       refresh(ctx, { userIds: [me.userId] })
       return { id }
@@ -399,7 +398,7 @@ export const securityRouter = router({
       throw i ? conflict(`${i.by ?? 'Someone'} has already closed this incident.`) : notFound('incident')
     }
     await audit(db, me, 'incident.close', 'incident', closed.id, `${me.name} closed the incident "${closed.title}": ${input.resolution}`)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [closed.reportedBy], except: me.userId }, kind: 'incident_closed', params: { title: closed.title, resolution: input.resolution }, link: `/security/incidents?id=${closed.id}` })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [closed.reportedBy], except: me.userId }, kind: 'incident_closed', params: { title: closed.title, resolution: input.resolution }, link: `/incidents?id=${closed.id}` })
     refresh(ctx, { userIds: [closed.reportedBy] })
     return { ok: true }
   }),
@@ -459,7 +458,7 @@ export const securityRouter = router({
         await tx.insert(permits).values({ id, societyId: society.id, ...input, contractorPhone: input.contractorPhone ?? '', code: await freshGateCode(tx, society.id, now), askedBy: me.userId, createdAt: now })
         return unit
       })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'], except: me.userId }, kind: 'permit_asked', params: { what: rule.en, whatHi: rule.hi, unit: unit.label, when: fmtSpan(fromDay, toDay) }, link: `/security/permits?id=${id}`, data: { permitId: id } })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'], except: me.userId }, kind: 'permit_asked', params: { what: rule.en, whatHi: rule.hi, unit: unit.label, when: fmtSpan(fromDay, toDay) }, link: `/permits?id=${id}`, data: { permitId: id } })
       refresh(ctx, { unitIds: [unitId] })
       return { id }
     }),

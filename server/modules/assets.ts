@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
@@ -35,12 +35,10 @@ const COMPLAINTS: Partial<Record<AssetKind, [category: string, sub: string]>> = 
   lift: ['lift', 'stopped'], pump: ['water', 'pressure'], wtp: ['water', 'pressure'], stp: ['water', 'sewage'], dg: ['common_power', 'backup'],
 }
 /** Not `/assets`: the web server keeps that address for the built app's own files, so an alert opened there would find nothing. */
-const linkTo = (page: string) => `/equipment/${page}`
 /** Everyone with a screen that lists equipment or counts it. */
 const AUDIENCE = [...new Set([...PERMISSIONS['asset.view'], ...PERMISSIONS['society.dashboard']])]
 
-/** A day that exists: the pattern alone would let the 30th of February through. */
-const day = f.day.refine((d) => addDays(d, 0) === d, 'Pick a date.')
+const { day } = f
 const optionalDay = z.string().nullable().default(null).transform((d) => d || null).refine((d) => d === null || day.safeParse(d).success, 'Pick a date.')
 /** Helplines and landlines too, so looser than a mobile number. */
 const helpline = z.string().trim().transform((s) => s.replace(/(?!^\+)\D/g, '')).refine((s) => s === '' || /^\+?\d{3,14}$/.test(s), 'Check the phone number.')
@@ -272,7 +270,7 @@ async function describe(ctx: InSociety, which: SQL) {
   const today = istDay(platform.now())
   const [asset] = await db
     .select({
-      id: assets.id, name: assets.name, kind: assets.kind, place: assets.place, make: assets.make, model: assets.model, serial: assets.serial, installedOn: assets.installedOn, warrantyTill: assets.warrantyTill, code: assets.code, status: assets.status, note: assets.note,
+      id: assets.id, name: assets.name, kind: assets.kind, place: assets.place, make: assets.make, model: assets.model, serial: assets.serial, installedOn: assets.installedOn, warrantyTill: assets.warrantyTill, code: assets.code, status: assets.status, note: assets.note, archivedAt: assets.archivedAt,
       vendorId: assets.vendorId, vendor: vendors.name, vendorContact: vendors.contact, vendorPhone: vendors.phone, contractTo: vendors.contractTo,
     })
     .from(assets)
@@ -316,13 +314,15 @@ const assetInput = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{0,20}$/, 'Use only letters, numbers and dashes in the code.').default(''),
   note: f.line(300).default(''),
 })
+/** Lists show what is in use. Asking for the archived ones shows only those. */
+const archivedOnly = z.object({ archived: z.boolean().default(false) }).optional()
 const statusWords = { running: 'running', attention: 'needing attention', down: 'not working' }
 
 export const assetsRouter = router({
   // ── The register ───────────────────────────────────────────────────
   /** Everything the society keeps running, trouble first. */
   list: allow('asset.view')
-    .input(z.object({ kind: z.enum(assets.kind.enumValues).optional(), status: z.enum(assets.status.enumValues).optional(), search: z.string().trim().max(60).default('') }))
+    .input(z.object({ kind: z.enum(assets.kind.enumValues).optional(), status: z.enum(assets.status.enumValues).optional(), search: z.string().trim().max(60).default(''), archived: z.boolean().default(false) }))
     .query(async ({ ctx, input }) => {
       const { db, society, platform } = ctx
       const today = istDay(platform.now())
@@ -343,6 +343,7 @@ export const assetsRouter = router({
         .where(
           and(
             eq(assets.societyId, society.id),
+            input.archived ? isNotNull(assets.archivedAt) : isNull(assets.archivedAt),
             input.kind ? eq(assets.kind, input.kind) : undefined,
             input.status ? eq(assets.status, input.status) : undefined,
             input.search ? or(ilike(assets.name, q), ilike(assets.code, q), ilike(assets.place, q), ilike(assets.make, q), ilike(assets.serial, q), inArray(assets.kind, called)) : undefined,
@@ -350,7 +351,7 @@ export const assetsRouter = router({
         )
         .orderBy(sql`array_position(array['down', 'attention', 'running'], ${assets.status})`, asc(assets.kind), asc(assets.name))
         .limit(201)
-      const tally = await db.select({ status: assets.status, n: count() }).from(assets).where(eq(assets.societyId, society.id)).groupBy(assets.status)
+      const tally = await db.select({ status: assets.status, n: count() }).from(assets).where(and(eq(assets.societyId, society.id), isNull(assets.archivedAt))).groupBy(assets.status)
       const total = (status: (typeof assets.$inferSelect)['status']) => tally.find((t) => t.status === status)?.n ?? 0
       return {
         ...page(found.map((a) => ({ ...a, inWarranty: Boolean(a.warrantyTill && a.warrantyTill >= today), daysLeft: a.nextOn ? daysBetween(today, a.nextOn) : null, late: Boolean(a.nextOn && a.nextOn < today) })), 200),
@@ -399,10 +400,37 @@ export const assetsRouter = router({
       const [changed] = await db.update(assets).set({ status: input.status }).where(and(eq(assets.id, asset.id), ne(assets.status, input.status))).returning({ id: assets.id })
       if (changed) {
         await audit(db, me, 'asset.status', 'asset', asset.id, `${me.name} marked ${asset.name} as ${statusWords[input.status]}${input.note ? `: ${input.note}` : ''}`, { from: asset.status, to: input.status })
-        if (input.status === 'down') await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: me.userId }, kind: 'asset_down', params: { name: asset.name, place: asset.place, by: me.name, note: input.note ?? '' }, link: linkTo(asset.id) })
+        if (input.status === 'down') await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: me.userId }, kind: 'asset_down', params: { name: asset.name, place: asset.place, by: me.name, note: input.note ?? '' }, link: `/equipment/${asset.id}` })
       }
       refresh(ctx, society)
       return { id: asset.id, status: input.status }
+    }),
+
+  /**
+   * Takes something off the lists without losing its history: a replaced pump, a vendor who has left, a licence that no longer
+   * applies. A machine's checks stop with it. Bringing it back does not restart them; that is for the supervisor to decide.
+   */
+  archive: allow('asset.manage')
+    .input(z.object({ what: z.enum(['asset', 'vendor', 'licence']), id: f.id, archived: z.boolean().default(true) }))
+    .mutation(async ({ ctx, input }) => {
+      const { db, society, me, platform } = ctx
+      const { what, id, archived } = input
+      const now = platform.now()
+      const archivedAt = archived ? now : null
+      const name = await db.transaction(async (tx) => {
+        if (what === 'vendor') return (await tx.update(vendors).set({ archivedAt }).where(and(eq(vendors.id, id), eq(vendors.societyId, society.id))).returning({ name: vendors.name }))[0]?.name
+        if (what === 'licence') return (await tx.update(compliances).set({ archivedAt }).where(and(eq(compliances.id, id), eq(compliances.societyId, society.id))).returning({ name: compliances.title }))[0]?.name
+        const [asset] = await tx.update(assets).set({ archivedAt }).where(and(eq(assets.id, id), eq(assets.societyId, society.id))).returning({ name: assets.name })
+        if (asset && archived) {
+          await tx.update(upkeepPlans).set({ active: false }).where(and(eq(upkeepPlans.societyId, society.id), eq(upkeepPlans.assetId, id)))
+          await tx.update(workOrders).set({ status: 'skipped', note: 'The equipment was taken out of use.', doneAt: now }).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assetId, id), inArray(workOrders.status, OPEN_WORK)))
+        }
+        return asset?.name
+      })
+      if (!name) throw notFound(what === 'asset' ? 'equipment' : what)
+      await audit(db, me, `${what}.${archived ? 'archive' : 'restore'}`, what, id, archived ? `${me.name} took ${name} off the list` : `${me.name} put ${name} back on the list`)
+      refresh(ctx, society)
+      return { ok: true }
     }),
 
   // ── Upkeep ─────────────────────────────────────────────────────────
@@ -415,6 +443,7 @@ export const assetsRouter = router({
     const today = istDay(now)
     const { id: known, ...fields } = input
     const asset = fields.assetId ? await findAsset(ctx, fields.assetId) : null
+    if (fields.active && asset?.archivedAt) throw refuse(`${asset.name} has been taken out of use. Bring it back first.`)
     if (fields.assigneeId) await checkCrew(ctx, fields.assigneeId)
     const plan = { ...fields, checklist: tidyChecklist(fields.checklist) }
     const id = known ?? newId('pln')
@@ -535,12 +564,12 @@ export const assetsRouter = router({
 
   // ── Vendors and licences ───────────────────────────────────────────
   /** Who to call for what. The yearly amount is only for those who look after the money. */
-  vendors: allow('asset.view', 'expense.view').query(async ({ ctx }) => {
+  vendors: allow('asset.view', 'expense.view').input(archivedOnly).query(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const today = istDay(platform.now())
     const seesMoney = me.can('expense.view') || me.can('asset.manage')
-    const found = await db.select().from(vendors).where(eq(vendors.societyId, society.id)).orderBy(asc(vendors.name)).limit(201)
-    const machines = await db.select({ id: assets.id, name: assets.name, vendorId: assets.vendorId }).from(assets).where(and(eq(assets.societyId, society.id), isNotNull(assets.vendorId))).orderBy(asc(assets.name))
+    const found = await db.select().from(vendors).where(and(eq(vendors.societyId, society.id), input?.archived ? isNotNull(vendors.archivedAt) : isNull(vendors.archivedAt))).orderBy(asc(vendors.name)).limit(201)
+    const machines = await db.select({ id: assets.id, name: assets.name, vendorId: assets.vendorId }).from(assets).where(and(eq(assets.societyId, society.id), isNotNull(assets.vendorId), isNull(assets.archivedAt))).orderBy(asc(assets.name))
     return page(
       found.map((v) => ({
         id: v.id, name: v.name, service: v.service, contact: v.contact, phone: v.phone, contractFrom: v.contractFrom, contractTo: v.contractTo, ...(v.contractTo ? endsIn(today, v.contractTo) : NO_END), yearlyPaise: seesMoney ? v.yearlyPaise : null, note: v.note,
@@ -570,12 +599,12 @@ export const assetsRouter = router({
     }),
 
   /** Soonest to lapse first. */
-  licences: allow('asset.view').query(async ({ ctx }) => {
+  licences: allow('asset.view').input(archivedOnly).query(async ({ ctx, input }) => {
     const today = istDay(ctx.platform.now())
     const found = await ctx.db
       .select({ id: compliances.id, title: compliances.title, authority: compliances.authority, number: compliances.number, issuedOn: compliances.issuedOn, expiresOn: compliances.expiresOn, fileId: compliances.fileId, note: compliances.note })
       .from(compliances)
-      .where(eq(compliances.societyId, ctx.society.id))
+      .where(and(eq(compliances.societyId, ctx.society.id), input?.archived ? isNotNull(compliances.archivedAt) : isNull(compliances.archivedAt)))
       .orderBy(asc(compliances.expiresOn), asc(compliances.title))
       .limit(201)
     return page(found.map((l) => ({ ...l, ...endsIn(today, l.expiresOn) })), 200)
@@ -621,7 +650,7 @@ export const assetsRouter = router({
   }),
   /** One figure a day for each kind. Writing it again corrects it, and the correction is on record. */
   logReading: allow('upkeep.work', 'asset.manage')
-    .input(z.object({ kind: z.enum(readings.kind.enumValues), value: z.number('Enter the reading.').int('Enter a whole number.').min(0, 'A reading cannot be below zero.').max(100_000_000, 'That reading is too large.'), day: day.optional(), note: f.line(160).default('') }))
+    .input(z.object({ kind: z.enum(readings.kind.enumValues), value: z.number('Enter the reading.').min(0, 'A reading cannot be below zero.').max(100_000_000, 'That reading is too large.'), day: day.optional(), note: f.line(160).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const now = platform.now()
@@ -676,18 +705,18 @@ export const assetJobs: Job[] = [
       const near = (on: AnyPgColumn) => and(gte(on, addDays(today, -gap)), lte(on, addDays(today, SOON_DAYS)))
       const isTime = (daysLeft: number) => WARN_AT.some((at) => daysLeft <= at && at < daysLeft + gap)
 
-      const licences = await s.db.select({ id: compliances.id, title: compliances.title, on: compliances.expiresOn, societyId: societies.id, orgId: societies.orgId }).from(compliances).innerJoin(societies, eq(societies.id, compliances.societyId)).where(near(compliances.expiresOn))
+      const licences = await s.db.select({ id: compliances.id, title: compliances.title, on: compliances.expiresOn, societyId: societies.id, orgId: societies.orgId }).from(compliances).innerJoin(societies, eq(societies.id, compliances.societyId)).where(and(near(compliances.expiresOn), isNull(compliances.archivedAt)))
       for (const { id, title, on, societyId, orgId } of licences) {
         const days = daysBetween(today, on)
         if (!isTime(days)) continue
-        const base = { orgId, societyId, to: { roles: days < 0 ? [...OFFICE, 'hq' as const] : OFFICE }, link: linkTo(`licences?id=${id}`) }
+        const base = { orgId, societyId, to: { roles: days < 0 ? [...OFFICE, 'hq' as const] : OFFICE }, link: `/licences?id=${id}` }
         if (days === 0) await notify(s, { ...base, kind: 'licence_today', params: { title } })
         else await notify(s, { ...base, kind: 'licence', params: { title, days } })
       }
-      const contracts = await s.db.select({ id: vendors.id, vendor: vendors.name, service: vendors.service, on: vendors.contractTo, societyId: societies.id, orgId: societies.orgId }).from(vendors).innerJoin(societies, eq(societies.id, vendors.societyId)).where(near(vendors.contractTo))
+      const contracts = await s.db.select({ id: vendors.id, vendor: vendors.name, service: vendors.service, on: vendors.contractTo, societyId: societies.id, orgId: societies.orgId }).from(vendors).innerJoin(societies, eq(societies.id, vendors.societyId)).where(and(near(vendors.contractTo), isNull(vendors.archivedAt)))
       for (const { id, vendor, service, on, societyId, orgId } of contracts) {
         const days = daysBetween(today, on!)
-        if (isTime(days)) await notify(s, { orgId, societyId, to: { roles: OFFICE }, kind: 'vendor_contract', params: { vendor, service, days }, link: linkTo(`vendors?id=${id}`) })
+        if (isTime(days)) await notify(s, { orgId, societyId, to: { roles: OFFICE }, kind: 'vendor_contract', params: { vendor, service, days }, link: `/vendors?id=${id}` })
       }
       await s.db.insert(appState).values({ key: EXPIRY_MARK, value: today, updatedAt: s.platform.now() }).onConflictDoUpdate({ target: appState.key, set: { value: today, updatedAt: s.platform.now() } })
     },

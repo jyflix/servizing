@@ -19,9 +19,16 @@ export class Presence {
 export const presence = new Presence()
 
 const HEARTBEAT_MS = 20_000
+/** How many beats pass between checks that this person may still listen. */
+const CHECK_EVERY = 6
 
-/** A server-sent event stream of everything this person may see. Works over HTTP and inside the browser demo alike. */
-export function liveResponse(bus: Bus, who: Listener): Response {
+/**
+ * A server-sent event stream of everything this person may see. Works over HTTP and inside the browser demo alike.
+ * `again` says who is listening now: it is asked when something about this person changes and every few minutes, so a flat that
+ * has just been added is heard at once, and someone who has been suspended or signed out stops hearing anything.
+ */
+export function liveResponse(bus: Bus, listener: Listener, again: () => Promise<Listener | null>): Response {
+  let who = listener
   const encoder = new TextEncoder()
   let stop = () => {}
   const stream = new ReadableStream<Uint8Array>({
@@ -33,10 +40,20 @@ export function liveResponse(bus: Bus, who: Listener): Response {
           stop()
         }
       }
+      const check = () =>
+        again().then(
+          (now) => (now ? (who = now) : stop()),
+          (error: unknown) => console.error('could not check a live listener', error),
+        )
       const unsubscribe = bus.subscribe((event: LiveEvent) => {
         if (receives(event, who)) send(`data: ${JSON.stringify(event)}\n\n`)
+        if (event.touch.includes('me') && event.to?.userIds?.includes(who.userId)) void check()
       })
-      const beat = setInterval(() => send(': still here\n\n'), HEARTBEAT_MS)
+      let beats = 0
+      const beat = setInterval(() => {
+        send(': still here\n\n')
+        if (++beats % CHECK_EVERY === 0) void check()
+      }, HEARTBEAT_MS)
       presence.add(who.userId)
       let stopped = false
       stop = () => {

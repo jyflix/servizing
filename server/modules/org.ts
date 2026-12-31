@@ -489,7 +489,7 @@ export const orgRouter = router({
       let reach = 0
       for (const [societyId, userIds] of await readersOf(db, to.map((s) => s.id), input.audience)) {
         const noticeId = (copies.find((c) => c.societyId === societyId) ?? copies[0]!).id
-        await notify(ctx, { orgId: me.orgId, societyId, to: { userIds, except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/community/notices?id=${noticeId}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId } })
+        await notify(ctx, { orgId: me.orgId, societyId, to: { userIds, except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/notices/${noticeId}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId } })
         reach += userIds.length
       }
       for (const { societyId } of copies) touch(ctx, me.orgId, societyId, ['community', 'society'])

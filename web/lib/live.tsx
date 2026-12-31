@@ -106,6 +106,8 @@ export function LiveRefresh() {
       live.stream.on((e) => {
         if (scope && e.societyId && e.societyId !== scope) return
         for (const area of e.touch) void queryClient.invalidateQueries({ queryKey: [[area]] })
+        // Head office's page counts what every society's own first page counts.
+        if (e.touch.includes('society')) void queryClient.invalidateQueries({ queryKey: [['org']] })
       }),
       live.stream.onReopen(() => void queryClient.invalidateQueries()),
     ]

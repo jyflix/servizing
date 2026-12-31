@@ -69,6 +69,38 @@ describe('checks', () => {
   })
 })
 
+describe('things no longer in use', () => {
+  it('leaves the lists, stops its checks and warnings, and keeps its history', async () => {
+    const { assetId, planId, workId } = await liftDue()
+    const { id: vendorId } = await anil.api.assets.saveVendor({ name: 'Otis', service: 'Lifts', contractTo: addDays(TODAY, 30) })
+    const { id: licenceId } = await anil.api.assets.saveLicence({ title: 'Lift licence', expiresOn: addDays(TODAY, 30) })
+    expect(await message(raju.api.assets.archive({ what: 'asset', id: assetId }))).toBe('Your role does not allow this.')
+    for (const [what, id] of [['asset', assetId], ['vendor', vendorId], ['licence', licenceId]] as const) await anil.api.assets.archive({ what, id })
+
+    expect((await anil.api.assets.list({})).items).toHaveLength(0)
+    expect((await anil.api.assets.list({})).counts).toEqual({ running: 0, attention: 0, down: 0 })
+    expect((await anil.api.assets.list({ archived: true })).items.map((a) => a.id)).toEqual([assetId])
+    expect((await anil.api.assets.vendors()).items).toHaveLength(0)
+    expect((await anil.api.assets.vendors({ archived: true })).items.map((v) => v.id)).toEqual([vendorId])
+    expect((await anil.api.assets.licences()).items).toHaveLength(0)
+    expect((await ordersOf(planId)).map((o) => [o.id, o.status])).toEqual([[workId, 'skipped']])
+    expect((await anil.api.assets.get({ assetId })).history.items).toHaveLength(1)
+    expect(await message(plan({ assetId, title: 'Another check' }))).toContain('taken out of use')
+
+    w.later(DAY)
+    await runDueJobs(w.services, assetJobs)
+    expect((await anil.api.me.notifications({})).items.filter((n) => ['licence', 'vendor_contract'].includes(n.kind))).toHaveLength(0)
+    await anil.api.assets.archive({ what: 'asset', id: assetId, archived: false })
+    expect((await anil.api.assets.list({})).items.map((a) => a.id)).toEqual([assetId])
+    expect(await recorded('asset.restore')).toEqual(['Anil put Lift A1 back on the list'])
+  })
+  it('cannot be reached from another society', async () => {
+    const { id } = await machine()
+    const other = await w.person('admin', (await w.society('OTH')).id)
+    expect(await message(other.api.assets.archive({ what: 'asset', id }))).toContain('find')
+  })
+})
+
 describe('the equipment register', () => {
   it('gives each machine the next free code, and opens by it however it is typed', async () => {
     expect((await machine()).code).toBe('LIFT-1')
@@ -413,10 +445,11 @@ describe('the plant-room log book', () => {
     expect(book.kinds[2]).toMatchObject({ points: [], total: 0, average: null, latest: null, loggedToday: false })
     expect(await recorded('reading.corrected')).toEqual([expect.stringMatching(/^Anil corrected grid power for 30 Dec.* from 540 to 504 units$/)])
   })
-  it('takes no guesses about tomorrow, no old history and no fractions', async () => {
+  it('takes no guesses about tomorrow and no old history, and keeps half hours', async () => {
     expect(await message(raju.api.assets.logReading({ kind: 'water_kl', value: 3, day: addDays(TODAY, 1) }))).toBe('That day has not come yet.')
     expect(await message(raju.api.assets.logReading({ kind: 'water_kl', value: 3, day: addDays(TODAY, -30) }))).toBe('You can fill in the last thirty days only.')
-    expect(await message(raju.api.assets.logReading({ kind: 'water_kl', value: 3.5 }))).toContain('Enter a whole number.')
+    await raju.api.assets.logReading({ kind: 'dg_hours', value: 1.5 })
+    expect((await anil.api.assets.readings()).kinds.find((k) => k.kind === 'dg_hours')).toMatchObject({ total: 1.5, latest: { value: 1.5 } })
     expect(await message(raju.api.assets.logReading({ kind: 'water_kl', value: -1 }))).toContain('below zero')
   })
   it('keeps one figure when two people write at the same moment', async () => {
@@ -494,7 +527,7 @@ describe('by itself', () => {
       '2027-03-05 Lift licence expires today', '2027-03-05 The contract with Otis ends today',
       '2027-03-06 Lift licence has expired', '2027-03-06 The contract with Otis has ended',
     ])
-    expect((await anil.api.me.notifications({})).items.slice(0, 2).map((n) => n.link).sort()).toEqual([`/equipment/licences?id=${licence.id}`, `/equipment/vendors?id=${otis.id}`])
+    expect((await anil.api.me.notifications({})).items.slice(0, 2).map((n) => n.link).sort()).toEqual([`/licences?id=${licence.id}`, `/vendors?id=${otis.id}`])
     expect(await heard(hq)).toEqual(['2027-03-06 Lift licence has expired'])
     expect(await heard(raju)).toEqual([])
   })

@@ -1,4 +1,4 @@
-import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Package, Siren, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Megaphone, Package, Siren, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
 import { BaseProvider } from '@/app/base'
@@ -7,6 +7,8 @@ import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
 import { Board } from '@/features/tickets/Board'
 
+const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
+const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const GateLog = page(() => import('@/features/security/GateLog'), 'GateLog')
 const Incidents = page(() => import('@/features/security/Incidents'), 'Incidents')
 const PatrolReview = page(() => import('@/features/security/PatrolReview'), 'PatrolReview')
@@ -38,6 +40,7 @@ const nav: NavItem[] = [
   { to: '/supervisor/gate-log', icon: IdentificationCard, label: 'Gate log', labelHi: 'गेट रजिस्टर' },
   { to: '/supervisor/incidents', icon: WarningDiamond, label: 'Incidents', labelHi: 'घटनाएं' },
   { to: '/supervisor/reports', icon: ChartBar, label: 'Reports', labelHi: 'रिपोर्ट' },
+  { to: '/supervisor/notices', icon: Megaphone, label: 'Notices', labelHi: 'सूचनाएं' },
   { to: '/supervisor/duty', icon: UserCheck, label: 'My duty', labelHi: 'मेरी ड्यूटी' },
   { to: '/supervisor/sos', icon: Siren, label: 'SOS', labelHi: 'SOS' },
 ]
@@ -66,6 +69,8 @@ export default function Supervisor() {
           <Route path="incidents" element={<Incidents />} />
           <Route path="reports" element={<Reports />} />
           <Route path="duty" element={<MyDuty />} />
+          <Route path="notices" element={<Notices />} />
+          <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/supervisor" />} />
           <Route path="sos/:id" element={<SosPage back="/supervisor" />} />
           <Route path="*" element={<NotFound home="/supervisor" />} />

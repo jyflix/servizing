@@ -507,7 +507,7 @@ export const communityRouter = router({
     })
     const quarter = input.quarter ?? quarters.at(-1)?.quarter ?? quarterOf(platform.now())
     const found = await db
-      .select({ id: pulses.id, userId: pulses.userId, score: pulses.score, comment: pulses.comment, at: pulses.createdAt, name: users.name, phone: users.phone, calledBy: caller.name, calledAt: pulses.followedUpAt })
+      .select({ id: pulses.id, userId: pulses.userId, score: pulses.score, comment: pulses.comment, at: pulses.createdAt, name: users.name, phone: users.phone, calledBy: caller.name, calledAt: pulses.followedUpAt, callNote: pulses.followUpNote })
       .from(pulses)
       .innerJoin(users, eq(users.id, pulses.userId))
       .leftJoin(caller, eq(caller.id, pulses.followedUpBy))
@@ -526,6 +526,7 @@ export const communityRouter = router({
         name: named ? name : null,
         unit: flats.find((x) => x.userId === userId)?.unit ?? null,
         phone: named ? phone : null,
+        callNote: named ? p.callNote : null,
         toCall: p.score <= UNHAPPY && !p.calledAt,
       })),
       more: found.length > 200,
@@ -538,7 +539,7 @@ export const communityRouter = router({
     const it = and(eq(pulses.id, input.pulseId), eq(pulses.societyId, society.id))
     const [answer] = await db.select({ score: pulses.score, name: users.name, calledBy: caller.name }).from(pulses).innerJoin(users, eq(users.id, pulses.userId)).leftJoin(caller, eq(caller.id, pulses.followedUpBy)).where(it)
     if (!answer) throw notFound('answer')
-    const [done] = await db.update(pulses).set({ followedUpBy: me.userId, followedUpAt: platform.now() }).where(and(it, isNull(pulses.followedUpAt))).returning({ id: pulses.id })
+    const [done] = await db.update(pulses).set({ followedUpBy: me.userId, followedUpAt: platform.now(), followUpNote: input.note }).where(and(it, isNull(pulses.followedUpAt))).returning({ id: pulses.id })
     if (!done) throw conflict(`${answer.calledBy ?? 'Someone else'} has already called them back.`)
     await audit(db, me, 'pulse.followup', 'pulse', input.pulseId, `${me.name} called ${answer.name} back about a score of ${answer.score} out of 10${input.note ? `: ${input.note}` : ''}`)
     touch(ctx, society.orgId, society.id, ['community'], { roles: ['supervisor', 'accountant', ...OFFICE] })

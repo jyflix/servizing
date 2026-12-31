@@ -74,13 +74,16 @@ async function findSos(ctx: InSociety, id: string): Promise<SosRow> {
 const secondsTo = (from: Date, to: Date | null) => to && Math.round((to.getTime() - from.getTime()) / 1000)
 
 /** Adds the times people ask about, and keeps full phone numbers from guards: the flat's own gate phone is there for them. */
+/** Guards do not see residents' numbers, except to ring someone who is calling for help right now. */
+const hidesNumbers = (ctx: InSociety, a: Pick<SosRow, 'drill' | 'status'>) => ctx.me.role === 'guard' && (a.drill || !OPEN.includes(a.status))
+
 const view = (ctx: InSociety, { orgId: _orgId, societyId: _societyId, ...a }: SosRow) => {
   const mine = a.userId === ctx.me.userId
-  const guard = ctx.me.role === 'guard'
+  const masked = hidesNumbers(ctx, a)
   return {
     ...a,
-    phone: guard ? f.maskPhone(a.phone) : a.phone,
-    ackPhone: a.ackPhone && guard ? f.maskPhone(a.ackPhone) : a.ackPhone,
+    phone: masked ? f.maskPhone(a.phone) : a.phone,
+    ackPhone: a.ackPhone && masked ? f.maskPhone(a.ackPhone) : a.ackPhone,
     mine,
     cancelUntil: mine && OPEN.includes(a.status) ? new Date(a.createdAt.getTime() + CANCEL_MS) : null,
     respondSeconds: secondsTo(a.createdAt, a.ackAt),
@@ -294,7 +297,7 @@ export const careRouter = router({
       now: platform.now(),
       alerts: list.map((a) => ({
         ...view(ctx, a),
-        people: people.filter((p) => p.unitId === a.unitId).map(({ unitId: _unitId, ...p }) => ({ ...p, phone: p.phone && me.role === 'guard' ? f.maskPhone(p.phone) : p.phone })),
+        people: people.filter((p) => p.unitId === a.unitId).map(({ unitId: _unitId, ...p }) => ({ ...p, phone: p.phone && hidesNumbers(ctx, a) ? f.maskPhone(p.phone) : p.phone })),
       })),
     }
   }),

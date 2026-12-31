@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
-import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, isRealDay, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
+import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural } from '@shared/money'
@@ -32,7 +32,7 @@ const OPEN = [...OPEN_STATUSES]
 const AWAY_STATUSES = [...AWAY]
 const OFFICE: Role[] = ['supervisor', 'helpdesk', 'admin', 'hq']
 
-const day = f.day.refine(isRealDay, 'Pick a date.')
+const { day } = f
 const skillList = z.array(z.enum(Object.keys(SKILLS) as [Skill, ...Skill[]])).max(10)
 
 // ── People ───────────────────────────────────────────────────────────
@@ -204,7 +204,7 @@ async function returnJobs(db: Db, p: { userId: string; name: string; societyId: 
 /** Tells the people who hand out work that these jobs need someone new, and refreshes every screen that shows them. */
 async function announceReturned(services: Services, society: Pick<Society, 'id' | 'orgId'>, name: string, jobs: { unitId: string | null }[], except?: string) {
   if (!jobs.length) return
-  await notify(services, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'helpdesk'], except }, kind: 'jobs_returned', params: { name, count: jobs.length }, link: '/tickets?status=new' })
+  await notify(services, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'helpdesk'], except }, kind: 'jobs_returned', params: { name, count: jobs.length }, link: '/complaints?status=new' })
   // A job in a shared area may be on anybody's screen.
   const everyone = jobs.some((t) => !t.unitId)
   touch(services, society.orgId, society.id, ['tickets', 'society'], everyone ? undefined : { roles: ['technician', ...OFFICE], unitIds: jobs.flatMap((t) => t.unitId ?? []) })
@@ -254,14 +254,14 @@ async function tellShifts(ctx: InSociety, changed: { userId: string; day: string
     groups.set(group.when, group)
   }
   for (const { userIds, ...params } of groups.values())
-    await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { userIds, except: ctx.me.userId }, kind: 'shifts_changed', params, link: '/my-day' })
+    await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { userIds, except: ctx.me.userId }, kind: 'shifts_changed', params, link: '/duty' })
 }
 
 // ── Leave ────────────────────────────────────────────────────────────
 
 const selectLeaves = (ctx: InSociety, where?: SQL) =>
   ctx.db
-    .select({ id: leaves.id, userId: leaves.userId, name: users.name, photoId: users.photoId, fromDay: leaves.fromDay, toDay: leaves.toDay, reason: leaves.reason, status: leaves.status, decidedBy: decider.name, decidedAt: leaves.decidedAt, createdAt: leaves.createdAt })
+    .select({ id: leaves.id, userId: leaves.userId, name: users.name, photoId: users.photoId, fromDay: leaves.fromDay, toDay: leaves.toDay, reason: leaves.reason, status: leaves.status, decidedBy: decider.name, decidedAt: leaves.decidedAt, decisionNote: leaves.decisionNote, createdAt: leaves.createdAt })
     .from(leaves)
     .innerJoin(users, eq(users.id, leaves.userId))
     .leftJoin(decider, eq(decider.id, leaves.decidedBy))
@@ -337,7 +337,7 @@ export const teamRouter = router({
         await audit(tx, ctx.me, 'staff.invite', 'membership', back.id, `${ctx.me.name} added ${known} to the team as ${role.label}`)
         return { id: back.id, userId: user!.id, name: known, phone, token: link?.token ?? null, expiresAt: link?.expiresAt ?? null }
       })
-      if (!made.token) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [made.userId] }, kind: 'role_added', params: { society: society.name, role: role.label, roleHi: role.labelHi }, link: '/profile' })
+      if (!made.token) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [made.userId] }, kind: 'role_added', params: { society: society.name, role: role.label, roleHi: role.labelHi }, link: '/' })
       tellTeam(ctx, [made.userId])
       return made
     }),
@@ -560,7 +560,7 @@ export const teamRouter = router({
       await announceReturned(ctx, society, p.name, jobs, ctx.me.userId)
       // Attendance decides pay, so nobody finds out about a bad mark at the end of the month.
       if (['absent', 'late', 'half_day'].includes(input.status) && before.status !== input.status)
-        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [p.userId], except: ctx.me.userId }, kind: 'attendance_marked', params: { by: ctx.me.name, day: fmtSpan(input.day, input.day), status: DAY_LABELS[input.status].en, statusHi: DAY_LABELS[input.status].hi }, link: '/my-day' })
+        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [p.userId], except: ctx.me.userId }, kind: 'attendance_marked', params: { by: ctx.me.name, day: fmtSpan(input.day, input.day), status: DAY_LABELS[input.status].en, statusHi: DAY_LABELS[input.status].hi }, link: '/duty' })
       tellTeam(ctx, [p.userId])
       return { jobsReturned: jobs.length }
     }),
@@ -657,7 +657,7 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: '/team/leave' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: '/leaves' })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),
@@ -711,7 +711,7 @@ export const teamRouter = router({
     const when = fmtSpan(leave.fromDay, leave.toDay)
     const startsNow = leave.fromDay <= today && today <= leave.toDay
     const jobs = await db.transaction(async (tx) => {
-      const [done] = await tx.update(leaves).set({ status: input.approve ? 'approved' : 'rejected', decidedBy: ctx.me.userId, decidedAt: now }).where(and(eq(leaves.id, leave.id), eq(leaves.status, 'pending'))).returning({ id: leaves.id })
+      const [done] = await tx.update(leaves).set({ status: input.approve ? 'approved' : 'rejected', decidedBy: ctx.me.userId, decidedAt: now, decisionNote: input.note }).where(and(eq(leaves.id, leave.id), eq(leaves.status, 'pending'))).returning({ id: leaves.id })
       if (!done) throw conflict('Someone else has just decided this leave.')
       await audit(tx, ctx.me, input.approve ? 'leave.approve' : 'leave.reject', 'leave', leave.id, `${ctx.me.name} ${input.approve ? 'approved' : 'did not approve'} leave for ${leave.name}, ${when}${input.note ? `: ${input.note}` : ''}`)
       if (!input.approve) return []
@@ -725,7 +725,7 @@ export const teamRouter = router({
       return startsNow ? returnJobs(tx, { ...leave, societyId: society.id }, ctx.me, now) : []
     })
     await announceReturned(ctx, society, leave.name, jobs, ctx.me.userId)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when: input.note ? `${when}. ${input.note}` : when }, link: '/my-day' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when: input.note ? `${when}. ${input.note}` : when }, link: '/duty' })
     tellTeam(ctx, [leave.userId])
     return { status: input.approve ? ('approved' as const) : ('rejected' as const), jobsReturned: jobs.length }
   }),

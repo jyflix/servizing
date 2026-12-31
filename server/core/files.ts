@@ -1,10 +1,11 @@
-import { and, eq, inArray, or } from 'drizzle-orm'
+import { and, eq, gte, inArray, or, sql } from 'drizzle-orm'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { newId } from '@shared/ids'
 import { schema } from '../db/client'
 import type { Ctx } from './context'
 
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
-const { files, tickets, ticketPhotos, visits, parcels, helpers, helperUnits, documents, notices } = schema
+const { files, tickets, ticketPhotos, visits, parcels, helpers, helperUnits, documents, notices, residents } = schema
 type FileKind = (typeof files.$inferSelect)['kind']
 const KINDS = files.kind.enumValues
 
@@ -74,6 +75,8 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
   if (file.kind === 'avatar') return true
   const { db } = ctx
   const mine = me.unitIds.length ? me.unitIds : ['-']
+  /** Gate pictures are for the people living in the flat, from the day they moved in. */
+  const livingThere = (unit: AnyPgColumn, at: AnyPgColumn) => (me.lives.length ? or(...me.lives.map((l) => and(eq(unit, l.unitId), gte(at, l.since)))) : sql`false`)
   switch (file.kind) {
     case 'ticket': {
       if (me.can('ticket.viewAll') || me.can('ticket.work')) return true
@@ -86,12 +89,12 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
     }
     case 'visitor': {
       if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), inArray(visits.unitId, mine)))
+      const [row] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), livingThere(visits.unitId, visits.createdAt)))
       return Boolean(row)
     }
     case 'parcel': {
       if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), inArray(parcels.unitId, mine)))
+      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), livingThere(parcels.unitId, parcels.receivedAt)))
       return Boolean(row)
     }
     case 'helper': {
@@ -105,9 +108,17 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
     }
     case 'document': {
       const [doc] = await db.select({ audience: documents.audience }).from(documents).where(eq(documents.fileId, file.id))
-      if (doc) return me.role === 'resident' ? doc.audience !== 'staff' : true
-      const [notice] = await db.select({ audience: notices.audience }).from(notices).where(or(eq(notices.fileId, file.id)))
-      return Boolean(notice && (me.role !== 'resident' || notice.audience !== 'staff'))
+      const [notice] = doc ? [] : await db.select({ audience: notices.audience }).from(notices).where(eq(notices.fileId, file.id))
+      const audience = doc?.audience ?? notice?.audience
+      if (!audience) return false
+      if (me.role !== 'resident' || audience === 'everyone' || audience === 'residents') return true
+      if (audience === 'staff') return false
+      const [as] = await db
+        .select({ id: residents.id })
+        .from(residents)
+        .where(and(eq(residents.userId, me.userId), eq(residents.societyId, me.societyId!), eq(residents.status, 'active'), eq(residents.relation, audience === 'owners' ? 'owner' : 'tenant')))
+        .limit(1)
+      return Boolean(as) || (audience === 'owners' && me.committee)
     }
     case 'bill':
       return me.can('expense.view')

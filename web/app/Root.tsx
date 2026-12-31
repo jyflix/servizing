@@ -33,7 +33,7 @@ const OPEN = /^\/(login|join|setup|demo)(\/|$)/
 
 /** Decides what someone may see before any page does: sign in, set up, wait for approval, or go to work. */
 function Gatekeeper() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const api = useApi()
   const me = useMeQuery()
   const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: 5 * 60_000 }))
@@ -70,7 +70,7 @@ function Gatekeeper() {
   if (pathname === '/') return <Navigate to={home} replace />
   // Links in messages leave the role out ("/people/requests"), because several roles receive them.
   const area = `/${pathname.split('/')[1]}`
-  if (area !== home) return <Navigate to={Object.values(roleInfo).some((r) => r.home === area) ? home : home + pathname} replace />
+  if (area !== home) return <Navigate to={Object.values(roleInfo).some((r) => r.home === area) ? home : home + pathname + search} replace />
   return (
     <MeProvider me={m}>
       <LangProvider lang={m.user.lang}>

@@ -157,6 +157,8 @@ export const sessions = pgTable(
     id: id(),
     userId: text().notNull().references(() => users.id, { onDelete: 'cascade' }),
     membershipId: text().references(() => memberships.id, { onDelete: 'set null' }),
+    /** Opened with a joining link, which somebody else has also held. It stays in the one role the link was for. */
+    viaLink: boolean().notNull().default(false),
     userAgent: text().notNull().default(''),
     createdAt: createdAt(),
     lastSeenAt: createdAt(),

@@ -166,6 +166,8 @@ export const pulses = pgTable(
     /** Set when the office has called back an unhappy resident. */
     followedUpBy: text().references(() => users.id, { onDelete: 'set null' }),
     followedUpAt: at(),
+    /** What they said when called back. */
+    followUpNote: text().notNull().default(''),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('pulses_one').on(t.societyId, t.userId, t.quarter)],

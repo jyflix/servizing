@@ -243,16 +243,20 @@ describe('answering an SOS', () => {
     expect((await guard.api.care.active()).alerts).toHaveLength(1)
   })
 
-  it('shows responders who lives there, without giving guards full numbers', async () => {
+  it('shows responders who lives there, and gives guards a number to ring only while it is real and still open', async () => {
     await w.db.update(schema.units).set({ homePhone: '9811100011' }).where(eq(schema.units.id, soc.units[0]!.id))
     const { id } = await meera.api.care.raiseSos({ kind: 'medical' })
     const masked = `${meera.phone.slice(0, 2)}xxxxxx${meera.phone.slice(8)}`
     const [seen] = (await guard.api.care.active()).alerts
-    expect(seen).toMatchObject({ phone: masked, homePhone: '9811100011' })
-    expect(seen!.people.map((p) => [p.name, p.phone])).toEqual([['Meera', masked], ['Dev', `${dev.phone.slice(0, 2)}xxxxxx${dev.phone.slice(8)}`]])
+    expect(seen).toMatchObject({ phone: meera.phone, homePhone: '9811100011' })
+    expect(seen!.people.map((p) => [p.name, p.phone])).toEqual([['Meera', meera.phone], ['Dev', dev.phone]])
     await helpdesk.api.care.ackSos({ alertId: id })
-    expect((await guard.api.care.active()).alerts[0]!.ackPhone).toMatch(/^\d{2}x{6}\d{2}$/)
-    expect((await helpdesk.api.care.active()).alerts[0]).toMatchObject({ phone: meera.phone, ackPhone: helpdesk.phone })
+    expect((await guard.api.care.active()).alerts[0]!.ackPhone).toBe(helpdesk.phone)
+    await guard.api.care.resolveSos({ alertId: id, outcome: 'Taken to hospital' })
+    await meera.api.care.raiseSos({ kind: 'medical', drill: true })
+    const [drill] = (await guard.api.care.active()).alerts
+    expect(drill).toMatchObject({ drill: true, phone: masked })
+    expect(drill!.people.map((p) => p.phone)).toEqual([masked, `${dev.phone.slice(0, 2)}xxxxxx${dev.phone.slice(8)}`])
   })
 
   it('puts unanswered alerts first', async () => {

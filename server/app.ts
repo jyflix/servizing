@@ -29,8 +29,13 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   })
 
   app.get('/api/health', async (c) => {
-    await services.db.execute(sql`select 1`)
-    return c.json({ ok: true })
+    try {
+      await services.db.execute(sql`select 1`)
+      return c.json({ ok: true })
+    } catch (error) {
+      console.error('health check: the database does not answer.', (error as Error).message)
+      return c.json({ ok: false }, 503)
+    }
   })
 
   app.all('/api/trpc/*', (c) =>
@@ -46,10 +51,13 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   )
 
   app.get('/api/live', async (c) => {
-    const ctx = await createContext(services, c.req.raw)
-    if (!ctx.me) return c.json({ message: 'Please sign in again.' }, 401)
-    const { orgId, societyId, role, userId, unitIds } = ctx.me
-    return liveResponse(services.bus, { orgId, societyId, role, userId, unitIds })
+    const request = c.req.raw
+    const listener = async () => {
+      const { me } = await createContext(services, request)
+      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds }
+    }
+    const who = await listener()
+    return who ? liveResponse(services.bus, who, listener) : c.json({ message: 'Please sign in again.' }, 401)
   })
 
   app.post('/api/files', async (c) => {

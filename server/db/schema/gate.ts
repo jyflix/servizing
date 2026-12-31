@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 import type { HelperKind, PassKind, SosKind, SosStatus, VisitKind, VisitStatus } from '@shared/visits'
 import { at, createdAt, day, id } from './_shared'
@@ -164,8 +165,11 @@ export const patrols = pgTable(
     status: text({ enum: ['active', 'done', 'incomplete'] }).notNull().default('active'),
     startedAt: createdAt(),
     endedAt: at(),
+    /** Names of the points that were not reached, as they were called that night. */
+    missed: text().array().notNull().default([]),
+    reason: text().notNull().default(''),
   },
-  (t) => [index('patrols_society').on(t.societyId, t.startedAt)],
+  (t) => [index('patrols_society').on(t.societyId, t.startedAt), uniqueIndex('patrols_running').on(t.societyId, t.guardId).where(sql`status = 'active'`)],
 )
 
 export const patrolScans = pgTable(

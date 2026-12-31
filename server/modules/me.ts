@@ -66,6 +66,7 @@ export const meRouter = router({
   switchTo: signedIn.input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
     const [m] = await ctx.db.select().from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active')))
     if (!m) throw forbid('You no longer have that role.')
+    if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number to use your other roles.')
     await ctx.db.update(sessions).set({ membershipId: m.id }).where(eq(sessions.id, ctx.sessionId))
     return { role: m.role }
   }),

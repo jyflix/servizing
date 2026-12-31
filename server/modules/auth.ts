@@ -2,6 +2,7 @@ import { and, desc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { brand } from '@shared/brand'
 import * as f from '@shared/forms'
+import { maskPhone } from '@shared/forms'
 import { newId, numericCode, sha256 } from '@shared/ids'
 import { personaById } from '@shared/personas'
 import { roleInfo } from '@shared/roles'
@@ -9,7 +10,8 @@ import { MINUTE } from '@shared/time'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { checkPin, hashPin } from '../core/pin'
-import { endCookie, startSession } from '../core/session'
+import { endCookie, hasOtherRole, startSession } from '../core/session'
+import type { Ctx } from '../core/context'
 import { conflict, forbid, notFound, open, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
@@ -17,6 +19,50 @@ const { users, loginCodes, memberships, societies, orgs, invites, sessions, resi
 const CODE_MINUTES = 10
 const CODES_PER_HOUR = 6
 const TRIES_PER_CODE = 5
+
+/** Sends a six-digit code to a number. Shows it on screen instead only in the demo and while developing. */
+async function sendCode({ db, platform }: Ctx, phone: string): Promise<{ sent: boolean; shown: string | null }> {
+  const now = platform.now()
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    .from(loginCodes)
+    .where(and(eq(loginCodes.phone, phone), gt(loginCodes.createdAt, new Date(now.getTime() - 60 * MINUTE))))
+  if ((recent?.n ?? 0) >= CODES_PER_HOUR) throw refuse('Too many codes for this number. Try again in an hour, or sign in with your PIN.')
+  const code = numericCode(6)
+  await db.insert(loginCodes).values({ id: newId('otp'), phone, codeHash: await sha256(`${phone}:${code}`), expiresAt: new Date(now.getTime() + CODE_MINUTES * MINUTE), createdAt: now })
+  const isDemoNumber = phone.startsWith('5')
+  if (platform.sendSms && !isDemoNumber) {
+    try {
+      await platform.sendSms(phone, code)
+    } catch (error) {
+      console.error('sms failed', error)
+      throw refuse('We could not send the code just now. Try again, or sign in with your PIN.')
+    }
+    return { sent: true, shown: null }
+  }
+  if (platform.demo || platform.revealCodes) return { sent: true, shown: code }
+  throw refuse('Sign-in codes are not set up yet. Ask your society office for a joining link.')
+}
+
+/** Accepts the newest code for a number once. Throws, in words, when it is wrong, old or already used. */
+async function spendCode({ db, platform }: Ctx, phone: string, code: string): Promise<void> {
+  const now = platform.now()
+  const [latest] = await db
+    .select()
+    .from(loginCodes)
+    .where(and(eq(loginCodes.phone, phone), isNull(loginCodes.usedAt)))
+    .orderBy(desc(loginCodes.createdAt))
+    .limit(1)
+  if (!latest || latest.expiresAt < now) throw refuse('That code has expired. Ask for a new one.')
+  if (latest.attempts >= TRIES_PER_CODE) throw refuse('Too many wrong tries. Ask for a new code.')
+  if (latest.codeHash !== (await sha256(`${phone}:${code}`))) {
+    await db.update(loginCodes).set({ attempts: latest.attempts + 1 }).where(eq(loginCodes.id, latest.id))
+    throw refuse('That code is not right. Check it and try again.')
+  }
+  const [used] = await db.update(loginCodes).set({ usedAt: now }).where(and(eq(loginCodes.id, latest.id), isNull(loginCodes.usedAt))).returning({ id: loginCodes.id })
+  if (!used) throw refuse('That code was already used. Ask for a new one.')
+}
+const sixDigits = z.string().regex(/^\d{6}$/, 'Enter the six digits.')
 
 export const authRouter = router({
   /** What the sign-in screen needs to know before anyone has signed in. */
@@ -32,52 +78,17 @@ export const authRouter = router({
   }),
 
   /** Sends a six-digit code. Never says whether the number is known, so the list of residents cannot be probed. */
-  requestCode: open.input(z.object({ phone: f.phone })).mutation(async ({ ctx, input }) => {
-    const { db, platform } = ctx
+  requestCode: open.input(z.object({ phone: f.phone })).mutation(({ ctx, input }) => {
     limit(`code:${ctx.ip}`, 30, 3600)
-    const now = platform.now()
-    const [recent] = await db
-      .select({ n: sql<number>`count(*)`.mapWith(Number) })
-      .from(loginCodes)
-      .where(and(eq(loginCodes.phone, input.phone), gt(loginCodes.createdAt, new Date(now.getTime() - 60 * MINUTE))))
-    if ((recent?.n ?? 0) >= CODES_PER_HOUR) throw refuse('Too many codes for this number. Try again in an hour, or sign in with your PIN.')
-    const code = numericCode(6)
-    await db.insert(loginCodes).values({ id: newId('otp'), phone: input.phone, codeHash: await sha256(`${input.phone}:${code}`), expiresAt: new Date(now.getTime() + CODE_MINUTES * MINUTE), createdAt: now })
-    const isDemoNumber = input.phone.startsWith('5')
-    if (platform.sendSms && !isDemoNumber) {
-      try {
-        await platform.sendSms(input.phone, code)
-      } catch (error) {
-        console.error('sms failed', error)
-        throw refuse('We could not send the code just now. Try again, or sign in with your PIN.')
-      }
-      return { sent: true, shown: null }
-    }
-    if (platform.demo || platform.revealCodes) return { sent: true, shown: code }
-    throw refuse('Sign-in codes are not set up yet. Ask your society office for a joining link.')
+    return sendCode(ctx, input.phone)
   }),
 
-  verifyCode: open.input(z.object({ phone: f.phone, code: z.string().regex(/^\d{6}$/, 'Enter the six digits.') })).mutation(async ({ ctx, input }) => {
-    const { db, platform } = ctx
+  verifyCode: open.input(z.object({ phone: f.phone, code: sixDigits })).mutation(async ({ ctx, input }) => {
     limit(`verify:${ctx.ip}`, 60, 3600)
-    const now = platform.now()
-    const [latest] = await db
-      .select()
-      .from(loginCodes)
-      .where(and(eq(loginCodes.phone, input.phone), isNull(loginCodes.usedAt)))
-      .orderBy(desc(loginCodes.createdAt))
-      .limit(1)
-    if (!latest || latest.expiresAt < now) throw refuse('That code has expired. Ask for a new one.')
-    if (latest.attempts >= TRIES_PER_CODE) throw refuse('Too many wrong tries. Ask for a new code.')
-    if (latest.codeHash !== (await sha256(`${input.phone}:${input.code}`))) {
-      await db.update(loginCodes).set({ attempts: latest.attempts + 1 }).where(eq(loginCodes.id, latest.id))
-      throw refuse('That code is not right. Check it and try again.')
-    }
-    const [used] = await db.update(loginCodes).set({ usedAt: now }).where(and(eq(loginCodes.id, latest.id), isNull(loginCodes.usedAt))).returning({ id: loginCodes.id })
-    if (!used) throw refuse('That code was already used. Ask for a new one.')
-    let [user] = await db.select().from(users).where(eq(users.phone, input.phone))
+    await spendCode(ctx, input.phone, input.code)
+    let [user] = await ctx.db.select().from(users).where(eq(users.phone, input.phone))
     // The number is proven. A stranger gets an empty account and is asked which society they belong to.
-    user ??= (await db.insert(users).values({ id: newId('usr'), phone: input.phone, name: '' }).returning())[0]!
+    user ??= (await ctx.db.insert(users).values({ id: newId('usr'), phone: input.phone, name: '' }).returning())[0]!
     return { token: await startSession(ctx, user.id), isNew: !user.name }
   }),
 
@@ -91,6 +102,8 @@ export const authRouter = router({
 
   setPin: signedIn.input(z.object({ pin: f.pin })).mutation(async ({ ctx, input }) => {
     if (/^(\d)\1{3}$/.test(input.pin) || '01234567890'.includes(input.pin)) throw refuse('Choose a PIN that is harder to guess.')
+    // Otherwise whoever opened the link first could set a PIN and use it later to reach this person's other roles.
+    if (ctx.viaLink && (await hasOtherRole(ctx.db, ctx.user.id, ctx.member?.id ?? null))) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number first.')
     await ctx.db.update(users).set({ pinHash: await hashPin(input.pin) }).where(eq(users.id, ctx.user.id))
     return { ok: true }
   }),
@@ -110,16 +123,25 @@ export const authRouter = router({
     return { state, name: found.name, role: roleInfo[found.role].label, society: found.society ?? found.org, city: found.city ?? '' }
   }),
 
-  acceptInvite: open.input(z.object({ token: z.string().min(10).max(80) })).mutation(async ({ ctx, input }) => {
+  /**
+   * Turns a joining link into a session. Where codes can be texted, the link alone is not enough: the first call sends a code to
+   * the person's own number and the second one brings it back. Without a text service the link has to be trusted, so the session
+   * it gives stays in the one role it was made for.
+   */
+  acceptInvite: open.input(z.object({ token: z.string().min(10).max(80), code: sixDigits.optional() })).mutation(async ({ ctx, input }) => {
     limit(`invite:${ctx.ip}`, 30, 3600)
     const now = ctx.platform.now()
-    const [used] = await ctx.db
-      .update(invites)
-      .set({ usedAt: now })
-      .where(and(eq(invites.tokenHash, await sha256(input.token)), isNull(invites.usedAt), gt(invites.expiresAt, now)))
-      .returning()
-    if (!used) throw refuse('This joining link has already been used or has expired. Ask the office for a new one.')
-    return { token: await startSession(ctx, used.userId, used.membershipId) }
+    const live = and(eq(invites.tokenHash, await sha256(input.token)), isNull(invites.usedAt), gt(invites.expiresAt, now))
+    const over = 'This joining link has already been used or has expired. Ask the office for a new one.'
+    const [found] = await ctx.db.select({ userId: invites.userId, membershipId: invites.membershipId, phone: users.phone }).from(invites).innerJoin(users, eq(users.id, invites.userId)).where(live)
+    if (!found) throw refuse(over)
+    const byText = Boolean(ctx.platform.sendSms)
+    if (byText && !input.code) return { token: null, sentTo: maskPhone(found.phone), shown: (await sendCode(ctx, found.phone)).shown }
+    if (byText) await spendCode(ctx, found.phone, input.code!)
+    else if (await hasOtherRole(ctx.db, found.userId, found.membershipId)) throw refuse('You already use the app. Sign in with your mobile number, and your new role will be there.')
+    const [used] = await ctx.db.update(invites).set({ usedAt: now }).where(live).returning({ id: invites.id })
+    if (!used) throw refuse(over)
+    return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }
   }),
 
   /** Demo only: become one of the sample people. */

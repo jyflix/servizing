@@ -1,4 +1,4 @@
-import { CheckSquareOffset, CurrencyInr, HandCoins, Receipt, Scales, SquaresFour, Siren, UserCheck, Wallet } from '@phosphor-icons/react'
+import { CheckSquareOffset, CurrencyInr, HandCoins, Megaphone, Receipt, Scales, Siren, SquaresFour, UserCheck, Wallet } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
@@ -9,6 +9,8 @@ import { SosPage } from '@/features/care/SosPage'
 import { MoneyOverview } from '@/features/money/MoneyOverview'
 import { useApi } from '@/lib/api'
 
+const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
+const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const BillPage = page(() => import('@/features/money/BillPage'), 'BillPage')
 const Dues = page(() => import('@/features/money/Dues'), 'Dues')
 const Expenses = page(() => import('@/features/money/Expenses'), 'Expenses')
@@ -31,6 +33,7 @@ export default function Accounts() {
     { to: '/accounts/expenses', icon: Wallet, label: 'Spending' },
     { to: '/accounts/take-payment', icon: CurrencyInr, label: 'Take a payment' },
     { to: '/accounts/rates', icon: Scales, label: 'Rates' },
+    { to: '/accounts/notices', icon: Megaphone, label: 'Notices' },
     { to: '/accounts/duty', icon: UserCheck, label: 'My duty' },
     { to: '/accounts/sos', icon: Siren, label: 'SOS' },
   ]
@@ -49,6 +52,8 @@ export default function Accounts() {
           <Route path="expenses" element={<Expenses />} />
           <Route path="rates" element={<Rates />} />
           <Route path="duty" element={<MyDuty />} />
+          <Route path="notices" element={<Notices />} />
+          <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/accounts" />} />
           <Route path="sos/:id" element={<SosPage back="/accounts" />} />
           <Route path="*" element={<NotFound home="/accounts" />} />

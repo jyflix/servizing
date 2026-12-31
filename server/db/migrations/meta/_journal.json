@@ -15,6 +15,20 @@
       "when": 1798712440408,
       "tag": "0001_lives_here",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798715427654,
+      "tag": "0002_slow_warhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798715713452,
+      "tag": "0003_flawless_quicksilver",
+      "breakpoints": true
     }
   ]
 }

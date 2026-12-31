@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { DAY, MINUTE } from '@shared/time'
@@ -80,6 +80,39 @@ describe('joining links', () => {
     expect((await (await w.as(session.token)).me.get()).user.name).toBe('Ramesh')
     expect(await message(api.auth.acceptInvite({ token }))).toContain('already been used')
     expect((await api.auth.invite({ token })).state).toBe('used')
+  })
+
+  const link = async (to: { userId: string; membershipId: string }) => {
+    const token = secretToken()
+    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: to.userId, membershipId: to.membershipId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
+    return token
+  }
+  it('asks for a code from the person\'s own phone wherever codes can be texted', async () => {
+    const soc = await w.society()
+    const p = await w.person('guard', soc.id)
+    const sent: { phone: string; code: string }[] = []
+    w.platform.sendSms = async (phone, code) => void sent.push({ phone, code })
+    const token = await link(p)
+    const api = await anyone()
+    expect(await api.auth.acceptInvite({ token })).toEqual({ token: null, sentTo: `${p.phone.slice(0, 2)}xxxxxx${p.phone.slice(8)}`, shown: null })
+    expect(sent.map((s) => s.phone)).toEqual([p.phone])
+    const wrong = sent[0]!.code === '111111' ? '222222' : '111111'
+    expect(await message(api.auth.acceptInvite({ token, code: wrong }))).toContain('not right')
+    const session = await api.auth.acceptInvite({ token, code: sent[0]!.code })
+    expect((await (await w.as(session.token)).me.get()).user.name).toBe(p.name)
+    expect(await message(api.auth.acceptInvite({ token, code: sent[0]!.code }))).toContain('already been used')
+  })
+  it('never leads into another role when the link itself is all there is to trust', async () => {
+    const a = await w.society('ONE')
+    const p = await w.person('guard', a.id)
+    const session = await (await anyone()).auth.acceptInvite({ token: await link(p) })
+    const me = await w.as(session.token)
+    // Head office is added later. Whoever holds the first session must not be able to walk in.
+    const hq = newId('mem')
+    await w.db.insert(schema.memberships).values({ id: hq, userId: p.userId, orgId: w.orgId, societyId: null, role: 'hq' })
+    expect(await message(me.me.switchTo({ membershipId: hq }))).toContain('sign in with your mobile number')
+    expect(await message(me.auth.setPin({ pin: '4826' }))).toContain('sign in with your mobile number')
+    expect(await message((await anyone()).auth.acceptInvite({ token: await link(p) }))).toContain('You already use the app')
   })
 })
 
@@ -178,6 +211,40 @@ describe('over HTTP', () => {
     expect(first).not.toContain('Not hers')
     await reader.cancel()
     expect(w.bus.size).toBe(1)
+  })
+  it('stops telling someone who has been suspended, and tells someone who has just been given a flat', async () => {
+    const soc = await w.society()
+    const guard = await w.person('guard', soc.id)
+    const newcomer = await w.person('resident', soc.id)
+    const app = createApp(w.services)
+    const listen = async (token: string) => {
+      const res = await app.request('http://test/api/live', { headers: { authorization: `Bearer ${token}` } })
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+      let heard = ''
+      const done = (async () => {
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) return true
+          heard += value
+        }
+      })()
+      return { heard: () => heard, done, close: () => reader.cancel() }
+    }
+    const post = await listen(guard.token)
+    const home = await listen(newcomer.token)
+    const unit = soc.units[0]!
+    const ring = () => w.bus.publish({ type: 'ring', orgId: w.orgId, societyId: soc.id, touch: ['gate'], to: { roles: ['guard'], unitIds: [unit.id] }, data: { visit: 'v1' } })
+    const about = (userId: string) => w.bus.publish({ type: 'refresh', orgId: w.orgId, societyId: soc.id, touch: ['me'], to: { userIds: [userId] } })
+
+    await w.db.insert(schema.residents).values({ id: newId('res'), societyId: soc.id, unitId: unit.id, userId: newcomer.userId, name: newcomer.name, relation: 'tenant', status: 'active' })
+    about(newcomer.userId)
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, guard.membershipId))
+    about(guard.userId)
+    expect(await post.done).toBe(true)
+    ring()
+    await vi.waitFor(() => expect(home.heard()).toContain('"ring"'))
+    expect(post.heard()).not.toContain('"ring"')
+    await home.close()
   })
   it('stores photos by what they are, not what they claim, and shows them only to those concerned', async () => {
     const app = createApp(w.services)

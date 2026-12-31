@@ -12,7 +12,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **auth.requestCode** !
 - in: `{ phone: string }`
-- out: `{ sent: boolean, shown: null } | { sent: boolean, shown: string }`
+- out: `{ sent: boolean, shown: string | null }`
 
 **auth.verifyCode** !
 - in: `{ phone: string, code: string }`
@@ -31,8 +31,8 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ state: "expired" | "open" | "used", name: string, role: string, society: string, city: string }`
 
 **auth.acceptInvite** !
-- in: `{ token: string }`
-- out: `{ token: string }`
+- in: `{ token: string, code?: string }`
+- out: `{ token: null, sentTo: string, shown: string | null } | { token: string, sentTo: null, shown: null }`
 
 **auth.demoLogin** !
 - in: `{ persona: string }`
@@ -69,15 +69,15 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician" }`
 
 **me.update** !
-- in: `void`
+- in: `{ name?: string, email?: string, lang?: "en" | "hi" | undefined, largeText?: boolean, photoId?: string | null | undefined, muted?: ("bills" | "helpers" | "notices" | "parcels" | "tickets")[] | undefined }`
 - out: `{ ok: boolean }`
 
 **me.notifications**
-- in: `void`
+- in: `{ before?: Date }`
 - out: `{ items: { id: string, userId: string, societyId: string | null, kind: string, title: string, body: string, link: string, data: Record<string, unknown> | null, readAt: Date | null, createdAt: Date }[], more: boolean }`
 
 **me.markRead** !
-- in: `void`
+- in: `{ ids?: string[] }`
 - out: `{ ok: boolean }`
 
 **me.subscribePush** !
@@ -155,7 +155,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, kind: "cab" | "child_exit" | "delivery" | "guest" | "service", name: string, phone: string | null, company: string, vehicleNo: string, people: number, photoId: string | null, gate: string, passId: string | null, status: "approved" | "cancelled" | "denied" | "inside" | "leave_at_gate" | "left" | "no_reply" | "waiting", dropAt: "door" | "gate" | "lobby" | null, note: string, unitId: string, unit: string, homePhone: string, callFirst: boolean, askedAt: Date | null, ringUntil: Date | null, rings: number, seenAt: Date | null, seenBy: string | null, decidedAt: Date | null, decidedBy: string | null, decidedVia: "app" | "call" | "override" | "pass" | null, overrideReason: string, flaggedAt: Date | null, flagNote: string, enteredAt: Date | null, leftAt: Date | null, leftVia: "guard" | "system" | null, guard: string | null, createdAt: Date }`
 
 **gate.history**
-- in: `void`
+- in: `{ before?: Date }`
 - out: `{ items: { id: string, kind: "cab" | "child_exit" | "delivery" | "guest" | "service", name: string, phone: string | null, company: string, vehicleNo: string, people: number, photoId: string | null, gate: string, passId: string | null, status: "approved" | "cancelled" | "denied" | "inside" | "leave_at_gate" | "left" | "no_reply" | "waiting", dropAt: "door" | "gate" | "lobby" | null, note: string, unitId: string, unit: string, homePhone: string, callFirst: boolean, askedAt: Date | null, ringUntil: Date | null, rings: number, seenAt: Date | null, seenBy: string | null, decidedAt: Date | null, decidedBy: string | null, decidedVia: "app" | "call" | "override" | "pass" | null, overrideReason: string, flaggedAt: Date | null, flagNote: string, enteredAt: Date | null, leftAt: Date | null, leftVia: "guard" | "system" | null, guard: string | null, createdAt: Date }[], more: boolean }`
 
 **gate.flag** !
@@ -183,7 +183,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **gate.parcels**
-- in: `void`
+- in: `{ status?: "all" | "held" | undefined }`
 - out: `{ id: string, courier: string, pieces: number, note: string, photoId: string | null, status: "collected" | "held" | "returned", unit: string, unitId: string, receivedAt: Date, collectedAt: Date | null, collectedBy: string, receivedBy: string | null, code: string }[]`
 
 **gate.keepParcel** !
@@ -195,13 +195,13 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **gate.log**
-- in: `void`
+- in: `{ day?: string, kind?: "cab" | "child_exit" | "delivery" | "guest" | "service" | undefined, search?: string, only?: "all" | "flagged" | "inside" | "overrides" | undefined, before?: Date }`
 - out: `{ items: { id: string, kind: "cab" | "child_exit" | "delivery" | "guest" | "service", name: string, company: string, vehicleNo: string, people: number, photoId: string | null, gate: string, passId: string | null, status: "approved" | "cancelled" | "denied" | "inside" | "leave_at_gate" | "left" | "no_reply" | "waiting", dropAt: "door" | "gate" | "lobby" | null, note: string, unitId: string, unit: string, homePhone: string, callFirst: boolean, askedAt: Date | null, ringUntil: Date | null, rings: number, seenAt: Date | null, seenBy: string | null, decidedAt: Date | null, decidedBy: string | null, decidedVia: "app" | "call" | "override" | "pass" | null, overrideReason: string, flaggedAt: Date | null, flagNote: string, enteredAt: Date | null, leftAt: Date | null, leftVia: "guard" | "system" | null, guard: string | null, createdAt: Date, phone: string | null }[], more: boolean }`
 
 ## helpers
 
 **helpers.list**
-- in: `void`
+- in: `{ search?: string, kind?: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor" | undefined, status?: "active" | "blocked" | undefined }`
 - out: `{ items: ({ state: 'inside', inAt: Date, outAt: null, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", code: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", blockedReason: string, createdAt: Date, phone: string, idLast4: string, flats: { unitId: string, unit: string, usualAt: string }[], rating: { count: number, average: number | null } } | { state: 'left', inAt: Date, outAt: Date, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", code: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", blockedReason: string, createdAt: Date, phone: string, idLast4: string, flats: { unitId: string, unit: string, usualAt: string }[], rating: { count: number, average: number | null } } | { state: 'not_come', inAt: null, outAt: null, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", code: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", blockedReason: string, createdAt: Date, phone: string, idLast4: string, flats: { unitId: string, unit: string, usualAt: string }[], rating: { count: number, average: number | null } })[], more: boolean }`
 
 **helpers.save** !
@@ -217,19 +217,19 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **helpers.checkIn** !
-- in: `void`
+- in: `{ helperId?: string, code?: string, gate?: string }`
 - out: `{ id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, inAt: Date, already: boolean, flats: string[] }`
 
 **helpers.checkOut** !
-- in: `void`
+- in: `{ helperId?: string, code?: string }`
 - out: `{ id: string, name: string, inAt: Date, outAt: Date, already: boolean }`
 
 **helpers.today**
 - in: `void`
-- out: `{ inside: { state: 'inside', inAt: Date, outAt: null, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] }[], left: { state: 'left', inAt: Date, outAt: Date, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] }[], expected: { id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", usualAt: string, flats: string[] }[], moreExpected: boolean }`
+- out: `{ counts: { inside: number, left: number }, inside: ({ state: 'inside', inAt: Date, outAt: null, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] } | { state: 'left', inAt: Date, outAt: Date, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] })[], left: ({ state: 'inside', inAt: Date, outAt: null, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] } | { state: 'left', inAt: Date, outAt: Date, gate: string, id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", flats: string[] })[], expected: { id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", usualAt: string, flats: string[] }[], more: { inside: boolean, left: boolean, expected: boolean } }`
 
 **helpers.mine**
-- in: `void`
+- in: `{ month?: string }`
 - out: `{ month: string, items: ({ state: 'inside', inAt: Date, outAt: null, linkId: string, unitId: string, unit: string, usualAt: string, helperId: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", phone: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", days: { day: string, times: { inAt: Date, outAt: Date | null }[] }[], rating: { count: number, average: number | null, mine: number | null, review: string } } | { state: 'left', inAt: Date, outAt: Date, linkId: string, unitId: string, unit: string, usualAt: string, helperId: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", phone: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", days: { day: string, times: { inAt: Date, outAt: Date | null }[] }[], rating: { count: number, average: number | null, mine: number | null, review: string } } | { state: 'not_come', inAt: null, outAt: null, linkId: string, unitId: string, unit: string, usualAt: string, helperId: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", phone: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", days: { day: string, times: { inAt: Date, outAt: Date | null }[] }[], rating: { count: number, average: number | null, mine: number | null, review: string } })[] }`
 
 **helpers.attendance**
@@ -271,15 +271,15 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, startedAt: Date, points: { id: string, name: string, place: string, at: Date | null, ok: boolean | null, note: string | null }[], total: number, done: number, point: string }`
 
 **security.endPatrol** !
-- in: `void`
+- in: `void | { reason?: string } | undefined`
 - out: `{ id: string, status: "done" | "incomplete", startedAt: Date, endedAt: Date, total: number, done: number, missed: string[] }`
 
 **security.patrols**
-- in: `void`
-- out: `{ items: { id: string, guardId: string, guard: string, guardPhotoId: string | null, status: "active" | "done" | "incomplete", total: number, startedAt: Date, endedAt: Date | null, done: number, problems: number, missed: string[], scans: { patrolId: string, name: string, place: string, ok: boolean, note: string, photoId: string | null, at: Date }[] }[], more: boolean }`
+- in: `{ day?: string, guardId?: string, only?: "all" | "incomplete" | "problems" | undefined, before?: Date }`
+- out: `{ items: { id: string, guardId: string, guard: string, guardPhotoId: string | null, status: "active" | "done" | "incomplete", total: number, startedAt: Date, endedAt: Date | null, missed: string[], reason: string, done: number, problems: number, scans: { patrolId: string, name: string, place: string, ok: boolean, note: string, photoId: string | null, at: Date }[] }[], more: boolean }`
 
 **security.log**
-- in: `void`
+- in: `{ kind?: "handover" | "key_in" | "key_out" | "material_in" | "material_out" | "note" | "tanker" | undefined, day?: string, before?: Date }`
 - out: `{ items: { id: string, kind: "handover" | "key_in" | "key_out" | "material_in" | "material_out" | "note" | "tanker", post: string, note: string, detail: Record<string, string> | null, byUserId: string, by: string, ackBy: string | null, ackAt: Date | null, createdAt: Date, canAck: boolean }[], more: boolean, unread: { id: string, kind: "handover" | "key_in" | "key_out" | "material_in" | "material_out" | "note" | "tanker", post: string, note: string, detail: Record<string, string> | null, byUserId: string, by: string, ackBy: string | null, ackAt: Date | null, createdAt: Date, canAck: boolean }[], keysOut: { key: string, person: string, by: string, at: Date }[] }`
 
 **security.addLog** !
@@ -291,7 +291,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **security.incidents**
-- in: `void`
+- in: `{ status?: "all" | "closed" | "open" | undefined, before?: Date }`
 - out: `{ items: { id: string, kind: "accident" | "damage" | "dispute" | "fire" | "other" | "parking" | "theft" | "trespass", severity: "high" | "low" | "medium", title: string, detail: string, place: string, photoId: string | null, status: "closed" | "open", reportedBy: string, reportedById: string, resolution: string, closedBy: string | null, closedAt: Date | null, createdAt: Date, canClose: boolean }[], more: boolean }`
 
 **security.report** !
@@ -303,7 +303,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **security.permits**
-- in: `void`
+- in: `{ only?: "all" | "open" | undefined, before?: Date }`
 - out: `{ items: { id: string, kind: "goods_out" | "move_in" | "move_out" | "renovation", unitId: string, unit: string, fromDay: string, toDay: string, detail: string, contractor: string, vehicleNo: string, workers: number, status: "approved" | "asked" | "cancelled" | "done" | "rejected", decisionNote: string, askedBy: string, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, days: number, contractorPhone: string, code: string | null, duesPaise: number | null, over: boolean, canDecide: boolean, canCancel: boolean, canFinish: boolean }[], more: boolean }`
 
 **security.todayPermits**
@@ -329,11 +329,11 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 ## tickets
 
 **tickets.mine**
-- in: `void`
+- in: `{ page?: number }`
 - out: `{ items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean }`
 
 **tickets.common**
-- in: `void`
+- in: `{ page?: number }`
 - out: `{ items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null, following: boolean, raisedByMe: boolean } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean }`
 
 **tickets.get**
@@ -345,7 +345,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ now: Date, items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean }`
 
 **tickets.list**
-- in: `void`
+- in: `{ page?: number, status?: ("accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved")[] | undefined, category?: string, priority?: "emergency" | "high" | "low" | "normal" | undefined, assigneeId?: string | null | undefined, unitId?: string, search?: string, lateOnly?: boolean, defectOnly?: boolean, from?: string, to?: string }`
 - out: `{ items: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[], more: boolean, now: Date, total: number, pageSize: number }`
 
 **tickets.jobs**
@@ -435,22 +435,22 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, name: string, category: string, unit: string, qty: number, reorderAt: number, pricePaise: number, low: boolean, delta: number }`
 
 **stock.history**
-- in: `void`
+- in: `{ itemId?: string, page?: number }`
 - out: `{ items: { id: string, itemId: string, item: string, unit: string, delta: number, reason: "bought" | "corrected" | "returned" | "used", note: string, by: string | null, ticketId: string | null, ticketNumber: number | null, ticketTitle: string | null, flat: string | null, createdAt: Date }[], more: boolean }`
 
 ## assets
 
 **assets.list**
-- in: `void`
+- in: `{ kind?: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | undefined, status?: "attention" | "down" | "running" | undefined, search?: string, archived?: boolean }`
 - out: `{ items: { id: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place: string, make: string, model: string, code: string, status: "attention" | "down" | "running", note: string, vendorId: string | null, vendor: string | null, vendorPhone: string | null, warrantyTill: string | null, nextOn: string | null, openTickets: number, inWarranty: boolean, daysLeft: number | null, late: boolean }[], more: boolean, counts: { running: number, attention: number, down: number } }`
 
 **assets.get**
 - in: `{ assetId: string }`
-- out: `{ id: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place: string, make: string, model: string, serial: string, installedOn: string | null, warrantyTill: string | null, code: string, status: "attention" | "down" | "running", note: string, vendorId: string | null, vendor: string | null, vendorContact: string | null, vendorPhone: string | null, contractTo: string | null, inWarranty: boolean, contract: { daysLeft: number, state: "expired" | "ok" | "soon" } | { daysLeft: null, state: null }, nextService: { planId: string, title: string, on: string, daysLeft: number, late: boolean } | null, plans: { id: string, title: string, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, everyDays: number, skill: string, checklist: CheckItem[], assigneeId: string | null, assignee: string | null, nextOn: string, active: boolean, lastDoneAt: Date | null, daysLeft: number, late: boolean }[], openWork: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], history: { items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], more: boolean }, tickets: { items: { id: string, number: number, title: string, status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", priority: "emergency" | "high" | "low" | "normal", createdAt: Date, resolvedAt: Date | null, open: boolean }[], more: boolean } }`
+- out: `{ id: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place: string, make: string, model: string, serial: string, installedOn: string | null, warrantyTill: string | null, code: string, status: "attention" | "down" | "running", note: string, archivedAt: Date | null, vendorId: string | null, vendor: string | null, vendorContact: string | null, vendorPhone: string | null, contractTo: string | null, inWarranty: boolean, contract: { daysLeft: number, state: "expired" | "ok" | "soon" } | { daysLeft: null, state: null }, nextService: { planId: string, title: string, on: string, daysLeft: number, late: boolean } | null, plans: { id: string, title: string, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, everyDays: number, skill: string, checklist: CheckItem[], assigneeId: string | null, assignee: string | null, nextOn: string, active: boolean, lastDoneAt: Date | null, daysLeft: number, late: boolean }[], openWork: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], history: { items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], more: boolean }, tickets: { items: { id: string, number: number, title: string, status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", priority: "emergency" | "high" | "low" | "normal", createdAt: Date, resolvedAt: Date | null, open: boolean }[], more: boolean } }`
 
 **assets.byCode**
 - in: `{ code: string }`
-- out: `{ id: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place: string, make: string, model: string, serial: string, installedOn: string | null, warrantyTill: string | null, code: string, status: "attention" | "down" | "running", note: string, vendorId: string | null, vendor: string | null, vendorContact: string | null, vendorPhone: string | null, contractTo: string | null, inWarranty: boolean, contract: { daysLeft: number, state: "expired" | "ok" | "soon" } | { daysLeft: null, state: null }, nextService: { planId: string, title: string, on: string, daysLeft: number, late: boolean } | null, plans: { id: string, title: string, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, everyDays: number, skill: string, checklist: CheckItem[], assigneeId: string | null, assignee: string | null, nextOn: string, active: boolean, lastDoneAt: Date | null, daysLeft: number, late: boolean }[], openWork: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], history: { items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], more: boolean }, tickets: { items: { id: string, number: number, title: string, status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", priority: "emergency" | "high" | "low" | "normal", createdAt: Date, resolvedAt: Date | null, open: boolean }[], more: boolean } }`
+- out: `{ id: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place: string, make: string, model: string, serial: string, installedOn: string | null, warrantyTill: string | null, code: string, status: "attention" | "down" | "running", note: string, archivedAt: Date | null, vendorId: string | null, vendor: string | null, vendorContact: string | null, vendorPhone: string | null, contractTo: string | null, inWarranty: boolean, contract: { daysLeft: number, state: "expired" | "ok" | "soon" } | { daysLeft: null, state: null }, nextService: { planId: string, title: string, on: string, daysLeft: number, late: boolean } | null, plans: { id: string, title: string, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, everyDays: number, skill: string, checklist: CheckItem[], assigneeId: string | null, assignee: string | null, nextOn: string, active: boolean, lastDoneAt: Date | null, daysLeft: number, late: boolean }[], openWork: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], history: { items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], more: boolean }, tickets: { items: { id: string, number: number, title: string, status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", priority: "emergency" | "high" | "low" | "normal", createdAt: Date, resolvedAt: Date | null, open: boolean }[], more: boolean } }`
 
 **assets.save** !
 - in: `{ id?: string, name: string, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp", place?: string, make?: string, model?: string, serial?: string, installedOn?: string | null | undefined, warrantyTill?: string | null | undefined, vendorId?: string | null | undefined, code?: string, note?: string }`
@@ -460,8 +460,12 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - in: `{ assetId: string, status: "attention" | "down" | "running", note?: string }`
 - out: `{ id: string, status: "attention" | "down" | "running" }`
 
+**assets.archive** !
+- in: `{ what: "asset" | "licence" | "vendor", id: string, archived?: boolean }`
+- out: `{ ok: boolean }`
+
 **assets.plans**
-- in: `void`
+- in: `{ assetId?: string }`
 - out: `{ items: { id: string, title: string, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, everyDays: number, skill: string, checklist: CheckItem[], assigneeId: string | null, assignee: string | null, nextOn: string, active: boolean, lastDoneAt: Date | null, daysLeft: number, late: boolean }[], more: boolean }`
 
 **assets.savePlan** !
@@ -469,7 +473,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string }`
 
 **assets.work**
-- in: `void`
+- in: `{ from?: string, to?: string, status?: "all" | "closed" | "open" | undefined, assetId?: string }`
 - out: `{ items: { id: string, planId: string | null, title: string, dueOn: string, status: "done" | "due" | "in_progress" | "skipped", startedAt: Date | null, doneAt: Date | null, note: string, photoId: string | null, everyDays: number | null, skill: string | null, assetId: string | null, asset: string | null, kind: "cctv" | "dg" | "fire" | "gate" | "hvac" | "lift" | "other" | "panel" | "pool" | "pump" | "solar" | "stp" | "transformer" | "wtp" | null, place: string | null, assetStatus: "attention" | "down" | "running" | null, assigneeId: string | null, assignee: string | null, open: boolean, daysLeft: number, late: boolean, mine: boolean, canDo: boolean, checkCount: number, problems: string[] }[], more: boolean, overdue: number }`
 
 **assets.workOrder**
@@ -493,7 +497,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **assets.vendors**
-- in: `void`
+- in: `void | { archived?: boolean } | undefined`
 - out: `{ items: ({ daysLeft: number, state: "expired" | "ok" | "soon", id: string, name: string, service: string, contact: string, phone: string, contractFrom: string | null, contractTo: string | null, yearlyPaise: number | null, note: string, assets: { id: string, name: string }[] } | { daysLeft: null, state: null, id: string, name: string, service: string, contact: string, phone: string, contractFrom: string | null, contractTo: string | null, yearlyPaise: number | null, note: string, assets: { id: string, name: string }[] })[], more: boolean }`
 
 **assets.saveVendor** !
@@ -501,7 +505,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string }`
 
 **assets.licences**
-- in: `void`
+- in: `void | { archived?: boolean } | undefined`
 - out: `{ items: { daysLeft: number, state: "expired" | "ok" | "soon", id: string, title: string, authority: string, number: string, issuedOn: string | null, expiresOn: string, fileId: string | null, note: string }[], more: boolean }`
 
 **assets.saveLicence** !
@@ -524,7 +528,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **team.person**
 - in: `{ id: string }`
-- out: `{ id: string, userId: string, name: string, phone: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, skills: string[], shift: "A" | "B" | "C" | "G", post: string, status: "active" | "suspended", since: Date, lastSeenAt: Date | null, joined: boolean, openJobs: number, done: number, onTimePct: number | null, firstVisitPct: number | null, ratings: number, rating: number | null, today: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null } | null, week: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], month: { month: string, days: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number } }, jobs: { id: string, number: number, title: string, unit: string | null, place: string, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", createdAt: Date, resolveBy: Date, heldAt: Date | null, heldMs: number, resolvedAt: Date | null }[], rounds: { done: number, incomplete: number } | null, leaves: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, createdAt: Date, days: number }[], kudos: { id: string, kind: "extra_mile" | "neat" | "polite" | "quick", note: string, from: string, unit: string | null, ticketId: string | null, number: number | null, title: string | null, createdAt: Date }[] }`
+- out: `{ id: string, userId: string, name: string, phone: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, skills: string[], shift: "A" | "B" | "C" | "G", post: string, status: "active" | "suspended", since: Date, lastSeenAt: Date | null, joined: boolean, openJobs: number, done: number, onTimePct: number | null, firstVisitPct: number | null, ratings: number, rating: number | null, today: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null } | null, week: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], month: { month: string, days: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number } }, jobs: { id: string, number: number, title: string, unit: string | null, place: string, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", createdAt: Date, resolveBy: Date, heldAt: Date | null, heldMs: number, resolvedAt: Date | null }[], rounds: { done: number, incomplete: number } | null, leaves: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, decisionNote: string, createdAt: Date, days: number }[], kudos: { id: string, kind: "extra_mile" | "neat" | "polite" | "quick", note: string, from: string, unit: string | null, ticketId: string | null, number: number | null, title: string | null, createdAt: Date }[] }`
 
 **team.invite** !
 - in: `{ name: string, phone: string, role: "accountant" | "admin" | "guard" | "helpdesk" | "supervisor" | "technician", title?: string, skills?: ("carpenter" | "electrician" | "gardener" | "housekeeping" | "lift" | "mason" | "multi_skill" | "pest" | "plant" | "plumber")[] | undefined, shift?: "A" | "B" | "C" | "G" | undefined, post?: string }`
@@ -548,10 +552,10 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **team.myDay**
 - in: `void`
-- out: `{ now: Date, today: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }, week: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], month: { month: string, days: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number } }, hours: { from: Date, to: Date } | null, punchOpensAt: Date | null, canPunchIn: boolean, canPunchOut: boolean, checksPlace: boolean, leaves: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, createdAt: Date, days: number }[] }`
+- out: `{ now: Date, today: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }, week: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], month: { month: string, days: { day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number } }, hours: { from: Date, to: Date } | null, punchOpensAt: Date | null, canPunchIn: boolean, canPunchOut: boolean, checksPlace: boolean, leaves: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, decisionNote: string, createdAt: Date, days: number }[] }`
 
 **team.punchIn** !
-- in: `void`
+- in: `{ lat?: number | null | undefined, lng?: number | null | undefined }`
 - out: `{ day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }`
 
 **team.punchOut** !
@@ -563,7 +567,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ items: { id: string, kind: "extra_mile" | "neat" | "polite" | "quick", note: string, from: string, unit: string | null, ticketId: string | null, number: number | null, title: string | null, createdAt: Date }[], more: boolean, counts: { quick: number, polite: number, neat: number, extra_mile: number }, ratings: number, rating: number | null, ratingsNeeded: number }`
 
 **team.attendance**
-- in: `void`
+- in: `{ day?: string, month?: string }`
 - out: `{ view: "month", month: string, days: string[], more: boolean, people: { id: string, userId: string, name: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, cells: { day: string, shift: RosterShift, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, lateBy: number, minutes: number }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number } }[], day?: undefined, totals?: undefined } | { month?: undefined, days?: undefined, view: "day", day: string, more: boolean, people: { id: string, userId: string, name: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, day: string, shift: RosterShift, post: string, rostered: boolean, state: DutyState, status: "absent" | "half_day" | "late" | "leave" | "present" | "week_off" | null, marked: boolean, inAt: Date | null, outAt: Date | null, lateBy: number, minutes: number, metres: number | null, note: string, markedBy: string | null }[], totals: { present: number, late: number, halfDay: number, leave: number, absent: number, weekOff: number, minutes: number, onDuty: number, missing: number, expected: number } }`
 
 **team.markFor** !
@@ -571,7 +575,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ jobsReturned: number }`
 
 **team.roster**
-- in: `void`
+- in: `{ day?: string }`
 - out: `{ from: string, to: string, more: boolean, days: { day: string, past: boolean, today: boolean }[], people: { id: string, userId: string, name: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, shift: "A" | "B" | "C" | "G", post: string, cells: { day: string, shift: RosterShift, post: string, rostered: boolean, onLeave: boolean }[] }[] }`
 
 **team.setRoster** !
@@ -591,8 +595,8 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **team.leaves**
-- in: `void`
-- out: `{ items: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, createdAt: Date, days: number, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician" | null, title: string, alsoAway: string[], openJobs: number, canDecide: boolean }[], more: boolean }`
+- in: `{ only?: "all" | "pending" | undefined, mine?: boolean }`
+- out: `{ items: { id: string, userId: string, name: string, photoId: string | null, fromDay: string, toDay: string, reason: string, status: "approved" | "pending" | "rejected", decidedBy: string | null, decidedAt: Date | null, decisionNote: string, createdAt: Date, days: number, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician" | null, title: string, alsoAway: string[], openJobs: number, canDecide: boolean }[], more: boolean }`
 
 **team.decideLeave** !
 - in: `{ leaveId: string, approve: boolean, note?: string }`
@@ -606,7 +610,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **people.flat**
 - in: `{ unitId: string }`
-- out: `{ id: string, label: string, number: string, towerId: string, tower: string, floor: number, place: number, layout: string, areaSqft: number, occupancy: "owner" | "tenant" | "vacant", callFirst: boolean, handedOverOn: string | null, homePhone: string, people: { id: string, name: string, relation: "family" | "owner" | "tenant", primary: boolean, child: boolean, senior: boolean, livesHere: boolean, inDirectory: boolean, committee: boolean, onApp: boolean, movedInOn: string | null, phone: string | null }[], waiting: { id: string, name: string, phone: string | null, relation: "family" | "owner" | "tenant", askedAt: Date }[], past: { id: string, name: string, relation: "family" | "owner" | "tenant", movedInOn: string | null, movedOutOn: string | null }[], vehicles: { id: string, unitId: string, kind: "bike" | "car" | "cycle" | "scooter", number: string, model: string, colour: string, slot: string, electric: boolean }[], helpers: { id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", phone: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", usualAt: string, state: "inside" | "left" | "not_come", inAt: Date | null, outAt: Date | null }[], passes: { id: string, kind: "cab" | "delivery" | "guest" | "party" | "service", name: string, company: string, vehicleNo: string, validFrom: Date, validTo: Date, uses: number, maxUses: number, by: string }[] | null, tickets: { id: string, number: number, title: string, category: string, sub: string, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", assignee: string | null, createdAt: Date, resolveBy: Date, heldAt: Date | null, heldMs: number, resolvedAt: Date | null }[] | null, dues: { outstandingPaise: number, overduePaise: number, latePaise: number, bills: number, oldestDueOn: string, daysLate: number, advancePaise: number } | null }`
+- out: `{ id: string, label: string, number: string, towerId: string, tower: string, floor: number, place: number, layout: string, areaSqft: number, occupancy: "owner" | "tenant" | "vacant", callFirst: boolean, handedOverOn: string | null, homePhone: string, people: { id: string, name: string, relation: "family" | "owner" | "tenant", primary: boolean, child: boolean, senior: boolean, livesHere: boolean, inDirectory: boolean, committee: boolean, onApp: boolean, movedInOn: string | null, phone: string | null }[], waiting: { id: string, name: string, phone: string | null, relation: "family" | "owner" | "tenant", askedAt: Date }[], past: { id: string, name: string, relation: "family" | "owner" | "tenant", movedInOn: string | null, movedOutOn: string | null }[], vehicles: { id: string, unitId: string, kind: "bike" | "car" | "cycle" | "scooter", number: string, model: string, colour: string, slot: string, electric: boolean }[], helpers: { id: string, name: string, kind: "car_cleaner" | "cook" | "driver" | "gardener" | "maid" | "milk" | "nanny" | "newspaper" | "nurse" | "other" | "tutor", phone: string, photoId: string | null, verifiedOn: string | null, status: "active" | "blocked", usualAt: string, state: "inside" | "left" | "not_come", inAt: Date | null, outAt: Date | null }[], passes: { id: string, kind: "cab" | "delivery" | "guest" | "party" | "service", name: string, company: string, vehicleNo: string, validFrom: Date, validTo: Date, uses: number, maxUses: number, by: string }[] | null, tickets: ({ id: string, number: number, title: string, category: string, sub: string, place: string, unitId: string | null, unit: string | null, priority: "emergency" | "high" | "low" | "normal", status: "accepted" | "assigned" | "cancelled" | "closed" | "in_progress" | "new" | "on_hold" | "on_the_way" | "resolved", source: "app" | "guard" | "inspection" | "phone" | "upkeep" | "walkin", assignee: { id: string, name: string, phone: string } | null, createdAt: Date, respondBy: Date, respondedAt: Date | null, resolveBy: Date, heldAt: Date | null, heldMs: number, holdReason: string, slotFrom: Date | null, slotTo: Date | null, resolvedAt: Date | null, closedAt: Date | null, rating: number | null, reopens: number, visits: number, escalation: number, defect: boolean, clockFrom: Date, holdUntil: Date | null, followers: number, photoId: string | null } & { dueAt: Date, assignee: { id: string, name: string, phone: string } | null })[] | null, dues: { outstandingPaise: number, overduePaise: number, latePaise: number, bills: number, oldestDueOn: string, daysLate: number, advancePaise: number } | null, more: { past: boolean, passes: boolean, tickets: boolean } }`
 
 **people.saveFlat** !
 - in: `{ unitId: string, layout: string, areaSqft: number, homePhone?: string, callFirst: boolean }`
@@ -681,18 +685,18 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **people.directory**
-- in: `void`
+- in: `{ search?: string }`
 - out: `{ items: { id: string, name: string, unit: string, tower: string }[], more: boolean }`
 
 ## billing
 
 **billing.myBills**
-- in: `void`
-- out: `{ unitId: string, unit: string, tower: string, layout: string, areaSqft: number, today: string, outstandingPaise: number, overduePaise: number, latePaise: number, dueOn: string, daysLate: number, advancePaise: number, checkingPaise: number, toPayPaise: number, bills: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number }[], moreBills: boolean, payments: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], morePayments: boolean, claims: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], nextBill: { id: string, unitId: string, source: "booking" | "fine" | "other" | "ticket", sourceId: string | null, label: string, amountPaise: number, taxable: boolean, createdAt: Date, basis: string }[], upi: { upiId: string, payee: string, link: string | null } | null, flats: { unitId: string, unit: string, outstandingPaise: number }[] }`
+- in: `{ unitId?: string }`
+- out: `{ unitId: string, unit: string, tower: string, layout: string, areaSqft: number, billedTo: string | null, today: string, outstandingPaise: number, overduePaise: number, latePaise: number, dueOn: string, daysLate: number, advancePaise: number, checkingPaise: number, toPayPaise: number, bills: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number }[], moreBills: boolean, payments: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], morePayments: boolean, claims: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], nextBill: { id: string, unitId: string, source: "booking" | "fine" | "other" | "ticket", sourceId: string | null, label: string, amountPaise: number, taxable: boolean, createdAt: Date, basis: string }[], upi: { upiId: string, payee: string, link: string | null } | null, flats: { unitId: string, unit: string, outstandingPaise: number }[] }`
 
 **billing.invoice**
 - in: `{ invoiceId: string }`
-- out: `{ id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number, flat: { unitId: string, unit: string, tower: string, layout: string, areaSqft: number }, billedTo: string | null, lines: InvoiceLine[], subtotalPaise: number, gstPaise: number, gstBasis: string, late: { from: string, to: string, days: number, onPaise: Paise, amountPaise: Paise, basis: string }[], payments: { paymentId: string, receiptNo: string | null, paidOn: string, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, amountPaise: number, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", fromAdvance: boolean, toInterestPaise: number | null }[], cancelled: { reason: string, on: string, by: string | null } | null, upi: { upiId: string, payee: string, link: string | null } | null, society: { name: string, address: string, city: string, state: string, pincode: string } }`
+- out: `{ id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number, flat: { unitId: string, unit: string, tower: string, layout: string, areaSqft: number }, billedTo: string | null, lines: InvoiceLine[], subtotalPaise: number, gstPaise: number, gstBasis: string, late: { from: string, to: string, days: number, onPaise: Paise, amountPaise: Paise, basis: string }[], payments: { paymentId: string, receiptNo: string | null, paidOn: string, method: "bank" | "card" | "cash" | "cheque" | "upi", amountPaise: number, reference: string, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", fromAdvance: boolean, toInterestPaise: number | null }[], cancelled: { reason: string, on: string, by: string | null } | null, upi: { upiId: string, payee: string, link: string | null } | null, society: { name: string, address: string, city: string, state: string, pincode: string } }`
 
 **billing.claim** !
 - in: `{ amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference?: string, unitId?: string, paidOn: string }`
@@ -711,20 +715,20 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ month: string, title: string, bills: number, paidBills: number, billedPaise: number, billedPaidPaise: number, collectedPaise: number, outstandingPaise: number, overduePaise: number, latePaise: number, advancePaise: number, flatsOwing: number, flatsOverdue: number, ageing: { bucket: number, label: "1 to 30 days" | "31 to 60 days" | "61 to 90 days" | "Not yet due" | "Over 90 days", amountPaise: number, bills: number, flats: number }[], trend: { month: string, label: string, billedPaise: number, collectedPaise: number }[], toCheck: { count: number, amountPaise: number, oldestAt: Date | null } }`
 
 **billing.invoices**
-- in: `void`
-- out: `{ items: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number, resident: string | null }[], more: boolean, count: number, totalPaise: number, paidPaise: number }`
+- in: `{ month?: string, status?: "all" | "open" | "overdue" | "paid" | "void" | undefined, unitId?: string, search?: string, offset?: number }`
+- out: `{ items: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number, billedTo: string | null }[], more: boolean, count: number, totalPaise: number, paidPaise: number }`
 
 **billing.payments**
-- in: `void`
-- out: `{ items: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean, resident: string | null, owesPaise: number | null }[], more: boolean, count: number, amountPaise: number }`
+- in: `{ status?: "all" | "confirmed" | "rejected" | "submitted" | undefined, method?: "bank" | "card" | "cash" | "cheque" | "upi" | undefined, month?: string, unitId?: string, search?: string, offset?: number }`
+- out: `{ items: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean, billedTo: string | null, owesPaise: number | null }[], more: boolean, count: number, amountPaise: number }`
 
 **billing.dues**
-- in: `void`
-- out: `{ items: { unitId: string, unit: string, bills: number, outstandingPaise: number, overduePaise: number, latePaise: number, oldestDueOn: string, daysLate: number, bucket: number, bucketLabel: "1 to 30 days" | "31 to 60 days" | "61 to 90 days" | "Not yet due" | "Over 90 days", resident: string | null, phone: string | null, checkingPaise: number, remindedAt: Date | null }[], more: boolean, flats: number, outstandingPaise: number, overduePaise: number }`
+- in: `{ bucket?: number, search?: string }`
+- out: `{ items: { unitId: string, unit: string, bills: number, outstandingPaise: number, overduePaise: number, latePaise: number, oldestDueOn: string, daysLate: number, bucket: number, bucketLabel: "1 to 30 days" | "31 to 60 days" | "61 to 90 days" | "Not yet due" | "Over 90 days", billedTo: string | null, phone: string | null, checkingPaise: number, remindedAt: Date | null }[], more: boolean, flats: number, outstandingPaise: number, overduePaise: number }`
 
 **billing.account**
 - in: `{ unitId: string }`
-- out: `{ unitId: string, unit: string, tower: string, layout: string, areaSqft: number, today: string, outstandingPaise: number, overduePaise: number, latePaise: number, dueOn: string, daysLate: number, advancePaise: number, checkingPaise: number, toPayPaise: number, bills: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number }[], moreBills: boolean, payments: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], morePayments: boolean, claims: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], nextBill: { id: string, unitId: string, source: "booking" | "fine" | "other" | "ticket", sourceId: string | null, label: string, amountPaise: number, taxable: boolean, createdAt: Date, basis: string }[], upi: { upiId: string, payee: string, link: string | null } | null, resident: string | null }`
+- out: `{ unitId: string, unit: string, tower: string, layout: string, areaSqft: number, billedTo: string | null, today: string, outstandingPaise: number, overduePaise: number, latePaise: number, dueOn: string, daysLate: number, advancePaise: number, checkingPaise: number, toPayPaise: number, bills: { id: string, unitId: string, unit: string, number: string, title: string, issuedOn: string, dueOn: string, totalPaise: number, status: "due" | "paid" | "part_paid" | "void", month: string, latePaise: number, lateOwedPaise: number, paidPaise: number, outstandingPaise: number, daysLate: number }[], moreBills: boolean, payments: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], morePayments: boolean, claims: { id: string, unitId: string, unit: string, amountPaise: number, method: "bank" | "card" | "cash" | "cheque" | "upi", reference: string, status: "confirmed" | "rejected" | "submitted", receiptNo: string | null, paidOn: string, note: string, claimedBy: string | null, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, methodLabel: "Bank transfer" | "Card" | "Cash" | "Cheque" | "UPI", reversed: boolean }[], nextBill: { id: string, unitId: string, source: "booking" | "fine" | "other" | "ticket", sourceId: string | null, label: string, amountPaise: number, taxable: boolean, createdAt: Date, basis: string }[], upi: { upiId: string, payee: string, link: string | null } | null }`
 
 **billing.preview**
 - in: `{ month: string }`
@@ -755,11 +759,11 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ outstandingPaise: number, chargePaise: number }`
 
 **billing.remind** !
-- in: `void`
+- in: `{ unitIds?: string[] }`
 - out: `{ reminded: string[], alreadyToday: string[], checking: string[], notReached: string[] }`
 
 **billing.charges**
-- in: `void`
+- in: `{ unitId?: string, state?: "billed" | "waiting" | "waived" | undefined, offset?: number }`
 - out: `{ items: { id: string, unitId: string, unit: string, source: "booking" | "fine" | "other" | "ticket", sourceId: string | null, label: string, amountPaise: number, taxable: boolean, by: string | null, createdAt: Date, invoiceId: string | null, number: string | null, waivedAt: Date | null, waivedBy: string | null, basis: string }[], more: boolean }`
 
 **billing.addCharge** !
@@ -777,7 +781,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 ## expenses
 
 **expenses.list**
-- in: `void`
+- in: `{ status?: "approved" | "paid" | "pending" | "rejected" | undefined, category?: "admin" | "amc" | "diesel" | "electricity" | "events" | "garden" | "housekeeping" | "other" | "repairs" | "security" | "staff" | "water" | undefined, month?: string, search?: string, offset?: number }`
 - out: `{ items: { id: string, category: "admin" | "amc" | "diesel" | "electricity" | "events" | "garden" | "housekeeping" | "other" | "repairs" | "security" | "staff" | "water", title: string, vendorId: string | null, vendor: string | null, amountPaise: number, on: string, status: "approved" | "paid" | "pending" | "rejected", billFileId: string | null, note: string, by: string, decidedBy: string | null, decidedAt: Date | null, createdAt: Date, categoryLabel: "Diesel" | "Electricity" | "Events" | "Gardens" | "Housekeeping" | "Office" | "Other" | "Repairs" | "Security" | "Service contracts" | "Staff salaries" | "Water", mine: boolean, ownApproval: boolean }[], more: boolean, totals: { pending: { count: number, amountPaise: number }, approved: { count: number, amountPaise: number }, paid: { count: number, amountPaise: number }, rejected: { count: number, amountPaise: number } } }`
 
 **expenses.vendors**
@@ -797,17 +801,17 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ status: 'paid' }`
 
 **expenses.summary**
-- in: `void`
+- in: `{ to?: string, months?: number }`
 - out: `{ months: { month: string, label: string, spentPaise: number, collectedPaise: number }[], categories: { category: "admin" | "amc" | "diesel" | "electricity" | "events" | "garden" | "housekeeping" | "other" | "repairs" | "security" | "staff" | "water", label: "Diesel" | "Electricity" | "Events" | "Gardens" | "Housekeeping" | "Office" | "Other" | "Repairs" | "Security" | "Service contracts" | "Staff salaries" | "Water", totalPaise: number, sharePct: number, byMonth: number[] }[], spentPaise: number, collectedPaise: number, waiting: { count: number, amountPaise: number }, unpaid: { count: number, amountPaise: number } }`
 
 **expenses.whereItGoes**
-- in: `void`
+- in: `{ back?: number }`
 - out: `{ quarter: { label: string, from: string, to: string, running: boolean }, last: { label: string, from: string, to: string }, flats: number, areaSqft: number, collectedPaise: number, lastCollectedPaise: number, spentPaise: number, lastSpentPaise: number, perSqftPaise: number, changePct: number | null, categories: { category: "admin" | "amc" | "diesel" | "electricity" | "events" | "garden" | "housekeeping" | "other" | "repairs" | "security" | "staff" | "water", label: "Diesel" | "Electricity" | "Events" | "Gardens" | "Housekeeping" | "Office" | "Other" | "Repairs" | "Security" | "Service contracts" | "Staff salaries" | "Water", amountPaise: number, perSqftPaise: number, sharePct: number, lastPaise: number, lastPerSqftPaise: number, changePct: number | null }[] }`
 
 ## community
 
 **community.notices**
-- in: `void`
+- in: `{ view?: "all" | "archive" | "mine" | undefined, before?: Date }`
 - out: `{ items: { id: string, kind: "event" | "general" | "maintenance" | "meeting" | "urgent", title: string, body: string, audience: "everyone" | "owners" | "residents" | "staff" | "tenants", towerId: string | null, tower: string | null, pinned: boolean, needsAck: boolean, startsAt: Date | null, venue: string, asksRsvp: boolean, expiresAt: Date | null, createdAt: Date, by: string, file: { id: string, name: string, mime: string, size: number } | null, readAt: Date | null, ackAt: Date | null, myAnswer: "no" | "yes" | null, to: string, fromHeadOffice: boolean, myPeople: number | null, expired: boolean, canAnswer: boolean, counts: { read: number, acknowledged: number, coming: number } | null }[], more: boolean }`
 
 **community.notice**
@@ -839,7 +843,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **community.polls**
-- in: `void`
+- in: `{ before?: Date }`
 - out: `{ open: { id: string, question: string, detail: string, ownersOnly: boolean, hideUntilClosed: boolean, closesAt: Date, createdAt: Date, by: string, open: boolean, resultsHidden: boolean, options: { id: string, label: string, votes: number | null, pct: number | null }[], flatsVoted: number, flatsOccupied: number, turnoutPct: number, myFlats: { unitId: string, unit: string, optionId: string | null, votedBy: string | null, votedAt: Date | null, canVote: boolean, why: string | null }[] }[], closed: { id: string, question: string, detail: string, ownersOnly: boolean, hideUntilClosed: boolean, closesAt: Date, createdAt: Date, by: string, open: boolean, resultsHidden: boolean, options: { id: string, label: string, votes: number | null, pct: number | null }[], flatsVoted: number, flatsOccupied: number, turnoutPct: number, myFlats: { unitId: string, unit: string, optionId: string | null, votedBy: string | null, votedAt: Date | null, canVote: boolean, why: string | null }[] }[], more: boolean }`
 
 **community.vote** !
@@ -855,7 +859,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, question: string, detail: string, ownersOnly: boolean, hideUntilClosed: boolean, closesAt: Date, createdAt: Date, by: string, open: boolean, resultsHidden: boolean, options: { id: string, label: string, votes: number | null, pct: number | null }[], flatsVoted: number, flatsOccupied: number, turnoutPct: number, myFlats: { unitId: string, unit: string, optionId: string | null, votedBy: string | null, votedAt: Date | null, canVote: boolean, why: string | null }[] }`
 
 **community.documents**
-- in: `void`
+- in: `{ before?: Date }`
 - out: `{ items: { id: string, title: string, category: "accounts" | "certificates" | "forms" | "minutes" | "other" | "rules", audience: "everyone" | "owners" | "residents" | "staff", fileId: string, fileName: string | null, mime: string | null, size: number | null, by: string, createdAt: Date, to: string }[], more: boolean }`
 
 **community.addDocument** !
@@ -875,8 +879,8 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ ok: boolean }`
 
 **community.pulseResults**
-- in: `void`
-- out: `{ quarter: string, quarters: { quarter: string, nps: number | null, answers: number, happy: number, unhappy: number, toCall: number }[], answers: { id: string, score: number, comment: string, at: Date, calledBy: string | null, calledAt: Date | null, name: string | null, unit: string | null, phone: string | null, toCall: boolean }[], more: boolean }`
+- in: `{ quarter?: string }`
+- out: `{ quarter: string, quarters: { quarter: string, nps: number | null, answers: number, happy: number, unhappy: number, toCall: number }[], answers: { id: string, score: number, comment: string, at: Date, calledBy: string | null, calledAt: Date | null, name: string | null, unit: string | null, phone: string | null, callNote: string | null, toCall: boolean }[], more: boolean }`
 
 **community.followUp** !
 - in: `{ pulseId: string, note?: string }`
@@ -890,7 +894,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **amenities.slots**
 - in: `{ amenityId: string, day: string, unitId?: string }`
-- out: `{ amenity: { id: string, name: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, hours: string, shared: boolean, capacity: number, pricePaise: number, needsApproval: boolean, rules: string[], status: "closed" | "open", closedNote: string }, day: string, flat: Flat | null, weeklyLimit: number, usedThisWeek: number, lastDay: string, why: string | null, slots: { label: string, left: number, open: boolean, why: string | null, mine: { id: string, status: "cancelled" | "confirmed" | "pending" | "rejected", people: number, by: string } | null, endsAt: Date, startsAt: Date }[] }`
+- out: `{ amenity: { id: string, name: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, hours: string, shared: boolean, capacity: number, pricePaise: number, needsApproval: boolean, rules: string[], status: "closed" | "open", closedNote: string }, day: string, flat: { id: string, label: string } | null, weeklyLimit: number, usedThisWeek: number, lastDay: string, why: string | null, slots: { label: string, left: number, open: boolean, why: string | null, mine: { id: string, status: "cancelled" | "confirmed" | "pending" | "rejected", people: number, by: string } | null, endsAt: Date, startsAt: Date }[] }`
 
 **amenities.book** !
 - in: `{ amenityId: string, unitId: string, startsAt: Date, people?: number, note?: string }`
@@ -898,14 +902,14 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **amenities.cancel** !
 - in: `{ bookingId: string, reason?: string }`
-- out: `{ ok: boolean, onBill: string }`
+- out: `{ ok: boolean, onBill: string | null }`
 
 **amenities.mine**
 - in: `void`
 - out: `{ upcoming: { id: string, amenityId: string, amenity: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, unitId: string, unit: string, startsAt: Date, endsAt: Date, people: number, amountPaise: number, bookedBy: string, decidedBy: string | null, createdAt: Date, status: "cancelled" | "confirmed" | "pending" | "rejected", note: string, when: string, byOffice: boolean, phone: string | null, canCancel: boolean }[], past: { id: string, amenityId: string, amenity: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, unitId: string, unit: string, startsAt: Date, endsAt: Date, people: number, amountPaise: number, bookedBy: string, decidedBy: string | null, createdAt: Date, status: "cancelled" | "confirmed" | "pending" | "rejected", note: string, when: string, byOffice: boolean, phone: string | null, canCancel: boolean }[], more: boolean }`
 
 **amenities.calendar**
-- in: `void`
+- in: `{ from?: string, to?: string, amenityId?: string, cancelled?: boolean }`
 - out: `{ from: string, to: string, bookings: { id: string, amenityId: string, amenity: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, unitId: string, unit: string, startsAt: Date, endsAt: Date, people: number, amountPaise: number, bookedBy: string, decidedBy: string | null, createdAt: Date, status: "cancelled" | "confirmed" | "pending" | "rejected", note: string, when: string, byOffice: boolean, phone: string | null, canCancel: boolean }[], more: boolean, waiting: { id: string, amenityId: string, amenity: string, kind: "badminton" | "basketball" | "bbq" | "clubhouse" | "guest_room" | "gym" | "hall" | "library" | "pool" | "squash" | "table_tennis" | "tennis" | "theatre" | "yoga", place: string, unitId: string, unit: string, startsAt: Date, endsAt: Date, people: number, amountPaise: number, bookedBy: string, decidedBy: string | null, createdAt: Date, status: "cancelled" | "confirmed" | "pending" | "rejected", note: string, when: string, byOffice: boolean, phone: string | null, canCancel: boolean }[] }`
 
 **amenities.decide** !
@@ -943,11 +947,11 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ society: { id: string, name: string, code: string, kind: "family" | "premium" | "senior", tree: string, city: string, state: string, address: string, pincode: string, status: "live" | "onboarding", liveOn: string | null }, settings: SocietySettings, lateInterestCap: number, ratesLocked: boolean }`
 
 **society.saveSettings** !
-- in: `void`
+- in: `{ gate?: { ringSeconds: number, gates: string[], phone: string, overstay: { delivery: number, cab: number, service: number } } | undefined, helpdesk?: { phone: string, hours: string, autoCloseHours: number, reopenDays: number, sla: Record<string, { respond: number, resolve: number }> } | undefined, billing?: { fixedPaisePerSqft: number, servicePct: number, capitalPaisePerSqft: number, commonPowerPaise: number, waterPaise: number, gst: "above_7500" | "always" | "none", issueDay: number, dueDays: number, lateMonthlyPct: number, prefix: string, upiId: string, payee: string } | undefined, emergency?: { label: string, phone: string }[] | undefined, site?: { lat: number, lng: number, radiusMetres: number } | undefined, features?: { wellbeing: boolean, childExit: boolean } | undefined, retention?: { visitorPhotoDays: number, visitorLogDays: number } | undefined, holdBookingsAfterDays?: number, consentNote?: string }`
 - out: `{ changes: { label: string, from: string, to: string }[] }`
 
 **society.audit**
-- in: `void`
+- in: `{ search?: string, before?: Date }`
 - out: `{ items: { id: string, at: Date, action: string, entity: string, entityId: string | null, summary: string, societyId: string | null, society: string | null, who: string, role: string }[], more: boolean }`
 
 ## org
@@ -981,11 +985,11 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ userId: string, name: string, phone: string, token: string | null, expiresAt: Date | null }`
 
 **org.audit**
-- in: `void`
+- in: `{ search?: string, before?: Date, societyId?: string }`
 - out: `{ items: { id: string, at: Date, action: string, entity: string, entityId: string | null, summary: string, societyId: string | null, society: string | null, who: string, role: string }[], more: boolean }`
 
 **org.handovers**
-- in: `void`
+- in: `{ societyId?: string, show?: "all" | "done" | "open" | undefined, search?: string, offset?: number }`
 - out: `{ items: { id: string, societyId: string, society: string, tree: string, unitId: string, unit: string, tower: string, floor: number, layout: string, areaSqft: number, ownerName: string, ownerPhone: string, possessionOn: string, note: string, completedOn: string | null, daysLeft: number, stage: "day" | "done" | "prepare" | "ready" | "settle", steps: { id: string, label: string, stage: "day" | "prepare" | "ready" | "settle", doneOn: string, late: boolean }[], done: number, total: number, late: number, next: { id: string, label: string } | null }[], more: boolean, counts: { open: number, soon: number, done: number } }`
 
 **org.saveHandover** !
@@ -1023,7 +1027,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 - out: `{ id: string, kind: "fire" | "lift" | "medical" | "other" | "security", drill: boolean, note: string, status: "acknowledged" | "active" | "false_alarm" | "resolved", createdAt: Date, unit: string, unconfirmed: boolean, unitId: string | null, tower: string | null, floor: number | null, homePhone: string | null, name: string, userId: string, raisedBy: string, ackById: string | null, ackBy: string | null, ackAt: Date | null, endedBy: string | null, endedAt: Date | null, outcome: string, phone: string, ackPhone: string | null, mine: boolean, cancelUntil: Date | null, respondSeconds: number | null, endSeconds: number | null }`
 
 **care.sosHistory**
-- in: `void`
+- in: `{ from?: string, to?: string, only?: "all" | "drills" | "real" | undefined, before?: Date }`
 - out: `{ items: { id: string, kind: "fire" | "lift" | "medical" | "other" | "security", drill: boolean, note: string, status: "acknowledged" | "active" | "false_alarm" | "resolved", createdAt: Date, unit: string, unconfirmed: boolean, unitId: string | null, tower: string | null, floor: number | null, homePhone: string | null, name: string, userId: string, raisedBy: string, ackById: string | null, ackBy: string | null, ackAt: Date | null, endedBy: string | null, endedAt: Date | null, outcome: string, phone: string, ackPhone: string | null, mine: boolean, cancelUntil: Date | null, respondSeconds: number | null, endSeconds: number | null }[], more: boolean, real: { drill: boolean, total: number, falseAlarms: number, neverAnswered: number, medianSeconds: number | null, slowestSeconds: number | null }, drills: { drill: boolean, total: number, falseAlarms: number, neverAnswered: number, medianSeconds: number | null, slowestSeconds: number | null } }`
 
 **care.myCheckIn**

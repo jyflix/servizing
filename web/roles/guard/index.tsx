@@ -1,4 +1,4 @@
-import { Broom, Footprints, House, NotePencil, Package, Siren, Truck, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { Broom, Footprints, House, Megaphone, NotePencil, Package, Siren, Truck, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
 import { BaseProvider } from '@/app/base'
@@ -9,6 +9,8 @@ import { Inside } from './Inside'
 import { NewEntry } from './NewEntry'
 import { Post } from './Post'
 
+const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
+const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const HelperDesk = page(() => import('@/features/people/HelperDesk'), 'HelperDesk')
 const GuardLog = page(() => import('@/features/security/GuardLog'), 'GuardLog')
 const Incidents = page(() => import('@/features/security/Incidents'), 'Incidents')
@@ -30,6 +32,7 @@ const nav: NavItem[] = [
   { to: '/guard/permits', icon: Truck, label: 'Moving and works', labelHi: 'शिफ्टिंग और काम' },
   { to: '/guard/incidents', icon: WarningDiamond, label: 'Incidents', labelHi: 'घटनाएं' },
   { to: '/guard/complaints/new', icon: Wrench, label: 'Report a fault', labelHi: 'खराबी बताएं' },
+  { to: '/guard/notices', icon: Megaphone, label: 'Notices', labelHi: 'सूचनाएं' },
   { to: '/guard/sos', icon: Siren, label: 'SOS', labelHi: 'SOS' },
 ]
 
@@ -50,6 +53,8 @@ export default function Guard() {
           <Route path="incidents" element={<Incidents />} />
           <Route path="complaints/new" element={<RaisePage />} />
           <Route path="complaints/:id" element={<TicketPage />} />
+          <Route path="notices" element={<Notices />} />
+          <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/guard" />} />
           <Route path="sos/:id" element={<SosPage back="/guard" />} />
           <Route path="*" element={<NotFound home="/guard" />} />

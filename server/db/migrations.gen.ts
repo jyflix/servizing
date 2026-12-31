@@ -290,4 +290,19 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0001_lives_here", statements: [
     "ALTER TABLE \"residents\" ADD COLUMN \"lives_here\" boolean DEFAULT true NOT NULL;"
   ] },
+  { id: "0002_slow_warhawk", statements: [
+    "ALTER TABLE \"readings\" ALTER COLUMN \"value\" SET DATA TYPE double precision;",
+    "ALTER TABLE \"sessions\" ADD COLUMN \"via_link\" boolean DEFAULT false NOT NULL;",
+    "ALTER TABLE \"patrols\" ADD COLUMN \"missed\" text[] DEFAULT '{}' NOT NULL;",
+    "ALTER TABLE \"patrols\" ADD COLUMN \"reason\" text DEFAULT '' NOT NULL;",
+    "ALTER TABLE \"assets\" ADD COLUMN \"archived_at\" timestamp with time zone;",
+    "ALTER TABLE \"compliances\" ADD COLUMN \"archived_at\" timestamp with time zone;",
+    "ALTER TABLE \"leaves\" ADD COLUMN \"decision_note\" text DEFAULT '' NOT NULL;",
+    "ALTER TABLE \"vendors\" ADD COLUMN \"archived_at\" timestamp with time zone;",
+    "CREATE UNIQUE INDEX \"patrols_running\" ON \"patrols\" USING btree (\"society_id\",\"guard_id\") WHERE status = 'active';",
+    "CREATE UNIQUE INDEX \"work_orders_once\" ON \"work_orders\" USING btree (\"plan_id\",\"due_on\");"
+  ] },
+  { id: "0003_flawless_quicksilver", statements: [
+    "ALTER TABLE \"pulses\" ADD COLUMN \"follow_up_note\" text DEFAULT '' NOT NULL;"
+  ] },
 ]

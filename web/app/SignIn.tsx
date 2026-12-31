@@ -55,6 +55,12 @@ export function Login() {
   const [shown, setShown] = useState<string | null>(null)
   const [shake, setShake] = useState(0)
   const now = useNow(1000)
+  // Without a text service people sign in with a PIN, so that is the first button and not the second.
+  const byCode = useQuery(api.auth.status.queryOptions(undefined, { staleTime: 60_000 })).data?.canSendCodes ?? true
+  const askPin = () => {
+    setCode('')
+    setStep('pin')
+  }
   const ask = useAct(api.auth.requestCode.mutationOptions(), {
     quiet: true,
     onDone: (r) => {
@@ -76,22 +82,24 @@ export function Login() {
   }
 
   return (
-    <Door note={<>New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.</>}>
+    <Door note={byCode ? 'New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.' : 'New here, or forgot your PIN? Ask your society office for a joining link.'}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.1 } }} transition={spring.calm}>
           {step === 'phone' && (
-            <form onSubmit={(e) => { e.preventDefault(); void ask.run({ phone }) }}>
+            <form onSubmit={(e) => { e.preventDefault(); if (byCode) void ask.run({ phone }); else askPin() }}>
               <h1 className="t-display">Come on in</h1>
               <p className="mt-2 text-ink-2">{brand.tagline}</p>
               <Field label="Mobile number" error={ask.error} className="mt-7">
                 <PhoneInput value={phone} onChange={(e) => { setPhone(e.target.value); ask.reset() }} autoFocus={!last} />
               </Field>
               <Button type="submit" size="l" full busy={ask.busy} disabled={digits.length !== 10} after={ArrowRight} className="mt-4">
-                Send me a code
+                {byCode ? 'Send me a code' : 'Enter my PIN'}
               </Button>
-              <Button tone="ghost" full icon={LockKey} className="mt-2" disabled={digits.length !== 10} onClick={() => { setCode(''); setStep('pin') }}>
-                Use my PIN instead
-              </Button>
+              {byCode && (
+                <Button tone="ghost" full icon={LockKey} className="mt-2" disabled={digits.length !== 10} onClick={askPin}>
+                  Use my PIN instead
+                </Button>
+              )}
             </form>
           )}
           {step === 'code' && (
@@ -123,7 +131,7 @@ export function Login() {
               <CodeInput label="Four digits" length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad())} />
               <div className="mt-7 grid grid-cols-2 gap-2.5">
                 <Button tone="slab" onClick={() => setStep('phone')}>Go back</Button>
-                <Button tone="slab" busy={ask.busy} onClick={() => void ask.run({ phone })}>Send a code</Button>
+                {byCode && <Button tone="slab" busy={ask.busy} onClick={() => void ask.run({ phone })}>Send a code</Button>}
               </div>
             </div>
           )}
@@ -138,13 +146,40 @@ export function JoinLink() {
   const { token = '' } = useParams()
   const api = useApi()
   const invite = useQuery(api.auth.invite.queryOptions({ token }, { retry: 0 }))
-  const accept = useAct(api.auth.acceptInvite.mutationOptions(), { onDone: (r) => enter(r.token) })
+  const [sent, setSent] = useState<{ to: string; shown: string | null } | null>(null)
+  const [code, setCode] = useState('')
+  const [shake, setShake] = useState(0)
+  const accept = useAct(api.auth.acceptInvite.mutationOptions(), {
+    quiet: true,
+    onDone: (r) => {
+      if (r.token) enter(r.token)
+      else setSent({ to: r.sentTo!, shown: r.shown })
+    },
+  })
+  const prove = (value: string) =>
+    void accept.run({ token, code: value }).then((ok) => {
+      if (ok) return
+      setShake((n) => n + 1)
+      setCode('')
+    })
   const navigate = useNavigate()
   return (
     <Door>
       <Await query={invite}>
         {(i) =>
-          i.state === 'open' ? (
+          sent ? (
+            <div>
+              <h1 className="t-display">Check your messages</h1>
+              <p className="mb-7 mt-2 text-ink-2">
+                To make sure it is you, we sent six digits to <span className="font-[650] text-ink t-num">+91 {sent.to}</span>
+              </p>
+              <CodeInput label="Code" length={6} value={code} onChange={(v) => { setCode(v); accept.reset() }} autoFocus shake={shake} error={accept.error} onFull={prove} />
+              {sent.shown && <p className="mt-5 text-center t-label text-bay-text">No SMS service yet. Your code is {sent.shown}.</p>}
+              <Button tone="ghost" full className="mt-6" busy={accept.busy} onClick={() => { setCode(''); void accept.run({ token }) }}>
+                Send another code
+              </Button>
+            </div>
+          ) : i.state === 'open' ? (
             <div>
               <p className="t-label text-ink-2">{i.city}</p>
               <h1 className="mt-1 t-display">{i.society}</h1>
@@ -154,6 +189,7 @@ export function JoinLink() {
               <Button size="l" full busy={accept.busy} after={ArrowRight} className="mt-7" onClick={() => void accept.run({ token })}>
                 Yes, that is me
               </Button>
+              {accept.error && <p role="alert" className="mt-3 text-center t-label text-stop-text">{accept.error}</p>}
               <p className="mt-3 text-center t-small text-ink-3">Not you? Close this page. The link works once, for one person.</p>
             </div>
           ) : (

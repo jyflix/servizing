@@ -1,4 +1,4 @@
-import { BellRinging, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, Hourglass, Megaphone, Package, Plus, Siren, Star, Sun, Wrench, type Icon } from '@phosphor-icons/react'
+import { BellRinging, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, Hourglass, House, Megaphone, Package, Plus, Siren, Star, Sun, Wrench, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -21,7 +21,8 @@ import { useGo } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
-import { SkeletonRows } from '@/ui/Feedback'
+import { CallButton } from '@/ui/Call'
+import { Empty, SkeletonRows } from '@/ui/Feedback'
 import { Lamp } from '@/ui/Lamp'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { SlaClock } from '@/ui/Time'
@@ -30,11 +31,29 @@ import { useRinging } from './Ring'
 
 type Ticket = Out['tickets']['mine']['items'][number]
 
+export function Home() {
+  const me = useMe()
+  return me.homes.length ? <Today /> : <NoFlat />
+}
+
+/** The office has taken this person off their flat, or has not linked one yet. */
+function NoFlat() {
+  const { t } = useWords()
+  const { helpdesk } = useSociety()
+  return (
+    <div className="mx-auto grid min-h-[70dvh] max-w-md place-items-center px-4">
+      <Empty icon={House} title={t('No flat is linked to you', 'आपसे कोई फ्लैट जुड़ा नहीं है')} action={<CallButton phone={helpdesk.phone} name={t('the office', 'ऑफिस')} full />}>
+        {t('The office can add you to your flat. Your account and your past complaints are safe.', 'ऑफिस आपको आपके फ्लैट से जोड़ सकता है। आपका अकाउंट और पुरानी शिकायतें सुरक्षित हैं।')}
+      </Empty>
+    </div>
+  )
+}
+
 /**
  * What matters to this flat in the next few minutes, in order: who is at the gate, what needs an answer, who is on the way.
  * The scene above says the same thing as a picture.
  */
-export function Home() {
+function Today() {
   const api = useApi()
   const me = useMe()
   const society = useSociety()

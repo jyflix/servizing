@@ -1,4 +1,4 @@
-import { CalendarCheck, Medal, QrCode, Siren, UserCheck, WarningCircle, Wrench } from '@phosphor-icons/react'
+import { CalendarCheck, Medal, Megaphone, QrCode, Siren, UserCheck, WarningCircle, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
@@ -9,6 +9,8 @@ import { SosPage } from '@/features/care/SosPage'
 import { Jobs } from '@/features/tickets/Jobs'
 import { useApi } from '@/lib/api'
 
+const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
+const Notices = page(() => import('@/features/community/Notices'), 'Notices')
 const MyDuty = page(() => import('@/features/team/MyDuty'), 'MyDuty')
 const MyWork = page(() => import('@/features/tickets/MyWork'), 'MyWork')
 const RaisePage = page(() => import('@/features/tickets/RaisePage'), 'RaisePage')
@@ -28,6 +30,7 @@ export default function Crew() {
     { to: '/crew/me', icon: Medal, label: 'My work', labelHi: 'मेरा काम' },
     { to: '/crew/scan', icon: QrCode, label: 'Scan equipment', labelHi: 'मशीन स्कैन' },
     { to: '/crew/complaints/new', icon: WarningCircle, label: 'Report a fault', labelHi: 'खराबी बताएं' },
+    { to: '/crew/notices', icon: Megaphone, label: 'Notices', labelHi: 'सूचनाएं' },
     { to: '/crew/sos', icon: Siren, label: 'SOS', labelHi: 'SOS' },
   ]
   return (
@@ -43,6 +46,8 @@ export default function Crew() {
           <Route path="scan" element={<ScanEquipment />} />
           <Route path="duty" element={<MyDuty />} />
           <Route path="me" element={<MyWork />} />
+          <Route path="notices" element={<Notices />} />
+          <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/crew" />} />
           <Route path="sos/:id" element={<SosPage back="/crew" />} />
           <Route path="*" element={<NotFound home="/crew" />} />

@@ -524,6 +524,7 @@ describe('leave', () => {
     const no = await ask(suresh, THU)
     await anil.api.team.decideLeave({ leaveId: no.id, approve: false, note: 'Three guards are away' })
     expect((await suresh.api.me.notifications({})).items[0]).toMatchObject({ title: 'Leave not approved', body: 'Thu, 31 Dec. Three guards are away' })
+    expect((await suresh.api.team.leaves({ mine: true })).items[0]).toMatchObject({ status: 'rejected', decisionNote: 'Three guards are away' })
     expect((await suresh.api.team.myDay()).week[3]!.status).toBeNull()
   })
 

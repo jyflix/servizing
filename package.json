@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "vite build && node scripts/build-server.mjs",
-    "start": "node dist/server/index.mjs",
+    "start": "node --enable-source-maps dist/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint",
     "test": "vitest run",

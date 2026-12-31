@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import type { Role } from '@shared/roles'
 import type { CheckItem, CheckResult } from '@shared/settings'
 import type { Priority, TicketSource, TicketStatus } from '@shared/tickets'
@@ -16,6 +16,8 @@ export const vendors = pgTable('vendors', {
   contractTo: day(),
   yearlyPaise: integer().notNull().default(0),
   note: text().notNull().default(''),
+  /** No longer used, but its history is. */
+  archivedAt: at(),
   createdAt: createdAt(),
 })
 
@@ -37,6 +39,8 @@ export const assets = pgTable(
     code: text().notNull(),
     status: text({ enum: ['running', 'attention', 'down'] }).notNull().default('running'),
     note: text().notNull().default(''),
+    /** Taken out or replaced. Its history stays; its checks stop. */
+    archivedAt: at(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('assets_code').on(t.societyId, t.code)],
@@ -214,7 +218,7 @@ export const workOrders = pgTable(
     photoId: text(),
     createdAt: createdAt(),
   },
-  (t) => [index('work_orders_due').on(t.societyId, t.dueOn), index('work_orders_assignee').on(t.assigneeId, t.status)],
+  (t) => [index('work_orders_due').on(t.societyId, t.dueOn), index('work_orders_assignee').on(t.assigneeId, t.status), uniqueIndex('work_orders_once').on(t.planId, t.dueOn)],
 )
 
 /** Licences and certificates that lapse: lift licence, fire NOC, STP consent. */
@@ -228,6 +232,8 @@ export const compliances = pgTable('compliances', {
   expiresOn: day().notNull(),
   fileId: text(),
   note: text().notNull().default(''),
+  /** Does not apply any more, so it must not warn anyone. */
+  archivedAt: at(),
   createdAt: createdAt(),
 })
 
@@ -239,7 +245,7 @@ export const readings = pgTable(
     societyId: text().notNull().references(() => societies.id, { onDelete: 'cascade' }),
     kind: text({ enum: ['grid_kwh', 'dg_hours', 'diesel_l', 'water_kl', 'tankers', 'stp_kl', 'solar_kwh'] }).notNull(),
     day: day().notNull(),
-    value: integer().notNull(),
+    value: doublePrecision().notNull(),
     byUserId: text().references(() => users.id, { onDelete: 'set null' }),
     note: text().notNull().default(''),
     createdAt: createdAt(),
@@ -290,6 +296,7 @@ export const leaves = pgTable(
     status: text({ enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
     decidedBy: text().references(() => users.id, { onDelete: 'set null' }),
     decidedAt: at(),
+    decisionNote: text().notNull().default(''),
     createdAt: createdAt(),
   },
   (t) => [index('leaves_society').on(t.societyId, t.status)],
