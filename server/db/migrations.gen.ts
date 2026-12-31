@@ -287,4 +287,7 @@ export const migrations: { id: string; statements: string[] }[] = [
     "CREATE INDEX \"polls_society\" ON \"polls\" USING btree (\"society_id\",\"closes_at\");",
     "CREATE UNIQUE INDEX \"pulses_one\" ON \"pulses\" USING btree (\"society_id\",\"user_id\",\"quarter\");"
   ] },
+  { id: "0001_lives_here", statements: [
+    "ALTER TABLE \"residents\" ADD COLUMN \"lives_here\" boolean DEFAULT true NOT NULL;"
+  ] },
 ]

@@ -1,0 +1,141 @@
+import { X } from '@phosphor-icons/react'
+import { AnimatePresence, motion, useDragControls } from 'motion/react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { fade, spring } from '@/motion/tokens'
+import { Button, IconButton } from './Button'
+
+export interface SheetProps {
+  open: boolean
+  onClose: () => void
+  title?: ReactNode
+  /** A line under the title. */
+  sub?: ReactNode
+  children: ReactNode
+  /** Stays in view under the scrolling part: put the main button here. */
+  footer?: ReactNode
+  /** `side` is a panel at the right on wide screens, for working beside a list. */
+  kind?: 'sheet' | 'side'
+  /** Wide-screen width. */
+  width?: number
+  /** Something that must be answered: no swipe, no tap outside. */
+  firm?: boolean
+}
+
+/** Rises from the bottom on a phone, opens in the middle (or at the side) on a wide screen. Traps focus and closes on Escape. */
+export function Sheet({ open, ...rest }: SheetProps) {
+  return createPortal(<AnimatePresence>{open && <Body {...rest} />}</AnimatePresence>, document.body)
+}
+
+function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, firm }: Omit<SheetProps, 'open'>) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const wide = useWide()
+  const drag = useDragControls()
+  const id = useId()
+  const side = wide && kind === 'side'
+
+  useEffect(() => {
+    const d = ref.current!
+    if (!d.open) d.showModal()
+    const { overflow } = document.documentElement.style
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = overflow
+    }
+  }, [])
+
+  const motionProps = side
+    ? { initial: { x: '102%' }, animate: { x: 0 }, exit: { x: '102%', transition: { duration: 0.2, ease: 'easeIn' as const } } }
+    : wide
+      ? { initial: { opacity: 0, scale: 0.96, y: 14 }, animate: { opacity: 1, scale: 1, y: 0 }, exit: { opacity: 0, scale: 0.98, y: 6, transition: { duration: 0.12 } } }
+      : { initial: { y: '102%' }, animate: { y: 0 }, exit: { y: '102%', transition: { duration: 0.2, ease: 'easeIn' as const } } }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={title ? id : undefined}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!firm) onClose()
+      }}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
+    >
+      <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={firm ? undefined : onClose} />
+      <div className={cx('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : wide ? 'items-center justify-center p-6' : 'items-end')}>
+        <motion.div
+          {...motionProps}
+          transition={spring.calm}
+          drag={!wide && !firm ? 'y' : false}
+          dragControls={drag}
+          dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0.04, bottom: 1 }}
+          onDragEnd={(_, info) => {
+            if (info.offset.y > 140 || info.velocity.y > 550) onClose()
+          }}
+          style={wide ? { width: width ?? (side ? 520 : 500) } : undefined}
+          className={cx(
+            'pointer-events-auto relative flex min-h-0 flex-col bg-paper shadow-sheet',
+            side ? 'h-full max-w-[94vw]' : wide ? 'max-h-[min(88dvh,860px)] max-w-full rounded-sheet' : 'max-h-[92dvh] w-full rounded-t-sheet',
+          )}
+        >
+          {/* Extra height below the edge, so a bouncy open never shows a gap. */}
+          {!wide && <div className="absolute inset-x-0 top-full h-24 bg-paper" />}
+          <header className={cx('flex shrink-0 touch-none items-start gap-3 px-5', wide ? 'pt-5' : 'pt-3')} onPointerDown={(e) => !wide && !firm && drag.start(e)}>
+            <div className="min-w-0 flex-1">
+              {!wide && !firm && <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-slab-2" />}
+              {title && (
+                <h2 id={id} className="t-title pr-2">
+                  {title}
+                </h2>
+              )}
+              {sub && <p className="mt-1.5 t-label text-ink-2">{sub}</p>}
+            </div>
+            {!firm && <IconButton icon={X} label="Close" tone="slab" size={40} onClick={onClose} className={wide ? '-mr-1 -mt-1' : 'mt-3.5'} />}
+          </header>
+          <div className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
+          {footer && <footer className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</footer>}
+        </motion.div>
+      </div>
+    </dialog>
+  )
+}
+
+/** Asks before something that is hard to undo. */
+export function Confirm({ open, onClose, title, body, yes, tone = 'stop', busy, onYes, children }: { open: boolean; onClose: () => void; title: string; body?: ReactNode; yes: string; tone?: 'stop' | 'enamel' | 'go'; busy?: boolean; onYes: () => void; children?: ReactNode }) {
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      width={440}
+      footer={
+        <div className="grid grid-cols-2 gap-3">
+          <CancelButton onClick={onClose} />
+          <YesButton tone={tone} busy={busy} onClick={onYes}>
+            {yes}
+          </YesButton>
+        </div>
+      }
+    >
+      {body && <p className="text-ink-2">{body}</p>}
+      {children}
+    </Sheet>
+  )
+}
+const CancelButton = ({ onClick }: { onClick: () => void }) => {
+  const { t } = useWords()
+  return (
+    <Button tone="slab" onClick={onClick}>
+      {t('Go back', 'वापस')}
+    </Button>
+  )
+}
+const YesButton = ({ tone, busy, onClick, children }: { tone: 'stop' | 'enamel' | 'go'; busy?: boolean; onClick: () => void; children: ReactNode }) => (
+  <Button tone={tone} busy={busy} onClick={onClick}>
+    {children}
+  </Button>
+)

@@ -1,5 +1,5 @@
-import { alias } from 'drizzle-orm/pg-core'
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
@@ -84,7 +84,7 @@ function tellGate(ctx: InSociety, v: VisitRow) {
 async function ringFlat(ctx: InSociety, v: VisitRow, seconds: number) {
   tellGate(ctx, v)
   await notify(ctx, {
-    orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId] }, kind: 'visit_ring',
+    orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_ring',
     params: { kind: v.kind, name: v.name, company: v.company, unit: v.unit, gate: v.gate },
     link: `/resident/gate?visit=${v.id}`, urgent: true, ttlSeconds: seconds, tag: `visit-${v.id}`, transient: true, data: { visitId: v.id, kind: v.kind },
   })
@@ -101,10 +101,14 @@ export async function freshGateCode(db: Db, societyId: string, now: Date): Promi
   }
 }
 
+/** The gate belongs to whoever lives in the flat. */
 const myUnit = (ctx: InSociety, unitId: string) => {
-  if (!ctx.me.unitIds.includes(unitId)) throw notFound('flat')
+  if (!ctx.me.lives.some((h) => h.unitId === unitId)) throw notFound('flat')
   return unitId
 }
+const myUnits = (ctx: InSociety) => ctx.me.lives.map((h) => h.unitId)
+/** Rows of my flats from the day I moved in: never the last household's visitors. */
+const sinceIMovedIn = (ctx: InSociety, unitId: AnyPgColumn, at: AnyPgColumn): SQL | undefined => or(...ctx.me.lives.map((h) => and(eq(unitId, h.unitId), gte(at, h.since))))
 
 const entryInput = z.object({
   unitIds: z.array(f.id).min(1, 'Choose a flat.').max(12, 'Twelve flats at most in one go.'),
@@ -165,7 +169,7 @@ export const gateRouter = router({
     const people = await db
       .select({ unitId: residents.unitId, name: residents.name, primary: residents.primary, userId: residents.userId })
       .from(residents)
-      .where(and(eq(residents.societyId, society.id), eq(residents.status, 'active'), eq(residents.child, false)))
+      .where(and(eq(residents.societyId, society.id), eq(residents.status, 'active'), eq(residents.child, false), eq(residents.livesHere, true)))
       .orderBy(desc(residents.primary))
     const devices = new Set((await db.selectDistinct({ userId: pushSubscriptions.userId }).from(pushSubscriptions)).map((d) => d.userId))
     const byUnit = new Map<string, { names: string[]; reach: boolean }>()
@@ -236,7 +240,7 @@ export const gateRouter = router({
 
   letIn: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, 'let_in', { enteredAt: ctx.platform.now(), guardId: ctx.me.userId })
-    if (v.kind !== 'child_exit') await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId] }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', transient: true, ttlSeconds: 900 })
+    if (v.kind !== 'child_exit') await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', transient: true, ttlSeconds: 900 })
     return v
   }),
   checkOut: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(({ ctx, input }) => move(ctx, input.visitId, 'check_out', { leftAt: ctx.platform.now(), leftVia: 'guard' })),
@@ -295,7 +299,7 @@ export const gateRouter = router({
       })
       const v = await findVisit(ctx, visitId)
       tellGate(ctx, v)
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId] }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', ttlSeconds: 900 })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', ttlSeconds: 900 })
       return v
     }),
 
@@ -314,10 +318,10 @@ export const gateRouter = router({
   // ── The flat ───────────────────────────────────────────────────────
   /** Requests my flats can still answer. Drives the full-screen ring. */
   ringing: member.query(async ({ ctx }) => {
-    if (!ctx.me.unitIds.length) return []
+    if (!ctx.me.lives.length) return []
     const now = ctx.platform.now()
     const list = await selectVisits(ctx.db)
-      .where(and(inArray(visits.unitId, ctx.me.unitIds), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
+      .where(and(inArray(visits.unitId, myUnits(ctx)), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
       .orderBy(asc(visits.askedAt))
     return list.map((v) => settle(v, now))
   }),
@@ -337,10 +341,10 @@ export const gateRouter = router({
     return move(ctx, v.id, input.answer, { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app', ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' } : {}) })
   }),
   history: member.input(z.object({ before: z.date().optional() })).query(async ({ ctx, input }) => {
-    if (!ctx.me.unitIds.length) return { items: [], more: false }
+    if (!ctx.me.lives.length) return { items: [], more: false }
     const now = ctx.platform.now()
     const items = await selectVisits(ctx.db)
-      .where(and(inArray(visits.unitId, ctx.me.unitIds), input.before ? lt(visits.createdAt, input.before) : undefined))
+      .where(and(sinceIMovedIn(ctx, visits.unitId, visits.createdAt), input.before ? lt(visits.createdAt, input.before) : undefined))
       .orderBy(desc(visits.createdAt))
       .limit(40)
     return { items: items.map((v) => settle(v, now)), more: items.length === 40 }
@@ -356,14 +360,14 @@ export const gateRouter = router({
   }),
 
   passes: member.query(async ({ ctx }) => {
-    if (!ctx.me.unitIds.length) return []
+    if (!ctx.me.lives.length) return []
     const now = ctx.platform.now()
     const list = await ctx.db
       .select({ id: passes.id, kind: passes.kind, name: passes.name, phone: passes.phone, company: passes.company, vehicleNo: passes.vehicleNo, code: passes.code, validFrom: passes.validFrom, validTo: passes.validTo, maxUses: passes.maxUses, uses: passes.uses, dropAt: passes.dropAt, note: passes.note, status: passes.status, unit: units.label, unitId: units.id, by: users.name, createdAt: passes.createdAt })
       .from(passes)
       .innerJoin(units, eq(units.id, passes.unitId))
       .innerJoin(users, eq(users.id, passes.createdBy))
-      .where(and(inArray(passes.unitId, ctx.me.unitIds), gte(passes.validTo, new Date(now.getTime() - 14 * DAY))))
+      .where(and(sinceIMovedIn(ctx, passes.unitId, passes.createdAt), gte(passes.validTo, new Date(now.getTime() - 14 * DAY))))
       .orderBy(desc(passes.createdAt))
       .limit(60)
     return list.map((p) => ({ ...p, live: p.status === 'active' && p.validTo > now && p.uses < p.maxUses }))
@@ -391,7 +395,7 @@ export const gateRouter = router({
       return { id, code }
     }),
   cancelPass: allow('gate.approve').input(z.object({ passId: f.id })).mutation(async ({ ctx, input }) => {
-    const [p] = await ctx.db.update(passes).set({ status: 'cancelled' }).where(and(eq(passes.id, input.passId), inArray(passes.unitId, ctx.me.unitIds.length ? ctx.me.unitIds : ['-']), eq(passes.status, 'active'))).returning()
+    const [p] = await ctx.db.update(passes).set({ status: 'cancelled' }).where(and(eq(passes.id, input.passId), inArray(passes.unitId, ['-', ...myUnits(ctx)]), eq(passes.status, 'active'))).returning()
     if (!p) throw notFound('pass')
     touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { unitIds: [p.unitId], roles: ['guard', 'admin'] })
     return { ok: true }
@@ -415,7 +419,7 @@ export const gateRouter = router({
   // ── Parcels kept at the gate ───────────────────────────────────────
   parcels: member.input(z.object({ status: z.enum(['held', 'all']).default('held') })).query(async ({ ctx, input }) => {
     const staff = ctx.me.can('gate.log')
-    if (!staff && !ctx.me.unitIds.length) return []
+    if (!staff && !ctx.me.lives.length) return []
     return ctx.db
       .select({
         id: parcels.id, courier: parcels.courier, pieces: parcels.pieces, note: parcels.note, photoId: parcels.photoId, status: parcels.status, unit: units.label, unitId: units.id, receivedAt: parcels.receivedAt, collectedAt: parcels.collectedAt, collectedBy: parcels.collectedBy, receivedBy: users.name,
@@ -425,7 +429,7 @@ export const gateRouter = router({
       .from(parcels)
       .innerJoin(units, eq(units.id, parcels.unitId))
       .leftJoin(users, eq(users.id, parcels.receivedBy))
-      .where(and(eq(parcels.societyId, ctx.society.id), staff ? undefined : inArray(parcels.unitId, ctx.me.unitIds), input.status === 'held' ? eq(parcels.status, 'held') : undefined))
+      .where(and(eq(parcels.societyId, ctx.society.id), staff ? undefined : sinceIMovedIn(ctx, parcels.unitId, parcels.receivedAt), input.status === 'held' ? eq(parcels.status, 'held') : undefined))
       .orderBy(desc(parcels.receivedAt))
       .limit(120)
   }),
@@ -438,7 +442,7 @@ export const gateRouter = router({
       const id = newId('par')
       const code = numericCode(4)
       await db.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier: input.courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id] }, kind: 'parcel_in', params: { courier: input.courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id], livingThere: true }, kind: 'parcel_in', params: { courier: input.courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
       touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [unit.id], roles: ['guard', 'admin', 'helpdesk'] })
       return { id }
     }),

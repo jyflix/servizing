@@ -3,7 +3,7 @@ import { CATEGORIES, HANDOVER_STAGES, SKILLS } from './catalog'
 import { receives, type LiveEvent, type Listener } from './live'
 import { can, PERMISSIONS, ROLES } from './roles'
 import { defaultSettings } from './settings'
-import { addServiceMinutes, deadlines, nps, quarterOf } from './sla'
+import { addServiceMinutes, deadlines, heldAfterResume, nps, quarterOf, serviceMinutesBetween } from './sla'
 import { atTime, HOUR, MINUTE } from './time'
 import { isOpen, nextTicketStatus, resolveClock, ticketActions, TICKET_FLOW, TICKET_STATUSES, type TicketAction } from './tickets'
 import { nextVisitStatus, VISIT_STATUSES } from './visits'
@@ -25,6 +25,26 @@ describe('service clock', () => {
     const from = atTime('2026-12-30', '09:00')
     expect(deadlines(from, 'plumbing', 'normal', settings).resolveBy).toEqual(atTime('2026-12-30', '14:00'))
     expect(deadlines(from, 'plumbing', 'emergency', settings).resolveBy).toEqual(atTime('2026-12-30', '10:00'))
+  })
+})
+
+describe('time on hold', () => {
+  const at = (d: string, t: string) => atTime(d, t)
+  it('counts only working minutes between two instants', () => {
+    expect(serviceMinutesBetween(at('2026-12-30', '19:00'), at('2026-12-31', '09:00'), false)).toBe(120)
+    expect(serviceMinutesBetween(at('2026-12-30', '19:00'), at('2026-12-31', '09:00'), true)).toBe(840)
+    expect(serviceMinutesBetween(at('2026-12-31', '09:00'), at('2026-12-30', '19:00'), false)).toBe(-120)
+  })
+  it('gives back exactly the counted time that was left, not a free night', () => {
+    const resolveBy = at('2026-12-31', '12:00')
+    const heldMs = heldAfterResume({ priority: 'normal', resolveBy, heldMs: 0, heldAt: at('2026-12-30', '19:00') }, at('2026-12-31', '09:00'))
+    // One counted hour left that evening plus four next morning: five hours from resuming at nine is 2 pm.
+    expect(new Date(resolveBy.getTime() + heldMs)).toEqual(at('2026-12-31', '14:00'))
+  })
+  it('does not rescue a job that was already late', () => {
+    const resolveBy = at('2026-12-30', '12:00')
+    const heldMs = heldAfterResume({ priority: 'high', resolveBy, heldMs: 0, heldAt: at('2026-12-30', '14:00') }, at('2026-12-30', '18:00'))
+    expect(new Date(resolveBy.getTime() + heldMs)).toEqual(at('2026-12-30', '16:00'))
   })
 })
 

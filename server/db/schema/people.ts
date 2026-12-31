@@ -123,6 +123,8 @@ export const residents = pgTable(
     child: boolean().notNull().default(false),
     senior: boolean().notNull().default(false),
     inDirectory: boolean().notNull().default(true),
+    /** False for an owner who has let the flat. They keep the bills; the gate is the tenant's business. */
+    livesHere: boolean().notNull().default(true),
     status: text({ enum: ['active', 'pending', 'moved_out'] }).notNull().default('active'),
     movedInOn: day(),
     movedOutOn: day(),

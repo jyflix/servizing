@@ -151,6 +151,23 @@ describe('who may do what', () => {
     expect(await message(arun.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'X y', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) }))).toBe('We could not find that flat.')
     expect(await message(arun.api.gate.rules({ unitId: soc.units[0]!.id }))).toBe('We could not find that flat.')
   })
+  it('follows who lives in the flat, not who owns it, and starts the day they moved in', async () => {
+    const { schema } = await import('../db/client')
+    const { eq } = await import('drizzle-orm')
+    await ask({ name: 'Old friend' })
+    // Meera lets her flat to Kavya, who moves in tomorrow.
+    await w.db.update(schema.residents).set({ livesHere: false }).where(eq(schema.residents.userId, meera.userId))
+    w.later(24 * HOUR)
+    const kavya = await w.person('resident', soc.id, { name: 'Kavya', unitIds: [soc.units[0]!.id], relation: 'tenant' })
+    await w.db.update(schema.residents).set({ createdAt: w.clock }).where(eq(schema.residents.userId, kavya.userId))
+    w.later(MINUTE)
+    const v = await ask({ name: 'Rohit' })
+    expect((await kavya.api.gate.history({})).items.map((x) => x.name)).toEqual(['Rohit'])
+    expect((await meera.api.gate.history({})).items).toHaveLength(0)
+    expect(await meera.api.gate.ringing()).toHaveLength(0)
+    expect(await message(meera.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('We could not find that flat.')
+    expect((await kavya.api.gate.decide({ visitId: v.id, answer: 'approve' })).decidedBy).toBe('Kavya')
+  })
   it('keeps one society out of another', async () => {
     const other = await w.society('NEE')
     const outsider = await w.person('guard', other.id)

@@ -1,0 +1,493 @@
+@import 'tailwindcss';
+@source '../../shared';
+
+/*
+ * One type family. Anek was drawn in India with matching Latin and Devanagari, and its width axis is our voice:
+ * wide for headlines, normal for reading, narrow for number plates and dense data.
+ */
+@font-face {
+  font-family: 'Anek';
+  src: url('@fontsource-variable/anek-latin/files/anek-latin-latin-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* The rupee sign lives in no font's Latin subset. This 5 kB file carries it, so one price does not pull in all of Devanagari. */
+@font-face {
+  font-family: 'Anek';
+  src: url('@fontsource-variable/anek-devanagari/files/anek-devanagari-latin-ext-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Anek';
+  src: url('@fontsource-variable/anek-devanagari/files/anek-devanagari-devanagari-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+
+/*
+ * Colours come from the place itself: Kota-stone floors, enamel number plates, the barrier at the gate, painted parking bays.
+ * Each token knows its day and night value. Put `scheme-dark` on any element to turn everything inside it to night.
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(#eef1ec, #0c1310);
+  --card: light-dark(#ffffff, #151e1a);
+  --raised: light-dark(#ffffff, #1c2722);
+  --slab: light-dark(#e1e7df, #202b26);
+  --slab-2: light-dark(#d0d9ce, #2d3a34);
+  --line: light-dark(#d7ded5, #28342e);
+  --ink: light-dark(#14201a, #e8efea);
+  --ink-2: light-dark(#47564d, #a7b6ac);
+  --ink-3: light-dark(#5a685f, #8a9a90);
+
+  --enamel: light-dark(#1d3ba8, #3a5bdb);
+  --enamel-deep: light-dark(#152c80, #2b48b8);
+  --enamel-text: light-dark(#1d3ba8, #a9bbff);
+  --enamel-soft: light-dark(#e5eafb, #1b2650);
+
+  --go: light-dark(#16703f, #1c7d48);
+  --go-text: light-dark(#12613a, #74dda4);
+  --go-soft: light-dark(#ddf0e4, #12301f);
+
+  --stop: light-dark(#c22e1d, #cf3d2a);
+  --stop-text: light-dark(#a92414, #ff9c8e);
+  --stop-soft: light-dark(#fbe5e1, #3b1813);
+
+  --bay: light-dark(#f5b51b, #ffc430);
+  --bay-ink: #2a1f00;
+  --bay-text: light-dark(#7a5300, #ffd472);
+  --bay-soft: light-dark(#fdf0cc, #33280b);
+
+  /* Chart series, in fixed order. Checked for colour-blind separation and contrast on both cards. */
+  --chart-1: light-dark(#2f54d3, #6b8af7);
+  --chart-2: light-dark(#16803f, #2c9a58);
+  --chart-3: light-dark(#1c8aa6, #2e9bc0);
+  --chart-4: light-dark(#c97a00, #c98510);
+  --chart-5: light-dark(#b0418c, #c75aa4);
+
+  --shadow-lift: 0 1px 2px light-dark(rgb(20 32 26 / 0.06), rgb(0 0 0 / 0.4)), 0 10px 28px -10px light-dark(rgb(20 32 26 / 0.22), rgb(0 0 0 / 0.7));
+  --shadow-sheet: 0 -12px 48px -8px light-dark(rgb(20 32 26 / 0.28), rgb(0 0 0 / 0.8));
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar: calc(4.25rem + var(--safe-bottom));
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+.scheme-dark {
+  color-scheme: dark;
+  color: var(--ink);
+}
+.scheme-light {
+  color-scheme: light;
+  color: var(--ink);
+}
+
+@theme inline {
+  --font-sans: 'Anek', system-ui, sans-serif;
+
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-slab: var(--slab);
+  --color-slab-2: var(--slab-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-enamel: var(--enamel);
+  --color-enamel-deep: var(--enamel-deep);
+  --color-enamel-text: var(--enamel-text);
+  --color-enamel-soft: var(--enamel-soft);
+  --color-go: var(--go);
+  --color-go-text: var(--go-text);
+  --color-go-soft: var(--go-soft);
+  --color-stop: var(--stop);
+  --color-stop-text: var(--stop-text);
+  --color-stop-soft: var(--stop-soft);
+  --color-bay: var(--bay);
+  --color-bay-ink: var(--bay-ink);
+  --color-bay-text: var(--bay-text);
+  --color-bay-soft: var(--bay-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --radius-plate: 0.4375rem;
+  --radius-control: 0.875rem;
+  --radius-card: 1.25rem;
+  --radius-sheet: 1.75rem;
+
+  --shadow-lift: var(--shadow-lift);
+  --shadow-sheet: var(--shadow-sheet);
+
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-move: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  html {
+    font-family: var(--font-sans);
+    font-size: 100%;
+    line-height: 1.45;
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+  /* A comfortable size for older eyes, chosen in the profile. Everything is in rem, so all of it grows. */
+  html[data-large='1'] {
+    font-size: 118%;
+  }
+  :lang(hi) {
+    line-height: 1.6;
+  }
+  body {
+    margin: 0;
+    font-weight: 450;
+    overscroll-behavior-y: none;
+    min-height: 100dvh;
+  }
+  button,
+  [role='button'],
+  a,
+  label {
+    touch-action: manipulation;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+  :focus-visible {
+    outline: 2.5px solid var(--enamel-text);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--bay);
+    color: var(--bay-ink);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/* ── Type ─────────────────────────────────────────────────────────── */
+@utility t-display {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+  line-height: 1.02;
+  font-weight: 800;
+  font-stretch: 122%;
+  letter-spacing: -0.012em;
+}
+@utility t-title {
+  font-size: 1.625rem;
+  line-height: 1.1;
+  font-weight: 780;
+  font-stretch: 114%;
+  letter-spacing: -0.006em;
+}
+@utility t-heading {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 700;
+  font-stretch: 105%;
+}
+@utility t-label {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 560;
+}
+@utility t-small {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-weight: 500;
+}
+/* Digits that line up in columns and do not jiggle when they tick. */
+@utility t-num {
+  font-variant-numeric: tabular-nums;
+}
+@utility t-narrow {
+  font-stretch: 84%;
+}
+@utility t-figure {
+  font-weight: 760;
+  font-stretch: 108%;
+  letter-spacing: -0.015em;
+  line-height: 1;
+}
+:lang(hi) .t-display,
+:lang(hi) .t-title,
+:lang(hi) .t-heading,
+:lang(hi) .t-figure {
+  line-height: 1.32;
+  letter-spacing: 0;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────── */
+@utility card {
+  background: var(--card);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* Rows ruled like the register at the gate. */
+@utility ruled {
+  & > * + * {
+    border-top: 1px solid var(--line);
+  }
+}
+/* The pressed-metal feel of a lift button: lit from above, resting on its own edge. */
+@utility enamelled {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    inset 0 -3px 0 rgb(0 0 0 / 0.22);
+}
+@utility stripes {
+  background: repeating-linear-gradient(-55deg, var(--stop) 0 14px, #fff 14px 28px);
+}
+@utility scroll-x {
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility pb-safe {
+  padding-bottom: calc(1rem + var(--safe-bottom));
+}
+
+/* ── Looping motion that must stay cheap: transform and opacity only ── */
+@keyframes lamp {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.9);
+  }
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(112%);
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@theme {
+  --animate-lamp: lamp 1.6s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.3s linear infinite;
+  --animate-ripple: ripple 1.8s var(--ease-out) infinite;
+  --animate-bob: bob 0.7s ease-in-out infinite;
+}
+
+/* ── Page changes ─────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .page-stage {
+    view-transition-name: page;
+  }
+  ::view-transition-group(page) {
+    animation-duration: 0s;
+  }
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+    mix-blend-mode: normal;
+    height: 100%;
+    object-fit: none;
+    object-position: top left;
+    overflow: clip;
+  }
+  ::view-transition-old(page) {
+    animation-name: page-out;
+    animation-duration: 130ms;
+  }
+  ::view-transition-new(page) {
+    animation-name: page-in;
+  }
+  html[data-nav='push']::view-transition-new(page) {
+    animation-name: page-push-in;
+    animation-duration: 300ms;
+  }
+  html[data-nav='push']::view-transition-old(page) {
+    animation-name: page-push-out;
+    animation-duration: 220ms;
+  }
+  html[data-nav='pop']::view-transition-new(page) {
+    animation-name: page-pop-in;
+    animation-duration: 260ms;
+  }
+  html[data-nav='pop']::view-transition-old(page) {
+    animation-name: page-pop-out;
+    animation-duration: 220ms;
+    z-index: 1;
+  }
+  /* Things that travel from a list into the page that explains them. */
+  ::view-transition-group(morph) {
+    animation-duration: 340ms;
+    animation-timing-function: var(--ease-move);
+    z-index: 2;
+  }
+  ::view-transition-old(morph),
+  ::view-transition-new(morph) {
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+    object-position: left top;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes page-push-in {
+  from {
+    opacity: 0;
+    transform: translateX(44px);
+  }
+}
+@keyframes page-push-out {
+  to {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+@keyframes page-pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+@keyframes page-pop-out {
+  to {
+    opacity: 0;
+    transform: translateX(44px);
+  }
+}
+
+@media print {
+  html {
+    color-scheme: light;
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ── Scenes ───────────────────────────────────────────────────────── */
+@keyframes stride {
+  from {
+    transform: rotate(-19deg);
+  }
+  to {
+    transform: rotate(19deg);
+  }
+}
+@keyframes cloud {
+  from {
+    transform: translateX(-70px);
+  }
+  to {
+    transform: translateX(var(--far));
+  }
+}

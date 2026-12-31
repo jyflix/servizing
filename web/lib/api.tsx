@@ -1,0 +1,117 @@
+import { MutationCache, QueryClient, QueryClientProvider, useMutation, useQueryClient, type UseMutationOptions } from '@tanstack/react-query'
+import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client'
+import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
+import { createTRPCContext } from '@trpc/tanstack-react-query'
+import { createContext, use, useMemo, type ReactNode } from 'react'
+import superjson from 'superjson'
+import type { AppRouter } from '@server/router'
+import type { Area } from '@shared/live'
+import { haptic } from './haptics'
+import { authHeaders, session } from './session'
+import { toast } from './toast'
+
+const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext<AppRouter>()
+
+/** Typed access to every procedure: `useQuery(api.gate.board.queryOptions())`. */
+export const useApi = useTRPC
+export const useApiClient = useTRPCClient
+export type Out = inferRouterOutputs<AppRouter>
+export type In = inferRouterInputs<AppRouter>
+
+const code = (e: unknown) => (e instanceof TRPCClientError ? (e.data as { code?: string } | null)?.code : undefined)
+/** A sentence for people, whatever went wrong. */
+export function sayError(e: unknown): string {
+  if (e instanceof TRPCClientError) {
+    if (e.data) return e.message
+    return navigator.onLine ? 'We could not reach the society server. Please try again.' : 'You are offline. This will work when the signal is back.'
+  }
+  return e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.'
+}
+export const isSignedOut = (e: unknown): boolean => code(e) === 'UNAUTHORIZED'
+
+const makeQueryClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Live events tell us when data changes, so there is no need to keep asking.
+        staleTime: 30_000,
+        gcTime: 10 * 60_000,
+        retry: (n, e) => n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'BAD_REQUEST'].includes(code(e) ?? ''),
+        refetchOnWindowFocus: 'always',
+      },
+    },
+    mutationCache: new MutationCache(),
+  })
+
+const makeClient = (societyId?: string) =>
+  createTRPCClient<AppRouter>({
+    links: [
+      httpBatchLink({
+        url: '/api/trpc',
+        transformer: superjson,
+        maxURLLength: 4000,
+        maxItems: 12,
+        headers: () => authHeaders(societyId),
+        fetch: (url, init) => session.transport.fetch(String(url), init as RequestInit),
+      }),
+    ],
+  })
+
+const SocietyScopeContext = createContext<string | null>(null)
+/** The society head office is looking into, or null. */
+export const useScope = (): string | null => use(SocietyScopeContext)
+
+/**
+ * Give head office one of these around a society's pages and every call inside acts in that society, with its own cache.
+ */
+export function ApiProvider({ societyId, children }: { societyId?: string; children: ReactNode }) {
+  const { queryClient, client } = useMemo(() => ({ queryClient: makeQueryClient(), client: makeClient(societyId) }), [societyId])
+  return (
+    <SocietyScopeContext value={societyId ?? null}>
+      <QueryClientProvider client={queryClient}>
+        <TRPCProvider trpcClient={client} queryClient={queryClient}>
+          {children}
+        </TRPCProvider>
+      </QueryClientProvider>
+    </SocietyScopeContext>
+  )
+}
+
+interface ActOptions<I, O> {
+  /** Said in a toast on success. */
+  done?: string | ((out: O, input: I) => string | null)
+  /** Areas to refetch at once, without waiting for the live event. */
+  touch?: Area[]
+  onDone?: (out: O, input: I) => void
+  /** Leave errors to the caller, for forms that show them in place. */
+  quiet?: boolean
+  feel?: 'yes' | 'light' | 'none'
+}
+
+/**
+ * One tap, one change: runs a mutation, says what happened, refreshes what it touched.
+ * `run` resolves to the result, or undefined if it failed (the person has already been told).
+ *
+ *   const letIn = useAct(api.gate.letIn.mutationOptions(), { done: 'Let in', touch: ['gate'] })
+ *   <Button busy={letIn.busy} onClick={() => letIn.run({ visitId })}>Let in</Button>
+ */
+export function useAct<I, O>(options: UseMutationOptions<O, unknown, I, unknown> | UseMutationOptions<O, never, I, never>, extra: ActOptions<I, O> = {}) {
+  const queryClient = useQueryClient()
+  const m = useMutation(options as UseMutationOptions<O, unknown, I, unknown>)
+  const run = async (input: I): Promise<O | undefined> => {
+    try {
+      const out = await m.mutateAsync(input)
+      if (extra.feel !== 'none') haptic(extra.feel ?? 'light')
+      for (const area of extra.touch ?? []) void queryClient.invalidateQueries({ queryKey: [[area]] })
+      const text = typeof extra.done === 'function' ? extra.done(out, input) : extra.done
+      if (text) toast(text, { tone: 'good' })
+      extra.onDone?.(out, input)
+      return out
+    } catch (e) {
+      haptic('warn')
+      if (!extra.quiet) toast(sayError(e), { tone: 'bad' })
+      return undefined
+    }
+  }
+  return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, reset: m.reset, last: m.data }
+}

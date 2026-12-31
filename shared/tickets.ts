@@ -71,6 +71,7 @@ interface Timed {
   createdAt: Date
   resolveBy: Date
   heldAt: Date | null
+  /** How far holds have moved the deadline, in milliseconds. See `heldAfterResume` in sla.ts. */
   heldMs: number
   resolvedAt: Date | null
 }

@@ -1,0 +1,50 @@
+import { createContext, use, useEffect, useMemo, type ReactNode } from 'react'
+import { fmtAgo, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
+
+export type Lang = 'en' | 'hi'
+
+interface Words {
+  lang: Lang
+  /** Both languages side by side where they are used: `t('Let them in', 'अंदर आने दें')`. */
+  t: (en: string, hi: string) => string
+  /** For catalogue entries that already carry both. */
+  pick: (entry: { en: string; hi: string }) => string
+  time: (at: Date | number) => string
+  day: (at: Date | number | string) => string
+  ago: (at: Date | number, now?: number) => string
+  length: (ms: number) => string
+}
+
+const DAY_HI: Record<string, string> = { Today: 'आज', Yesterday: 'कल', Tomorrow: 'कल', Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
+const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड').replace(/min/, 'मिनट').replace(/\bh\b/g, 'घंटे').replace(/days?/, 'दिन')
+const dayHi = (s: string) => s.replace(/Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat/g, (w) => DAY_HI[w] ?? w)
+
+const make = (lang: Lang): Words =>
+  lang === 'en'
+    ? { lang, t: (en) => en, pick: (e) => e.en, time: fmtTime, day: (a) => fmtDayName(a), ago: (a, n) => fmtAgo(a, n), length: fmtDuration }
+    : {
+        lang,
+        t: (_en, hi) => hi,
+        pick: (e) => e.hi,
+        time: fmtTime,
+        day: (a) => dayHi(fmtDayName(a)),
+        ago: (a, n = Date.now()) => {
+          const ms = n - new Date(a).getTime()
+          if (ms < 45_000) return 'अभी'
+          if (ms < HOUR) return `${Math.round(ms / MINUTE)} मिनट पहले`
+          if (ms < 12 * HOUR) return `${Math.round(ms / HOUR)} घंटे पहले`
+          return dayHi(fmtAgo(a, n))
+        },
+        length: lengthHi,
+      }
+
+const LangContext = createContext<Words>(make('en'))
+
+export function LangProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
+  const words = useMemo(() => make(lang), [lang])
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+  return <LangContext value={words}>{children}</LangContext>
+}
+export const useWords = (): Words => use(LangContext)

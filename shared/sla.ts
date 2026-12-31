@@ -1,6 +1,6 @@
 import { SLA, WORK_FROM, WORK_TO } from './catalog'
 import type { SocietySettings } from './settings'
-import { addDays, DAY, istDay, istMinutes, MINUTE, startOfDay } from './time'
+import { addDays, DAY, daysBetween, istDay, istMinutes, MINUTE, startOfDay } from './time'
 import type { Priority } from './tickets'
 
 /**
@@ -23,6 +23,27 @@ export function addServiceMinutes(from: Date, minutes: number, always: boolean):
     day = addDays(day, 1)
     at = WORK_FROM
   }
+}
+
+/** Counted minutes between two instants, on the same clock `addServiceMinutes` uses. Negative when `to` is earlier. */
+export function serviceMinutesBetween(from: Date, to: Date, always: boolean): number {
+  if (to < from) return -serviceMinutesBetween(to, from, always)
+  if (always) return Math.round((to.getTime() - from.getTime()) / MINUTE)
+  const clamp = (m: number) => Math.min(WORK_TO, Math.max(WORK_FROM, m))
+  const a = clamp(istMinutes(from))
+  const b = clamp(istMinutes(to))
+  return daysBetween(istDay(from), istDay(to)) * (WORK_TO - WORK_FROM) + b - a
+}
+
+/**
+ * The new `heldMs` when work resumes: how far the deadline has moved in all. The crew gets back the counted time they had
+ * left when it was put on hold, so a job held overnight does not gain a free night.
+ */
+export function heldAfterResume(t: { priority: Priority; resolveBy: Date; heldMs: number; heldAt: Date }, now: Date): number {
+  const { always } = SLA[t.priority]
+  const left = serviceMinutesBetween(t.heldAt, new Date(t.resolveBy.getTime() + t.heldMs), always)
+  const deadline = left >= 0 ? addServiceMinutes(now, left, always) : new Date(now.getTime() + left * MINUTE)
+  return Math.max(t.heldMs, deadline.getTime() - t.resolveBy.getTime())
 }
 
 /** When somebody must respond, and when it must be fixed, for a complaint raised at `from`. */

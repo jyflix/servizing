@@ -11,8 +11,10 @@ export interface Audience {
   userIds?: string[]
   /** Active members with these roles in the society. `hq` reaches head office. */
   roles?: Role[]
-  /** Residents of these flats who have the app. */
+  /** Adults linked to these flats who have the app. */
   unitIds?: string[]
+  /** With `unitIds`: only those who live there, not an owner who has let the flat. Use it for anything about the gate. */
+  livingThere?: boolean
   /** Usually the person who caused it: they already know. */
   except?: string
 }
@@ -57,7 +59,7 @@ export async function findRecipients(db: Db, orgId: string, societyId: string | 
     const found = await db
       .select({ userId: schema.residents.userId })
       .from(schema.residents)
-      .where(and(inArray(schema.residents.unitId, to.unitIds), eq(schema.residents.status, 'active'), eq(schema.residents.child, false)))
+      .where(and(inArray(schema.residents.unitId, to.unitIds), eq(schema.residents.status, 'active'), eq(schema.residents.child, false), to.livingThere ? eq(schema.residents.livesHere, true) : undefined))
     for (const r of found) if (r.userId) ids.add(r.userId)
   }
   if (to.except) ids.delete(to.except)

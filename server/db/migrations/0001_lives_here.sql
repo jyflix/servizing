@@ -1,0 +1,1 @@
+ALTER TABLE "residents" ADD COLUMN "lives_here" boolean DEFAULT true NOT NULL;

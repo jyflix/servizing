@@ -1,0 +1,107 @@
+import { Backspace } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { cx } from '@/lib/cx'
+import { haptic } from '@/lib/haptics'
+import { spring } from '@/motion/tokens'
+
+/** Big keys for one thumb, and a physical keyboard works too. */
+export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: { value: string; onChange: (v: string) => void; length: number; onFull?: (v: string) => void; size?: 'm' | 'l'; extra?: ReactNode }) {
+  const latest = useRef({ value, onChange, onFull })
+  useEffect(() => {
+    latest.current = { value, onChange, onFull }
+  })
+  const press = (k: string) => {
+    const { value: v, onChange: set, onFull: full } = latest.current
+    haptic('tap')
+    if (k === 'back') return set(v.slice(0, -1))
+    if (v.length >= length) return
+    const next = v + k
+    set(next)
+    if (next.length === length) full?.(next)
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return
+      if (/^\d$/.test(e.key)) press(e.key)
+      else if (e.key === 'Backspace') press('back')
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  const cell = cx('grid place-items-center rounded-2xl bg-card text-[1.75rem] font-[640] shadow-[inset_0_0_0_1px_var(--line),inset_0_-3px_0_rgb(0_0_0/0.06)] transition-[transform,background-color] duration-75 active:translate-y-px active:bg-slab t-num', size === 'l' ? 'h-[4.5rem] text-[2.1rem]' : 'h-16')
+  return (
+    <div className="grid grid-cols-3 gap-2.5">
+      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => (
+        <button key={k} type="button" className={cell} onClick={() => press(k)}>
+          {k}
+        </button>
+      ))}
+      <span className="grid place-items-stretch">{extra}</span>
+      <button type="button" className={cell} onClick={() => press('0')}>
+        0
+      </button>
+      <button type="button" aria-label="Delete" className={cx(cell, 'bg-transparent shadow-none')} onClick={() => press('back')}>
+        <Backspace size={30} weight="bold" />
+      </button>
+    </div>
+  )
+}
+
+/** The digits typed so far, one window each. `shake` changes to say "wrong". */
+export function CodeWindows({ value, length, shake = 0, tone, className }: { value: string; length: number; shake?: number; tone?: 'plain' | 'good'; className?: string }) {
+  return (
+    <motion.div key={shake} initial={false} animate={shake ? { x: [0, -10, 9, -7, 5, 0] } : { x: 0 }} transition={{ duration: 0.36 }} className={cx('flex justify-center gap-2', className)} aria-label={`${value.length} of ${length} digits`} role="img">
+      {Array.from({ length }, (_, i) => (
+        <span key={i} className={cx('relative grid h-14 w-11 place-items-center overflow-hidden rounded-xl bg-card text-[1.75rem] font-[700] shadow-[inset_0_0_0_1.5px_var(--slab-2)] t-num', i === value.length && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', tone === 'good' && 'bg-go-soft text-go-text shadow-none')}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {value[i] && (
+              <motion.span key={value[i]} initial={{ y: 22, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.05 } }} transition={spring.quick}>
+                {value[i]}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
+      ))}
+    </motion.div>
+  )
+}
+
+/**
+ * A typed code. One real input under drawn windows: autofill from an SMS, paste and screen readers all work,
+ * which separate boxes break.
+ */
+export function CodeInput({ value, onChange, length, onFull, label, shake = 0, autoFocus, error }: { value: string; onChange: (v: string) => void; length: number; onFull?: (v: string) => void; label: string; shake?: number; autoFocus?: boolean; error?: string | null }) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-2 block text-center t-label">
+        {label}
+      </label>
+      <div className="relative mx-auto w-fit">
+        <CodeWindows value={value} length={length} shake={shake} />
+        <input
+          id={id}
+          value={value}
+          autoFocus={autoFocus}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d*"
+          maxLength={length}
+          aria-invalid={Boolean(error) || undefined}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, '').slice(0, length)
+            onChange(v)
+            if (v.length === length && v !== value) onFull?.(v)
+          }}
+          className="absolute inset-0 size-full cursor-text opacity-0"
+        />
+      </div>
+      {error && (
+        <p role="alert" className="mt-2.5 text-center t-label text-stop-text">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

@@ -98,7 +98,7 @@ export class World {
     await this.db.insert(schema.users).values({ id: userId, name, phone })
     await this.db.insert(schema.memberships).values({ id: membershipId, userId, orgId: over.orgId ?? this.orgId, societyId, role, committee: over.committee ?? false, skills: over.skills ?? [] })
     for (const unitId of over.unitIds ?? [])
-      await this.db.insert(schema.residents).values({ id: newId('res'), societyId: societyId!, unitId, userId, name, phone, relation: over.relation ?? 'owner', primary: true, status: over.status ?? 'active' })
+      await this.db.insert(schema.residents).values({ id: newId('res'), societyId: societyId!, unitId, userId, name, phone, relation: over.relation ?? 'owner', primary: true, status: over.status ?? 'active', createdAt: this.clock })
     const token = await startSession({ ...(await this.anon()), userAgent: 'test' }, userId, membershipId)
     return { api: await this.as(token), userId, membershipId, token, name, phone }
   }

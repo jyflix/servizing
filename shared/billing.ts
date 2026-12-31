@@ -22,6 +22,8 @@ export interface BillingRules {
   prefix: string
   upiId: string
   payee: string
+  /** True only for a merchant UPI ID from the bank. Payment apps can decline a personal ID that carries a merchant reference. */
+  upiMerchant?: boolean
 }
 
 export interface InvoiceLine {
@@ -109,10 +111,15 @@ export function ageBucket(dueOn: string, today: string): number {
 /** Maintenance agreements cap yearly rises; anything steeper needs the committee's recorded consent. */
 export const YEARLY_RISE_CAP_PCT = 8
 
-/** A UPI link any Indian payment app opens, with the amount and note filled in. */
-export function upiLink(rules: Pick<BillingRules, 'upiId' | 'payee'>, amountPaise: Paise, note: string, ref: string): string {
-  const q = new URLSearchParams({ pa: rules.upiId, pn: rules.payee, am: (amountPaise / 100).toFixed(2), cu: 'INR', tn: note.slice(0, 50), tr: ref.replace(/[^a-zA-Z0-9]/g, '').slice(0, 35) })
-  return `upi://pay?${q.toString().replace(/\+/g, '%20')}`
+/**
+ * A UPI link any Indian payment app opens, with the amount filled in and the flat and bill number in the note.
+ * The `@` in the ID stays as it is: some apps do not decode it.
+ */
+export function upiLink(rules: Pick<BillingRules, 'upiId' | 'payee' | 'upiMerchant'>, amountPaise: Paise, note: string, ref: string): string {
+  const e = encodeURIComponent
+  const parts = [`pa=${e(rules.upiId).replace('%40', '@')}`, `pn=${e(rules.payee)}`, `am=${(amountPaise / 100).toFixed(2)}`, 'cu=INR', `tn=${e(note.replace(/[^\w ./-]/g, '').slice(0, 50))}`]
+  if (rules.upiMerchant) parts.push(`tr=${ref.replace(/[^a-zA-Z0-9]/g, '').slice(0, 35)}`)
+  return `upi://pay?${parts.join('&')}`
 }
 
 export const expenseLabels = {

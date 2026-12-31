@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { sha256 } from '@shared/ids'
 import { can, type Permission, type Role } from '@shared/roles'
+import { startOfDay } from '@shared/time'
 import { schema, type Db } from '../db/client'
 import type { Bus } from './bus'
 import type { Platform } from './platform'
@@ -22,6 +23,8 @@ export interface Me {
   societyId: string | null
   /** Flats a resident belongs to in this society. Empty for staff, and for residents still waiting to be approved. */
   unitIds: string[]
+  /** The ones they actually live in, and since when. Gate alerts and visitor history follow this, not ownership. */
+  lives: { unitId: string; since: Date }[]
   committee: boolean
   can: (permission: Permission) => boolean
 }
@@ -97,14 +100,12 @@ export async function createContext(services: Services, req: Request, resHeaders
     const [society] = await db.select().from(schema.societies).where(and(eq(schema.societies.id, societyId), eq(schema.societies.orgId, member.orgId)))
     ctx.society = society ?? null
   }
-  const unitIds =
+  const homes =
     member.role === 'resident' && member.societyId
-      ? (
-          await db
-            .select({ unitId: schema.residents.unitId })
-            .from(schema.residents)
-            .where(and(eq(schema.residents.userId, member.userId), eq(schema.residents.societyId, member.societyId), eq(schema.residents.status, 'active')))
-        ).map((r) => r.unitId)
+      ? await db
+          .select({ unitId: schema.residents.unitId, livesHere: schema.residents.livesHere, movedInOn: schema.residents.movedInOn, createdAt: schema.residents.createdAt })
+          .from(schema.residents)
+          .where(and(eq(schema.residents.userId, member.userId), eq(schema.residents.societyId, member.societyId), eq(schema.residents.status, 'active')))
       : []
   ctx.me = {
     userId: found.user.id,
@@ -112,7 +113,8 @@ export async function createContext(services: Services, req: Request, resHeaders
     role: member.role,
     orgId: member.orgId,
     societyId: ctx.society?.id ?? null,
-    unitIds,
+    unitIds: homes.map((h) => h.unitId),
+    lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: h.movedInOn ? startOfDay(h.movedInOn) : h.createdAt })),
     committee: member.committee,
     can: (p) => can(member.role, p, member.committee),
   }

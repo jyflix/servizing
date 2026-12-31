@@ -149,6 +149,107 @@ export const messages = {
     en: { title: `${p.unit} scored us ${p.score} out of 10`, body: 'Call them back and find out why.' },
     hi: { title: `${p.unit} ने ${p.score}/10 दिया`, body: 'कृपया फ़ोन करके कारण जानें।' },
   }),
+  sos_ack_drill: (p: { by: string }): Both => ({
+    en: { title: 'DRILL: Help is coming', body: `${p.by} has seen the practice alert and is on it.` },
+    hi: { title: 'अभ्यास: मदद आ रही है', body: `${p.by} ने अभ्यास का अलर्ट देख लिया है।` },
+  }),
+  sos_over: (p: { unit: string; outcome: string; drill: boolean; falseAlarm: boolean }): Both => ({
+    en: { title: `${p.drill ? 'DRILL: ' : ''}${p.falseAlarm ? 'False alarm' : 'SOS over'} at ${p.unit}`, body: p.outcome },
+    hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${p.unit} पर ${p.falseAlarm ? 'गलत अलार्म था' : 'SOS खत्म हुआ'}`, body: p.outcome },
+  }),
+  ticket_nobody: (p: { number: number; title: string; where: string }): Both => ({
+    en: { title: `Nobody is free for #${p.number}`, body: `${p.title}, ${p.where}. Please assign someone now.` },
+    hi: { title: `#${p.number} के लिए अभी कोई नहीं है`, body: `${p.title}, ${p.where}. कृपया अभी किसी को भेजें।` },
+  }),
+  booking_asked: (p: { unit: string; amenity: string; when: string }): Both => ({
+    en: { title: `${p.unit} asked for ${p.amenity}`, body: `${p.when}. Confirm or decline it in Bookings.` },
+    hi: { title: `${p.unit} ने ${p.amenity} मांगा है`, body: `${p.when}. कृपया मंज़ूर या मना करें।` },
+  }),
+  licence_today: (p: { title: string }): Both => ({
+    en: { title: `${p.title} expires today`, body: 'Finish the renewal today.' },
+    hi: { title: `${p.title} आज समाप्त हो रहा है`, body: 'आज ही नवीनीकरण पूरा करें।' },
+  }),
+  vendor_contract: (p: { vendor: string; service: string; days: number }): Both => {
+    const when = p.days < 0 ? 'has ended' : p.days === 0 ? 'ends today' : `ends in ${p.days} ${p.days === 1 ? 'day' : 'days'}`
+    const whenHi = p.days < 0 ? 'खत्म हो गया है' : p.days === 0 ? 'आज खत्म हो रहा है' : `${p.days} दिन में खत्म होगा`
+    return {
+      en: { title: `The contract with ${p.vendor} ${when}`, body: `${p.service}. Renew it or find another vendor.` },
+      hi: { title: `${p.vendor} का कॉन्ट्रैक्ट ${whenHi}`, body: `${p.service}. इसे बढ़ाएं या दूसरा वेंडर देखें।` },
+    }
+  },
+  asset_down: (p: { name: string; place: string; by: string; note: string }): Both => ({
+    en: { title: `${p.name} is not working`, body: [p.place, p.note, `Reported by ${p.by}.`].filter(Boolean).join('. ') },
+    hi: { title: `${p.name} बंद है`, body: [p.place, p.note, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
+  }),
+  jobs_returned: (p: { name: string; count: number }): Both => ({
+    en: { title: `${p.count === 1 ? '1 job needs' : `${p.count} jobs need`} someone new`, body: `${p.name} is away. Please assign ${p.count === 1 ? 'it' : 'them'} again.` },
+    hi: { title: `${p.count} काम किसी और को ${p.count === 1 ? 'देना है' : 'देने हैं'}`, body: `${p.name} उपलब्ध नहीं हैं। कृपया दोबारा सौंपें।` },
+  }),
+  role_added: (p: { society: string; role: string; roleHi: string }): Both => ({
+    en: { title: `You have a new role at ${p.society}`, body: `${p.role}. Switch to it from your profile.` },
+    hi: { title: `${p.society} में आपको नया काम मिला है`, body: `${p.roleHi}. इसे अपनी प्रोफ़ाइल से चुनें।` },
+  }),
+  shifts_changed: (p: { when: string }): Both => ({
+    en: { title: 'Your shifts have changed', body: p.when },
+    hi: { title: 'आपकी शिफ्ट बदल गई है', body: p.when },
+  }),
+  attendance_marked: (p: { by: string; day: string; status: string; statusHi: string }): Both => ({
+    en: { title: `You are marked ${p.status} for ${p.day}`, body: `By ${p.by}. Talk to them if this is not right.` },
+    hi: { title: `${p.day}: ${p.statusHi}`, body: `${p.by} ने हाज़िरी में लिखा है। गलत हो तो उनसे बात करें।` },
+  }),
+  permit_asked: (p: { what: string; whatHi: string; unit: string; when: string }): Both => ({
+    en: { title: `${p.what}: ${p.unit} asks for a permit`, body: `${p.when}. Please approve or decline it.` },
+    hi: { title: `${p.whatHi}: ${p.unit}`, body: `${p.when}. कृपया मंज़ूर या मना करें।` },
+  }),
+  permit_decided: (p: { what: string; whatHi: string; ok: boolean; when: string; code: string; note: string }): Both => ({
+    en: { title: `${p.what}: ${p.ok ? 'approved' : 'not approved'}`, body: p.ok ? [`${p.when}. Show code ${p.code} at the gate.`, p.note].filter(Boolean).join(' ') : p.note },
+    hi: { title: `${p.whatHi}: ${p.ok ? 'मंज़ूर हो गया' : 'मंज़ूर नहीं हुआ'}`, body: p.ok ? [`${p.when}. गेट पर कोड ${p.code} दिखाएं।`, p.note].filter(Boolean).join(' ') : p.note },
+  }),
+  incident_new: (p: { kind: string; kindHi: string; title: string; place: string; by: string; high: boolean }): Both => ({
+    en: { title: `${p.high ? 'Serious: ' : ''}${p.kind}. ${p.title}`, body: [p.place, `Reported by ${p.by}.`].filter(Boolean).join('. ') },
+    hi: { title: `${p.high ? 'गंभीर: ' : ''}${p.kindHi}. ${p.title}`, body: [p.place, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
+  }),
+  incident_closed: (p: { title: string; resolution: string }): Both => ({
+    en: { title: `Closed: ${p.title}`, body: p.resolution },
+    hi: { title: `मामला बंद हुआ: ${p.title}`, body: p.resolution },
+  }),
+  patrol_problem: (p: { place: string; note: string; by: string }): Both => ({
+    en: { title: `Problem at ${p.place}`, body: `${p.by} on patrol: ${p.note}` },
+    hi: { title: `${p.place} पर दिक्कत`, body: `गश्त पर ${p.by}: ${p.note}` },
+  }),
+  ticket_declined: (p: { number: number; title: string; name: string; note: string }): Both => ({
+    en: { title: `${p.name} cannot take #${p.number}`, body: `${p.title}. ${p.note || 'Please assign someone else.'}` },
+    hi: { title: `${p.name} #${p.number} नहीं कर पाएंगे`, body: `${p.title}. ${p.note || 'कृपया किसी और को दें।'}` },
+  }),
+  /** `to` is who has the job now; empty when it was cancelled. */
+  ticket_released: (p: { number: number; title: string; to: string }): Both => ({
+    en: { title: `You need not go: ${p.title}`, body: p.to ? `#${p.number} is now with ${p.to}.` : `#${p.number} was cancelled.` },
+    hi: { title: `अब जाने की ज़रूरत नहीं: ${p.title}`, body: p.to ? `#${p.number} अब ${p.to} के पास है।` : `#${p.number} रद्द हो गई है।` },
+  }),
+  ticket_resumed: (p: { number: number; title: string }): Both => ({
+    en: { title: `Off hold: ${p.title}`, body: `#${p.number} can go on now.` },
+    hi: { title: `काम फिर शुरू करें: ${p.title}`, body: `#${p.number} अब रुकी हुई नहीं है।` },
+  }),
+  ticket_urgent: (p: { number: number; title: string; where: string }): Both => ({
+    en: { title: `Now an emergency: #${p.number}`, body: `${p.title}, ${p.where}` },
+    hi: { title: `अब इमरजेंसी: #${p.number}`, body: `${p.title}, ${p.where}` },
+  }),
+  ticket_closed: (p: { title: string; how: 'code' | 'office' | 'silence'; days: number }): Both => ({
+    en: { title: `Closed: ${p.title}`, body: `${{ code: 'Closed with your code.', office: 'The office closed it.', silence: 'We did not hear from you, so it closed by itself.' }[p.how]} Not fixed? You can reopen it for ${p.days} ${p.days === 1 ? 'day' : 'days'}.` },
+    hi: { title: `शिकायत बंद: ${p.title}`, body: `${{ code: 'आपके कोड से बंद हुई।', office: 'ऑफ़िस ने बंद की।', silence: 'आपका जवाब नहीं मिला, इसलिए अपने आप बंद हो गई।' }[p.how]} ठीक नहीं हुआ? ${p.days} दिन तक दोबारा खोल सकते हैं।` },
+  }),
+  ticket_cancelled: (p: { title: string; note: string }): Both => ({
+    en: { title: `Cancelled: ${p.title}`, body: p.note },
+    hi: { title: `रद्द: ${p.title}`, body: p.note },
+  }),
+  ticket_fixed: (p: { title: string; where: string }): Both => ({
+    en: { title: `Fixed: ${p.title}`, body: `${p.where}. You asked to hear about this one.` },
+    hi: { title: `ठीक हो गया: ${p.title}`, body: `${p.where}. आपने इसकी खबर मांगी थी।` },
+  }),
+  ticket_reminder: (p: { number: number; title: string; where: string; name: string }): Both => ({
+    en: { title: `Reminder: ${p.title}`, body: `${p.name} is still waiting. #${p.number}, ${p.where}.` },
+    hi: { title: `याद दिलाना: ${p.title}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${p.where}.` },
+  }),
 } as const
 
 export type MessageKind = keyof typeof messages

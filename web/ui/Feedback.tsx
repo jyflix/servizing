@@ -1,0 +1,140 @@
+import { ArrowClockwise, CheckCircle, WarningCircle, WifiSlash, type Icon } from '@phosphor-icons/react'
+import type { UseQueryResult } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { cx } from '@/lib/cx'
+import { sayError } from '@/lib/api'
+import { useSlow } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { useLiveState } from '@/lib/live'
+import { dismiss, useToasts } from '@/lib/toast'
+import { fade, spring } from '@/motion/tokens'
+import { Button } from './Button'
+
+export const Skeleton = ({ className }: { className?: string }) => (
+  <span className={cx('relative block overflow-hidden rounded-xl bg-slab', className)} aria-hidden>
+    <span className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-card/60 to-transparent" />
+  </span>
+)
+export const SkeletonRows = ({ rows = 4 }: { rows?: number }) => (
+  <div className="card ruled" aria-hidden>
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+        <Skeleton className="size-10 shrink-0 rounded-[32%]" />
+        <span className="flex-1 space-y-2">
+          <Skeleton className="h-3.5 w-3/5" />
+          <Skeleton className="h-3 w-2/5" />
+        </span>
+      </div>
+    ))}
+  </div>
+)
+
+/** Nothing here yet, and what to do about it. */
+export function Empty({ icon: I, title, children, action, compact }: { icon?: Icon; title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {
+  return (
+    <div className={cx('flex flex-col items-center text-center', compact ? 'px-4 py-7' : 'px-6 py-12')}>
+      {I && (
+        <span className="mb-4 grid size-16 place-items-center rounded-[34%] bg-slab text-ink-3">
+          <I size={34} weight="duotone" aria-hidden />
+        </span>
+      )}
+      <p className="t-heading">{title}</p>
+      {children && <p className="mt-1.5 max-w-[34ch] text-ink-2">{children}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  )
+}
+
+export function Trouble({ error, retry, compact }: { error: unknown; retry?: () => void; compact?: boolean }) {
+  const { t } = useWords()
+  return (
+    <div className={cx('flex flex-col items-center text-center', compact ? 'px-4 py-6' : 'px-6 py-12')} role="alert">
+      <span className="mb-4 grid size-16 place-items-center rounded-[34%] bg-stop-soft text-stop-text">
+        <WarningCircle size={34} weight="duotone" aria-hidden />
+      </span>
+      <p className="max-w-[36ch] font-[600]">{sayError(error)}</p>
+      {retry && (
+        <Button tone="slab" icon={ArrowClockwise} className="mt-5" onClick={retry}>
+          {t('Try again', 'फिर कोशिश करें')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Every list and page goes through this, so nothing is ever a blank screen or an endless spinner:
+ * skeleton (only when slow), error with a retry, an empty state, or the data.
+ */
+export function Await<T>({ query, children, skeleton, empty, isEmpty }: { query: UseQueryResult<T, unknown> | UseQueryResult<T, never>; children: (data: T) => ReactNode; skeleton?: ReactNode; empty?: ReactNode; isEmpty?: (data: T) => boolean }) {
+  const q = query as UseQueryResult<T, unknown>
+  const slow = useSlow(q.isPending)
+  if (q.data !== undefined) {
+    const none = empty !== undefined && (isEmpty ? isEmpty(q.data) : Array.isArray(q.data) && q.data.length === 0)
+    return <>{none ? empty : children(q.data)}</>
+  }
+  if (q.isError) return <Trouble error={q.error} retry={() => void q.refetch()} />
+  return slow ? <div aria-busy="true">{skeleton ?? <SkeletonRows />}</div> : null
+}
+
+export function Toaster() {
+  const items = useToasts()
+  const ref = useRef<HTMLDivElement>(null)
+  const newest = items[items.length - 1]?.id
+  // Shown again for each new message, so it always sits above whatever sheet is open.
+  useEffect(() => {
+    const el = ref.current
+    if (!el?.showPopover) return
+    if (el.matches(':popover-open')) el.hidePopover()
+    if (newest) el.showPopover()
+  }, [newest])
+  return (
+    <div ref={ref} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-auto top-[calc(0.75rem+var(--safe-top))] m-0 flex h-auto w-full flex-col items-center gap-2 overflow-visible border-0 bg-transparent px-4 text-inherit">
+      <AnimatePresence initial={false}>
+        {items.map((x) => (
+          <motion.div
+            key={x.id}
+            layout
+            initial={{ opacity: 0, y: -28, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.96, transition: { duration: 0.14 } }}
+            transition={spring.lively}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.6, bottom: 0.05 }}
+            onDragEnd={(_, i) => i.offset.y < -18 && dismiss(x.id)}
+            className={cx('pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl px-4 py-3 font-[600] leading-snug shadow-lift', x.tone === 'bad' ? 'bg-stop text-white' : 'scheme-dark bg-raised text-ink')}
+          >
+            {x.tone === 'good' && <CheckCircle size={22} weight="fill" className="shrink-0 text-go-text" aria-hidden />}
+            {x.tone === 'bad' && <WarningCircle size={22} weight="fill" className="shrink-0" aria-hidden />}
+            <span className="pt-[0.08em]">{x.text}</span>
+            {x.action && (
+              <button type="button" className="-my-1 -mr-1.5 ml-1 min-h-9 rounded-xl bg-white/15 px-3 font-[700]" onClick={() => { x.action!.run(); dismiss(x.id) }}>
+                {x.action.label}
+              </button>
+            )}
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+/** Says so when the live connection has been gone for a while. */
+export function OfflineBar() {
+  const { t } = useWords()
+  const away = useSlow(useLiveState() === 'offline', 2500)
+  return (
+    <AnimatePresence>
+      {away && (
+        <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={fade} className="overflow-hidden bg-bay text-bay-ink">
+          <p className="flex items-center justify-center gap-2 px-4 py-2 t-label" role="status">
+            <WifiSlash size={18} weight="bold" aria-hidden />
+            {t('No connection. Showing what we last knew.', 'नेटवर्क नहीं है। पुरानी जानकारी दिख रही है।')}
+          </p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
