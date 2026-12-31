@@ -67,6 +67,8 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
       <div className={cx('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : wide ? 'items-center justify-center p-6' : 'items-end')}>
         <motion.div
           {...motionProps}
+          tabIndex={-1}
+          autoFocus
           transition={spring.calm}
           drag={!wide && !firm ? 'y' : false}
           dragControls={drag}
@@ -78,7 +80,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
           }}
           style={wide ? { width: width ?? (side ? 520 : 500) } : undefined}
           className={cx(
-            'pointer-events-auto relative flex min-h-0 flex-col bg-paper shadow-sheet',
+            'pointer-events-auto relative flex min-h-0 flex-col bg-paper shadow-sheet outline-none',
             side ? 'h-full max-w-[94vw]' : wide ? 'max-h-[min(88dvh,860px)] max-w-full rounded-sheet' : 'max-h-[92dvh] w-full rounded-t-sheet',
           )}
         >

@@ -67,8 +67,9 @@ export function Trouble({ error, retry, compact }: { error: unknown; retry?: () 
  * Every list and page goes through this, so nothing is ever a blank screen or an endless spinner:
  * skeleton (only when slow), error with a retry, an empty state, or the data.
  */
-export function Await<T>({ query, children, skeleton, empty, isEmpty }: { query: UseQueryResult<T, unknown> | UseQueryResult<T, never>; children: (data: T) => ReactNode; skeleton?: ReactNode; empty?: ReactNode; isEmpty?: (data: T) => boolean }) {
-  const q = query as UseQueryResult<T, unknown>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function Await<T>({ query, children, skeleton, empty, isEmpty }: { query: UseQueryResult<T, any>; children: (data: T) => ReactNode; skeleton?: ReactNode; empty?: ReactNode; isEmpty?: (data: T) => boolean }) {
+  const q = query
   const slow = useSlow(q.isPending)
   if (q.data !== undefined) {
     const none = empty !== undefined && (isEmpty ? isEmpty(q.data) : Array.isArray(q.data) && q.data.length === 0)

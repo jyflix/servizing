@@ -1,0 +1,157 @@
+import { Broom, CalendarX, CheckCircle, Hash, QrCode, Truck, WarningCircle } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
+import { fmtVehicle } from '@shared/forms'
+import { helperLabels } from '@shared/visits'
+import { passFace } from '@/features/gate/words'
+import { useAct, useApi, type Out } from '@/lib/api'
+import { haptic } from '@/lib/haptics'
+import { useWords } from '@/lib/i18n'
+import { useGo } from '@/lib/nav'
+import { sound } from '@/lib/sound'
+import { spring } from '@/motion/tokens'
+import { Avatar } from '@/ui/Avatar'
+import { Button } from '@/ui/Button'
+import { Field, Input, Stepper } from '@/ui/Form'
+import { CodeWindows, Keypad } from '@/ui/Keypad'
+import { Plate } from '@/ui/Plate'
+import { Scan } from '@/ui/Scan'
+import { Segmented } from '@/ui/Segmented'
+import { Sheet } from '@/ui/Sheet'
+import { Facts, Tile } from '@/ui/Surface'
+import { useGateName } from './Post'
+
+type Found = Out['gate']['checkCode']
+
+/** Six digits or a QR code: a guest's pass, a helper's card or a moving permit all go in the same box. */
+export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | null; onClose: () => void; onMode: (m: 'keys' | 'scan') => void }) {
+  const api = useApi()
+  const { t } = useWords()
+  const [code, setCode] = useState('')
+  const [shake, setShake] = useState(0)
+  const [found, setFound] = useState<Found | null>(null)
+  const reset = () => {
+    setCode('')
+    setFound(null)
+  }
+  const close = () => {
+    onClose()
+    setTimeout(reset, 280)
+  }
+  const check = useAct(api.gate.checkCode.mutationOptions(), {
+    feel: 'none',
+    onDone: (f) => {
+      if (f.problem) {
+        sound.no()
+        haptic('no')
+      } else {
+        sound.yes()
+        haptic('yes')
+      }
+      setFound(f)
+    },
+  })
+  const look = async (v: string) => {
+    const digits = v.replace(/\D/g, '')
+    if (digits.length !== 6) return
+    const ok = await check.run({ code: digits })
+    if (!ok) {
+      setShake((n) => n + 1)
+      setCode('')
+    }
+  }
+  return (
+    <Sheet open={mode !== null} onClose={close} title={found ? undefined : t('Pass code', 'पास कोड')} width={440}>
+      <AnimatePresence mode="wait" initial={false}>
+        {found ? (
+          <motion.div key="found" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={spring.lively}>
+            <FoundCard found={found} onDone={close} onAgain={reset} />
+          </motion.div>
+        ) : (
+          <motion.div key="enter" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="space-y-5 pb-2">
+            <Segmented label={t('How', 'कैसे')} value={mode ?? 'keys'} onChange={onMode} options={[{ value: 'keys', label: <span className="flex items-center gap-2"><Hash size={18} weight="bold" />{t('Type it', 'लिखें')}</span> }, { value: 'scan', label: <span className="flex items-center gap-2"><QrCode size={18} weight="bold" />{t('Scan it', 'स्कैन')}</span> }]} />
+            {mode === 'scan' ? (
+              <Scan active={!check.busy} onRead={(text) => void look(text)} />
+            ) : (
+              <>
+                <CodeWindows value={code} length={6} shake={shake} />
+                <Keypad size="l" value={code} onChange={setCode} length={6} onFull={(v) => void look(v)} />
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Sheet>
+  )
+}
+
+function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => void; onAgain: () => void }) {
+  const api = useApi()
+  const { t } = useWords()
+  const go = useGo()
+  const [gate] = useGateName()
+  const [people, setPeople] = useState(1)
+  const [vehicle, setVehicle] = useState('')
+  const admit = useAct(api.gate.admitPass.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Checked in', 'एंट्री हो गई'), onDone })
+  const bad = found.problem
+  const banner = (
+    <div className={`-mx-5 -mt-4 mb-5 flex items-center gap-3 px-5 py-4 text-white ${bad ? 'bg-stop' : 'bg-go'}`} role="alert">
+      {bad ? <WarningCircle size={34} weight="fill" className="shrink-0" /> : <CheckCircle size={34} weight="fill" className="shrink-0" />}
+      <p className="text-xl font-[740] leading-tight">{bad ?? t('This pass is good', 'पास सही है')}</p>
+    </div>
+  )
+  if (found.type === 'pass') {
+    const p = found.pass
+    const face = passFace[p.kind]
+    return (
+      <div className="pb-2">
+        {banner}
+        <div className="flex items-center gap-4">
+          <Tile icon={face.icon} tone={bad ? 'off' : 'enamel'} size={60} />
+          <div className="min-w-0 flex-1">
+            <p className="t-title [overflow-wrap:anywhere]">{p.name}</p>
+            <p className="t-label text-ink-2">{t(`Guest of ${p.host}`, `${p.host} के मेहमान`)}</p>
+          </div>
+          <Plate label={p.unit} size="l" />
+        </div>
+        <Facts className="mt-5" items={[[t('Vehicle', 'गाड़ी'), p.vehicleNo && fmtVehicle(p.vehicleNo)], [t('Note', 'नोट'), p.note], [t('Deliver to', 'सामान'), p.kind === 'delivery' ? (p.dropAt === 'gate' ? t('Keep at the gate', 'गेट पर रखें') : t('Their door', 'दरवाज़े तक')) : null], [t('People so far', 'अब तक आए'), p.maxUses > 1 ? t(`${p.uses} of ${p.maxUses}`, `${p.maxUses} में से ${p.uses}`) : null]]} />
+        {!bad && (
+          <div className="mt-5 space-y-4">
+            <div className="flex items-center justify-between"><span className="t-label">{t('How many people', 'कितने लोग')}</span><Stepper value={people} onChange={setPeople} label={t('People', 'लोग')} /></div>
+            {!p.vehicleNo && <Field label={t('Vehicle number', 'गाड़ी नंबर')} optional><Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} autoCapitalize="characters" autoComplete="off" /></Field>}
+            <Button tone="go" size="xl" full busy={admit.busy} onClick={() => void admit.run({ passId: p.id, people, vehicleNo: vehicle, gate })}>{t('Let in', 'अंदर आने दें')}</Button>
+          </div>
+        )}
+        <Button tone={bad ? 'slab' : 'ghost'} full size="l" className="mt-3" onClick={onAgain}>{t('Try another code', 'दूसरा कोड')}</Button>
+      </div>
+    )
+  }
+  if (found.type === 'helper') {
+    const h = found.helper
+    return (
+      <div className="pb-2">
+        {banner}
+        <div className="flex items-center gap-4">
+          <Avatar name={h.name} photoId={h.photoId} size={72} />
+          <div className="min-w-0 flex-1"><p className="t-title">{h.name}</p><p className="t-label text-ink-2">{helperLabels[h.kind]}{!h.verifiedOn && ` · ${t('No police check yet', 'पुलिस जांच बाकी')}`}</p></div>
+        </div>
+        {!bad && <Button tone="go" size="xl" full icon={Broom} className="mt-6" onClick={() => { onDone(); go(`/guard/helpers?check=${h.id}`) }}>{t('Mark attendance', 'हाज़िरी लगाएं')}</Button>}
+        <Button tone={bad ? 'slab' : 'ghost'} full size="l" className="mt-3" onClick={onAgain}>{t('Try another code', 'दूसरा कोड')}</Button>
+      </div>
+    )
+  }
+  const m = found.permit
+  const kinds = { move_in: t('Moving in', 'शिफ्टिंग, अंदर'), move_out: t('Moving out', 'शिफ्टिंग, बाहर'), renovation: t('Renovation work', 'घर का काम'), goods_out: t('Taking goods out', 'सामान बाहर') }
+  return (
+    <div className="pb-2">
+      {banner}
+      <div className="flex items-center gap-4">
+        <Tile icon={bad ? CalendarX : Truck} tone={bad ? 'off' : 'enamel'} size={60} />
+        <p className="min-w-0 flex-1 t-title">{kinds[m.kind]}</p>
+        <Plate label={m.unit} size="l" />
+      </div>
+      <Facts className="mt-5" items={[[t('What', 'क्या'), m.detail], [t('Contractor', 'ठेकेदार'), m.contractor], [t('Workers', 'मज़दूर'), m.workers || null], [t('Vehicle', 'गाड़ी'), m.vehicleNo && fmtVehicle(m.vehicleNo)], [t('Dates', 'तारीख'), `${m.fromDay} ${t('to', 'से')} ${m.toDay}`]]} />
+      <Button tone={bad ? 'slab' : 'go'} size="xl" full className="mt-6" onClick={onDone}>{bad ? t('Close', 'बंद करें') : t('Checked', 'देख लिया')}</Button>
+    </div>
+  )
+}

@@ -362,6 +362,20 @@
   .page-stage {
     view-transition-name: page;
   }
+  /* The frame around the page stays put while the page changes. */
+  .tabbar {
+    view-transition-name: tabbar;
+  }
+  ::view-transition-group(tabbar) {
+    z-index: 5;
+    animation: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(tabbar),
+  ::view-transition-new(tabbar) {
+    animation: none;
+  }
   ::view-transition-group(page) {
     animation-duration: 0s;
   }

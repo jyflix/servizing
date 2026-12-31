@@ -1,11 +1,19 @@
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter } from 'react-router'
-import { MotionConfig } from 'motion/react'
+import { RouterProvider } from 'react-router'
+import { brand } from '@shared/brand'
+import { makeRouter } from './app/router'
+import { openSession, session } from './lib/session'
 import './styles/app.css'
-import { Gallery } from './dev/Gallery'
-import { ApiProvider } from './lib/api'
+
+document.title = brand.name
+openSession()
+sessionStorage.removeItem('reloaded')
 createRoot(document.getElementById('root')!).render(
-  <MotionConfig reducedMotion="user">
-    <ApiProvider><MemoryRouter><Gallery /></MemoryRouter></ApiProvider>
-  </MotionConfig>,
+  <StrictMode>
+    <RouterProvider router={makeRouter()} />
+  </StrictMode>,
 )
+if ('serviceWorker' in navigator && import.meta.env.PROD && !session.transport.virtual && !session.framed) {
+  void navigator.serviceWorker.register('/sw.js').catch(() => {})
+}

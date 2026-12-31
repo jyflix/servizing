@@ -1,0 +1,33 @@
+import { useQuery } from '@tanstack/react-query'
+import { createContext, use, type ReactNode } from 'react'
+import { can, type Permission } from '@shared/roles'
+import { useApi, type Out } from '@/lib/api'
+
+export type MeData = Out['me']['get']
+type Active = NonNullable<MeData['active']>
+type Society = NonNullable<MeData['society']>
+
+const MeContext = createContext<MeData | null>(null)
+export const MeProvider = ({ me, children }: { me: MeData; children: ReactNode }) => <MeContext value={me}>{children}</MeContext>
+
+export interface MeNow extends MeData {
+  active: Active
+  can: (p: Permission) => boolean
+}
+/** The signed-in person in the hat they are wearing. Safe anywhere inside a role's pages. */
+export function useMe(): MeNow {
+  const me = use(MeContext)
+  if (!me?.active) throw new Error('useMe is only for pages inside a role')
+  const active = me.active
+  return { ...me, active, can: (p) => can(active.role, p, active.committee) }
+}
+/** The society being worked in. Head office gets the one it has opened. */
+export function useSociety(): Society {
+  const me = use(MeContext)
+  if (!me?.society) throw new Error('No society is open here')
+  return me.society
+}
+export function useMeQuery() {
+  const api = useApi()
+  return useQuery(api.me.get.queryOptions(undefined, { staleTime: 60_000, retry: 1 }))
+}

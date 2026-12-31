@@ -1,4 +1,4 @@
-import { MutationCache, QueryClient, QueryClientProvider, useMutation, useQueryClient, type UseMutationOptions } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider, useInfiniteQuery, useMutation, useQueryClient, type UseMutationOptions } from '@tanstack/react-query'
 import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import { createTRPCContext } from '@trpc/tanstack-react-query'
@@ -95,9 +95,11 @@ interface ActOptions<I, O> {
  *   const letIn = useAct(api.gate.letIn.mutationOptions(), { done: 'Let in', touch: ['gate'] })
  *   <Button busy={letIn.busy} onClick={() => letIn.run({ visitId })}>Let in</Button>
  */
-export function useAct<I, O>(options: UseMutationOptions<O, unknown, I, unknown> | UseMutationOptions<O, never, I, never>, extra: ActOptions<I, O> = {}) {
+// `any` for the error and context slots: tRPC narrows them per procedure and nothing here depends on them.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra: ActOptions<I, O> = {}) {
   const queryClient = useQueryClient()
-  const m = useMutation(options as UseMutationOptions<O, unknown, I, unknown>)
+  const m = useMutation(options)
   const run = async (input: I): Promise<O | undefined> => {
     try {
       const out = await m.mutateAsync(input)
@@ -114,4 +116,20 @@ export function useAct<I, O>(options: UseMutationOptions<O, unknown, I, unknown>
     }
   }
   return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, reset: m.reset, last: m.data }
+}
+
+/**
+ * A long list, newest first, that loads more as asked. For procedures that take `before` and return `{ items, more }`.
+ *
+ *   const visits = usePages('gate', 'history', {}, (before) => client.gate.history.query({ before }), (v) => v.createdAt)
+ */
+export function usePages<I>(area: Area, name: string, input: unknown, fetch: (before?: Date) => Promise<{ items: I[]; more: boolean }>, at: (item: I) => Date) {
+  const query = useInfiniteQuery({
+    queryKey: [[area, name], { input, type: 'pages' }],
+    queryFn: ({ pageParam }) => fetch(pageParam),
+    initialPageParam: undefined as Date | undefined,
+    getNextPageParam: (last) => (last.more && last.items.length ? at(last.items[last.items.length - 1]!) : undefined),
+  })
+  const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  return { query, items, more: query.hasNextPage, loadMore: () => void query.fetchNextPage(), loadingMore: query.isFetchingNextPage }
 }

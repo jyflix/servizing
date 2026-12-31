@@ -1,0 +1,246 @@
+import { Bell, DotsThreeCircle, type Icon } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
+import { useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { TREES } from '@shared/catalog'
+import { roleInfo } from '@shared/roles'
+import { Mark, Wordmark } from '@/art/Logo'
+import { cx } from '@/lib/cx'
+import { haptic } from '@/lib/haptics'
+import { useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { goto } from '@/lib/nav'
+import { spring } from '@/motion/tokens'
+import { Avatar } from '@/ui/Avatar'
+import { IconButton } from '@/ui/Button'
+import { OfflineBar } from '@/ui/Feedback'
+import { Sheet } from '@/ui/Sheet'
+import { AccountSheet } from './Account'
+import { InboxSheet } from './Inbox'
+import { useMe } from './me'
+
+export interface NavItem {
+  to: string
+  icon: Icon
+  label: string
+  labelHi?: string
+  /** A count that wants attention. */
+  badge?: number
+  /** Match only the exact address, for a role's first page. */
+  end?: boolean
+  /** Section heading in the sidebar, shown above the first item that carries it. */
+  group?: string
+}
+
+const isOn = (path: string, item: NavItem) => (item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`))
+
+/**
+ * The frame every role lives in: tabs under the thumb on a phone, a sidebar on a desk.
+ * The first `tabs` items (five at most) make the phone's tab bar; the rest sit behind "More".
+ */
+export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tabs?: number; children: ReactNode; banner?: ReactNode }) {
+  const wide = useWide()
+  return (
+    <div className={cx('min-h-dvh', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
+      {wide && <Sidebar nav={nav} />}
+      <div className="flex min-w-0 flex-col">
+        <OfflineBar />
+        {banner}
+        <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>{children}</main>
+      </div>
+      {!wide && <TabBar nav={nav} tabs={tabs} />}
+    </div>
+  )
+}
+
+function TabBar({ nav, tabs }: { nav: NavItem[]; tabs: number }) {
+  const { pathname } = useLocation()
+  const { t } = useWords()
+  const [more, setMore] = useState(false)
+  const overflow = nav.length > tabs
+  const shown = overflow ? nav.slice(0, tabs - 1) : nav
+  const rest = overflow ? nav.slice(tabs - 1) : []
+  const restOn = rest.some((i) => isOn(pathname, i))
+  const restBadge = rest.reduce((n, i) => n + (i.badge ?? 0), 0)
+  return (
+    <>
+      <nav aria-label="Main" className="tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card pb-[var(--safe-bottom)]">
+        <ul className="mx-auto flex h-[4.25rem] max-w-xl items-stretch px-1.5">
+          {shown.map((i) => (
+            <li key={i.to} className="min-w-0 flex-1">
+              <Tab item={i} on={isOn(pathname, i)} />
+            </li>
+          ))}
+          {overflow && (
+            <li className="min-w-0 flex-1">
+              <button type="button" onClick={() => { haptic('tap'); setMore(true) }} className="block h-full w-full">
+                <TabFace icon={DotsThreeCircle} label={t('More', 'और')} on={restOn} badge={restBadge} />
+              </button>
+            </li>
+          )}
+        </ul>
+      </nav>
+      <Sheet open={more} onClose={() => setMore(false)} title={t('More', 'और')}>
+        <ul className="grid grid-cols-3 gap-2.5 pb-2">
+          {rest.map((i) => (
+            <li key={i.to}>
+              <Link to={i.to} onClick={() => { setMore(false); goto('tab') }} className={cx('relative flex h-28 flex-col items-center justify-center gap-2 rounded-card p-2 text-center transition-transform active:scale-95', isOn(pathname, i) ? 'bg-enamel-soft text-enamel-text' : 'card')}>
+                <i.icon size={30} weight="duotone" aria-hidden />
+                <span className="t-label leading-tight">{t(i.label, i.labelHi ?? i.label)}</span>
+                {i.badge ? <Badge n={i.badge} className="absolute right-2.5 top-2.5" /> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </>
+  )
+}
+
+const Badge = ({ n, className }: { n: number; className?: string }) => (
+  <motion.span key={n} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('grid h-5 min-w-5 place-items-center rounded-full bg-stop px-1 text-[0.75rem] font-bold leading-none text-white t-num', className)}>
+    {n > 99 ? '99+' : n}
+  </motion.span>
+)
+
+function Tab({ item, on }: { item: NavItem; on: boolean }) {
+  const { t } = useWords()
+  return (
+    <Link
+      to={item.to}
+      viewTransition
+      aria-current={on ? 'page' : undefined}
+      onClick={() => {
+        haptic('tap')
+        goto('tab')
+      }}
+      className="block h-full"
+    >
+      <TabFace icon={item.icon} label={t(item.label, item.labelHi ?? item.label)} on={on} badge={item.badge} />
+    </Link>
+  )
+}
+function TabFace({ icon: I, label, on, badge }: { icon: Icon; label: string; on: boolean; badge?: number }) {
+  return (
+    <span className={cx('relative flex h-full flex-col items-center justify-center gap-1 transition-transform duration-100 active:scale-90', on ? 'text-enamel-text' : 'text-ink-3')}>
+      <span className="relative grid h-8 w-[3.75rem] place-items-center">
+        {on && <motion.span layoutId="tab-plate" transition={spring.lively} className="absolute inset-0 rounded-full bg-enamel-soft" />}
+        <I size={25} weight={on ? 'fill' : 'regular'} className="relative" aria-hidden />
+        {badge ? <Badge n={badge} className="absolute -top-1 right-1" /> : null}
+      </span>
+      <span className={cx('max-w-full truncate px-0.5 text-[0.75rem] leading-none', on ? 'font-[680]' : 'font-[540]')}>{label}</span>
+    </span>
+  )
+}
+
+function Sidebar({ nav }: { nav: NavItem[] }) {
+  const { pathname } = useLocation()
+  const { t } = useWords()
+  const me = useMe()
+  let last: string | undefined
+  return (
+    <aside className="tabbar sticky top-0 flex h-dvh flex-col border-r border-line bg-card">
+      <div className="px-5 pb-4 pt-5">
+        <Wordmark size={21} />
+        <SocietyLine className="mt-4" />
+      </div>
+      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <ul className="space-y-0.5">
+          {nav.map((i) => {
+            const on = isOn(pathname, i)
+            const heading = i.group && i.group !== last ? i.group : null
+            last = i.group ?? last
+            return (
+              <li key={i.to}>
+                {heading && <p className="px-3 pb-1 pt-4 t-small text-ink-3">{heading}</p>}
+                <Link to={i.to} viewTransition onClick={() => goto('tab')} aria-current={on ? 'page' : undefined} className={cx('relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-[580] transition-colors duration-100', on ? 'text-enamel-text' : 'text-ink-2 hover:bg-slab/60 hover:text-ink')}>
+                  {on && <motion.span layoutId="side-plate" transition={spring.lively} className="absolute inset-0 rounded-xl bg-enamel-soft" />}
+                  <i.icon size={21} weight={on ? 'fill' : 'regular'} className="relative shrink-0" aria-hidden />
+                  <span className="relative min-w-0 flex-1 truncate pt-[0.08em]">{t(i.label, i.labelHi ?? i.label)}</span>
+                  {i.badge ? <Badge n={i.badge} className="relative" /> : null}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
+      <div className="flex items-center gap-1 border-t border-line p-2.5">
+        <AccountButton full />
+        <InboxButton unread={me.unread} />
+      </div>
+    </aside>
+  )
+}
+
+/** Which society this is, with its tree's colour. */
+export function SocietyLine({ className }: { className?: string }) {
+  const me = useMe()
+  const s = me.society
+  const org = me.hats.find((h) => h.id === me.active.id)?.org
+  return (
+    <p className={cx('flex min-w-0 items-center gap-2.5 t-label', className)}>
+      <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: s ? TREES[s.tree as keyof typeof TREES].bloom : 'var(--enamel)' }} aria-hidden>
+        <span className="size-2.5 rounded-full bg-white/70" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-[680]">{s?.name ?? org}</span>
+        <span className="block truncate text-ink-3 t-small">{s ? s.city : 'All societies'}</span>
+      </span>
+    </p>
+  )
+}
+
+export function AccountButton({ full }: { full?: boolean }) {
+  const me = useMe()
+  const { t } = useWords()
+  const [open, setOpen] = useState(false)
+  const info = roleInfo[me.active.role]
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={t('Your account', 'आपका अकाउंट')} className={cx('flex min-w-0 items-center gap-2.5 rounded-2xl text-left transition-transform active:scale-95', full && 'flex-1 p-2 hover:bg-slab/60')}>
+        <Avatar name={me.user.name || '?'} photoId={me.user.photoId} size={full ? 36 : 40} />
+        {full && (
+          <span className="min-w-0">
+            <span className="block truncate t-label font-[660]">{me.user.name}</span>
+            <span className="block truncate text-ink-3 t-small">{t(info.label, info.labelHi)}</span>
+          </span>
+        )}
+      </button>
+      <AccountSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+export function InboxButton({ unread }: { unread: number }) {
+  const { t } = useWords()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <IconButton icon={Bell} label={t('Messages', 'संदेश')} badge={unread} onClick={() => setOpen(true)} />
+      <InboxSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+/** Bell and avatar for the top of a phone page. The sidebar carries them on wide screens. */
+export function TopActions() {
+  const wide = useWide()
+  const me = useMe()
+  if (wide) return null
+  return (
+    <>
+      <InboxButton unread={me.unread} />
+      <AccountButton />
+    </>
+  )
+}
+
+/** A calm full-screen wait, for the first load only. */
+export function Splash({ children }: { children?: ReactNode }) {
+  return (
+    <div className="grid min-h-dvh place-items-center p-8">
+      <div className="flex flex-col items-center gap-6 text-center">
+        <Mark size={84} animated />
+        {children}
+      </div>
+    </div>
+  )
+}
