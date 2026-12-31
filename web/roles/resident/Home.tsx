@@ -1,4 +1,4 @@
-import { BellRinging, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, Hourglass, House, Megaphone, Package, Plus, Siren, Star, Sun, Wrench, type Icon } from '@phosphor-icons/react'
+import { BellRinging, BellSlash, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, Hourglass, House, Megaphone, Package, Plus, Siren, Star, Sun, Wrench, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -10,12 +10,13 @@ import { helperLabels } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
 import { lights } from '@/art/light'
 import { useMe, useSociety } from '@/app/me'
+import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
 import { visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow, useWide } from '@/lib/hooks'
+import { useNow, useStored, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
@@ -95,6 +96,7 @@ function Today() {
     ...inside.slice(0, 1).map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'here' })),
   ].slice(0, 4)
 
+  const alerts = useAlertsCard()
   const light = lights[dayPart(now)]
   const hello = { morning: t('Good morning', 'सुप्रभात'), afternoon: t('Good afternoon', 'नमस्ते'), evening: t('Good evening', 'शुभ संध्या') }[greeting(now)]
   const loading = tickets.isPending || bills.isPending
@@ -110,6 +112,7 @@ function Today() {
     bills.data && bills.data.toPayPaise > 0 && bills.data.checkingPaise === 0 && (
       <NowCard key="bill" icon={CurrencyInr} tone={bills.data.daysLate > 0 ? 'stop' : 'enamel'} title={t(`${rupees(bills.data.toPayPaise)} to pay`, `${rupees(bills.data.toPayPaise)} बाकी`)} sub={bills.data.daysLate > 0 ? t(`${bills.data.daysLate} days past the due date`, `अंतिम तारीख से ${bills.data.daysLate} दिन ऊपर`) : bills.data.dueOn ? t(`Due ${fmtDate(bills.data.dueOn)}`, `अंतिम तारीख ${fmtDate(bills.data.dueOn)}`) : t('From earlier', 'पहले का बकाया')} to="/resident/bills" end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>} />
     ),
+    lives && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
     ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={x.status === 'on_hold' ? Hourglass : Wrench} title={x.title} sub={x.assignee ? t(`${x.assignee.name.split(' ')[0]} has it`, `${x.assignee.name.split(' ')[0]} के पास है`) : t('Being assigned', 'किसी को सौंपा जा रहा है')} end={<SlaClock ticket={x} />} to={`/resident/complaints/${x.id}`} />),
     pulse.data?.due && !ringing.length && <NowCard key="pulse" icon={Star} title={t('How is life here?', 'यहां रहना कैसा लग रहा है?')} sub={t('One question, once every three months', 'तीन महीने में एक सवाल')} to="/resident/society/pulse" />,
   ].filter(Boolean)
@@ -237,6 +240,41 @@ function NowCard({ icon, tone = 'off', live, title, sub, end, to, onClick }: { i
       </span>
       {end ?? <CaretRight size={18} weight="bold" className="shrink-0 text-ink-3" aria-hidden />}
     </button>
+  )
+}
+
+const QUIET_DAYS = 7
+/** Whether to say that this phone will not ring. "Later" is respected for a week. */
+function useAlertsCard() {
+  const api = useApi()
+  const { data } = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
+  const push = usePush(data?.pushKey)
+  const [later, setLater] = useStored('alerts-later', 0)
+  const silent = push.state === 'off' || push.state === 'needs-install' || push.state === 'blocked'
+  return { ...push, show: silent && Date.now() - later > QUIET_DAYS * 86_400_000, later: () => setLater(Date.now()) }
+}
+
+/** A gate that rings a silent phone is no gate. This is the one setting worth interrupting somebody for. */
+function AlertsCard({ alerts }: { alerts: ReturnType<typeof useAlertsCard> }) {
+  const { t } = useWords()
+  const how = {
+    'needs-install': t('On an iPhone, tap Share, then Add to Home Screen, and open the app from there.', 'iPhone पर Share दबाएं, फिर Add to Home Screen, और ऐप वहां से खोलें।'),
+    blocked: t('This browser is blocking alerts. Allow notifications in its site settings.', 'ब्राउज़र ने अलर्ट रोके हैं। साइट सेटिंग में नोटिफ़िकेशन की अनुमति दें।'),
+  }[alerts.state as string]
+  return (
+    <div className="rounded-card bg-card p-4 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="flex items-start gap-3.5">
+        <Tile icon={BellSlash} tone="bay" size={46} />
+        <div className="min-w-0 flex-1">
+          <p className="font-[680] leading-snug">{t('This phone will not ring for the gate', 'गेट पर कोई आएगा तो यह फ़ोन नहीं बजेगा')}</p>
+          <p className="mt-0.5 t-label text-ink-2">{how ?? t('Turn on alerts, and it rings even when the app is closed.', 'अलर्ट चालू करें, तो ऐप बंद होने पर भी बजेगा।')}</p>
+        </div>
+      </div>
+      <div className={cx('mt-3.5 grid gap-2.5', how ? 'grid-cols-1' : 'grid-cols-2')}>
+        <Button tone="slab" onClick={alerts.later}>{t('Later', 'बाद में')}</Button>
+        {!how && <Button busy={alerts.busy} onClick={() => void alerts.turnOn()}>{t('Turn on', 'चालू करें')}</Button>}
+      </div>
+    </div>
   )
 }
 

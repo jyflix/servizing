@@ -1,10 +1,12 @@
 import { ArrowClockwise, Bell, DotsThreeCircle, WarningOctagon, type Icon } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { TREES } from '@shared/catalog'
 import { roleInfo } from '@shared/roles'
 import { Mark, Wordmark } from '@/art/Logo'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWide } from '@/lib/hooks'
@@ -15,7 +17,7 @@ import { Avatar } from '@/ui/Avatar'
 import { Button, IconButton } from '@/ui/Button'
 import { Empty, OfflineBar, SkeletonRows } from '@/ui/Feedback'
 import { Sheet } from '@/ui/Sheet'
-import { AccountSheet } from './Account'
+import { AccountSheet, PinSheet } from './Account'
 import { InboxSheet } from './Inbox'
 import { useMe } from './me'
 import { fetchAhead } from './page'
@@ -56,8 +58,19 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
         </main>
       </div>
       {!wide && <TabBar nav={nav} tabs={tabs} />}
+      <FirstPin />
     </div>
   )
+}
+
+/** Without a text service a PIN is the only way back in after signing out, so people who came by a joining link are asked for one. */
+function FirstPin() {
+  const api = useApi()
+  const me = useMe()
+  const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
+  const [asked, setAsked] = useState(false)
+  if (!status.data || status.data.canSendCodes || me.user.hasPin) return null
+  return <PinSheet open={!asked} onClose={() => setAsked(true)} />
 }
 
 /** One page that fails must not take the tabs and the SOS button with it. */
