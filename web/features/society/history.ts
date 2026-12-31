@@ -24,7 +24,7 @@ export const partOf = (action: string): Part => {
 }
 
 /** Books that a society keeps to itself. Head office reads what was done in them, and has no page of them to open. */
-const own: Record<string, Permission> = { stock: 'stock.use', user: 'attendance.manage', roster: 'attendance.manage', leave: 'attendance.manage', helper: 'helper.manage', booking: 'booking.manage' }
+const own: Record<string, Permission> = { stock: 'stock.use', user: 'attendance.manage', roster: 'attendance.manage', leave: 'leave.decide', helper: 'helper.manage', booking: 'booking.manage' }
 
 /** Where the thing itself can be seen, from the role's own home. Null when it has no page, is gone for good, or is not for this reader. */
 export function pageOf({ entity, entityId: id, action }: Pick<Entry, 'entity' | 'entityId' | 'action'>, may: (p: Permission) => boolean): string | null {

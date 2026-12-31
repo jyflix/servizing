@@ -91,7 +91,7 @@ function LeaveLine({ leave: l }: { leave: Leave }) {
 /** Tomorrow is already picked, so the usual request is: open, tap why, send. */
 function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
   const api = useApi()
-  const boss = useBoss()
+  const boss = useBoss('leave')
   const { t, span, date, lang } = useDays()
   const today = istDay()
   const [from, setFrom] = useState(addDays(today, 1))

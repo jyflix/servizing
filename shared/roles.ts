@@ -55,6 +55,7 @@ export const PERMISSIONS = {
   'staff.manage': ['admin', 'hq'],
   'attendance.mark': ['guard', 'technician', 'supervisor', 'helpdesk', 'accountant', 'admin'],
   'attendance.manage': ['supervisor', 'admin'],
+  'leave.decide': ['supervisor', 'admin', 'hq'],
   'wellbeing.watch': ['helpdesk', 'admin', 'hq'],
   // money
   'bill.own': ['resident'],

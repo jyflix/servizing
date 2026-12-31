@@ -84,9 +84,10 @@ export function useAdminNav(base: string): NavItem[] {
       ? [
           { to: at('attendance'), icon: ClipboardText, label: 'Attendance', group: 'Staff' },
           { to: at('roster'), icon: CalendarBlank, label: 'Roster', group: 'Staff' },
-          { to: at('leaves'), icon: AirplaneTakeoff, label: 'Leave', group: 'Staff' },
         ]
       : []),
+    // Head office answers when an admin asks.
+    ...(me.can('leave.decide') ? [{ to: at('leaves'), icon: AirplaneTakeoff, label: 'Leave', group: 'Staff' }] : []),
     // An admin stands on the roster like everybody else: with a shift, leave to ask for, and a book that waits for them.
     ...(me.can('attendance.mark') ? [{ to: at('duty'), icon: UserCheck, label: 'My duty', group: 'Staff' }] : []),
     { to: at('money'), icon: CurrencyInr, label: 'Money', end: true, group: 'Money' },

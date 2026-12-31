@@ -33,7 +33,7 @@ export interface OneDay {
 }
 
 const clockOf = (at?: Date | null) => (at ? hhmmOf(istMinutes(at)) : '')
-export const mayMark = (me: ReturnType<typeof useMe>, userId: string): boolean => userId !== me.user.id || me.active.role === 'admin'
+export const mayMark = (me: ReturnType<typeof useMe>, userId: string): boolean => userId !== me.user.id
 
 /** The whole entry for a day: times, a note, and the marks that are too rare for a button in the list. */
 export function MarkSheet({ entry, onClose }: { entry: OneDay | null; onClose: () => void }) {

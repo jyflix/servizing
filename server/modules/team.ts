@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
@@ -300,11 +300,20 @@ const selectLeaves = (ctx: InSociety, where?: SQL) =>
 type LeaveRow = Awaited<ReturnType<typeof selectLeaves>>[number]
 const showLeave = (l: LeaveRow) => ({ ...l, days: daysBetween(l.fromDay, l.toDay) + 1 })
 
-/** A supervisor's own leave and attendance are for the admin to settle. */
-const mayDecideFor = (ctx: InSociety, userId: string) => userId !== ctx.me.userId || ctx.me.role === 'admin'
-/** Supervisors lead the crew and the guards. The leave of other supervisors and of the office is for the admin. */
+/** Supervisors lead the crew and the guards. The leave of other supervisors and of the office is for the admin, and an admin's for a second one or for head office. */
 const LED: readonly Role[] = ['technician', 'guard']
-const mayDecideLeave = (ctx: InSociety, userId: string, role: Role | null | undefined) => mayDecideFor(ctx, userId) && (ctx.me.role !== 'supervisor' || (role != null && LED.includes(role)))
+function mayDecideLeave({ me }: InSociety, userId: string, role: Role | null | undefined): boolean {
+  if (userId === me.userId) return false
+  if (me.role === 'admin') return true
+  return role != null && (me.role === 'hq' ? role === 'admin' : LED.includes(role))
+}
+/** Who hears of my own request, and where they find it. */
+async function whoAnswers({ db, me, member, society }: InSociety): Promise<{ roles: Role[]; at: string }> {
+  if (LED.includes(me.role)) return { roles: ['supervisor', 'admin'], at: '' }
+  if (me.role !== 'admin') return { roles: ['admin'], at: '' }
+  const [second] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.societyId, society.id), eq(memberships.role, 'admin'), eq(memberships.status, 'active'), ne(memberships.id, member.id))).limit(1)
+  return second ? { roles: ['admin'], at: '' } : { roles: ['hq'], at: `/hq/society/${society.id}` }
+}
 
 export const teamRouter = router({
   // ── Who works here ─────────────────────────────────────────────────
@@ -575,7 +584,7 @@ export const teamRouter = router({
       const today = istDay(now)
       const [p] = await selectStaff(ctx, eq(memberships.userId, input.userId))
       if (!p) throw notFound('person')
-      if (!mayDecideFor(ctx, p.userId)) throw refuse('You cannot mark your own attendance. Ask the admin.', 'आप अपनी हाज़िरी खुद नहीं लिख सकते। एडमिन से कहें।')
+      if (p.userId === ctx.me.userId) throw ctx.me.role === 'admin' ? refuse('You cannot mark your own attendance. A supervisor or another admin can.', 'आप अपनी हाज़िरी खुद नहीं लिख सकते। सुपरवाइज़र या दूसरे एडमिन लिख सकते हैं।') : refuse('You cannot mark your own attendance. Ask the admin.', 'आप अपनी हाज़िरी खुद नहीं लिख सकते। एडमिन से कहें।')
       if (input.day > today && input.status !== 'leave') throw refuse('That day has not come yet. Only leave can be marked ahead.', 'वह दिन अभी नहीं आया है। पहले से सिर्फ़ छुट्टी लिखी जा सकती है।')
       const before = (await dutiesOf(ctx, [p], input.day, input.day))(p.userId, input.day)
 
@@ -701,7 +710,8 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`, `${spanHi(clash.fromDay, clash.toDay)} की छुट्टी आप पहले ही मांग चुके हैं।`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ctx.me.role && LED.includes(ctx.me.role) ? ['supervisor', 'admin'] : ['admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `/leaves?id=${id}` })
+    const { roles, at } = await whoAnswers(ctx)
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles, except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `${at}/leaves?id=${id}` })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),
@@ -718,8 +728,8 @@ export const teamRouter = router({
   }),
 
   /** Everyone's requests for supervisors and admins, my own for everybody else. */
-  leaves: allow('attendance.mark', 'attendance.manage').input(z.object({ only: z.enum(['pending', 'all']).default('all'), mine: z.boolean().default(false) })).query(async ({ ctx, input }) => {
-    const everyone = ctx.me.can('attendance.manage') && !input.mine
+  leaves: allow('attendance.mark', 'leave.decide').input(z.object({ only: z.enum(['pending', 'all']).default('all'), mine: z.boolean().default(false) })).query(async ({ ctx, input }) => {
+    const everyone = ctx.me.can('leave.decide') && !input.mine
     const found = await selectLeaves(ctx, and(everyone ? undefined : eq(leaves.userId, ctx.me.userId), input.only === 'pending' ? eq(leaves.status, 'pending') : undefined))
     const people = new Map((everyone ? once(await selectStaff(ctx)) : []).map((p) => [p.userId, p]))
     // Nobody needs to decide for someone who is suspended. The request is still there if they are restored.
@@ -743,14 +753,14 @@ export const teamRouter = router({
     }
   }),
 
-  decideLeave: allow('attendance.manage').input(z.object({ leaveId: f.id, approve: z.boolean(), note: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
+  decideLeave: allow('leave.decide').input(z.object({ leaveId: f.id, approve: z.boolean(), note: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
     const { db, society, platform } = ctx
     const now = platform.now()
     const today = istDay(now)
     const [leave] = await selectLeaves(ctx, eq(leaves.id, input.leaveId))
     if (!leave) throw notFound('leave request')
     if (leave.status !== 'pending') throw conflict(`${leave.decidedBy ?? 'Someone'} has already decided this leave.`, `${leave.decidedBy ?? 'किसी'} ने इस छुट्टी का जवाब पहले ही दे दिया है।`)
-    if (!mayDecideFor(ctx, leave.userId)) throw refuse('You cannot decide your own leave. Ask the admin.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। एडमिन से कहें।')
+    if (leave.userId === ctx.me.userId) throw ctx.me.role === 'admin' ? refuse('You cannot decide your own leave. Another admin does, or head office.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। दूसरे एडमिन या मुख्यालय करेंगे।') : refuse('You cannot decide your own leave. Ask the admin.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। एडमिन से कहें।')
     const asker = once(await selectStaff(ctx, eq(memberships.userId, leave.userId)))[0]
     if (!mayDecideLeave(ctx, leave.userId, asker?.role)) throw refuse('The admin decides on this leave.', 'इस छुट्टी का जवाब एडमिन देंगे।')
     if (!input.approve && !input.note) throw refuse('Say why, so they can plan around it.', 'कारण लिखें, ताकि वे योजना बना सकें।')

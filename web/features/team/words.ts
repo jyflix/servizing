@@ -64,9 +64,10 @@ export function useDays() {
 }
 
 /** Who settles leave and attendance for the person reading this. Supervisors lead the crew and the guards, the admin everybody else. */
-export function useBoss(): string {
+export function useBoss(about: 'leave' | 'book' = 'book'): string {
   const { role } = useMe().active
   const { t } = useWords()
+  if (role === 'admin') return about === 'leave' ? t('Another admin or head office', 'दूसरे एडमिन या मुख्यालय') : t('A supervisor or another admin', 'सुपरवाइज़र या दूसरे एडमिन')
   return role === 'technician' || role === 'guard' ? t('Your supervisor', 'सुपरवाइज़र') : t('The admin', 'एडमिन')
 }
 

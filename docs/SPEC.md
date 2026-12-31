@@ -114,7 +114,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `myDay` (attendance.mark): today's attendance, shift and post, this week's roster, leave. `punchIn` {lat, lng}: metres from the site when both are known, late after 15 minutes past shift start. `punchOut`.
 - `attendance` (attendance.manage): a day or a month grid; `markFor`. `roster`, `setRoster` (a week, many cells at once), `copyWeek`.
 - `askLeave`, `cancelLeave`, `leaves`, `decideLeave` (a no needs a reason; a yes marks attendance, and hands the person's open jobs back when leave covers today).
-- Nobody decides their own leave or marks their own attendance. A supervisor decides for the crew and the guards, the admin for everybody else. Whoever leaves the crew or is suspended also leaves the upkeep plans. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
+- Nobody decides their own leave or marks their own attendance. A supervisor decides for the crew and the guards, the admin for everybody else, and for an admin a second one or head office. Whoever leaves the crew or is suspended also leaves the upkeep plans. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
 - `kudos` (mine). Shifts: A 6 am to 2 pm, B 2 pm to 10 pm, C 10 pm to 6 am, G 9 am to 6 pm.
 
 ### people (flats, residents, vehicles)

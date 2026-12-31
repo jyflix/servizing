@@ -248,7 +248,7 @@ export const TABLE: Table = {
   'team.copyWeek': { may: 'supervisor admin', ask: async (h) => { await h.staff.admin.api.team.setRoster({ cells: [{ userId: h.staff.guard.userId, day: addDays(h.today, 2), shift: 'B' }] }); return { from: h.today, to: addDays(h.today, 7) } } },
   'team.askLeave': { may: 'staff', ask: (h) => ({ fromDay: addDays(h.today, 20), toDay: addDays(h.today, 21), reason: 'A wedding' }) },
   'team.cancelLeave': { may: 'technician', ask: (h) => ({ leaveId: h.ids.leave }) },
-  'team.leaves': { may: 'staff', ask: () => ({}) },
+  'team.leaves': { may: 'staff hq', ask: () => ({}) },
   'team.decideLeave': { may: 'supervisor admin', ask: (h) => ({ leaveId: h.ids.leave, approve: true }) },
 
   // ── Flats and people ───────────────────────────────────────────────

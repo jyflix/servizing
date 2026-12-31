@@ -13,6 +13,7 @@ type Person = Awaited<ReturnType<World['person']>>
 const GATE = { lat: 26.9124, lng: 75.7873 }
 const WED = '2026-12-30'
 const THU = '2026-12-31'
+const FRI = '2027-01-01'
 
 let w: World
 let soc: Awaited<ReturnType<World['society']>>
@@ -496,9 +497,10 @@ describe('the attendance book', () => {
     expect((await jobRow(other)).status).toBe('assigned')
   })
 
-  it('does not let a supervisor write their own', async () => {
+  it('does not let anybody write their own', async () => {
     expect(await message(anil.api.team.markFor({ userId: anil.userId, day: WED, status: 'present' }))).toBe('You cannot mark your own attendance. Ask the admin.')
-    await admin.api.team.markFor({ userId: admin.userId, day: WED, status: 'present', inAt: '09:00' })
+    expect(await message(admin.api.team.markFor({ userId: admin.userId, day: WED, status: 'present' }))).toBe('You cannot mark your own attendance. A supervisor or another admin can.')
+    await anil.api.team.markFor({ userId: admin.userId, day: WED, status: 'present', inAt: '09:00' })
     expect(await message(admin.api.team.punchIn({}))).toContain('already punched in')
     await admin.api.team.markFor({ userId: anil.userId, day: WED, status: 'present' })
     expect(await message(anil.api.team.punchIn({}))).toBe('Farah has already marked you present.')
@@ -623,6 +625,27 @@ describe('leave', () => {
     expect((await anil.api.team.leaves({ only: 'pending' })).items).toMatchObject([{ id: hers.id, canDecide: false }])
     expect(await message(anil.api.team.decideLeave({ leaveId: hers.id, approve: true }))).toBe('The admin decides on this leave.')
     expect((await admin.api.team.leaves({ only: 'pending' })).items).toMatchObject([{ id: hers.id, canDecide: true }])
+  })
+
+  it('sends an admin’s own request to a second admin, or to head office when there is none', async () => {
+    const boss = await w.person('hq', null, { name: 'Arjun' })
+    const inside = await w.as(boss.token, soc.id)
+    const heard = async (p: Person) => (await p.api.me.notifications({})).items.filter((n) => n.kind === 'leave_asked').map((n) => n.link)
+    const { id } = await ask(admin, THU)
+    expect(await heard(boss)).toEqual([`/hq/society/${soc.id}/leaves?id=${id}`])
+    expect((await admin.api.team.leaves({})).items).toMatchObject([{ id, canDecide: false }])
+    expect(await message(admin.api.team.decideLeave({ leaveId: id, approve: true }))).toBe('You cannot decide your own leave. Another admin does, or head office.')
+    expect(await message(admin.api.team.markFor({ userId: admin.userId, day: WED, status: 'present' }))).toBe('You cannot mark your own attendance. A supervisor or another admin can.')
+    // Head office answers for the admin and leaves everybody else to the society.
+    const crew = await ask(ramesh, THU)
+    expect((await inside.team.leaves({ only: 'pending' })).items.map((l) => [l.name, l.canDecide])).toEqual(expect.arrayContaining([[admin.name, true], ['Ramesh', false]]))
+    expect(await message(inside.team.decideLeave({ leaveId: crew.id, approve: true }))).toBe('The admin decides on this leave.')
+    expect(await inside.team.decideLeave({ leaveId: id, approve: true })).toMatchObject({ status: 'approved' })
+
+    const second = await w.person('admin', soc.id, { name: 'Zoya' })
+    const next = await ask(admin, FRI)
+    expect([(await heard(boss)).length, await heard(second)]).toEqual([1, [`/leaves?id=${next.id}`]])
+    expect(await second.api.team.decideLeave({ leaveId: next.id, approve: true })).toMatchObject({ status: 'approved' })
   })
 })
 

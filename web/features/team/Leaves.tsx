@@ -26,7 +26,7 @@ import { jobTitle, useDays } from './words'
 export function Leaves() {
   const me = useMe()
   const { t } = useDays()
-  return me.can('attendance.manage') ? <Desk /> : <KeptBySociety title={t('Leave', 'छुट्टी')} />
+  return me.can('leave.decide') ? <Desk /> : <KeptBySociety title={t('Leave', 'छुट्टी')} />
 }
 
 function Desk() {
