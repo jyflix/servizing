@@ -161,6 +161,18 @@ describe('sessions', () => {
     await q.api.auth.logout()
     expect(await message(q.api.me.get())).toBe('Please sign in again.')
   })
+  it('never ends for someone who keeps using the app', async () => {
+    const soc = await w.society()
+    const p = await w.person('admin', soc.id)
+    for (let month = 0; month < 6; month++) {
+      w.later(30 * DAY)
+      expect((await p.api.me.get()).user.name).toBe(p.name)
+    }
+    const app = createApp(w.services)
+    w.later(20 * DAY)
+    const res = await app.request('http://test/api/trpc/me.get', { headers: { cookie: `chowk_session=${p.token}` } })
+    expect(res.headers.get('set-cookie')).toContain(`chowk_session=${p.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 86_400}`)
+  })
   it('stops working the moment a person is suspended', async () => {
     const soc = await w.society()
     const g = await w.person('guard', soc.id)

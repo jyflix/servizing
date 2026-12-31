@@ -1,0 +1,37 @@
+import { defineConfig } from '@playwright/test'
+
+const port = Number(process.env.E2E_PORT ?? 8797)
+/** Point E2E_URL at a server that is already running (with DEMO=1) to skip starting one. */
+const baseURL = process.env.E2E_URL ?? `http://localhost:${port}`
+
+/**
+ * These walk through the built app as each kind of person, on one server with the sample societies.
+ * They share its data, so they run one after another. Run `npm run build` first.
+ */
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 45_000,
+  expect: { timeout: 8_000 },
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  use: {
+    baseURL,
+    browserName: 'chromium',
+    trace: 'retain-on-failure',
+    // The guard's scanner and the punch-in ask for these.
+    permissions: ['geolocation'],
+    geolocation: { latitude: 26.9124, longitude: 75.7873 },
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  },
+  webServer: process.env.E2E_URL
+    ? undefined
+    : {
+        command: 'node --enable-source-maps dist/server/index.mjs',
+        url: `${baseURL}/api/health`,
+        timeout: 90_000,
+        env: { PORT: String(port), DEMO: '1', DATA_DIR: 'memory:', APP_URL: baseURL, ...(process.env.E2E_DATABASE_URL ? { DATABASE_URL: process.env.E2E_DATABASE_URL } : {}) },
+      },
+})

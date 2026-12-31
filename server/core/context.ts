@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { sha256 } from '@shared/ids'
 import { can, type Permission, type Role } from '@shared/roles'
-import { startOfDay } from '@shared/time'
+import { DAY, startOfDay } from '@shared/time'
 import { schema, type Db } from '../db/client'
 import type { Bus } from './bus'
 import type { Platform } from './platform'
@@ -12,6 +12,10 @@ export type Society = typeof schema.societies.$inferSelect
 
 export const SESSION_COOKIE = 'chowk_session'
 export const SESSION_DAYS = 90
+/** Someone who uses the app is never signed out: once this much of the time has gone, it starts again. */
+const RENEW_AFTER_DAYS = 14
+export const sessionCookie = (token: string, days: number, secure: boolean): string =>
+  `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${secure ? '; Secure' : ''}`
 
 /** The caller, in the hat and society they are acting in. */
 export interface Me {
@@ -59,11 +63,11 @@ export function readToken(headers: Headers): string | null {
   return found ? decodeURIComponent(found.slice(SESSION_COOKIE.length + 1)) : null
 }
 
-export async function createContext(services: Services, req: Request, resHeaders = new Headers(), ip = ''): Promise<Ctx> {
+export async function createContext(services: Services, req: Request, answer?: Headers, ip = ''): Promise<Ctx> {
   const { db, platform } = services
   const ctx: Ctx = {
     ...services,
-    resHeaders,
+    resHeaders: answer ?? new Headers(),
     ip,
     userAgent: (req.headers.get('user-agent') ?? '').slice(0, 200),
     sessionId: null,
@@ -91,7 +95,11 @@ export async function createContext(services: Services, req: Request, resHeaders
   ctx.user = found.user
   // Touch the session at most every ten minutes: enough for "last seen", cheap enough for every request.
   if (now.getTime() - found.session.lastSeenAt.getTime() > 600_000) {
-    await db.update(schema.sessions).set({ lastSeenAt: now }).where(eq(schema.sessions.id, sessionId))
+    // A browser's cookie has to be renewed with it, so this waits for a request whose answer can carry one.
+    const byCookie = !req.headers.get('authorization')
+    const renew = (answer || !byCookie) && found.session.expiresAt.getTime() - now.getTime() < (SESSION_DAYS - RENEW_AFTER_DAYS) * DAY
+    await db.update(schema.sessions).set({ lastSeenAt: now, ...(renew ? { expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY) } : {}) }).where(eq(schema.sessions.id, sessionId))
+    if (renew && byCookie) ctx.resHeaders.append('set-cookie', sessionCookie(token, SESSION_DAYS, platform.secureCookies))
     await db.update(schema.users).set({ lastSeenAt: now }).where(eq(schema.users.id, found.user.id))
   }
 

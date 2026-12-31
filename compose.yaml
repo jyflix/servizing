@@ -1,0 +1,42 @@
+# The app with its own PostgreSQL.
+#   cp .env.example .env      then set APP_URL, DB_PASSWORD and anything else you need
+#   docker compose up -d
+#   docker compose logs app   shows the setup key on the first start
+# To try it with sample societies instead: DEMO=1 docker compose up
+services:
+  app:
+    build:
+      context: .
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-}
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 8787
+      DATABASE_URL: postgres://society:${DB_PASSWORD:-society}@db:5432/society
+      DEMO: ${DEMO:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: society
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-society}
+      POSTGRES_DB: society
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U society -d society"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db:

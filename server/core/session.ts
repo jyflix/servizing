@@ -2,7 +2,7 @@ import { and, desc, eq, ne } from 'drizzle-orm'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { DAY } from '@shared/time'
 import { schema, type Db } from '../db/client'
-import { SESSION_COOKIE, SESSION_DAYS, type Ctx } from './context'
+import { sessionCookie, SESSION_DAYS, type Ctx } from './context'
 
 export { newId }
 
@@ -31,7 +31,7 @@ export async function startSession(ctx: Ctx, userId: string, membershipId?: stri
     lastSeenAt: now,
     expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY),
   })
-  ctx.resHeaders.append('set-cookie', cookie(token, SESSION_DAYS * 86_400, platform.secureCookies))
+  ctx.resHeaders.append('set-cookie', sessionCookie(token, SESSION_DAYS, platform.secureCookies))
   return token
 }
 
@@ -50,8 +50,5 @@ export async function hasOtherRole(db: Db, userId: string, membershipId: string 
 }
 
 export function endCookie(ctx: Ctx): void {
-  ctx.resHeaders.append('set-cookie', cookie('', 0, ctx.platform.secureCookies))
+  ctx.resHeaders.append('set-cookie', sessionCookie('', 0, ctx.platform.secureCookies))
 }
-
-const cookie = (value: string, maxAge: number, secure: boolean) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`
