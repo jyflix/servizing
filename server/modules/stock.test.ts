@@ -13,6 +13,20 @@ const add = (name: string, over: Partial<Save> = {}) => ramesh.api.stock.save({ 
 const ledger = async (itemId: string) => (await w.db.select({ n: sql`coalesce(sum(${stockMoves.delta}), 0)`.mapWith(Number) }).from(stockMoves).where(eq(stockMoves.itemId, itemId)))[0]!.n
 
 describe('the store list', () => {
+  it('lets an empty shelf go, keeps its history, and offers it back', async () => {
+    const washer = await add('Tap washer', { openingQty: 2 })
+    expect(await message(ramesh.api.stock.archive({ itemId: washer.id }))).toBe('There are still 2 pc of Tap washer on the shelf. Record where they went first.')
+    await ramesh.api.stock.move({ itemId: washer.id, reason: 'corrected', qty: 0, note: 'Thrown away' })
+    await ramesh.api.stock.archive({ itemId: washer.id })
+    expect((await ramesh.api.stock.items()).items).toEqual([])
+    expect((await ramesh.api.stock.low()).items).toEqual([])
+    expect((await ramesh.api.stock.items({ archived: true })).items.map((i) => i.name)).toEqual(['Tap washer'])
+    expect((await ramesh.api.stock.history({ itemId: washer.id })).items).toHaveLength(2)
+    expect(await message(add('tap washer'))).toBe('Tap washer was taken off the list earlier. Bring it back instead of adding it again.')
+    await ramesh.api.stock.archive({ itemId: washer.id, archived: false })
+    expect((await ramesh.api.stock.items()).items.map((i) => i.name)).toEqual(['Tap washer'])
+  })
+
   it('takes an item with what is on the shelf, and shows it to the crew', async () => {
     const washer = await add('Tap washer', { category: 'plumbing' })
     expect(washer).toMatchObject({ name: 'Tap washer', category: 'plumbing', unit: 'pc', qty: 10, reorderAt: 5, pricePaise: 30_00, low: false })

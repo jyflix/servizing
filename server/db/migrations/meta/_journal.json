@@ -43,6 +43,13 @@
       "when": 1798716253637,
       "tag": "0005_many_toad",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798717976467,
+      "tag": "0006_lean_vertigo",
+      "breakpoints": true
     }
   ]
 }

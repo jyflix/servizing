@@ -7,8 +7,8 @@ import type { Services, Society } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify } from '../core/notify'
 import { schema } from '../db/client'
-import { linkTo, ownersOf, refreshScreens, whereOf } from './tickets.create'
-import { dueAt, itemColumns, raisedFromFlat } from './tickets.view'
+import { linkTo, refreshScreens, whereOf } from './tickets.create'
+import { belongs, dueAt, itemColumns, ownersOf } from './tickets.view'
 
 const { tickets, ticketEvents, units, societies } = schema
 /** Open work whose clock is running. */
@@ -97,7 +97,7 @@ async function closeQuietOnes(s: Services, society: Society): Promise<void> {
       .returning({ id: tickets.id })
     if (!ids.length) return []
     const done = await tx
-      .select({ id: tickets.id, title: tickets.title, unitId: tickets.unitId, raisedBy: tickets.raisedBy, raisedFromFlat })
+      .select({ id: tickets.id, title: tickets.title, unitId: tickets.unitId, raisedBy: tickets.raisedBy, ...belongs })
       .from(tickets)
       .innerJoin(societies, eq(societies.id, tickets.societyId))
       .where(inArray(tickets.id, ids.map((t) => t.id)))

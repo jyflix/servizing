@@ -93,5 +93,5 @@ export function resolveClock(t: Timed, now: number = Date.now()): Clock {
 export const ESCALATION: readonly { level: number; after: 'respond' | 'resolve' | 'resolve_x2'; tell: Role; label: string }[] = [
   { level: 1, after: 'respond', tell: 'supervisor', label: 'No response in time' },
   { level: 2, after: 'resolve', tell: 'admin', label: 'Past its deadline' },
-  { level: 3, after: 'resolve_x2', tell: 'hq', label: 'Twice its deadline' },
+  { level: 3, after: 'resolve_x2', tell: 'hq', label: 'Half as long again' },
 ]

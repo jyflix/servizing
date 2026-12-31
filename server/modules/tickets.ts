@@ -11,9 +11,9 @@ import type { InSociety } from '../core/trpc'
 import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
 import { schema } from '../db/client'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
-import { createTicket, ownersOf, rankCrew, refreshScreens, whereOf } from './tickets.create'
+import { createTicket, rankCrew, refreshScreens, whereOf } from './tickets.create'
 import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
-import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMyFlat, isShared, itemColumns, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
+import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMyFlat, isShared, itemColumns, ownersOf, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
 
 export { raiseSystemTicket } from './tickets.create'
 export { ticketJobs } from './tickets.jobs'
@@ -242,6 +242,7 @@ export const ticketsRouter = router({
         source: (forOthers && input.source) || sourceFor(me.role),
         contact: { name: input.contact?.name || usual.name, phone: input.contact?.phone || usual.phone },
         photoIds: await ownPhotos(ctx, input.photoIds),
+        tellFlat: unit !== undefined && !me.lives.some((home) => home.unitId === unit.id),
       })
       return ticketDetail(ctx, id)
     }),

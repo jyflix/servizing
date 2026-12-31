@@ -5,6 +5,7 @@ import { maskPhone } from '@shared/forms'
 import { plural } from '@shared/money'
 import { DAY, HOUR } from '@shared/time'
 import { isOpen, statusShort, TICKET_FLOW, ticketActions, type TicketAction, type TicketActor, type TicketStatus } from '@shared/tickets'
+import type { Audience } from '../core/notify'
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
@@ -51,8 +52,20 @@ const PRIVATE = ['security.wrong_parking', 'security.guard', 'security.noise', '
 /** Everyone in the society may read this one and say "me too". */
 export const isShared = sql<boolean>`(${isNull(tickets.unitId)} and ${notInArray(sql`${tickets.category} || '.' || ${tickets.sub}`, PRIVATE)})`
 
-/** Whoever raised it belongs to the flat. Only a query that joins other tables may use this: alone, the column names would not say whose they are. */
-export const raisedFromFlat = sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.userId} = ${tickets.raisedBy} and ${residents.status} = 'active')`
+/**
+ * What `ownersOf` needs to know: whether anyone lives in the flat, and whether whoever raised it belongs there.
+ * Only for queries that join other tables: alone, the column names would not say whose they are.
+ */
+export const belongs = {
+  occupied: sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.status} = 'active' and ${residents.livesHere})`,
+  raisedFromFlat: sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.status} = 'active' and ${residents.userId} = ${tickets.raisedBy})`,
+}
+/**
+ * Whose complaint it is: whoever reported a shared area, or else the people living in the flat. While nobody does, it is
+ * its owner's. An owner who has let the flat only hears about what they raised themselves.
+ */
+export const ownersOf = (t: { unitId: string | null; raisedBy: string; occupied: boolean; raisedFromFlat: boolean }): { userIds: string[] } & Audience =>
+  t.unitId ? { unitIds: [t.unitId], livingThere: t.occupied, userIds: t.raisedFromFlat ? [t.raisedBy] : [] } : { userIds: [t.raisedBy] }
 
 /** A complaint with everything the rules look at. Only ever returned through `ticketDetail`: it holds the closing code. */
 export async function findTicket(ctx: InSociety, id: string) {
@@ -64,7 +77,7 @@ export async function findTicket(ctx: InSociety, id: string) {
       closeCode: tickets.closeCode, closedWithCode: tickets.closedWithCode, asset: { id: assets.id, name: assets.name, code: assets.code },
       handsOn: sql<boolean>`exists (select 1 from ${ticketEvents} where ${ticketEvents.ticketId} = ${tickets.id} and ${ticketEvents.actorId} = ${me.userId} and ${ticketEvents.kind} in ('started', 'resolved'))`,
       shared: isShared,
-      raisedFromFlat,
+      ...belongs,
     })
     .from(tickets)
     .innerJoin(raiser, eq(raiser.id, tickets.raisedBy))
@@ -80,9 +93,10 @@ export type Ticket = Awaited<ReturnType<typeof findTicket>>
 
 /** An owner who has let the flat still belongs to it: they pay its bills, so they may look on. */
 export const isMyFlat = (ctx: InSociety, t: { unitId: string | null }): boolean => t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
-const livesThere = (ctx: InSociety, t: { unitId: string | null }): boolean => ctx.me.lives.some((home) => home.unitId === t.unitId)
+/** Their home, or a flat of theirs that stands empty. */
+const isHome = (ctx: InSociety, t: Ticket): boolean => ctx.me.lives.some((home) => home.unitId === t.unitId) || (isMyFlat(ctx, t) && !t.occupied)
 /** The person the work was for. Office staff who typed in a phone call are not, so they never confirm or rate in the resident's name. */
-export const isServed = (ctx: InSociety, t: Ticket): boolean => livesThere(ctx, t) || (t.raisedBy === ctx.me.userId && (t.unitId === null || ctx.me.role === 'resident'))
+export const isServed = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) || (t.raisedBy === ctx.me.userId && (t.unitId === null || ctx.me.role === 'resident'))
 /** They did this job, or said it was done. */
 export const didTheWork = (ctx: InSociety, t: Ticket): boolean => t.assigneeId === ctx.me.userId || t.handsOn
 
@@ -92,7 +106,7 @@ export function actorsOf(ctx: InSociety, t: Ticket): TicketActor[] {
   const actors: TicketActor[] = []
   if (t.assigneeId === me.userId && me.can('ticket.work')) actors.push('worker')
   if (me.can('ticket.triage')) actors.push('desk')
-  if (t.raisedBy === me.userId || livesThere(ctx, t)) actors.push('owner')
+  if (t.raisedBy === me.userId || isHome(ctx, t)) actors.push('owner')
   return actors
 }
 
@@ -136,7 +150,7 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const { db, me, society, platform } = ctx
   const now = platform.now()
   const t = await findTicket(ctx, id)
-  const { closeCode, raisedBy, raiser: raisedByName, shared, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, ...shown } = t
+  const { closeCode, raisedBy, raiser: raisedByName, shared, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, occupied: _occupied, ...shown } = t
   const actors = actorsOf(ctx, t)
   const oversees = me.can('ticket.viewAll') || me.can('ticket.work')
   // Neighbours looking at a shared area learn what is being done about it, not who complained.

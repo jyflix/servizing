@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
@@ -22,17 +22,17 @@ const quantity = z.number().int('Enter a whole number.').min(0, 'Enter zero or m
 /** Names differ by more than capitals, so nobody has to guess which "washer" is meant. */
 async function nameIsFree(ctx: InSociety, db: Db, name: string, except?: string): Promise<void> {
   const [same] = await db
-    .select({ name: stockItems.name })
+    .select({ name: stockItems.name, archivedAt: stockItems.archivedAt })
     .from(stockItems)
     .where(and(eq(stockItems.societyId, ctx.society.id), eq(sql`lower(${stockItems.name})`, name.toLowerCase()), except ? ne(stockItems.id, except) : undefined))
     .limit(1)
-  if (same) throw conflict(`${same.name} is already in the store list.`)
+  if (same) throw conflict(same.archivedAt ? `${same.name} was taken off the list earlier. Bring it back instead of adding it again.` : `${same.name} is already in the store list.`)
 }
 
 export const stockRouter = router({
   /** Everything in the store, for the store screen and for picking a part on a job. */
-  items: allow('stock.use').query(async ({ ctx }) => {
-    const rows = await ctx.db.select(itemColumns).from(stockItems).where(eq(stockItems.societyId, ctx.society.id)).orderBy(asc(sql`lower(${stockItems.name})`)).limit(ITEMS + 1)
+  items: allow('stock.use').input(z.object({ archived: z.boolean().default(false) }).optional()).query(async ({ ctx, input }) => {
+    const rows = await ctx.db.select(itemColumns).from(stockItems).where(and(eq(stockItems.societyId, ctx.society.id), input?.archived ? isNotNull(stockItems.archivedAt) : isNull(stockItems.archivedAt))).orderBy(asc(sql`lower(${stockItems.name})`)).limit(ITEMS + 1)
     return { items: rows.slice(0, ITEMS), more: rows.length > ITEMS }
   }),
 
@@ -41,10 +41,24 @@ export const stockRouter = router({
     const rows = await ctx.db
       .select(itemColumns)
       .from(stockItems)
-      .where(and(eq(stockItems.societyId, ctx.society.id), isLow))
+      .where(and(eq(stockItems.societyId, ctx.society.id), isLow, isNull(stockItems.archivedAt)))
       .orderBy(asc(sql`${stockItems.qty} - ${stockItems.reorderAt}`), asc(sql`lower(${stockItems.name})`))
       .limit(ITEMS + 1)
     return { items: rows.slice(0, ITEMS), more: rows.length > ITEMS }
+  }),
+
+  /** Takes an item off the lists for good, or brings it back. Only an empty shelf can go, so that nothing disappears with it. */
+  archive: allow('stock.manage').input(z.object({ itemId: f.id, archived: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+    const { db, me, society, platform } = ctx
+    const mine = and(eq(stockItems.id, input.itemId), eq(stockItems.societyId, society.id))
+    const [item] = await db.update(stockItems).set({ archivedAt: input.archived ? platform.now() : null }).where(input.archived ? and(mine, eq(stockItems.qty, 0)) : mine).returning({ name: stockItems.name })
+    if (!item) {
+      const [left] = await db.select({ name: stockItems.name, qty: stockItems.qty, unit: stockItems.unit }).from(stockItems).where(mine)
+      throw left ? refuse(`There are still ${left.qty} ${left.unit} of ${left.name} on the shelf. Record where they went first.`) : notFound('item')
+    }
+    await audit(db, me, input.archived ? 'stock.archive' : 'stock.restore', 'stock_item', input.itemId, input.archived ? `${me.name} took ${item.name} off the store list` : `${me.name} put ${item.name} back on the store list`)
+    refresh(ctx)
+    return { ok: true }
   }),
 
   /** Adds an item, with what is on the shelf today, or changes how one is described. Counts change only through `move`, so every piece is accounted for. */

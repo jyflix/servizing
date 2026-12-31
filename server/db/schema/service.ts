@@ -158,6 +158,8 @@ export const stockItems = pgTable(
     qty: integer().notNull().default(0),
     reorderAt: integer().notNull().default(0),
     pricePaise: integer().notNull().default(0),
+    /** No longer kept in the store. What happened to it stays on record. */
+    archivedAt: at(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('stock_items_name').on(t.societyId, t.name)],

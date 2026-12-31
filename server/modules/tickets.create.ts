@@ -10,8 +10,9 @@ import { addDays, istDay } from '@shared/time'
 import { OPEN_STATUSES, type Priority, type TicketSource } from '@shared/tickets'
 import { nextNumber } from '../core/audit'
 import type { Services, Society } from '../core/context'
-import { notify, touch, type Audience } from '../core/notify'
+import { notify, touch } from '../core/notify'
 import { schema, type Db } from '../db/client'
+import { belongs, ownersOf } from './tickets.view'
 
 const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance, roster } = schema
 
@@ -19,12 +20,6 @@ const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance, ros
 export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
 /** Every message about a complaint opens this address. The app puts the reader's own area in front of it. */
 export const linkTo = (ticketId: string): string => `/complaints/${ticketId}`
-/**
- * Whose complaint it is: whoever reported a shared area, or else the people living in the flat. An owner who has let the
- * flat only hears about the ones they raised themselves.
- */
-export const ownersOf = (t: { unitId: string | null; raisedBy: string; raisedFromFlat: boolean }): { userIds: string[] } & Audience =>
-  t.unitId ? { unitIds: [t.unitId], livingThere: true, userIds: t.raisedFromFlat ? [t.raisedBy] : [] } : { userIds: [t.raisedBy] }
 export const whereOf = (t: { unit: string | null; place: string }): string => [t.unit, t.place].filter(Boolean).join(', ') || 'Common area'
 
 const ON_DUTY: Record<DutyState, string> = { on_duty: 'here now', expected: 'shift not started', missing: 'not in yet', finished: 'gone for the day', leave: 'on leave today', absent: 'absent today', week_off: 'day off today' }
@@ -66,9 +61,8 @@ export async function rankCrew(db: Db, societyId: string, category: string, now:
     crew.set(p.userId, seen ? { ...seen, skills: [...seen.skills, ...p.skills] } : p)
   }
   return [...crew.values()]
-    .map(({ shift, ...p }) => {
-      const on = { userId: p.userId, shift }
-      const duty = dutyState(currentDuty(now, dutyOn(on, yesterday), dutyOn(on, today)), now)
+    .map((p) => {
+      const duty = dutyState(currentDuty(now, dutyOn(p, yesterday), dutyOn(p, today)), now)
       const here = duty === 'on_duty'
       const match = p.skills.includes(wanted) ? ('exact' as const) : p.skills.includes('multi_skill') ? ('multi' as const) : ('none' as const)
       const openJobs = load.find((l) => l.userId === p.userId)?.n ?? 0
@@ -104,6 +98,8 @@ export interface NewTicket {
   /** When the resident wants someone to come. */
   slot?: { from: Date; to: Date }
   photoIds?: string[]
+  /** The people in the flat did not raise this themselves, so they need to hear about it. */
+  tellFlat?: boolean
 }
 
 /** When someone must answer and when it must be fixed. Someone who asks for Saturday is not let down when it is not done by Thursday. */
@@ -152,11 +148,12 @@ async function announce(services: Services, t: NewTicket, made: { id: string; nu
   const office: Role[] = emergency ? ['supervisor', 'helpdesk', 'admin'] : ['supervisor', 'helpdesk']
   const onDuty = emergency ? made.crew.filter((c) => c.fits && c !== best).map((c) => c.userId) : []
   await notify(services, { ...base, to: { roles: office, userIds: onDuty, except: nobody ? undefined : t.raisedBy }, kind: nobody ? 'ticket_nobody' : 'ticket_new', params })
-  const owners = ownersOf({ unitId: t.unit?.id ?? null, raisedBy: t.raisedBy, raisedFromFlat: t.role === 'resident' })
+  const [whose] = await services.db.select({ unitId: tickets.unitId, raisedBy: tickets.raisedBy, ...belongs }).from(tickets).innerJoin(users, eq(users.id, tickets.raisedBy)).where(eq(tickets.id, made.id))
+  const owners = ownersOf(whose!)
   if (best) {
     await notify(services, { ...base, topic: undefined, to: { userIds: [best.userId] }, kind: 'ticket_assigned', params })
     await notify(services, { ...base, to: owners, kind: 'ticket_owner', params: { title: t.title, name: best.name } })
-  } else if (t.unit && t.role !== 'resident') await notify(services, { ...base, to: owners, kind: 'ticket_new', params })
+  } else if (t.tellFlat) await notify(services, { ...base, to: { ...owners, except: t.raisedBy }, kind: 'ticket_new', params })
 }
 
 /** Marks this complaint stale on every screen that may show it. Shared areas are everyone's business. */

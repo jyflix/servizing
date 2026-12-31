@@ -2,7 +2,8 @@ import { Pause } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { fmtDuration } from '@shared/time'
-import { resolveClock, type TicketStatus } from '@shared/tickets'
+import { clockOf } from '@shared/ticketClock'
+import type { TicketStatus } from '@shared/tickets'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -45,6 +46,8 @@ export function Countdown({ until, from, size = 72, stroke = 7, tone, track, cla
 interface Timed {
   status: TicketStatus
   createdAt: Date
+  /** When it was last reopened. The promise counts from there. */
+  clockFrom?: Date
   resolveBy: Date
   heldAt: Date | null
   heldMs: number
@@ -56,7 +59,7 @@ const clockTone = { ok: 'go', soon: 'bay', late: 'stop', paused: 'off', done: 'o
 export function SlaClock({ ticket, bar = true, className }: { ticket: Timed; bar?: boolean; className?: string }) {
   const now = useNow(15_000)
   const { t } = useWords()
-  const c = resolveClock(ticket, now)
+  const c = clockOf({ ...ticket, clockFrom: ticket.clockFrom ?? ticket.createdAt }, now)
   const tone = clockTone[c.state]
   const left = fmtDuration(c.leftMs)
   const text =

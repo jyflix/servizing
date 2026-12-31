@@ -13,9 +13,9 @@ import { limit } from '../core/limit'
 import { notify, type Audience } from '../core/notify'
 import { conflict, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { linkTo, ownersOf, promisedTimes, rankCrew, refreshScreens, whereOf, WORKERS } from './tickets.create'
+import { linkTo, promisedTimes, rankCrew, refreshScreens, whereOf, WORKERS } from './tickets.create'
 import { lateLevel } from './tickets.jobs'
-import { actorsOf, findTicket, isServed, mustAllow, type Ticket } from './tickets.view'
+import { actorsOf, findTicket, isServed, mustAllow, ownersOf, type Ticket } from './tickets.view'
 
 const { tickets, ticketEvents, ticketPhotos, ticketFollowers, users, memberships, files } = schema
 type EventKind = (typeof ticketEvents.$inferSelect)['kind']

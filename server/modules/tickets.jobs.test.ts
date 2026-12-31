@@ -5,7 +5,7 @@ import { clockOf } from '@shared/ticketClock'
 import { atTime, DAY, HOUR, MINUTE } from '@shared/time'
 import { message } from '../test/harness'
 import { ticketJobs } from './tickets'
-import { act, audits, finish, give, inbox, kinds, meanwhile, meera, onDuty, priya, raise, raiseCommon, raju, ramesh, setUp, soc, start, TOO_LATE, w, type Person } from './tickets.testkit'
+import { act, audits, finish, give, inbox, kinds, meanwhile, meera, onDuty, photo, priya, raise, raiseCommon, raju, ramesh, setUp, soc, start, TOO_LATE, w, type Person } from './tickets.testkit'
 
 let admin: Person
 let hq: Person
@@ -172,6 +172,10 @@ describe('changing how urgent it is', () => {
   it('does not overwrite somebody else’s change', async () => {
     const t = await raise()
     meanwhile(() => priya.api.tickets.setPriority({ ticketId: t.id, priority: 'high' }))
+    expect(await message(setPriority(t.id, 'low'))).toBe(TOO_LATE)
+    await start(t.id)
+    const picture = await photo(raju)
+    meanwhile(() => act(raju, t.id, 'resolve', { note: 'Done', photoIds: [picture] }))
     expect(await message(setPriority(t.id, 'low'))).toBe(TOO_LATE)
   })
 })

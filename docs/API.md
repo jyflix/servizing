@@ -362,7 +362,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **tickets.candidates**
 - in: `{ ticketId: string }`
-- out: `{ userId: string, name: string, phone: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, skills: string[], match: "exact" | "multi" | "none", here: boolean, openJobs: number, fits: boolean, reason: string, current: boolean }[]`
+- out: `{ userId: string, name: string, phone: string, photoId: string | null, role: "accountant" | "admin" | "guard" | "helpdesk" | "hq" | "resident" | "supervisor" | "technician", title: string, skills: string[], shift: "A" | "B" | "C" | "G", match: "exact" | "multi" | "none", here: boolean, openJobs: number, fits: boolean, reason: string, current: boolean }[]`
 
 **tickets.assign** !
 - in: `{ ticketId: string, userId: string, note?: string }`
@@ -419,12 +419,16 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 ## stock
 
 **stock.items**
-- in: `void`
+- in: `void | { archived?: boolean } | undefined`
 - out: `{ items: { id: string, name: string, category: string, unit: string, qty: number, reorderAt: number, pricePaise: number, low: boolean }[], more: boolean }`
 
 **stock.low**
 - in: `void`
 - out: `{ items: { id: string, name: string, category: string, unit: string, qty: number, reorderAt: number, pricePaise: number, low: boolean }[], more: boolean }`
+
+**stock.archive** !
+- in: `{ itemId: string, archived?: boolean }`
+- out: `{ ok: boolean }`
 
 **stock.save** !
 - in: `{ id?: string, name: string, category?: string, unit?: string, reorderAt?: number, pricePaise?: number, openingQty?: number }`

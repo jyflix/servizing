@@ -312,4 +312,7 @@ export const migrations: { id: string; statements: string[] }[] = [
     "ALTER TABLE \"invoices\" ADD COLUMN \"late_monthly_pct\" double precision;",
     "ALTER TABLE \"payments\" ADD COLUMN \"photo_id\" text;"
   ] },
+  { id: "0006_lean_vertigo", statements: [
+    "ALTER TABLE \"stock_items\" ADD COLUMN \"archived_at\" timestamp with time zone;"
+  ] },
 ]

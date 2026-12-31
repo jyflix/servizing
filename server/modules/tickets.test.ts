@@ -45,6 +45,10 @@ describe('raising', () => {
     expect(t).toMatchObject({ source: 'phone', contact: { name: 'Meera Rao', phone: meera.phone }, closeCode: null })
     expect(await inbox(meera)).toMatchObject([{ kind: 'ticket_new', body: 'Leaking tap or pipe, A-101' }])
     expect((await meera.api.tickets.mine({})).items).toHaveLength(1)
+    // From here on it is Meera's complaint, not Priya's.
+    await give(t.id)
+    expect((await kinds(meera)).at(-1)).toBe('ticket_owner')
+    expect(await kinds(priya)).toEqual([])
   })
 
   it('moves the promise to the end of the visit the resident asked for', async () => {
@@ -128,6 +132,14 @@ describe('complaints that cannot wait', () => {
     expect((await raise({ sub: 'burst' })).assignee?.name).toBe('Raju Kumar')
     w.clock = atTime('2026-12-30', '18:30')
     expect((await raise({ sub: 'burst' })).assignee).toBeNull()
+  })
+
+  it('see one person with two roles once, with all their skills', async () => {
+    await w.db.insert(schema.memberships).values({ id: newId('mem'), userId: raju.userId, orgId: w.orgId, societyId: soc.id, role: 'supervisor', skills: ['electrician'] })
+    await onDuty(raju)
+    expect((await raise({ category: 'electrical', sub: 'sparking' })).assignee?.name).toBe('Raju Kumar')
+    const crew = await ramesh.api.tickets.candidates({ ticketId: (await raise()).id })
+    expect(crew.map((c) => [c.name, c.match])).toEqual([['Raju Kumar', 'exact'], ['Ramesh Yadav', 'none']])
   })
 
   it('are raised the same way by the system, linked to their asset', async () => {
