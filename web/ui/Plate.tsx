@@ -14,7 +14,7 @@ export function Plate({ label, size = 'm', className, style }: { label: string; 
     <span
       style={style}
       className={cx(
-        'inline-block shrink-0 whitespace-nowrap bg-[#1d3ba8] text-center font-bold leading-[1.12] tracking-[0.015em] text-white [font-stretch:80%]',
+        'inline-block shrink-0 whitespace-nowrap [forced-color-adjust:none] bg-[#1d3ba8] text-center font-bold leading-[1.12] tracking-[0.015em] text-white [font-stretch:80%]',
         'shadow-[inset_0_0_0_var(--gap)_#1d3ba8,inset_0_0_0_calc(var(--gap)+var(--rim))_#fff,0_1px_1.5px_rgb(10_18_50/0.35)]',
         sizes[size],
         className,

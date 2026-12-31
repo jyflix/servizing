@@ -54,7 +54,7 @@ export function Ticket({ visit: v, big, dead, end, ref, className }: { visit: Vi
   const b = v.first
   const s = bookingWords[b.status]
   return (
-    <div ref={ref} className={cx(dead && 'opacity-60 grayscale', className)} style={{ filter: 'drop-shadow(0 6px 14px rgb(10 18 14 / 0.13))' }}>
+    <div ref={ref} className={cx(dead && 'opacity-80 grayscale', className)} style={{ filter: 'drop-shadow(0 6px 14px rgb(10 18 14 / 0.13))' }}>
       <div className={cx('grid overflow-hidden rounded-t-[1.25rem] bg-card text-left', big ? 'grid-rows-[9.5rem_auto]' : 'grid-cols-[clamp(4.5rem,23vw,5.75rem)_minmax(0,1fr)]')} style={tornBottom}>
         <span className="relative block overflow-hidden"><Plan kind={b.kind} className="absolute inset-0 size-full" /></span>
         <div className={cx('min-w-0 border-dashed border-slab-2', big ? 'border-t-2 px-6 pb-6 pt-5' : 'border-l-2 px-4 pb-4 pt-3.5')}>

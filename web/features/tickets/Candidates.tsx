@@ -59,13 +59,15 @@ export function Candidates({ ticketId, onGiven, few = 3 }: { ticketId: string; o
 function Person({ who: c, rank, busy, off, onGive }: { who: Candidate; rank: number; busy: boolean; off: boolean; onGive: () => void }) {
   const { t } = useWords()
   const best = rank === 1 && c.fits
+  // Somebody who is not here can still be asked, so the reason has to stay readable. Only the face steps back.
+  const away = !c.here && !c.current
   return (
     <li>
-      <button type="button" disabled={off || c.current} onClick={onGive} aria-label={t(`Give it to ${c.name}. ${c.reason}`, `${c.name} को दें। ${reasonIn(c.reason, t)}`)} className={cx('group flex min-h-[4.25rem] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab disabled:cursor-default', !c.here && !c.current && 'opacity-60')}>
+      <button type="button" disabled={off || c.current} onClick={onGive} aria-label={t(`Give it to ${c.name}. ${c.reason}`, `${c.name} को दें। ${reasonIn(c.reason, t)}`)} className="group flex min-h-[4.25rem] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab disabled:cursor-default">
         <span className="w-4 shrink-0 text-center t-label text-ink-3 t-num" aria-hidden>{rank}</span>
-        <Avatar name={c.name} photoId={c.photoId} size={42} />
+        <Avatar name={c.name} photoId={c.photoId} size={42} className={away ? 'opacity-60' : undefined} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-[650] leading-snug">{c.name}</span>
+          <span className={cx('block truncate font-[650] leading-snug', away && 'text-ink-2')}>{c.name}</span>
           <span className="block t-small leading-snug text-ink-2">{reasonIn(c.reason, t)}</span>
         </span>
         <span className={cx('grid min-h-9 min-w-14 shrink-0 place-items-center rounded-xl px-3 font-[650] t-label', c.current ? 'text-ink-3' : best ? 'bg-enamel text-white enamelled' : 'bg-slab group-hover:bg-slab-2')}>{busy ? <Spinner size={18} /> : c.current ? t('Has it', 'इनके पास') : t('Give', 'दें')}</span>

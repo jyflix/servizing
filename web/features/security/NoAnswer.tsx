@@ -1,5 +1,6 @@
 import { CaretRight, ShieldCheck } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { DAY } from '@shared/time'
 import { visitorName } from '@/features/gate/words'
 import { useApi } from '@/lib/api'
@@ -30,9 +31,8 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
   const overrides = useQuery(api.gate.log.queryOptions({ only: 'overrides' }))
   const flagged = useQuery(api.gate.log.queryOptions({ only: 'flagged' }))
   const lately = (v: Visit) => now - v.createdAt.getTime() < DAYS * DAY
-  const open = (id: string) => {
+  const look = (id: string) => {
     if (!seen.includes(id)) setSeen([id, ...seen].slice(0, KEEP))
-    onOpen(id)
   }
   return (
     <Await query={overrides} skeleton={<Skeleton className="h-44 rounded-card" />}>
@@ -63,7 +63,7 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
               <h2 className="t-heading">{t('Let in without an answer', 'बिना जवाब अंदर आए')}<span className="ml-2 font-[500] text-ink-2 t-num">{list.length}</span></h2>
               <p className="t-label text-ink-2">{t('in the last 7 days', 'पिछले 7 दिनों में')}{who && `: ${who}`}</p>
             </header>
-            <ul>{fresh.slice(0, few).map((v) => <Case key={v.id} visit={v} on={picked === v.id} onOpen={() => open(v.id)} />)}</ul>
+            <ul>{fresh.slice(0, few).map((v) => <Case key={v.id} visit={v} on={picked === v.id} onOpen={() => onOpen(v.id)} onSeen={() => look(v.id)} />)}</ul>
             {list.length > Math.min(few, fresh.length) && (
               <button type="button" onClick={onAll} className="min-h-12 w-full border-t border-bay/40 px-5 text-left font-[640] text-enamel-text hover:bg-bay/10">
                 {t(`See all ${list.length}`, `सभी ${list.length} देखें`)}
@@ -76,8 +76,12 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
   )
 }
 
-function Case({ visit: v, on, onOpen }: { visit: Visit; on: boolean; onOpen: () => void }) {
+function Case({ visit: v, on, onOpen, onSeen }: { visit: Visit; on: boolean; onOpen: () => void; onSeen: () => void }) {
   const { t, day, time } = useWords()
+  // Looked at once its panel is open, and not with the tap: the address changes a moment after that, and the case would be gone in between.
+  useEffect(() => {
+    if (on) onSeen()
+  }, [on]) // eslint-disable-line react/exhaustive-deps
   return (
     <li className="border-t border-bay/40">
       <button type="button" onClick={onOpen} className={cx('flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-100 hover:bg-bay/10 md:px-5', on && 'bg-bay/20')}>

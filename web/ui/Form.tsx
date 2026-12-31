@@ -25,7 +25,7 @@ export function Field({ label, hint, error, optional, children, className, end }
       </div>
       <FieldContext value={{ id, describedBy: hint || error ? `${id}-note` : undefined, bad: Boolean(error) }}>{children}</FieldContext>
       {(error || hint) && (
-        <p id={`${id}-note`} className={cx('mt-1.5 t-small', error ? 'text-stop-text' : 'text-ink-3')} role={error ? 'alert' : undefined}>
+        <p key={error ? 'error' : 'hint'} id={`${id}-note`} className={cx('mt-1.5 t-small', error ? 'text-stop-text' : 'text-ink-3')} role={error ? 'alert' : undefined}>
           {error || hint}
         </p>
       )}

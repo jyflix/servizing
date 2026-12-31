@@ -199,7 +199,7 @@ export function PassTicket({ pass, dead }: { pass: PassInfo; dead?: boolean }) {
   }
   return (
     <div>
-      <div className={dead ? 'opacity-55 grayscale' : undefined} style={{ filter: 'drop-shadow(0 8px 18px rgb(10 18 14 / 0.14))' }}>
+      <div className={dead ? 'opacity-80 grayscale' : undefined} style={{ filter: 'drop-shadow(0 8px 18px rgb(10 18 14 / 0.14))' }}>
         <div className="rounded-t-[1.5rem] bg-[#1d3ba8] px-5 pb-6 pt-5 text-white [mask:radial-gradient(circle_11px_at_0_100%,#0000_98%,#000)_left/51%_100%_no-repeat,radial-gradient(circle_11px_at_100%_100%,#0000_98%,#000)_right/51%_100%_no-repeat]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

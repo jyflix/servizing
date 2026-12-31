@@ -9,12 +9,12 @@ import { Mark, Wordmark } from '@/art/Logo'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useWide } from '@/lib/hooks'
+import { toHeading, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { goto } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
-import { Button, IconButton } from '@/ui/Button'
+import { Button, buttonClass, IconButton } from '@/ui/Button'
 import { Empty, OfflineBar, SkeletonRows } from '@/ui/Feedback'
 import { Sheet } from '@/ui/Sheet'
 import { AccountSheet, PinSheet } from './Account'
@@ -57,6 +57,7 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
   const arrival = useArrival(main, here && t(here.label, here.labelHi ?? here.label), pathname.startsWith('/hq/society/') ? me.society?.name : undefined)
   return (
     <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
+      {wide && <button type="button" onClick={() => toHeading()} className={cx(buttonClass('enamel', 'm'), 'sr-only focus-visible:not-sr-only focus-visible:!fixed focus-visible:left-3 focus-visible:top-3 focus-visible:z-50 focus-visible:!px-5')}>{t('Go to the page', 'पेज पर जाएं')}</button>}
       {wide && <Sidebar nav={nav} />}
       <div className={cx('flex min-w-0 flex-col', wide && 'col-start-2')}>
         <OfflineBar />

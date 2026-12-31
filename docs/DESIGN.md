@@ -48,6 +48,9 @@ Sentence case everywhere. No capitals for emphasis, no letter-spaced labels.
 
 - Phone first at 390 px, correct at 360 px, and properly used at 1280 px and wider: two columns, tables, side panels. Never a stretched phone.
 - `Page` gives the title bar and padding (`wide` for office pages). `back="…"` on anything deeper than a tab. Put `<TopActions />` in `actions` on tab pages.
+- Every page has one `h1` with text in it. The window title comes from it or from the menu, and after a page change it takes the focus (`web/app/arrive.ts`).
+- A `dialog` of its own opens with `useModal`, so that the focus comes back. What has to be held or pulled also takes a plain click through `useAssistedClick`. Groups of `radio` or `tab` answer to the arrow keys by themselves; use `arrowKeys` where moving may also choose.
+- Text that says something is never dimmed below 80%, and not at all on a soft coloured ground. Only pictures and faces step back further.
 - The main action is reachable by thumb: `ActionBar` at the bottom, or a full-width button near the top. One primary (`enamel`) button per view.
 - Touch targets are at least 44 px; 56 px and more for guards and crew.
 - `useWide()` (900 px) switches structure in code; Tailwind `min-[900px]:` does it in classes.
@@ -79,7 +82,7 @@ Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `livel
 - `FlatChoice`: door plates to choose from, wherever somebody belongs to several flats.
 - `Photo`, `PhotoPicker`, `BeforeAfter`, `Qr`, `Scan`.
 - `Stat`, `ChartCard`, `Columns`, `Lines` (`running` dots the way to a period that is not over), `Bars`, `Split`, `Spark`, `Meter`.
-- Icons: `@phosphor-icons/react`, `duotone` in tiles and empty states, `bold` in buttons, `fill` when selected.
+- Icons: `@phosphor-icons/react`, `duotone` in tiles and empty states, `bold` in buttons, `fill` when selected. Only these and `regular` are in the bundle: `thin` and `light` stop the build.
 
 Pieces that several areas share and that say the same thing the same way everywhere:
 

@@ -108,7 +108,7 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
   const away = a.lastSeenAt ? Math.floor((now - a.lastSeenAt.getTime()) / DAY) : null
   const gone = a.status === 'suspended'
   return (
-    <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 min-[481px]:flex-nowrap', gone && 'opacity-60')}>
+    <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 min-[481px]:flex-nowrap', gone && 'opacity-80')}>
       <Avatar name={a.name} size={42} />
       <div className="min-w-32 flex-1 basis-40 leading-tight">
         <p className="font-[640] leading-tight [overflow-wrap:anywhere]">{a.name}</p>

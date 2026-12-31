@@ -114,7 +114,7 @@ function Notice({ tone, icon, title, when, children }: { tone: 'stop' | 'bay'; i
       <div className="min-w-0">
         <p className="t-label">{title}</p>
         {children && <p className="mt-0.5 text-[1.0625rem] font-[680] [overflow-wrap:anywhere]">{children}</p>}
-        <p className="mt-1 t-small opacity-80">{when}</p>
+        <p className="mt-1 t-small">{when}</p>
       </div>
     </div>
   )

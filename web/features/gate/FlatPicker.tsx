@@ -7,6 +7,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useStored } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
+import { arrowKeys, fieldKeys } from '@/lib/keys'
 import { spring } from '@/motion/tokens'
 import { Await, Skeleton } from '@/ui/Feedback'
 
@@ -33,6 +34,9 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
   const [last, setLast] = useStored('guard-tower', '')
   const [tower, setTower] = useState(towers.find((x) => x.id === last)?.id ?? towers[0]!.id)
   const now = towers.find((x) => x.id === tower) ?? towers[0]!
+  /** The window the Tab key goes to: where somebody was last, or what is picked. */
+  const [stop, setStop] = useState('')
+  const one = [stop, ...picked].find((id) => now.flats.some((f) => f.id === id))
   const floors = useMemo(() => {
     const by = new Map<number, PickedFlat[]>()
     for (const f of now.flats) by.set(f.floor, [...(by.get(f.floor) ?? []), f])
@@ -40,7 +44,7 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
   }, [now])
   return (
     <div>
-      <div role="tablist" aria-label={t('Tower', 'टावर')} className="scroll-x -mx-1 -mt-2 flex gap-2 px-1 pb-3 pt-2">
+      <div role="tablist" aria-label={t('Tower', 'टावर')} onKeyDown={arrowKeys} className="scroll-x -mx-1 -mt-2 flex gap-2 px-1 pb-3 pt-2">
         {towers.map((x) => {
           const on = x.id === now.id
           const n = x.flats.filter((f) => picked.includes(f.id)).length
@@ -50,6 +54,7 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
               type="button"
               role="tab"
               aria-selected={on}
+              tabIndex={on ? 0 : -1}
               onClick={() => {
                 haptic('tap')
                 setTower(x.id)
@@ -63,14 +68,14 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
           )
         })}
       </div>
-      <motion.div key={now.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-1.5">
-        {floors.map(([floor, flats]) => (
-          <div key={floor} className="flex items-stretch gap-1.5">
+      <motion.div key={now.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} role="group" aria-label={t(`Tower ${now.name}`, `टावर ${now.name}`)} onKeyDown={fieldKeys} className="space-y-1.5">
+        {floors.map(([floor, flats], row) => (
+          <div key={floor} data-row className="flex items-stretch gap-1.5">
             <span className="grid w-7 shrink-0 place-items-center text-ink-3 t-label t-num" aria-hidden>
               {floor}
             </span>
             <div className="grid min-w-0 flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(...floors.map(([, f]) => f.length))}, minmax(0, 1fr))` }}>
-              {flats.map((f) => {
+              {flats.map((f, i) => {
                 const on = picked.includes(f.id)
                 const empty = f.occupancy === 'vacant' && !f.names.length
                 return (
@@ -78,6 +83,8 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
                     key={f.id}
                     type="button"
                     aria-pressed={on}
+                    tabIndex={(one ? f.id === one : !row && !i) ? 0 : -1}
+                    onFocus={() => setStop(f.id)}
                     aria-label={`${f.label}, ${empty ? t('empty', 'खाली') : f.names[0] ?? ''}`}
                     onClick={() => {
                       haptic('light')

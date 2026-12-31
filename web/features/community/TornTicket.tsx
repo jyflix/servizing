@@ -47,9 +47,10 @@ function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone
 
   useLayoutEffect(() => {
     const d = dialog.current!
-    if (!d.open) d.showModal()
+    d.showModal()
     haptic('yes')
-    if (calm) return
+    // Closed before it goes, or the focus would not find its way back.
+    if (calm) return () => d.close()
     // Put it where the bar was before the first frame is drawn.
     const box = ticket.current!.getBoundingClientRect()
     const start = { x: from.left + from.width / 2 - (box.left + box.width / 2), y: from.bottom - STUB - box.bottom, scale: Math.min(1, from.width / box.width) }
@@ -66,6 +67,7 @@ function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone
     })()
     return () => {
       on = false
+      d.close()
     }
   }, []) // eslint-disable-line react/exhaustive-deps
 

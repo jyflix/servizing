@@ -18,7 +18,7 @@ export function RingButton({ phone, name, full, className }: { phone: string | n
     >
       <Phone size={21} weight="fill" className="shrink-0" aria-hidden />
       {full && <span className="min-w-0 truncate">{t(`Call ${name}`, `${name} को फ़ोन करें`)}</span>}
-      {full && <span className="shrink-0 opacity-75 t-label t-num">{fmtPhone(phone)}</span>}
+      {full && <span className="shrink-0 font-[560] t-label t-num">{fmtPhone(phone)}</span>}
     </a>
   )
 }

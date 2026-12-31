@@ -6,6 +6,7 @@ import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation,
 import { roleInfo } from '@shared/roles'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
+import { roam } from '@/lib/keys'
 import { LiveProvider } from '@/lib/live'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
@@ -21,6 +22,10 @@ import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
 
 export function Root() {
+  useEffect(() => {
+    window.addEventListener('keydown', roam)
+    return () => window.removeEventListener('keydown', roam)
+  }, [])
   return (
     <MotionConfig reducedMotion="user" transition={spring.base}>
       <PageChanges>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
@@ -70,13 +70,12 @@ function Raise() {
   const was = useRef(a.depth)
   const forward = a.depth >= was.current
   was.current = a.depth
-  // The button that was pressed is gone with its question, so the focus moves to the next one.
-  const question = useRef<HTMLDivElement>(null)
+  // The button that was pressed is gone with its question, so the focus moves to the next one, as soon as that is there: it waits until the last has left.
   const first = useRef(true)
-  useEffect(() => {
-    if (!first.current) question.current?.focus({ preventScroll: true })
-    first.current = false
-  }, [step])
+  const question = useCallback((el: HTMLDivElement | null) => {
+    if (el && !first.current) el.focus({ preventScroll: true })
+    if (el) first.current = false
+  }, [])
   const back = role === 'resident' ? `${base}/complaints` : base
   if (a.leaving) return <Page title=" "> </Page>
   if (step === 'urgent') return <Urgent spot={spot!} problem={problem!} busy={raise.busy} onSend={send} back={back} />

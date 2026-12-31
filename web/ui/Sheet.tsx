@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useAnimate, useDragControls, useIsPresent } fr
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '@/lib/cx'
-import { useWide } from '@/lib/hooks'
+import { useModal, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { fade, spring } from '@/motion/tokens'
 import { Button, IconButton } from './Button'
@@ -52,13 +52,11 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
     else onClose()
   }
 
+  useModal(ref)
+  // The browser gives the panel the focus. Where there is a keyboard it goes on to the field that asked for it; on a phone that would
+  // push up the keys before anybody has read the panel.
   useLayoutEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    // The browser gives the panel the focus. Where there is a keyboard it goes on to the field that asked for it; on a phone that would
-    // push up the keys before anybody has read the panel. Closing it properly gives the focus back to whatever opened it.
-    if (window.matchMedia('(pointer: fine)').matches) d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
-    return () => d.close()
+    if (window.matchMedia('(pointer: fine)').matches) ref.current!.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
   }, [])
 
   const motionProps = side
@@ -105,7 +103,7 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
         >
           {/* Extra height below the edge, so a bouncy open never shows a gap. */}
           {!wide && <div className="absolute inset-x-0 top-full h-24 bg-paper" />}
-          <header className={cx('flex shrink-0 touch-none items-start gap-3 px-5', wide ? 'pt-5' : 'pt-3')} onPointerDown={(e) => !wide && !firm && drag.start(e)}>
+          <div className={cx('flex shrink-0 touch-none items-start gap-3 px-5', wide ? 'pt-5' : 'pt-3')} onPointerDown={(e) => !wide && !firm && drag.start(e)}>
             <div className="min-w-0 flex-1">
               {!wide && !firm && <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-slab-2" />}
               {title && (
@@ -116,9 +114,9 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
               {sub && <p className="mt-1.5 t-label text-ink-2">{sub}</p>}
             </div>
             {!firm && <span ref={cross} className={cx('shrink-0', wide ? '-mr-1 -mt-1' : 'mt-3.5')}><IconButton icon={X} label={t('Close', 'बंद करें')} tone="slab" size={40} onClick={onClose} /></span>}
-          </header>
+          </div>
           <div onChange={(e) => e.currentTarget.contains(e.target as Node) && (e.target as HTMLInputElement).type !== 'search' && (typed.current = true)} className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
-          {footer && <footer className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</footer>}
+          {footer && <div className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</div>}
         </motion.div>
       </div>
     </dialog>

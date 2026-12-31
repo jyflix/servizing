@@ -6,6 +6,7 @@ import { count, plural } from '@shared/money'
 import { STATES } from '@shared/states'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { arrowKeys } from '@/lib/keys'
 import { Button } from '@/ui/Button'
 import { Chips, Choice, Field, Input, PhoneInput, Select } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
@@ -93,11 +94,11 @@ export function TowersStep({ d, set, bad, trouble }: StepProps & { trouble: (id:
       </Field>
 
       <div>
-        <div role="tablist" aria-label="Tower" className="scroll-x -mx-4 flex gap-1.5 px-4 pb-1 pt-1 min-[900px]:-mx-1 min-[900px]:flex-wrap min-[900px]:px-1">
+        <div role="tablist" aria-label="Tower" onKeyDown={arrowKeys} className="scroll-x -mx-4 flex gap-1.5 px-4 pb-1 pt-1 min-[900px]:-mx-1 min-[900px]:flex-wrap min-[900px]:px-1">
           {d.towers.map((x) => {
             const on = x.id === t.id
             return (
-              <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => { haptic('tap'); set({ at: x.id }) }} className={cx('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center rounded-2xl px-3 transition-[transform,background-color] duration-100 active:scale-95', on ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab/60')}>
+              <button key={x.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => { haptic('tap'); set({ at: x.id }) }} className={cx('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center rounded-2xl px-3 transition-[transform,background-color] duration-100 active:scale-95', on ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab/60')}>
                 <span className="max-w-24 truncate text-lg font-[760] leading-tight [font-stretch:92%]">{x.name.trim() || '?'}</span>
                 <span className={cx('text-[0.75rem] leading-none t-num', on ? 'opacity-75' : 'text-ink-3')}>{x.floors ?? '?'} × {x.perFloor ?? '?'}</span>
                 {trouble(x.id) && <WarningCircle size={20} weight="fill" className="absolute -right-1 -top-1 rounded-full bg-card text-stop-text" aria-label="Needs attention" />}

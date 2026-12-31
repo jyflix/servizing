@@ -82,7 +82,7 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
   const loose = !wide && marks.every((m, i) => i === marks.length - 1 || daysBetween(m.to, marks[i + 1]!.day) >= 2)
   const tone = l.returned ? 'font-[720] text-bay-text' : l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
   return (
-    <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-55')}>
+    <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-80')}>
       <div role="rowheader" className="grid min-w-0">
       <button type="button" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
         {l.kind ? <MachinePicture kind={l.kind} height={28} className="shrink-0" /> : <span className="grid h-7 w-[2.75rem] shrink-0 place-items-center text-ink-3" aria-hidden><Way /></span>}

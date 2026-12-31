@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { now } from './clock'
 
 const tickers = new Map<number, { listeners: Set<() => void>; timer: ReturnType<typeof setInterval>; now: number }>()
@@ -66,6 +66,30 @@ export function useSettled<T>(value: T, ms = 250): T {
     return () => clearTimeout(t)
   }, [value, ms])
   return settled
+}
+
+/** Gives the heading of the page the focus: it is read out, and the Tab key goes on from there. */
+export function toHeading(heading = document.querySelector<HTMLElement>('main h1')): void {
+  if (!heading) return
+  heading.tabIndex = -1
+  heading.focus({ preventScroll: true })
+}
+
+/**
+ * Opens a panel, and closes it before it leaves the page: only then does the browser give the focus back to whatever opened it. If that is
+ * gone by now, like a case that leaves its list once it has been looked at, the focus goes to the heading of the page and not nowhere.
+ */
+export function useModal(ref: RefObject<HTMLDialogElement | null>): void {
+  useLayoutEffect(() => {
+    const d = ref.current!
+    const from = document.activeElement
+    d.showModal()
+    return () => {
+      d.close()
+      // With nowhere to go back to, the focus is still inside the closed panel at this moment.
+      if (!from?.isConnected && (document.activeElement === document.body || d.contains(document.activeElement))) toHeading()
+    }
+  }, [ref])
 }
 
 /**

@@ -570,6 +570,51 @@
   }
 }
 
+/* ── High contrast ────────────────────────────────────────────────── */
+/*
+ * Somebody who has asked their system for few and strong colours gets no backgrounds and no shadows, and here those draw every edge and
+ * say what is chosen. An outline does it instead, because it takes no room.
+ */
+@media (forced-colors: active) {
+  :where(button, input, select, textarea, .card, [role='button'], a[class*='rounded'], dialog [tabindex='-1'], [popover]:not([role='status']), [popover][role='status'] > *) {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    outline-style: dashed;
+  }
+  [aria-checked='true'],
+  [aria-pressed='true'],
+  [aria-selected='true'],
+  [aria-current='page'] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  /* The coloured plate under the chosen one would cover that line. */
+  :is([aria-checked='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current='page']) .absolute.inset-0:empty {
+    visibility: hidden !important;
+  }
+  /* The slot of a switch and its knob. */
+  [role='switch'] {
+    outline: none;
+  }
+  [role='switch'] > :last-child {
+    outline: 1px solid ButtonBorder;
+  }
+  [role='switch'] > :last-child > * {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  [role='switch'][aria-checked='true'] > :last-child > * {
+    background: Highlight;
+  }
+  :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 @media print {
   html {
     color-scheme: light;

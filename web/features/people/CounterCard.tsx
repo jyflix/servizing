@@ -1,10 +1,11 @@
 import { HandPalm, PencilSimple, PhoneCall, Prohibit, SignIn, SignOut } from '@phosphor-icons/react'
 import { present } from '@shared/time'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSociety } from '@/app/me'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { useModal } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -119,9 +120,7 @@ function Stop({ person: p, onClose }: { person: CounterPerson; onClose: () => vo
   const ref = useRef<HTMLDialogElement>(null)
   const society = useSociety()
   const { t, lang } = useWords()
-  useEffect(() => {
-    if (!ref.current!.open) ref.current!.showModal()
-  }, [])
+  useModal(ref)
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} aria-label={t('Do not let in', 'अंदर न आने दें')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
       <motion.div initial={{ clipPath: 'circle(0% at 50% 40%)' }} animate={{ clipPath: 'circle(142% at 50% 40%)' }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }} className="flex h-full flex-col bg-[#a92414] text-white">

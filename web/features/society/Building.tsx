@@ -12,6 +12,7 @@ import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow, useWide } from '@/lib/hooks'
+import { arrowKeys } from '@/lib/keys'
 import { goto, useGo } from '@/lib/nav'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Backdrop, Facade } from './Facade'
@@ -195,9 +196,9 @@ function TowerSlides({ width, above, towers, now, picture }: { width: number; ab
         ))}
       </div>
       {towers.length > 1 && (
-        <div role="tablist" aria-label="Tower" className="scroll-x absolute inset-x-0 flex justify-center gap-1.5 px-4" style={{ top: ground + 4 }}>
+        <div role="tablist" aria-label="Tower" onKeyDown={arrowKeys} className="scroll-x absolute inset-x-0 flex justify-center gap-1.5 px-4" style={{ top: ground + 4 }}>
           {towers.map((t, i) => (
-            <button key={t.id} type="button" role="tab" aria-selected={i === on} aria-label={`${towerName(t.name)}, ${lit(t)} windows lit`} onClick={() => { haptic('tap'); show(i) }} className="grid min-h-8 min-w-11 place-items-center py-0.5">
+            <button key={t.id} type="button" role="tab" aria-selected={i === on} tabIndex={i === on ? 0 : -1} aria-label={`${towerName(t.name)}, ${lit(t)} windows lit`} onClick={() => { haptic('tap'); show(i) }} className="grid min-h-8 min-w-11 place-items-center py-0.5">
               <span className={cx('flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 t-small font-[720] transition-colors duration-150', tabFace(i === on, picture.light.dark))}>
                 {t.name}
                 {!picture.waiting && lit(t) > 0 && <span className="font-[560] opacity-75 t-num">{lit(t)}</span>}

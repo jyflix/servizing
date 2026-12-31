@@ -33,7 +33,7 @@ export function DayAgenda({ places, bookings, today, loading, onPick, menu }: { 
               sub={`${b.bookedBy}, ${plural(b.people, 'person', 'people')}`}
               end={<span className="flex flex-col items-end gap-1"><Plate label={b.unit} size="s" />{b.status === 'pending' && <span className="text-bay-text t-small">waiting</span>}</span>}
               onClick={() => onPick(b)}
-              className={b.endsAt.getTime() <= now ? 'opacity-55' : undefined}
+              className={b.endsAt.getTime() <= now ? 'opacity-80' : undefined}
             />
           ))}
         </Rows>

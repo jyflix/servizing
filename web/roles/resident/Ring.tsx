@@ -1,7 +1,7 @@
 import { CaretDown, Check, Package, PhoneCall, X } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, use, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtVehicle } from '@shared/format'
 import { placeHi } from '@shared/placeWords'
@@ -11,7 +11,7 @@ import { kindFace, visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow } from '@/lib/hooks'
+import { useModal, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useLive } from '@/lib/live'
 import { sound } from '@/lib/sound'
@@ -104,15 +104,14 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   const { t } = useWords()
   const society = useSociety()
   const ref = useRef<HTMLDialogElement>(null)
+  const asks = useId()
   const now = useNow(1000)
   const ringing = !ended && v.status === 'waiting' && Boolean(v.ringUntil) && v.ringUntil!.getTime() > now
   const decide = useAct(api.gate.decide.mutationOptions(), { feel: 'yes', onDone: (r) => onAnswered(sceneOf(r.status)) })
   const child = v.kind === 'child_exit'
   const face = kindFace[v.kind]
 
-  useEffect(() => {
-    if (!ref.current!.open) ref.current!.showModal()
-  }, [])
+  useModal(ref)
   useEffect(() => {
     if (!ringing) return
     const ring = () => {
@@ -134,7 +133,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
     : null
 
   return (
-    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onHide() }} aria-label={t('Someone is at the gate', 'गेट पर कोई है')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
+    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onHide() }} aria-label={t('Someone is at the gate', 'गेट पर कोई है')} aria-describedby={asks} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="absolute inset-0 bg-[rgb(10_18_14/0.55)] min-[600px]:block hidden" />
       <motion.div
         initial={{ y: '100%' }}
@@ -171,6 +170,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
               </motion.div>
             ) : (
               <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+                <div id={asks}>
                 <div className="flex items-center gap-2.5">
                   <Plate label={v.unit} />
                   <span className="flex items-center gap-1.5 t-label text-ink-2">
@@ -182,6 +182,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
                 <p className="mt-2 min-h-6 text-ink-2">
                   {[v.people > 1 && t(`${v.people} people`, `${v.people} लोग`), v.vehicleNo && fmtVehicle(v.vehicleNo), v.note].filter(Boolean).join(' · ') || (ringing ? t('Waiting at the barrier', 'बैरियर पर इंतज़ार') : t('The ring has stopped, but you can still answer.', 'घंटी रुक गई, पर आप अब भी जवाब दे सकते हैं।'))}
                 </p>
+                </div>
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   <Button tone="stop" size="xl" icon={X} className="whitespace-nowrap !px-2" disabled={decide.busy} onClick={() => void decide.run({ visitId: v.id, answer: 'deny' })}>
                     {t('No', 'नहीं')}

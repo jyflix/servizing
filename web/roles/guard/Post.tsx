@@ -15,7 +15,7 @@ import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow, useStored, useWide } from '@/lib/hooks'
+import { useModal, useNow, useStored, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { goto, useGo } from '@/lib/nav'
 import { sound } from '@/lib/sound'
@@ -77,16 +77,20 @@ export const useGateName = () => {
   return [society.gates.includes(stored) ? stored : (society.gates[0] ?? 'Main gate'), set] as const
 }
 
+/** By itself, so that the page around it is not drawn anew every second of the day. */
+function Clock() {
+  const [h, ap] = fmtTime(useNow(1000)).split(' ')
+  return <p className="mr-1 whitespace-nowrap text-right leading-none"><span className="text-[clamp(1.375rem,7vw,1.75rem)] font-[780] t-num">{h}</span> <span className="t-label">{ap}</span></p>
+}
+
 /** Enamel blue with the barrier's stripes along its foot. You always know you are at the gate. */
 function PostHeader({ board }: { board?: Board }) {
   const { t } = useWords()
-  const now = useNow(1000)
   const go = useGo()
   const society = useSociety()
   const [gate, setGate] = useGateName()
   const [choose, setChoose] = useState(false)
   const waiting = board?.waiting.filter((v) => v.status === 'waiting' || v.status === 'no_reply').length ?? 0
-  const [h, ap] = fmtTime(now).split(' ')
   return (
     <header className="relative bg-[#1d3ba8] pt-[var(--safe-top)] text-white min-[900px]:mx-6 min-[900px]:mt-5 min-[900px]:overflow-hidden min-[900px]:rounded-card">
       <div className="flex items-start justify-between px-5 pt-4">
@@ -96,7 +100,7 @@ function PostHeader({ board }: { board?: Board }) {
         </button>
         <h1 className="sr-only">{t(gate, placeHi(gate))}</h1>
         <div className="flex shrink-0 items-center gap-1 [&_button]:shrink-0 [&_button]:text-white [&_button:hover]:bg-white/15">
-          <p className="mr-1 whitespace-nowrap text-right leading-none"><span className="text-[clamp(1.375rem,7vw,1.75rem)] font-[780] t-num">{h}</span> <span className="t-label">{ap}</span></p>
+          <Clock />
           <TopActions />
         </div>
       </div>
@@ -340,8 +344,8 @@ function Verdict({ visit: v, onDone }: { visit: Waiting; onDone: () => void }) {
   const keep = v.status === 'leave_at_gate'
   const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone })
   const [lifted, setLifted] = useState(false)
+  useModal(ref)
   useEffect(() => {
-    if (!ref.current!.open) ref.current!.showModal()
     if (yes || keep) sound.yes()
     else sound.no()
     haptic(yes || keep ? 'yes' : 'no')

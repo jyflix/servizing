@@ -22,7 +22,7 @@ export function DayLeaf({ day, faint }: { day: string; faint?: boolean }) {
   const { t, day: named } = useWords()
   const [date, month] = dated(fmtDate(day, { year: false }), t).split(' ')
   return (
-    <span className={cx('flex w-[3.6rem] shrink-0 flex-col overflow-hidden rounded-xl bg-card text-center shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(10_18_14/0.12)]', faint && 'opacity-60')} title={dated(named(day), t)}>
+    <span className={cx('flex w-[3.6rem] shrink-0 flex-col overflow-hidden rounded-xl bg-card text-center shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(10_18_14/0.12)]', faint && 'opacity-80')} title={dated(named(day), t)}>
       <span className="bg-stop pb-0.5 pt-1 text-[0.8125rem] font-[680] leading-none text-white">{month}</span>
       <span className="pt-1 text-[1.625rem] font-[780] leading-none t-num">{date}</span>
       <span className="pb-1.5 pt-0.5 leading-none text-ink-3 t-small">{dated(fmtWeekday(day, false), t)}</span>

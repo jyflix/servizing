@@ -78,16 +78,23 @@ export function Await<T>({ query, children, skeleton, empty, isEmpty }: { query:
     return <>{none ? empty : children(q.data)}</>
   }
   if (q.isError) return <Trouble error={q.error} retry={() => void q.refetch()} />
-  return slow ? <div aria-busy="true">{skeleton ?? <SkeletonRows />}</div> : null
+  // It takes its room from the start, so that what stands below it does not jump, but is not seen unless the answer is slow.
+  return <div aria-busy="true" className={slow ? undefined : 'invisible'}>{skeleton ?? <SkeletonRows />}</div>
 }
 
 /** The panel in front, unless it is on its way out. Nothing outside it can be tapped or is read aloud while it is open. */
 const inFront = (): Element => [...document.querySelectorAll('dialog[open]:not([data-leaving])')].at(-1) ?? document.body
 
 export function Toaster() {
-  const items = useToasts()
+  const all = useToasts()
   const ref = useRef<HTMLDivElement>(null)
-  const newest = items[items.length - 1]?.id
+  const newest = all[all.length - 1]?.id
+  // A screen reader says what is added to a place it already knows. So the place is opened first, and the words come a moment later.
+  const [items, setItems] = useState(all)
+  useEffect(() => {
+    const timer = setTimeout(() => setItems(all), 80)
+    return () => clearTimeout(timer)
+  }, [all])
   const [host, setHost] = useState<Element>(document.body)
   useLayoutEffect(() => {
     if (!newest) return
@@ -149,15 +156,17 @@ export function OfflineBar() {
   const away = useSlow(useLiveState() === 'offline', 2500)
   const late = useLate()
   return (
-    <AnimatePresence>
-      {(away || late) && (
-        <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={fade} className="overflow-hidden bg-bay text-bay-ink">
-          <p className="flex items-center justify-center gap-2 px-4 py-2 t-label" role="status">
-            <WifiSlash size={18} weight="bold" aria-hidden />
-            {away ? t('No connection. Showing what we last knew.', 'नेटवर्क नहीं है। पुरानी जानकारी दिख रही है।') : t('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।')}
-          </p>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div role="status">
+      <AnimatePresence>
+        {(away || late) && (
+          <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={fade} className="overflow-hidden bg-bay text-bay-ink">
+            <p className="flex items-center justify-center gap-2 px-4 py-2 t-label">
+              <WifiSlash size={18} weight="bold" aria-hidden />
+              {away ? t('No connection. Showing what we last knew.', 'नेटवर्क नहीं है। पुरानी जानकारी दिख रही है।') : t('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।')}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }

@@ -10,7 +10,7 @@ import { SOS_OUTCOMES } from '@shared/visits'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow } from '@/lib/hooks'
+import { useCalm, useModal, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
@@ -58,13 +58,14 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
   const api = useApi()
   const { t } = useWords()
   const ref = useRef<HTMLDialogElement>(null)
+  const still = useCalm()
   const now = useNow(1000)
   const face = sosFace[a.kind]
   // In a drill a guard gets the number with its middle hidden. The flat's own phone is still there to ring.
   const number = [a.phone, a.homePhone].find((n) => n && /^\d{6,}$/.test(n))
   const go = useAct(api.care.ackSos.mutationOptions(), { touch: ['care'], feel: 'yes', onDone: onQuiet })
+  useModal(ref)
   useEffect(() => {
-    if (!ref.current!.open) ref.current!.showModal()
     const wail = () => {
       sound.siren()
       haptic('no')
@@ -76,7 +77,7 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onQuiet() }} aria-label="SOS" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="flex h-full flex-col bg-[#a92414] text-white">
-        <motion.div className="absolute inset-0 bg-[#d3301d]" animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} aria-hidden />
+        {!still && <motion.div className="absolute inset-0 bg-[#d3301d]" animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} aria-hidden />}
         <div className="relative flex flex-1 flex-col items-center justify-center px-6 text-center" role="alert">
           {a.drill && <p className="mb-5 rounded-full bg-white px-5 py-1.5 text-lg font-[760] text-[#a92414]">{t('DRILL, not real', 'अभ्यास, असली नहीं')}</p>}
           <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className="grid size-28 place-items-center rounded-[34%] bg-white text-[#a92414]"><face.icon size={66} weight="fill" aria-hidden /></motion.span>

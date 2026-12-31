@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { brand } from '@shared/brand'
+import { toHeading } from '@/lib/hooks'
 
 /** The very first page is read out by the browser itself. */
 let arrived = false
+
+/** While the code of the next page is on its way, the one before is only hidden, with its heading and with whatever had the focus. */
+const seen = (el: Element) => el.getClientRects().length > 0
 
 /**
  * A page change in an app is silent: nothing tells somebody who cannot see it that there is another page, and the row they had pressed
@@ -22,19 +26,23 @@ export function useArrival(main: RefObject<HTMLElement | null>, known: string | 
     const left = from.current
     from.current = pathname
     let there = !arrived
+    let told: HTMLElement | undefined
     let due: ReturnType<typeof setTimeout> | undefined
     const look = () => {
       due = undefined
-      const heading = box.querySelector('h1')
+      const heading = [...box.querySelectorAll('h1')].find(seen)
       const name = known ?? heading?.textContent.trim()
       document.title = [name, inside, brand.name].filter(Boolean).join(' · ')
-      if (there || !heading) return
-      there = true
       const at = document.activeElement
-      if (at && at !== document.body) return setSaid(name ?? '')
+      const lost = !at || at === document.body || !seen(at)
+      // The heading of a page that was still loading can be replaced by another one, and then takes the focus with it.
+      if (told && !told.isConnected && lost) there = false
+      if (there || !heading?.textContent.trim()) return
+      there = true
+      if (!lost) return setSaid(name ?? '')
       const row = back && left !== pathname && box.querySelector<HTMLElement>(`a[href^="${CSS.escape(left)}"]`)
-      if (!row) heading.tabIndex = -1
-      ;(row || heading).focus({ preventScroll: true })
+      if (row) row.focus({ preventScroll: true })
+      else toHeading((told = heading))
     }
     look()
     arrived = true

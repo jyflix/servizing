@@ -6,6 +6,8 @@ rings, and the gate opens on the guard's screen when somebody says yes.
 
 It installs on a phone from the browser, works in English and Hindi, and runs on one small server.
 
+![A delivery for B-904: the guard rings the flat, Meera says yes on her phone, and the guard can open the gate](docs/pictures/gate.png)
+
 ## Try it
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
@@ -36,6 +38,20 @@ so you can ring a flat on one and answer on the other. Nothing else has to be in
 | Head office | Every society on one street | Compare societies, open new ones, handovers, broadcasts, and step inside any society |
 
 A resident can also be on the committee, which adds oversight of money, complaints and spending.
+
+**A resident's day**: what needs an answer, complaints with a name and a time on them, a bill that explains itself, the society.
+
+![Four pages of the resident's app](docs/pictures/resident.png)
+
+**The plumber's day**, in Hindi: the next job, the job itself, the checks of the day, the shift.
+
+![Four pages of the crew's app in Hindi](docs/pictures/crew.png)
+
+| Society admin | Supervisor |
+|---|---|
+| ![The building, with a light on in every flat that has an open complaint](docs/pictures/admin.png) | ![The board of complaints, by who has them](docs/pictures/board.png) |
+| **Accounts** | **Head office** |
+| ![This month's money: paid, not paid yet, late](docs/pictures/accounts.png) | ![Eight societies on one street](docs/pictures/head-office.png) |
 
 ## Run it for real
 
