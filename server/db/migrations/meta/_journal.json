@@ -78,6 +78,13 @@
       "when": 1798747060584,
       "tag": "0010_colorful_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798757012267,
+      "tag": "0011_supreme_sage",
+      "breakpoints": true
     }
   ]
 }

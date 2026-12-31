@@ -23,7 +23,7 @@ async function open(finish: () => Promise<unknown> = async () => ({})) {
   const { takePhoto, handOnce } = await import('./answers')
   const finishWork = vi.fn<(input: { results: { id: string; photoId?: string }[] }) => Promise<unknown>>(finish)
   const client = { assets: { finishWork: { mutate: finishWork } } } as unknown as Parameters<typeof handOnce>[0]
-  return { takePhoto, handIn: () => handOnce(client, 'ramesh', 'w1', undefined), finishWork, pictures: () => finishWork.mock.calls.at(-1)![0].results.map((r) => [r.id, r.photoId]) }
+  return { takePhoto, handIn: () => handOnce(client, 'ramesh', 'w1', undefined, 'tap'), finishWork, pictures: () => finishWork.mock.calls.at(-1)![0].results.map((r) => [r.id, r.photoId]) }
 }
 
 describe('a check with a photo', () => {

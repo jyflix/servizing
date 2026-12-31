@@ -50,6 +50,8 @@ export interface Ctx {
   userAgent: string
   /** As on the pages: `t('This pass is for later.', 'यह पास बाद के लिए है।')`. For what goes back to whoever asks, and to nobody else. */
   t: Say
+  /** The number a page gives to each change it asks for, so that the same tap is known when it comes a second time. */
+  tap: string | null
   sessionId: string | null
   /** Signed in with a joining link and not yet with a code or PIN, so this session stays in the one role the link was for. */
   viaLink: boolean
@@ -99,6 +101,7 @@ export async function createContext(services: Services, req: Request, answer?: H
     ip,
     userAgent: (req.headers.get('user-agent') ?? '').slice(0, 200),
     t: speaking(req.headers),
+    tap: /^\w{16,64}$/.exec(req.headers.get('x-tap') ?? '')?.[0] ?? null,
     sessionId: null,
     viaLink: false,
     user: null,

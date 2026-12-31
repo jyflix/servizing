@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient, QueryClientProvider, useInfiniteQuery, useMutation, useQueryClient, type UseMutationOptions } from '@tanstack/react-query'
-import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client'
+import { createTRPCClient, httpBatchLink, httpLink, splitLink, TRPCClientError } from '@trpc/client'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import { createTRPCContext } from '@trpc/tanstack-react-query'
 import { createContext, use, useMemo, useRef, type ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { sayHere } from './i18n'
 import { LATE, patiently } from './patience'
 import { refresh } from './refresh'
 import { authHeaders, session } from './session'
+import { oneTap } from './tap'
 import { dismiss, toast } from './toast'
 
 const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext<AppRouter>()
@@ -53,26 +54,28 @@ const makeQueryClient = () =>
     mutationCache: new MutationCache(),
   })
 
-const makeClient = (societyId?: string) =>
-  createTRPCClient<AppRouter>({
+const ask: typeof fetch = async (url, init) => {
+  const asked = Date.now()
+  const send = (signal?: AbortSignal | null) => session.transport.fetch(String(url), { ...init, signal })
+  // A server inside the page is slow at times, but never out of reach.
+  const res = await (session.transport.virtual ? send(init?.signal) : patiently(send, init))
+  setClock(res.headers.get('date'), asked)
+  return res
+}
+const makeClient = (societyId?: string) => {
+  const how = { url: '/api/trpc', transformer: superjson, fetch: ask as never }
+  return createTRPCClient<AppRouter>({
     links: [
-      httpBatchLink({
-        url: '/api/trpc',
-        transformer: superjson,
-        maxURLLength: 4000,
-        maxItems: 12,
-        headers: () => authHeaders(societyId),
-        fetch: async (url, init) => {
-          const asked = Date.now()
-          const send = (signal?: AbortSignal | null) => session.transport.fetch(String(url), { ...(init as RequestInit), signal })
-          // A server inside the page is slow at times, but never out of reach.
-          const res = await (session.transport.virtual ? send(init?.signal as AbortSignal | null) : patiently(send, init as RequestInit))
-          setClock(res.headers.get('date'), asked)
-          return res
-        },
+      oneTap,
+      splitLink({
+        condition: (op) => op.type === 'mutation',
+        // Each on its own, because its number belongs to it alone.
+        true: httpLink({ ...how, headers: ({ op }) => ({ ...authHeaders(societyId), 'x-tap': op.context.tap as string }) }),
+        false: httpBatchLink({ ...how, maxURLLength: 4000, maxItems: 12, headers: () => authHeaders(societyId) }),
       }),
     ],
   })
+}
 
 const SocietyScopeContext = createContext<string | null>(null)
 /** The society head office is looking into, or null. */

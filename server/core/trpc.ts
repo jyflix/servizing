@@ -4,6 +4,7 @@ import { ZodError, type z } from 'zod'
 import type { Permission } from '@shared/roles'
 import { inHindi, type Pair } from '@shared/say'
 import type { Ctx, Me, Membership, Society, User } from './context'
+import { once } from './once'
 import { BROKEN, forbid, notAllowed, Refusal, refuse, SIGNED_OUT, UNCONFIRMED } from './refuse'
 
 export { conflict, forbid, notAllowed, notFound, refuse } from './refuse'
@@ -76,10 +77,12 @@ export interface SignedIn extends Ctx {
   sessionId: string
 }
 /** Signed in, whatever hat they wear. */
-export const signedIn = procedure.use(({ ctx, next }) => {
-  if (!ctx.user || !ctx.sessionId) throw new Refusal('UNAUTHORIZED', ...SIGNED_OUT)
-  return next({ ctx: { ...ctx, user: ctx.user, sessionId: ctx.sessionId } })
-})
+export const signedIn = procedure
+  .use(({ ctx, next }) => {
+    if (!ctx.user || !ctx.sessionId) throw new Refusal('UNAUTHORIZED', ...SIGNED_OUT)
+    return next({ ctx: { ...ctx, user: ctx.user, sessionId: ctx.sessionId } })
+  })
+  .use(({ ctx, type, path, next }) => (type === 'mutation' && ctx.tap ? once({ ...ctx, tap: ctx.tap }, path, () => next()) : next()))
 
 export interface InSociety extends SignedIn {
   member: Membership

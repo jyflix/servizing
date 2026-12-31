@@ -44,6 +44,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 - `server/db` is Drizzle on Postgres. With no `DATABASE_URL` it uses PGlite (real Postgres compiled to WebAssembly) in a local folder.
 - `web/` is React with one shell and one lazily loaded bundle per role.
 - Live updates are server-sent events. An event names the API areas that changed (`shared/live.ts`); the client refetches those. All tabs of one person share one line, because a browser opens only six to an address over HTTP/1.1.
+- One tap, one change. A phone whose answer got lost cannot know whether the server did what it was asked, so people tap again. Every change carries a number (`web/lib/tap.ts`), and the same tap gets the first answer again instead of a second payment, ring or notice (`server/core/once.ts`). What waits on a phone for a signal keeps its number until it is sent. Answers are kept for three days, locked with the number, which the server does not keep.
 - Work that runs by itself (`server/core/jobs.ts`) is claimed in the database first, so several copies of the server never do it twice. A day's work counts as done only once it has finished: if it failed, or its server was stopped halfway, it is tried again after 15 minutes.
 
 ### Conventions for server modules

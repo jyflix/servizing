@@ -10,6 +10,7 @@ import { upload } from '@/lib/files'
 import { sayHere, useWords } from '@/lib/i18n'
 import { useLiveState } from '@/lib/live'
 import { refresh } from '@/lib/refresh'
+import { newTap } from '@/lib/tap'
 import { toast } from '@/lib/toast'
 import { asBlob, forgetPicture, keepPicture, makeRoom, pictureOf } from './pictures'
 import type { Outcome } from './words'
@@ -37,7 +38,7 @@ export interface Answers {
   /** Of the whole machine, for a check with nothing to show. */
   shot: Shot | null
   /** Sent off, and waiting on this phone for a signal. With a reason it goes back to the supervisor instead of being handed in. */
-  waiting?: About & { at: number }
+  waiting?: About & { at: number; tap: string }
   /** It has gone back. What was answered until then stays here, in case it comes round again. */
   returned?: boolean
 }
@@ -145,6 +146,7 @@ export function forgetOutcome(id: string) {
 export interface Waiting extends About {
   id: string
   at: number
+  tap: string
 }
 let waitingNow: { who: string; list: Waiting[] } | null = null
 function allWaiting(who: string): Waiting[] {
@@ -234,21 +236,23 @@ export type Sent = 'in' | 'kept' | { no: string; gone: boolean }
 const going = new Map<string, Promise<Sent>>()
 
 type Client = ReturnType<typeof useApiClient>
-async function hand(client: Client, who: string, id: string, back: string | undefined): Promise<Sent> {
+async function hand(client: Client, who: string, id: string, back: string | undefined, tap: string): Promise<Sent> {
   const key = slot(who, id)
   await Promise.allSettled(taking.get(key) ?? [])
   if (!back && !(await sendPictures(key))) return 'kept'
   const { given, note, shot } = read(key)
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), PATIENCE)
+  // The same number each time, so that what the server has done already, and what others have decided since, is not done over.
+  const how = { signal: stop.signal, context: { tap } }
   try {
     if (back) {
-      await client.assets.handBack.mutate({ workId: id, reason: back }, { signal: stop.signal })
+      await client.assets.handBack.mutate({ workId: id, reason: back }, how)
       write(key, { ...read(key), waiting: undefined, returned: true })
       return 'in'
     }
     const results = Object.entries(given).map(([check, g]) => ({ id: check, ok: g.ok, value: g.value, note: g.note?.trim() ?? '', photoId: g.shot?.id }))
-    const out = await client.assets.finishWork.mutate({ workId: id, results, note: note.trim(), photoId: shot?.id }, { signal: stop.signal })
+    const out = await client.assets.finishWork.mutate({ workId: id, results, note: note.trim(), photoId: shot?.id }, how)
     outcomes.set(id, out)
     if (keptIn(read(key)).length) toast(sayHere('A photo could not be sent. Everything else has gone in.', 'एक फ़ोटो नहीं जा पाई। बाकी सब पहुंच गया।'), { tone: 'bad' })
     write(key, null)
@@ -261,10 +265,10 @@ async function hand(client: Client, who: string, id: string, back: string | unde
   }
 }
 /** The same check is never on its way twice, however many taps and retries there are. */
-export const handOnce = (client: Client, who: string, id: string, back: string | undefined) => {
+export const handOnce = (client: Client, who: string, id: string, back: string | undefined, tap: string) => {
   const known = going.get(id)
   if (known) return known
-  const job = hand(client, who, id, back).finally(() => {
+  const job = hand(client, who, id, back, tap).finally(() => {
     going.delete(id)
     emit()
   })
@@ -284,9 +288,11 @@ export function useHandIn() {
   const queryClient = useQueryClient()
   const who = useWho()
   return async (id: string, about: About): Promise<Sent> => {
-    const out = await handOnce(client, who, id, about.back)
     const key = slot(who, id)
-    if (out === 'kept') write(key, { ...read(key), waiting: { at: now(), ...about } })
+    const before = read(key).waiting
+    const tap = before && before.back === about.back ? before.tap : newTap()
+    const out = await handOnce(client, who, id, about.back, tap)
+    if (out === 'kept') write(key, { ...read(key), waiting: { at: now(), ...about, tap } })
     else if (out !== 'in') write(key, out.gone ? null : { ...read(key), waiting: undefined })
     if (out !== 'kept') refresh(queryClient, CHANGED)
     return out
@@ -313,7 +319,7 @@ export function useOutbox() {
       const list = allWaiting(who)
       if (!list.length || queryClient.getQueryData(api.me.get.queryKey())?.active?.id !== who) return stop()
       for (const w of list) {
-        const out = await handOnce(client, who, w.id, w.back)
+        const out = await handOnce(client, who, w.id, w.back, w.tap)
         if (out === 'kept') return
         if (out !== 'in') {
           // A list that was changed in the office meanwhile still needs an answer or two. What was given is kept for that.

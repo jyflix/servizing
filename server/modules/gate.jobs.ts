@@ -5,7 +5,7 @@ import { liveSocieties, type Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
 import { schema } from '../db/client'
 
-const { visits, passes, parcels, units, societies, files, loginCodes, sessions, notifications, auditLog } = schema
+const { visits, passes, parcels, units, societies, files, loginCodes, sessions, notifications, auditLog, taps } = schema
 
 export const gateJobs: Job[] = [
   {
@@ -88,6 +88,8 @@ export const gateJobs: Job[] = [
       }
       await s.db.delete(loginCodes).where(lt(loginCodes.createdAt, ago(2)))
       await s.db.delete(sessions).where(lt(sessions.expiresAt, now))
+      // A phone keeps what it could not send for as long as it takes. After three days it is somebody's new decision.
+      await s.db.delete(taps).where(lt(taps.at, ago(3)))
       await s.db.delete(notifications).where(lt(notifications.createdAt, ago(90)))
       await s.db.delete(auditLog).where(lt(auditLog.createdAt, ago(3 * 365)))
     },

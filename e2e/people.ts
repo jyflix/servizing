@@ -27,6 +27,8 @@ export interface Person {
   refused: () => Promise<void>
   /** Nobody is signed in here from now on, so being told so is no trouble any more. */
   signedOut: () => void
+  /** The next change of this name reaches the server, and its answer never comes back. Resolves once that has happened. */
+  loseAnswer: (name: string) => Promise<() => Promise<void>>
 }
 
 /** Things a browser reports that are not faults of ours. */
@@ -70,7 +72,22 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
   const signedOut = () => {
     nobody = true
   }
-  return { who, page, context, trouble, call, read, open, refused, signedOut }
+  const loseAnswer = async (name: string) => {
+    let lost = () => {}
+    const gone = new Promise<void>((resolve) => (lost = resolve))
+    await page.route(`**/api/trpc/${name}`, async (route) => {
+      await route.fetch()
+      await route.abort('connectionreset')
+      lost()
+    }, { times: 1 })
+    return async () => {
+      await gone
+      const no = () => trouble.findIndex((t) => /net::ERR_CONNECTION_RESET/.test(t))
+      await expect.poll(no).toBeGreaterThanOrEqual(0)
+      trouble.splice(no(), 1)
+    }
+  }
+  return { who, page, context, trouble, call, read, open, refused, signedOut, loseAnswer }
 }
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */

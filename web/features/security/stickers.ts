@@ -75,7 +75,7 @@ export function useStickers(round: string, on: { ticked: (out: Ticked | null, la
       const stop = new AbortController()
       const timer = setTimeout(() => stop.abort(), PATIENCE)
       try {
-        const out = await client.security.scan.mutate({ code: s.code, ok: s.ok, note: noteFor(s), photoId: s.photoId }, { signal: stop.signal })
+        const out = await client.security.scan.mutate({ code: s.code, ok: s.ok, note: noteFor(s), photoId: s.photoId }, { signal: stop.signal, context: { tap: s.id } })
         const point = out.points.find((p) => p.name === out.point && p.at)
         if (point) void remember(s.code, point.id)
         latest.current.ticked(out, s.tried)

@@ -275,3 +275,11 @@ export const appState = pgTable('app_state', {
   value: jsonb().$type<unknown>().notNull(),
   updatedAt: createdAt(),
 })
+
+/** Changes that phones have asked for in the last days, so that none is made twice. See `server/core/once.ts`. */
+export const taps = pgTable('taps', {
+  key: text().primaryKey(),
+  at: createdAt(),
+  /** Locked with the number of the tap, which is not kept here. Empty while the change is still being made. */
+  answer: bytea(),
+})

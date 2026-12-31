@@ -1,0 +1,49 @@
+import { expect, fresh, ringFlat, test } from './people'
+
+/*
+ * The server has done what it was asked and its answer never arrives. The person can only tap again, and it must not be done twice.
+ */
+
+test('a flat is rung once, though the guard has to tap again', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  const before = (await guard.read<{ waiting: unknown[] }>('gate.board')).waiting.length
+  const lost = await guard.loseAnswer('gate.askFlat')
+  await ringFlat(guard.page, 'B-904', 'Zomato')
+  await lost()
+  await expect(guard.page.getByText('We could not reach the society server')).toBeVisible()
+  await guard.page.getByRole('button', { name: 'Ring B-904' }).click()
+
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await expect(ring).toContainText('Zomato')
+  expect((await guard.read<{ waiting: unknown[] }>('gate.board')).waiting).toHaveLength(before + 1)
+  await ring.getByRole('button', { name: 'Let in' }).click()
+  await guard.page.getByRole('dialog', { name: 'Let in' }).getByRole('button', { name: 'Open the gate' }).click()
+  // Nobody rings a second time.
+  await expect(ring).toBeHidden()
+  expect((await guard.read<{ waiting: unknown[] }>('gate.board')).waiting).toHaveLength(before)
+})
+
+test('a notice goes out once, though the admin has to send it again', async ({ as }) => {
+  const admin = await as('admin')
+  const title = `Lawn closed ${fresh()}`
+  await admin.open('/admin/notices')
+  const desk = admin.page
+  await desk.getByRole('button', { name: 'Write a notice' }).click()
+  await desk.getByLabel('Title').fill(title)
+  await desk.getByRole('textbox', { name: 'The notice' }).fill('The new grass needs two weeks.')
+  const lost = await admin.loseAnswer('community.publish')
+  await desk.getByRole('button', { name: 'Publish for residents' }).click()
+  const sure = desk.getByRole('dialog', { name: 'Publish it now?' }).getByRole('button', { name: 'Publish' })
+  await sure.click()
+  await lost()
+  await expect(desk.getByText('We could not reach the society server')).toBeVisible()
+  await expect(sure).toBeHidden()
+  await desk.getByRole('button', { name: 'Publish for residents' }).click()
+  await sure.click()
+  await expect(sure).toBeHidden()
+  const { items } = await admin.read<{ items: { title: string }[] }>('community.notices', { view: 'all' })
+  expect(items.filter((n) => n.title === title)).toHaveLength(1)
+})

@@ -332,4 +332,7 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0010_colorful_vanisher", statements: [
     "ALTER TABLE \"residents\" ALTER COLUMN \"in_directory\" SET DEFAULT false;"
   ] },
+  { id: "0011_supreme_sage", statements: [
+    "CREATE TABLE \"taps\" (\n\t\"key\" text PRIMARY KEY NOT NULL,\n\t\"at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"answer\" \"bytea\"\n);"
+  ] },
 ]
