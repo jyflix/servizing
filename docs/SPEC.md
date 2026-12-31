@@ -32,6 +32,10 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 6. **Staff are treated fairly.** They see their own ratings and thank-you cards. No average is shown below five ratings.
 7. **Only what is needed.** Guards see no finances and no full phone numbers. Visitor photos and logs are deleted on schedule. Residents see their own flat.
 8. **No dead ends.** Every screen has content, an empty state that says what to do next, or an error with a retry.
+9. **A flat has to be confirmed.** Anyone can say which flat is theirs. Until the office agrees they can use SOS and their own account, and see nothing else.
+10. **The gate follows who lives there.** An owner who has let the flat keeps its bills and loses its gate, visitors and house help. A new family never sees what the last one did.
+11. **A joining link is not a key to everything.** Where codes can be texted, opening a link also needs a code from that person's own phone. Without a text service the session it gives stays in the one role it was made for.
+12. **A bill keeps its word.** The interest that applied when a bill went out is the most it can ever charge. A later cut helps, a later rise does not reach back.
 
 ## Architecture
 
@@ -70,22 +74,26 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `comment` (with `internal` for staff), `addPhoto`, `addPart` {itemId, qty} (ticket.work: reduces stock; in a flat it also creates a `charges` row for the next bill), `addLabour` (from the catalogue's labour price, flats only), `remind` (owner, at most once in 4 hours), `rate` {stars, note, thanks?: kudos kind} (owner, after resolved), `follow`/`unfollow`.
 - `board` (ticket.viewAll): everything open plus closed today, for boards. `list` (ticket.viewAll): filters (status, category, assignee, unit, search, late only, from, to), paged.
 - `jobs` (ticket.work): my jobs today: open ones ordered by urgency, plus finished today. `myStats`: jobs done this month, on-time share, first-visit share, average rating (null below 5 ratings), kudos.
+- Whoever does a job, or ever did, can never close it, whatever else they are. An owner who has let the flat can look on and comment. Reopening makes a fresh promise with a new code. Marking a builder's defect takes its charges off the next bill.
 - Jobs: every minute escalate by `ESCALATION` (respond missed or 75% of the time used tells the supervisor; deadline missed tells admin; 1.5 times the deadline tells hq), once per level, as an `escalated` event. Hourly auto-close with a system event.
 
 ### stock
-`items`, `save`, `move` (bought, returned, corrected), `history`, `low` (at or under the reorder level).
+`items`, `save`, `move` (bought, returned, corrected), `history`, `low` (at or under the reorder level), `archive` (an empty shelf only; its history stays).
 
 ### assets (equipment, upkeep, vendors, licences, log book)
 - `list`, `get` (with history: work orders, tickets, next service), `byCode` (QR), `save`, `setStatus`.
 - `plans`, `savePlan`, `work` (work orders by day range), `myWork` (assigned to me or matching my skills, due today or overdue), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date.
+- `skipWork` {reason} for a check that cannot be done this time, `workOrder` for one in full.
 - `vendors`, `saveVendor`, `licences`, `saveLicence` (with days left), `readings` (last 30 days by kind), `logReading`.
+- `archive` takes a machine, vendor or licence off the lists and stops its checks and warnings. Its history stays, and it can come back.
 - Jobs: daily, create the work orders due in the next 7 days; daily, warn at 60, 30, 7 and 0 days before a licence or vendor contract ends.
 
 ### team (staff, attendance, roster, leave)
 - `staff` (staff.view): people with role, title, skills, shift, today's state, open jobs, average rating. `person`: one staff member in detail. `invite` (staff.manage): creates the user and membership (or reuses the person by phone) and returns a one-time joining link token. `reinvite`, `update`, `suspend`, `restore`.
 - `myDay` (attendance.mark): today's attendance, shift and post, this week's roster, leave. `punchIn` {lat, lng}: metres from the site when both are known, late after 15 minutes past shift start. `punchOut`.
 - `attendance` (attendance.manage): a day or a month grid; `markFor`. `roster`, `setRoster` (a week, many cells at once), `copyWeek`.
-- `askLeave`, `leaves`, `decideLeave` (marks attendance, and hands the person's open jobs back when leave covers today).
+- `askLeave`, `cancelLeave`, `leaves`, `decideLeave` (a no needs a reason; a yes marks attendance, and hands the person's open jobs back when leave covers today).
+- Nobody decides their own leave or marks their own attendance. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
 - `kudos` (mine). Shifts: A 6 am to 2 pm, B 2 pm to 10 pm, C 10 pm to 6 am, G 9 am to 6 pm.
 
 ### people (flats, residents, vehicles)
@@ -94,24 +102,25 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `requests` (people.manage): pending residents with waiting time. `decideRequest` {approve | reject, reason}: approving sets occupancy and notifies.
 - `addResident`, `updateResident`, `moveOut` (ends membership when it was their last flat), `saveVehicle`, `removeVehicle`. Residents may manage their own flat's family and vehicles (`myHome`, `addFamily`, `removeFamily`, `saveMyVehicle`, `removeMyVehicle`).
 - `inviteResident`: joining link. `importResidents`: rows of flat, name, phone, relation; returns what was added and a reason for each row it could not use, and never half-applies a row.
-- `directory` (member): neighbours who chose to be listed: name and flat only.
+- `directory` (member): neighbours who chose to be listed (`setListed`): name and flat only.
+- `setCommittee`, `saveFlat` (home phone, area). When a household leaves, its vehicles, gate rules, helpers, passes and future bookings go with it.
 
 ### helpers (house help, cooks, drivers)
 - `list` (helper.manage), `save`, `block` {reason}, `unblock`, `checkIn` {code or id}, `checkOut`, `today`.
-- `mine` (member): helpers linked to my flats with today's state, a month's attendance and rating. `link` {code}, `unlink`, `rate`. A helper with no police verification shows as such.
+- `mine` (member): helpers linked to my flats with today's state, a month's attendance and rating (`attendance` for other months). `link` {code}, `unlink`, `rate`. A helper with no police verification shows as such.
 
 ### security (patrol, log book, incidents, permits)
-- `checkpoints`, `saveCheckpoint`, `startPatrol`, `scan` {code} (in any order, once each), `endPatrol` (incomplete when points were missed), `patrols` (review).
+- `checkpoints`, `saveCheckpoint`, `startPatrol`, `scan` {code} (in any order, once each), `endPatrol` {reason} (incomplete when points were missed; both are kept with the round), `myPatrol` (picks a round up again after a reload), `patrols` (review).
 - `log` and `addLog` (kinds in the schema), `ackHandover`. `incidents`, `report`, `closeIncident`.
-- `permits` (mine, or all for staff), `askPermit`, `decidePermit`, `todayPermits` (guard), `finishPermit`.
+- `permits` (mine, or all for staff), `askPermit`, `cancelPermit`, `decidePermit`, `todayPermits` (guard), `finishPermit`. Unpaid bills are shown to whoever decides and never block anything.
 
 ### billing
 - `myBills` (bill.own): outstanding (with interest up to today), advance, bills, payments, pending claims, and the UPI details. `invoice` (own or bill.view): lines, payments applied.
-- `claim` (bill.own) {amountPaise, method, reference, paidOn}: a resident says they paid. UPI references are 12 digits. A reference already used in the society is refused. Status `submitted` until checked.
+- `claim` (bill.own) {amountPaise, method, reference, paidOn}: a resident says they paid. UPI references are 12 digits. A reference already used in the society is refused. A picture of the payment may be added. Status `submitted` until checked.
 - `overview` (bill.view): billed, collected, outstanding, ageing buckets, twelve-month trend, to-check count. `invoices`, `payments`, `dues` (by flat, oldest first).
 - `preview` {month} (bill.manage): every flat's bill for a month before anything is issued, with totals and what is new. `issue` {month}: creates them all once (a second run adds only missing flats), numbers them `GUL/26-27/00042`, folds in waiting `charges`, applies advance money, notifies. `voidInvoice` {reason}.
 - `record` (payment.record): cash, cheque, transfer at the desk, confirmed at once. `decide` {confirm | reject, reason}. Confirming allocates oldest first with `allocate()`, issues a receipt number, notifies. `bounce`: a cheque came back.
-- `receipt` (own or bill.view), `remind` {unitIds or all overdue}, `addCharge`, `waiveCharge`.
+- `receipt` (own, bill.view or payment.record), `account` (one flat's money), `remind` {unitIds or all overdue}, `charges`, `addCharge`, `waiveCharge`, `cancelPayment` (an entry made by mistake).
 - `rates`, `changeRates` {perSqft, effectiveOn, reason, consentNote}: above `YEARLY_RISE_CAP_PCT` in a year needs the consent note.
 - Jobs: daily, refresh `latePaise` on overdue bills.
 
