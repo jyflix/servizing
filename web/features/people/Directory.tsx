@@ -57,7 +57,7 @@ export function Directory() {
           {(d) => <Board items={d.items} title={t('Found', 'मिले')} />}
         </Await>
       ) : (
-        <Await query={all} skeleton={waits} isEmpty={(d) => !d.items.length} empty={<Empty icon={AddressBook} title={t('Nobody is listed yet', 'अभी कोई सूची में नहीं')}>{t('Turn on the switch below and you are the first.', 'नीचे का स्विच चालू करें, पहले आप होंगे।')}</Empty>}>
+        <Await query={all} skeleton={waits} isEmpty={(d) => !d.items.length} empty={<Empty icon={AddressBook} title={t('Nobody is listed yet', 'अभी कोई सूची में नहीं')}>{person ? t('Turn on “Neighbours can find me” and you are the first.', '“पड़ोसी मुझे ढूंढ सकते हैं” चालू करें, पहले आप होंगे।') : t('Neighbours show here once they say yes.', 'जो पड़ोसी हां कहेंगे, वे यहां दिखेंगे।')}</Empty>}>
           {(d) => (
             <div className="space-y-4">
               {towers.length > 1 && towers.length < 7 && <Segmented label={t('Tower', 'टावर')} value={tower} onChange={setChosen} options={towers.map((x) => ({ value: x, label: x }))} />}

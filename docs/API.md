@@ -192,7 +192,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **gate.parcels**
 - in: `{ status?: "all" | "held" | undefined }`
-- out: `{ id: string, courier: string, pieces: number, note: string, photoId: string | null, status: "collected" | "held" | "returned", unit: string, unitId: string, receivedAt: Date, collectedAt: Date | null, collectedBy: string, receivedBy: string | null, code: string }[]`
+- out: `{ id: string, pieces: number, note: string, photoId: string | null, status: "collected" | "held" | "returned", unit: string, unitId: string, receivedAt: Date, collectedAt: Date | null, receivedBy: string | null, code: string, courier: string, collectedBy: string }[]`
 
 **gate.keepParcel** !
 - in: `{ unitId: string, courier: string, pieces?: number, note?: string, photoId?: string }`

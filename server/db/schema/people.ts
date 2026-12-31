@@ -246,9 +246,11 @@ export const pushSubscriptions = pgTable(
     endpoint: text().notNull().unique(),
     p256dh: text().notNull(),
     auth: text().notNull(),
+    /** The sign-in it came with. When that ends, by hand or because nobody opened the app for so long, the phone rings no more. */
+    sessionId: text().references(() => sessions.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
-  (t) => [index('push_user').on(t.userId)],
+  (t) => [index('push_user').on(t.userId), index('push_session').on(t.sessionId)],
 )
 
 export const auditLog = pgTable(

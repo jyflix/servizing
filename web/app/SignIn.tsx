@@ -1,4 +1,4 @@
-import { ArrowRight, Buildings, House, Key, LockKey, MagnifyingGlass, Phone, UserPlus } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, House, Key, LockKey, MagnifyingGlass, Phone, Siren, UserCircle, UserPlus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -16,12 +16,13 @@ import { useNow, useSettled, useStored } from '@/lib/hooks'
 import { tapLang, useWords, type Lang } from '@/lib/i18n'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
-import { Button } from '@/ui/Button'
+import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
 import { Choice, Field, Input, PhoneInput, SearchInput, useFields } from '@/ui/Form'
 import { CodeInput } from '@/ui/Keypad'
 import { Tick } from '@/ui/Moments'
 import { Row, Rows } from '@/ui/Surface'
+import { AccountSheet } from './Account'
 import { useSignOut } from './push'
 
 /** After any kind of sign-in: keep the session and load the app afresh in the right role. */
@@ -305,12 +306,18 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
 /** A resident whose request is with the office. */
 export function Waiting({ society, flat, helpdesk }: { society: string; flat: string; helpdesk: string }) {
   const { t } = useWords()
+  const [account, setAccount] = useState(false)
   return (
     <Door>
       <Tick size={64} />
       <h1 className="mt-5 t-display">{t('You are in the queue', 'आपका अनुरोध पहुंच गया')}</h1>
       <p className="mt-3 text-lg text-ink-2">{t(`The office at ${society} is checking your link to`, `${society} का ऑफिस देख रहा है कि आप इस फ्लैट में रहते हैं:`)} <span className="font-[700] text-ink">{flat}</span>. {t('This page opens by itself when they approve it.', 'मंज़ूरी मिलते ही यह पेज अपने आप खुल जाएगा।')}</p>
-      {helpdesk && <a className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> {t('Call the helpdesk', 'हेल्पडेस्क को फ़ोन करें')}, {helpdesk}</a>}
+      <div className="mt-6 grid gap-2.5">
+        <ButtonLink to="/resident/sos" tone="stop" size="l" full icon={Siren}>{t('SOS: call for help', 'SOS: मदद बुलाएं')}</ButtonLink>
+        {helpdesk && <a className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> {t('Call the helpdesk', 'हेल्पडेस्क को फ़ोन करें')}, {helpdesk}</a>}
+        <Button tone="ghost" full icon={UserCircle} onClick={() => setAccount(true)}>{t('Your account', 'आपका अकाउंट')}</Button>
+      </div>
+      <AccountSheet open={account} onClose={() => setAccount(false)} />
     </Door>
   )
 }

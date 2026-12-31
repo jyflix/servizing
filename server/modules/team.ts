@@ -7,7 +7,7 @@ import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural, share } from '@shared/money'
 import { can, roleInfo, STAFF_ROLES, type Role } from '@shared/roles'
-import { inHindi, say } from '@shared/say'
+import { inEnglish, inHindi, say } from '@shared/say'
 import { heldAfterResume } from '@shared/sla'
 import { addDays, atTime, DAY, daysBetween, daysInMonth, fmtTime, HOUR, istDay, istMonth, MINUTE, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
@@ -90,6 +90,11 @@ const PUNCH_NOTES = {
 function readNote(ctx: InSociety, note: string): string {
   const hi = note.split('. ').map(inHindi)
   return ctx.t(note, hi.every(Boolean) ? hi.join('। ') : note)
+}
+/** The other way round: the sheet for a day sends the note back as it was read, and the book keeps the app's own words in English. */
+function keepNote(note: string): string {
+  const en = note.split('। ').map(inEnglish)
+  return en.every(Boolean) ? en.join('. ') : note
 }
 
 /** What was planned and what happened for these people, first day to last. Where nothing is rostered, their normal shift stands. */
@@ -579,11 +584,12 @@ export const teamRouter = router({
       if (outAt && inAt && outAt.getTime() - inAt.getTime() > 16 * HOUR) throw refuse('Check the times. That is more than sixteen hours at work.', 'समय फिर से देखें। यह सोलह घंटे से ज़्यादा का काम है।')
       if ((inAt && inAt > now) || (outAt && outAt > now)) throw refuse('That time has not come yet.', 'वह समय अभी नहीं आया है।')
 
-      const entry = { status: input.status, inAt, outAt, note: input.note, byUserId: ctx.me.userId }
+      const note = keepNote(input.note)
+      const entry = { status: input.status, inAt, outAt, note, byUserId: ctx.me.userId }
       const isAwayToday = input.day === today && (input.status === 'leave' || input.status === 'absent')
       const jobs = await db.transaction(async (tx) => {
         await tx.insert(attendance).values({ id: newId('att'), societyId: society.id, userId: p.userId, day: input.day, ...entry }).onConflictDoUpdate({ target: oneDayEach, set: entry })
-        await audit(tx, ctx.me, 'attendance.mark', 'user', p.userId, `${ctx.me.name} marked ${p.name} ${DAY_LABELS[input.status].en} for ${fmtSpan(input.day, input.day)}${input.note ? `: ${input.note}` : ''}`, {
+        await audit(tx, ctx.me, 'attendance.mark', 'user', p.userId, `${ctx.me.name} marked ${p.name} ${DAY_LABELS[input.status].en} for ${fmtSpan(input.day, input.day)}${note ? `: ${note}` : ''}`, {
           day: input.day, before: { status: before.status, inAt: before.inAt, outAt: before.outAt }, after: { status: input.status, inAt, outAt },
         })
         return isAwayToday ? returnJobs(tx, { ...p, societyId: society.id }, ctx.me, now) : []

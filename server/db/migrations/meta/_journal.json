@@ -85,6 +85,20 @@
       "when": 1798757012267,
       "tag": "0011_supreme_sage",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798757626841,
+      "tag": "0012_alerts_end_with_the_session",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798757627468,
+      "tag": "0013_listed_by_choice",
+      "breakpoints": true
     }
   ]
 }

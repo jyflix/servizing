@@ -100,9 +100,38 @@ describe('asking a flat', () => {
     w.later(31 * MINUTE)
     expect((await guard.api.gate.board()).inside[0]!.overstay).toBe(true)
   })
+  it('keeps what both say when two at home report a visit, and forgets the visitor in either of them later', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id] })
+    const boss = await w.person('supervisor', soc.id)
+    const v = await ask({ kind: 'guest', name: 'Rohit Sharma' })
+    await guard.api.gate.override({ visitId: v.id, reason: 'Known relative' })
+    await guard.api.gate.letIn({ visitId: v.id })
+    await meera.api.gate.flag({ visitId: v.id, note: 'Rohit Sharma is not known to us' })
+    await dev.api.gate.flag({ visitId: v.id })
+    expect((await boss.api.gate.log({ only: 'flagged' })).items[0]!.flagNote).toBe('Rohit Sharma is not known to us')
+    await dev.api.gate.flag({ visitId: v.id, note: 'He asked for my father' })
+    expect((await boss.api.gate.log({ only: 'flagged' })).items[0]!.flagNote).toBe('Rohit Sharma is not known to us / He asked for my father')
+    w.later(181 * DAY)
+    await allJobs.find((j) => j.name === 'privacy.purge')!.run(w.services)
+    const { schema } = await import('../db/client')
+    const { eq } = await import('drizzle-orm')
+    const kept = (await w.db.select({ text: schema.auditLog.summary }).from(schema.auditLog).where(eq(schema.auditLog.entityId, v.id))).map((x) => x.text)
+    expect(kept.filter((text) => text.includes('was not theirs'))).toEqual(Array(3).fill('A-101 says the visit by a visitor was not theirs'))
+    expect(kept.join()).not.toContain('Rohit')
+  })
 })
 
 describe('passes', () => {
+  it('needs a name for a guest, and calls anybody else by what they come for', async () => {
+    const times = { unitId: soc.units[0]!.id, validFrom: w.clock, validTo: new Date(w.clock.getTime() + 4 * HOUR) }
+    expect(await message(meera.api.gate.createPass({ ...times, kind: 'guest' }))).toContain('Enter who is coming')
+    const { code } = await (await w.as(meera.token, undefined, 'hi')).gate.createPass({ ...times, kind: 'delivery' })
+    const seen = async (lang: 'en' | 'hi') => {
+      const found = await (await w.as(guard.token, undefined, lang)).gate.checkCode({ code })
+      return found.type === 'pass' && found.pass.name
+    }
+    expect([await seen('en'), await seen('hi')]).toEqual(['Delivery', 'डिलीवरी'])
+  })
   const pass = (over = {}) => meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', validFrom: new Date(w.clock), validTo: new Date(w.clock.getTime() + 6 * HOUR), ...over })
 
   it('opens the gate once, then never again', async () => {
@@ -142,6 +171,20 @@ describe('parcels', () => {
     expect(await message(guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code === '1234' ? '4321' : '1234', collectedBy: 'Dev' }))).toContain('That code is not right')
     await guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'Dev' })
     expect(await meera.api.gate.parcels({})).toHaveLength(0)
+  })
+  it('keeps the words of the app in English on record, whatever language the guard reads', async () => {
+    const guardHi = await w.as(guard.token, undefined, 'hi')
+    // Of no known company, so the form is filled with what the visit is called on this phone.
+    const [v] = await guard.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'delivery' })
+    await meera.api.gate.decide({ visitId: v!.id, answer: 'leave_at_gate' })
+    const called = (await guardHi.gate.board()).waiting.find((x) => x.id === v!.id)!.name
+    expect(called).toBe('डिलीवरी')
+    await guardHi.gate.keepParcel({ unitId: soc.units[0]!.id, courier: called })
+    expect((await meera.api.me.notifications({})).items[0]!.title).toBe('Delivery parcel at the gate')
+    const [mine] = await meera.api.gate.parcels({})
+    await guardHi.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'घर के सदस्य' })
+    expect((await meera.api.gate.parcels({ status: 'all' }))[0]).toMatchObject({ courier: 'Delivery', collectedBy: 'Household' })
+    expect((await guardHi.gate.parcels({ status: 'all' }))[0]).toMatchObject({ courier: 'डिलीवरी', collectedBy: 'घर के सदस्य' })
   })
   it('reminds the flat three days in a row and then once a week, and says how long it has waited', async () => {
     const { id } = await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })

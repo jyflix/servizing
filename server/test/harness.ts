@@ -110,8 +110,8 @@ export class World {
     return createContext(this.services, new Request('http://test/', { headers }))
   }
   /** A caller that rebuilds its context on every call, as a real request would. */
-  async as(token: string | null, societyId?: string): Promise<Caller> {
-    const headers: Record<string, string> = {}
+  async as(token: string | null, societyId?: string, lang: 'en' | 'hi' = 'en'): Promise<Caller> {
+    const headers: Record<string, string> = lang === 'hi' ? { 'x-lang': 'hi' } : {}
     if (token) headers.authorization = `Bearer ${token}`
     if (societyId) headers['x-society'] = societyId
     return callerFor(() => this.anon(headers))

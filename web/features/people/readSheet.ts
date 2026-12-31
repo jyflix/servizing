@@ -95,10 +95,13 @@ export function findPlaces(lines: readonly Line[], labels: readonly string[], to
 /** The sheet as rows of the four things we need. */
 export function pick(lines: readonly Line[], places: Places, headed: boolean, everyoneIs: Relation | null): Cells[] {
   const at = (r: string[], i: number | null) => (i === null ? '' : (r[i] ?? ''))
+  const short = (s: string) => s.replace(/^(tower|block|wing)\s*/i, '')
   return lines.slice(headed ? 1 : 0).map(({ line, cells: r }) => {
-    const tower = at(r, places.tower)
+    const tower = short(at(r, places.tower))
     const flat = at(r, places.flat)
-    return { line, flat: tower && flat && !plain(flat).startsWith(plain(tower)) ? `${tower.replace(/^(tower|block|wing)\s*/i, '')}-${flat}` : flat, name: at(r, places.name), phone: at(r, places.phone), relation: at(r, places.relation) || (everyoneIs ?? '') }
+    // `A-904` has its tower already. Digits alone never do: 1204 in tower 1 is not 204.
+    const whole = !tower || !flat || (/\D/.test(flat) && plain(short(flat)).startsWith(plain(tower)))
+    return { line, flat: whole ? flat : `${tower}-${flat}`, name: at(r, places.name), phone: at(r, places.phone), relation: at(r, places.relation) || (everyoneIs ?? '') }
   })
 }
 

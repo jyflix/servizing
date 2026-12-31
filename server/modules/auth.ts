@@ -232,7 +232,7 @@ export const authRouter = router({
   ),
   /** Asks the office to link this person to a flat. */
   joinFlat: signedIn
-    .input(z.object({ societyId: f.id, unitLabel: f.need('your flat number', 'अपना फ्लैट नंबर लिखें।', 20), name: f.personName, relation: z.enum(['owner', 'tenant', 'family']) }))
+    .input(z.object({ societyId: f.id, unitLabel: f.need('your flat number', 'अपना फ्लैट नंबर लिखें।', 40), name: f.personName, relation: z.enum(['owner', 'tenant', 'family']) }))
     .mutation(async ({ ctx, input }) => {
       limit(`join:${ctx.user.id}`, 10, 3600, ...TOO_MANY)
       const [society] = await ctx.db.select().from(societies).where(and(eq(societies.id, input.societyId), eq(societies.status, 'live')))

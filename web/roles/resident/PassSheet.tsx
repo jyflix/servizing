@@ -90,8 +90,8 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
     const many = when === 'week' || when === 'month'
     const maxUses = kind === 'party' ? people : many ? 60 : 1
     const input = { unitId, kind, name: f.v.name, phone: f.v.phone || undefined, company: f.v.company === 'Other' ? '' : f.v.company, vehicleNo: f.v.vehicleNo, validFrom, validTo, maxUses, dropAt: kind === 'delivery' ? drop : ('door' as const) }
-    const out = await create.run({ ...input, name: input.name || (f.v.company === 'Other' ? t(passFace[kind].en, passFace[kind].hi) : '') })
-    if (out) onMade({ ...input, name: input.name || input.company, code: out.code, unit: homes.find((h) => h.unitId === unitId)?.label ?? '' })
+    const out = await create.run(input)
+    if (out) onMade({ ...input, name: input.name || input.company || t(passFace[kind].en, passFace[kind].hi), code: out.code, unit: homes.find((h) => h.unitId === unitId)?.label ?? '' })
   }
 
   return (

@@ -5,6 +5,7 @@ import { DAY, MINUTE } from '@shared/time'
 import { createApp } from '../app'
 import { checkPin, hashPin, isEasyPin } from '../core/pin'
 import { schema } from '../db/client'
+import { allJobs } from '../jobs'
 import { message, World } from '../test/harness'
 
 let w: World
@@ -456,6 +457,20 @@ describe('over HTTP', () => {
     expect(await meera.api.me.otherDevices()).toEqual([])
     expect((await meera.api.me.get()).user.name).toBe(meera.name)
     expect((await arun.api.me.get()).user.name).toBe(arun.name)
+  })
+  it('stops ringing a phone on which nobody has opened the app for ninety days', async () => {
+    const soc = await w.society()
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const token = secretToken()
+    await w.db.insert(schema.sessions).values({ id: await sha256(token), userId: meera.userId, createdAt: w.clock, lastSeenAt: w.clock, expiresAt: new Date(w.clock.getTime() + 90 * DAY) })
+    await (await w.as(token)).me.subscribePush({ endpoint: 'https://push.example/passed-on', p256dh: 'k', auth: 'a' })
+    for (let i = 0; i < 10; i++) {
+      w.later(10 * DAY)
+      await meera.api.me.subscribePush({ endpoint: 'https://push.example/in-hand', p256dh: 'k', auth: 'a' })
+      await allJobs.find((j) => j.name === 'privacy.purge')!.run(w.services)
+    }
+    const ringing = await w.db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, meera.userId))
+    expect(ringing.map((s) => s.endpoint)).toEqual(['https://push.example/in-hand'])
   })
   it('stores photos by what they are, not what they claim, and shows them only to those concerned', async () => {
     const app = createApp(w.services)

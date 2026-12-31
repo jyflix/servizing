@@ -33,7 +33,9 @@ export function SosPage({ back }: { back: string }) {
   const client = useApiClient()
   const cache = useQueryClient()
   const { t } = useWords()
-  const resident = useMe().active.role === 'resident'
+  const me = useMe()
+  // Nobody in the flat is told about somebody the office has not confirmed yet.
+  const resident = me.active.role === 'resident' && !me.waiting
   const mine = useQuery(api.care.mySos.queryOptions(undefined, { staleTime: 0, refetchInterval: 15_000 }))
   const [counting, setCounting] = useState(false)
   const [sending, setSending] = useState(false)

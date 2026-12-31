@@ -142,8 +142,8 @@ export const meRouter = router({
     const createdAt = ctx.platform.now()
     await ctx.db
       .insert(pushSubscriptions)
-      .values({ id: newId('psh'), userId: ctx.user.id, ...input, createdAt })
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, p256dh: input.p256dh, auth: input.auth, createdAt } })
+      .values({ id: newId('psh'), userId: ctx.user.id, sessionId: ctx.sessionId, ...input, createdAt })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, sessionId: ctx.sessionId, p256dh: input.p256dh, auth: input.auth, createdAt } })
     const latest = ctx.db.select({ id: pushSubscriptions.id }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, ctx.user.id)).orderBy(desc(pushSubscriptions.createdAt), desc(pushSubscriptions.id)).limit(MOST_PHONES)
     await ctx.db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, ctx.user.id), notInArray(pushSubscriptions.id, latest)))
     return { ok: true }

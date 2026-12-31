@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { currentDuty, dayStatus, dutyState, fmtMetres, fmtSpan, isRealDay, metresBetween, minutesLate, shiftSpan, weekOf, type Duty } from '@shared/duty'
 import { newId } from '@shared/ids'
 import type { StaffRole } from '@shared/roles'
-import { atTime, DAY, HOUR, MINUTE } from '@shared/time'
+import { atTime, DAY, HOUR, istDay, MINUTE } from '@shared/time'
 import { runDueJobs } from '../core/jobs'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
@@ -300,6 +300,15 @@ describe('punching in', () => {
     expect(await message(far.api.team.punchIn({ lat: GATE.lat + 0.02, lng: GATE.lng }))).toBe('You are 2.2 km from SIT Greens. Punch in when you get here.')
     expect((await far.api.team.myDay()).canPunchIn).toBe(true)
     expect(await shy.api.team.punchIn({ lat: null, lng: null })).toMatchObject({ metres: null, note: 'Location not shared' })
+    // A supervisor who reads Hindi corrects the day: the form sends the note back as it was read, and the book keeps it in English.
+    const day = istDay(w.clock)
+    const boss = await w.person('supervisor', place.id)
+    const noteOf = async (who: Awaited<ReturnType<World['as']>>) => ((await who.team.attendance({ day })).people as { userId: string; note?: string }[]).find((p) => p.userId === shy.userId)!.note!
+    const bossHi = await w.as(boss.token, undefined, 'hi')
+    const read = await noteOf(bossHi)
+    expect(read).toBe('लोकेशन नहीं मिली')
+    await bossHi.team.markFor({ userId: shy.userId, day, status: 'present', note: read })
+    expect(await noteOf(boss.api)).toBe('Location not shared')
     expect((await shy.api.team.myDay()).checksPlace).toBe(true)
   })
 

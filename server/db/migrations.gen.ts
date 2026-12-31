@@ -335,4 +335,12 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0011_supreme_sage", statements: [
     "CREATE TABLE \"taps\" (\n\t\"key\" text PRIMARY KEY NOT NULL,\n\t\"at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"answer\" \"bytea\"\n);"
   ] },
+  { id: "0012_alerts_end_with_the_session", statements: [
+    "ALTER TABLE \"push_subscriptions\" ADD COLUMN \"session_id\" text;",
+    "ALTER TABLE \"push_subscriptions\" ADD CONSTRAINT \"push_subscriptions_session_id_sessions_id_fk\" FOREIGN KEY (\"session_id\") REFERENCES \"public\".\"sessions\"(\"id\") ON DELETE cascade ON UPDATE no action;",
+    "CREATE INDEX \"push_session\" ON \"push_subscriptions\" USING btree (\"session_id\");"
+  ] },
+  { id: "0013_listed_by_choice", statements: [
+    "-- Until 0010 everybody was put on the neighbours' list without being asked. Whoever was added before then is taken off it, and can say yes with one tap.\nUPDATE \"residents\" SET \"in_directory\" = false WHERE \"created_at\" < (SELECT \"applied_at\" FROM \"_migrations\" WHERE \"id\" = '0010_colorful_vanisher');"
+  ] },
 ]

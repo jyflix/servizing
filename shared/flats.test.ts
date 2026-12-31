@@ -18,6 +18,13 @@ describe('the flat somebody means', () => {
     expect(labels('A1-101')).toEqual(['A1-101'])
     for (const nothing of ['', ' ', 'flat', 'Tower A', 'B-905', '4', 'Z 904']) expect(labels(nothing)).toEqual([])
   })
+  it('asks where digits alone could be two flats, and takes none for the other', () => {
+    const read = (towers: string[], written: string) => flatFinder(towers.flatMap((t) => ['204', '1204'].map((n) => ({ label: `${t}-${n}` }))))(written).map((f) => f.label)
+    for (const written of ['1204', 'Flat no. 1204', '#1204']) expect(read(['T1', 'T2'], written)).toEqual(['T1-1204', 'T2-1204', 'T1-204'])
+    expect(read(['1', '2'], 'Flat no. 1204')).toEqual(['1-1204', '2-1204', '1-204'])
+    expect([read(['T1', 'T2'], '1-204'), read(['T1', 'T2'], '1/1204'), read(['A', 'B'], '1-204')]).toEqual([['T1-204'], ['T1-1204'], []])
+    expect([read(['Block A', 'Block B'], 'A-204'), read(['Block A', 'Block B'], '1204 b')]).toEqual([['Block A-204'], ['Block B-1204']])
+  })
   it('says which it could be', () => {
     expect(orList(['A-301'])).toBe('A-301')
     expect(orList(['A-301', 'B-301'])).toBe('A-301 or B-301')

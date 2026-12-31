@@ -12,19 +12,31 @@ const TURNED = /^(\d+)([A-Z]{1,3}\d?)$/
  */
 export function flatFinder<F extends { label: string }>(flats: readonly F[]): (written: string) => F[] {
   const exact = new Map(flats.map((u) => [u.label.toUpperCase(), u]))
-  const loose = new Map<string, F[]>()
-  for (const u of flats) loose.set(plainLabel(u.label), [...(loose.get(plainLabel(u.label)) ?? []), u])
+  const by = (...keys: ((label: string) => string)[]) => {
+    const map = new Map<string, F[]>()
+    for (const u of flats) for (const key of new Set(keys.map((k) => k(u.label)))) map.set(key, [...(map.get(key) ?? []), u])
+    return map
+  }
+  const loose = by(plainLabel, (label) => plainLabel(label.replace(AROUND, ' ')))
+  /** T1-204 by its own number, 204, and by all the digits it ends in, 1204. */
+  const numbers = by((label) => plainLabel(label.slice(label.lastIndexOf('-') + 1)))
+  const endings = by((label) => /\d*$/.exec(plainLabel(label))![0])
   return (written) => {
     const same = exact.get(written.trim().toUpperCase())
     if (same) return [same]
-    const asWritten = loose.get(plainLabel(written))
-    if (asWritten) return asWritten
-    const bare = plainLabel(written.replace(AROUND, ' '))
+    const words = written.replace(AROUND, ' ')
+    const bare = plainLabel(words)
     if (!bare) return []
-    const turned = bare.replace(TURNED, '$2$1')
-    const close = loose.get(bare) ?? loose.get(turned)
-    if (close) return close
-    return /^\d+$/.test(bare) ? flats.filter((u) => new RegExp(`(?:^|\\D)${bare}$`).test(plainLabel(u.label))) : []
+    if (/\D/.test(bare)) return loose.get(plainLabel(written)) ?? loose.get(bare) ?? loose.get(bare.replace(TURNED, '$2$1')) ?? []
+    // Nothing but digits. `1204` alone may be the 1204 of any tower, or T1-204 run together: where there are both, only they can say.
+    const digits = words.match(/\d+/g)!
+    const number = digits.at(-1)!
+    const own = numbers.get(number) ?? []
+    const run = endings.get(bare) ?? []
+    if (digits.length === 1) return [...new Set([...own, ...run])]
+    // `1-204` is 204 in a tower that ends in 1. `1-1204` is so too where that tower has no 1204: some write the tower into the number as well.
+    const there = own.filter((u) => run.includes(u))
+    return there.length || !number.startsWith(digits.slice(0, -1).join('')) ? there : (endings.get(number) ?? [])
   }
 }
 

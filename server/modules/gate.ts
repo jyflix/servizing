@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, 
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
-import { inHindi, say } from '@shared/say'
+import { inEnglish, inHindi, say } from '@shared/say'
 import { DAY, istDay, MINUTE, startOfDay } from '@shared/time'
 import { nextVisitStatus, PASS_KINDS, VISIT_KINDS, type VisitAction, type VisitKind, type VisitStatus } from '@shared/visits'
 import { audit } from '../core/audit'
@@ -41,8 +41,13 @@ export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
 const NAMELESS: Record<VisitKind, string> = { guest: say('Guest', 'मेहमान'), delivery: say('Delivery', 'डिलीवरी'), cab: say('Cab driver', 'कैब ड्राइवर'), service: say('Service person', 'सर्विस वाले'), child_exit: '' }
 /** What is left of a name once it has been forgotten, see gate.jobs.ts. */
 say('Visitor', 'विज़िटर')
+/** Whoever collects a parcel with its code. Nobody is asked for a name then. */
+say('Household', 'घर के सदस्य')
 /** For whoever reads it. On record, and in the alerts that go to others, it stays as it was written. */
-const named = <T extends { name: string }>(ctx: InSociety, v: T): T => ({ ...v, name: ctx.t(v.name, inHindi(v.name) ?? v.name) })
+const toRead = (ctx: InSociety, text: string): string => ctx.t(text, inHindi(text) ?? text)
+const named = <T extends { name: string }>(ctx: InSociety, v: T): T => ({ ...v, name: toRead(ctx, v.name) })
+/** What a page in Hindi was filled with comes back in Hindi. */
+const toKeep = (text: string): string => inEnglish(text) ?? text
 
 /** That a visit was not theirs is what a flat tells the supervisor. It may be about the very guard who reads this. */
 const asToldTo = <T extends VisitRow>(ctx: InSociety, v: T): T => (ctx.me.role === 'guard' ? { ...v, flaggedAt: null, flagNote: '' } : v)
@@ -189,7 +194,7 @@ export const gateRouter = router({
         const allowed = v.kind === 'delivery' ? limits.delivery : v.kind === 'cab' ? limits.cab : v.kind === 'service' ? limits.service : 0
         return { ...atTheGate(ctx, v), overstay: Boolean(allowed && v.enteredAt && now.getTime() - v.enteredAt.getTime() > allowed * MINUTE) }
       }),
-      expected,
+      expected: expected.map((p) => named(ctx, p)),
       parcelsHeld: held?.n ?? 0,
       ringSeconds: society.settings.gate.ringSeconds,
     }
@@ -300,7 +305,7 @@ export const gateRouter = router({
     if (pass) {
       const problem =
         pass.status === 'cancelled' ? t('The resident cancelled this pass.', 'निवासी ने यह पास रद्द कर दिया है।') : pass.uses >= pass.maxUses ? t('This pass has already been used.', 'यह पास इस्तेमाल हो चुका है।') : pass.validTo < now ? t('This pass has expired.', 'इस पास का समय निकल गया है।') : pass.validFrom.getTime() - 30 * MINUTE > now.getTime() ? t('This pass is for later.', 'यह पास बाद के लिए है।') : null
-      return { type: 'pass' as const, pass: { ...pass, phone: pass.phone && !ctx.me.can('people.manage') ? f.maskPhone(pass.phone) : pass.phone }, problem }
+      return { type: 'pass' as const, pass: { ...named(ctx, pass), phone: pass.phone && !ctx.me.can('people.manage') ? f.maskPhone(pass.phone) : pass.phone }, problem }
     }
     const [helper] = await db.select().from(helpers).where(and(eq(helpers.societyId, society.id), eq(helpers.code, input.code)))
     if (helper) return { type: 'helper' as const, helper: { id: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn }, problem: helper.status === 'blocked' ? t(`Not allowed in: ${helper.blockedReason || 'blocked by the office'}`, `अंदर आने की अनुमति नहीं: ${helper.blockedReason || 'ऑफिस ने रोका है'}`) : null }
@@ -388,9 +393,11 @@ export const gateRouter = router({
   /** "This was not mine." Goes to the supervisor. */
   flag: allow('gate.approve').input(z.object({ visitId: f.id, note: f.line(200).default('') })).mutation(async ({ ctx, input }) => {
     const v = await myVisit(ctx, input.visitId)
-    await ctx.db.update(visits).set({ flaggedAt: ctx.platform.now(), flagNote: input.note }).where(eq(visits.id, v.id))
+    // Two at home may report it at the same time. Neither takes away what the other has written.
+    const note = sql`concat_ws(' / ', nullif(${visits.flagNote}, ''), nullif(${input.note}::text, ''))`
+    await ctx.db.update(visits).set({ flaggedAt: v.flaggedAt ?? ctx.platform.now(), flagNote: note }).where(eq(visits.id, v.id))
     await audit(ctx.db, ctx.me, 'gate.flag', 'visit', v.id, `${v.unit} says the visit by ${v.name} was not theirs${input.note ? `: ${input.note}` : ''}`)
-    touch(ctx, ctx.society.orgId, ctx.society.id, ['gate', 'society'], { roles: ['supervisor', 'admin'] })
+    touch(ctx, ctx.society.orgId, ctx.society.id, ['gate', 'society'], { unitIds: [v.unitId], livingThere: true, roles: ['supervisor', 'admin'] })
     return { ok: true }
   }),
 
@@ -405,7 +412,7 @@ export const gateRouter = router({
       .where(and(sinceIMovedIn(ctx, passes.unitId, passes.createdAt), gte(passes.validTo, new Date(now.getTime() - 14 * DAY))))
       .orderBy(desc(passes.createdAt))
       .limit(60)
-    return list.map((p) => ({ ...p, live: p.status === 'active' && p.validTo > now && p.uses < p.maxUses }))
+    return list.map((p) => ({ ...named(ctx, p), live: p.status === 'active' && p.validTo > now && p.uses < p.maxUses }))
   }),
   createPass: allow('gate.approve')
     .input(
@@ -421,7 +428,8 @@ export const gateRouter = router({
       if (input.validTo <= input.validFrom) throw refuse('The end must be after the start.', 'खत्म होने का समय शुरू होने के बाद का चुनें।')
       if (input.validTo <= now) throw refuse('That time has already passed.', 'वह समय निकल चुका है।')
       if (input.validTo.getTime() - input.validFrom.getTime() > 92 * DAY) throw refuse('A pass can last three months at most.', 'पास तीन महीने तक का ही बन सकता है।')
-      const name = input.name || input.company
+      // As at the gate, whoever brings or mends something needs no name. A guest does.
+      const name = input.name || input.company || (input.kind === 'guest' || input.kind === 'party' ? '' : NAMELESS[input.kind])
       if (!name) throw refuse('Enter who is coming.', 'लिखें कि कौन आ रहा है।')
       const code = await freshGateCode(db, society.id, now)
       const id = newId('pas')
@@ -455,7 +463,7 @@ export const gateRouter = router({
   parcels: member.input(z.object({ status: z.enum(['held', 'all']).default('held') })).query(async ({ ctx, input }) => {
     const staff = ctx.me.can('gate.log')
     if (!staff && !ctx.me.lives.length) return []
-    return ctx.db
+    const list = await ctx.db
       .select({
         id: parcels.id, courier: parcels.courier, pieces: parcels.pieces, note: parcels.note, photoId: parcels.photoId, status: parcels.status, unit: units.label, unitId: units.id, receivedAt: parcels.receivedAt, collectedAt: parcels.collectedAt, collectedBy: parcels.collectedBy, receivedBy: users.name,
         // The code proves the collector is from the flat, so the gate never sees it.
@@ -467,6 +475,7 @@ export const gateRouter = router({
       .where(and(eq(parcels.societyId, ctx.society.id), staff ? undefined : sinceIMovedIn(ctx, parcels.unitId, parcels.receivedAt), input.status === 'held' ? eq(parcels.status, 'held') : undefined))
       .orderBy(desc(parcels.receivedAt))
       .limit(120)
+    return list.map((p) => ({ ...p, courier: toRead(ctx, p.courier), collectedBy: toRead(ctx, p.collectedBy) }))
   }),
   keepParcel: allow('gate.operate')
     .input(z.object({ unitId: f.id, courier: f.need('the courier', 'कूरियर का नाम लिखें।', 40), pieces: z.number().int().min(1).max(50).default(1), note: f.line(120).default(''), photoId: f.id.optional() }))
@@ -476,8 +485,9 @@ export const gateRouter = router({
       if (!unit) throw notFound('flat')
       const id = newId('par')
       const code = numericCode(4)
-      await db.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier: input.courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id], livingThere: true }, kind: 'parcel_in', params: { courier: input.courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
+      const courier = toKeep(input.courier)
+      await db.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id], livingThere: true }, kind: 'parcel_in', params: { courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
       touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [unit.id], livingThere: true, roles: ['guard', 'admin', 'helpdesk'] })
       return { id }
     }),
@@ -491,7 +501,7 @@ export const gateRouter = router({
       limit(`parcel-code:${p.parcel.id}`, CODE_TRIES, DAY / 1000, 'Too many wrong codes. Hand it over without the code and write down who took it.', 'कई बार गलत कोड डाला गया। पार्सल बिना कोड के दें और लिख लें कि किसने लिया।')
       if (p.parcel.code !== input.code) throw refuse('That code is not right. Ask them to open the parcel in their app.', 'कोड सही नहीं है। उनसे ऐप में यह पार्सल खोलने को कहें।')
     }
-    const [done] = await db.update(parcels).set({ status: 'collected', collectedAt: platform.now(), collectedBy: input.collectedBy }).where(and(eq(parcels.id, p.parcel.id), eq(parcels.status, 'held'))).returning({ id: parcels.id })
+    const [done] = await db.update(parcels).set({ status: 'collected', collectedAt: platform.now(), collectedBy: toKeep(input.collectedBy) }).where(and(eq(parcels.id, p.parcel.id), eq(parcels.status, 'held'))).returning({ id: parcels.id })
     if (!done) throw conflict('This parcel has already been handed over.', 'यह पार्सल पहले ही दिया जा चुका है।')
     if (input.withoutCode) await audit(db, me, 'parcel.no_code', 'parcel', p.parcel.id, `${me.name} gave ${p.unit}'s ${p.parcel.courier} parcel to ${input.collectedBy} without the code`)
     touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [p.parcel.unitId], livingThere: true, roles: ['guard', 'admin', 'helpdesk'] })

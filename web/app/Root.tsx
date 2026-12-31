@@ -14,12 +14,15 @@ import { Button } from '@/ui/Button'
 import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
+import { page } from './page'
 import { PageChanges } from './PageChanges'
 import { ThisPhone } from './push'
 import { OPEN, rememberHome } from './roles'
 import { Splash } from './Shell'
 import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
+
+const SosPage = page(() => import('@/features/care/SosPage'), 'SosPage')
 
 export function Root() {
   useEffect(() => {
@@ -87,7 +90,17 @@ function Gatekeeper() {
   const m = me.data
   const lang = door.tapped ? door.lang : m.user.lang
   if (!m.active || !m.user.name) return <LangProvider lang={lang}><FindFlat name={m.user.name} phone={m.user.phone} /></LangProvider>
-  if (m.waiting) return <LangProvider lang={lang}><LiveProvider who={m.active.id}><Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /></LiveProvider></LangProvider>
+  // Until the office agrees they may call for help and see to their own account, and nothing else.
+  if (m.waiting)
+    return (
+      <MeProvider me={m}>
+        <LangProvider lang={lang}>
+          <LiveProvider who={m.active.id}>
+            {/^\/(resident\/)?sos$/.test(pathname) ? <SosPage back="/" /> : <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} />}
+          </LiveProvider>
+        </LangProvider>
+      </MeProvider>
+    )
 
   const home = roleInfo[m.active.role].home
   if (pathname === '/') return <Navigate to={home} replace />

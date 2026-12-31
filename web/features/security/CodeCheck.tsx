@@ -41,7 +41,7 @@ function Digits({ permit: p, onRight, onClose }: { permit: Permit; onRight: (p: 
     if (f.type === 'pass') return t(`This is a visitor pass for ${f.pass.unit}`, `यह ${f.pass.unit} के मेहमान का पास है`)
     if (f.type === 'helper') return t(`This is the card of ${f.helper.name}`, `यह ${f.helper.name} का कार्ड है`)
     if (f.permit.id !== p.id) return t(`This code is for ${f.permit.unit}, not ${p.unit}`, `यह कोड ${f.permit.unit} का है, ${p.unit} का नहीं`)
-    return f.problem && t(f.problem, 'यह परमिट आज के लिए नहीं है।')
+    return f.problem
   }
   const look = async (digits: string) => {
     const found = await check.run({ code: digits })
