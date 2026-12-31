@@ -6,6 +6,7 @@ import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
 import { arrowKeys, tabStop } from '@/lib/keys'
 import { spring } from '@/motion/tokens'
+import { asTyped, paiseIn, rupeesIn } from './amount'
 
 const FieldContext = createContext<{ id: string; describedBy?: string; bad?: boolean } | null>(null)
 
@@ -76,15 +77,29 @@ export function PhoneInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 't
     </span>
   )
 }
-/** Whole rupees in, paise out. */
-export function MoneyInput({ value, onChange, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: number | null; onChange: (paise: number | null) => void }) {
+/** Rupees as they are typed, paise out. What stands in the field is what was typed: a point with nothing behind it yet has to stay, or `1250.50` would turn into 125050. */
+export function MoneyInput({ value, onChange, onBlur, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: number | null; onChange: (paise: number | null) => void }) {
+  const [text, setText] = useState(rupeesIn(value))
+  // Somebody has tapped a suggested sum, or the form has been cleared.
+  if (paiseIn(text) !== value) setText(rupeesIn(value))
   return (
     <span className="relative block">
       <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] text-lg font-[700] text-ink-3">₹</span>
-      <Input inputMode="decimal" {...rest} value={value === null ? '' : String(value / 100)} onChange={(e) => {
-        const clean = e.target.value.replace(/[^\d.]/g, '')
-        onChange(clean === '' ? null : Math.round(Number(clean) * 100))
-      }} className="pl-9 text-lg font-[700] t-num" />
+      <Input
+        inputMode="decimal"
+        {...rest}
+        value={text}
+        onChange={(e) => {
+          const typed = asTyped(e.target.value)
+          setText(typed)
+          onChange(paiseIn(typed))
+        }}
+        onBlur={(e) => {
+          setText(rupeesIn(value))
+          onBlur?.(e)
+        }}
+        className="pl-9 text-lg font-[700] t-num"
+      />
     </span>
   )
 }
