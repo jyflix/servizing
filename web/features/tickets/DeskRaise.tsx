@@ -105,7 +105,7 @@ export function DeskRaise() {
             )}
           </motion.div>}
         </div>
-        <aside className={cx('space-y-4', wide && 'sticky top-[4.5rem]')}>
+        <aside className={cx('space-y-4', wide && 'sticky top-[calc(4.5rem+var(--strip,0px))]')}>
           {wide && <DraftSlip spot={caller} problem={problem} promise={promise} />}
           <AnimatePresence initial={false}>
             {promise && problem && (

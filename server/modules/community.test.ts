@@ -336,6 +336,15 @@ describe('polls', () => {
     await vote(meera, id, 'o1')
     expect(await see(arun, id)).toMatchObject({ flatsVoted: 1, flatsOccupied: 4, turnoutPct: 25, myFlats: [{ unit: 'A-102', optionId: null }] })
   })
+  it('says everyone has voted only when everyone has', async () => {
+    const id = await ask()
+    const more = Array.from({ length: 294 }, (_, i) => ({ id: newId('unt'), societyId: soc.id, towerId: soc.towerId, floor: 4 + i, place: 1, number: `${4 + i}01`, label: `A-${4 + i}01`, occupancy: 'owner' as const }))
+    await w.db.insert(units).values(more)
+    const flats = [...soc.units, ...more]
+    await w.db.insert(pollVotes).values(flats.slice(1).map((u, i) => ({ pollId: id, unitId: u.id, userId: arun.userId, optionId: i ? 'o1' : 'o2', createdAt: w.clock })))
+    // 299 of 300 flats, and one of them against.
+    expect(await see(admin, id)).toMatchObject({ flatsVoted: 299, turnoutPct: 99, options: [{ pct: 99 }, { pct: 1 }] })
+  })
   it('gives a person with two flats a vote for each', async () => {
     const ravi = await w.person('resident', soc.id, { name: 'Ravi', unitIds: [soc.units[2]!.id, soc.units[3]!.id] })
     const id = await ask()

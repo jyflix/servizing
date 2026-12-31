@@ -145,7 +145,7 @@ export function Counter() {
   return (
     <Page title={t('House help', 'सहायक')} className="min-[900px]:max-w-6xl" actions={<><Button size="s" tone="slab" icon={Plus} className="min-h-11" onClick={() => setAdding(true)}>{t('New', 'नया')}</Button><TopActions /></>}>
       <div className={cx(wide ? 'grid grid-cols-[minmax(0,26rem)_minmax(0,1fr)] items-start gap-6' : 'space-y-5')}>
-        <div className={wide ? 'sticky top-20' : undefined}>
+        <div className={wide ? 'sticky top-[calc(5rem+var(--strip,0px))]' : undefined}>
           <AnimatePresence mode="wait" initial={false}>
             {person && !blocked ? (
               <motion.div key={person.id} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>

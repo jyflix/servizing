@@ -344,6 +344,7 @@ describe('admins', () => {
     expect(await message(open.auth.acceptInvite({ token: first.token! }))).toContain('already been used')
     expect((await open.auth.acceptInvite({ token: second.token! })).token).toBeTruthy()
     expect((await hq.api.org.admins())[0]!.admins).toHaveLength(1)
+    expect((await hq.api.org.audit({ societyId: soc.id })).items.map((i) => i.summary).slice(0, 2)).toEqual([expect.stringContaining('made a new joining link for Nikhil Rao, the admin of'), expect.stringContaining('made Nikhil Rao the admin of')])
   })
 
   it('never makes a link that would open somebody’s account with another builder, or head office’s own', async () => {

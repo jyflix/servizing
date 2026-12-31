@@ -116,7 +116,7 @@ function Pane({ paper: d, onGone }: { paper: Paper; onGone: () => void }) {
   const { t } = useWords()
   const { file, failed, retry } = useFile(d.fileId)
   return (
-    <section className="sticky top-20 space-y-4" aria-label={d.title}>
+    <section className="sticky top-[calc(5rem+var(--strip,0px))] space-y-4" aria-label={d.title}>
       <header>
         <h2 className="t-title [overflow-wrap:anywhere]">{d.title}</h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">

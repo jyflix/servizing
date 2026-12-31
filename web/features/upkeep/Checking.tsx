@@ -14,8 +14,8 @@ import { lampOf, nameOf, useUpkeepWords, whereOf, type Order } from './words'
 import { Wrong } from './Wrong'
 
 const END = 'end'
-/** The gauge and the keys share what the screen has left, so that the button under them never needs scrolling, on any phone. */
-const sizes = { '--key': 'clamp(2.75rem, 6.9dvh, 4rem)', '--dial': 'clamp(6.5rem, calc(72.4dvh - 26rem), 13.4rem)' } as CSSProperties
+/** The keys follow the height of the screen, and the picture or the dial takes what is left, so that nothing under them needs scrolling. */
+const sizes = { '--key': 'clamp(2.75rem, 7.4dvh, 4rem)' } as CSSProperties
 
 /** One question at a time, for somebody standing in front of the machine with one hand free. */
 export function Checking({ order: w }: { order: Order }) {
@@ -72,7 +72,7 @@ export function Checking({ order: w }: { order: Order }) {
     <div className="flex min-h-full flex-1 flex-col" style={sizes}>
       <Strip checks={w.checks} given={given} at={step.at} onOpen={(id) => go(id, true)} />
       {/* The machine stays in view while one yes-or-no question follows another. A reading needs its room for the gauge. */}
-      {check?.kind === 'tick' && !explaining && <Room kind={w.kind} height="clamp(7.5rem, 27dvh, 15rem)" className="mx-auto mt-2 w-full max-w-lg shrink-0 rounded-card" lamp={{ tone: lampOf(w.assetStatus) }} code={machine?.code} />}
+      {check?.kind === 'tick' && !explaining && <Room kind={w.kind} height={0} className="mx-auto mt-2 max-h-[min(27dvh,15rem)] min-h-[4.75rem] w-full max-w-lg grow-[3] basis-0 rounded-card" lamp={{ tone: lampOf(w.assetStatus) }} code={machine?.code} />}
       <AnimatePresence mode="wait" initial={false} custom={step.back}>
         <motion.div
           key={`${step.turn}${explaining ? 'why' : ''}`}

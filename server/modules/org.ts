@@ -4,7 +4,7 @@ import { HANDOVER_STAGES, TREES, type TreeId } from '@shared/catalog'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import type { Area } from '@shared/live'
-import { plural, rupeesShort } from '@shared/money'
+import { plural, rupeesShort, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
 import { defaultSettings, type SocietySettings } from '@shared/settings'
 import { lateInterestCap, STATES } from '@shared/states'
@@ -15,7 +15,7 @@ import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, forbid, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { settleLate } from './billing.books'
-import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, share, tally } from './society'
+import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, tally } from './society'
 
 const { societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
 
@@ -192,6 +192,8 @@ async function seatAdmin(db: Db, me: Me, society: { id: string; name: string }, 
   const [user] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.phone, person.phone))
   const name = user!.name || person.name
   if (!user!.name) await db.update(users).set({ name }).where(eq(users.id, user!.id))
+  const seats = and(eq(memberships.userId, user!.id), eq(memberships.societyId, society.id), eq(memberships.role, 'admin'), eq(memberships.status, 'active'))
+  const [already] = await db.select({ id: memberships.id }).from(memberships).where(seats)
   const [seat] = await db
     .insert(memberships)
     .values({ id: newId('mem'), userId: user!.id, orgId: me.orgId, societyId: society.id, role: 'admin', title: 'Society admin', createdAt: now })
@@ -207,7 +209,7 @@ async function seatAdmin(db: Db, me: Me, society: { id: string; name: string }, 
   const token = elsewhere ? null : secretToken()
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY)
   if (token) await db.insert(invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: user!.id, membershipId: seat!.id, createdBy: me.userId, expiresAt, createdAt: now })
-  await audit(db, { ...me, societyId: society.id }, 'admin.invite', 'membership', seat!.id, `${me.name} made ${name} the admin of ${society.name}`)
+  await audit(db, { ...me, societyId: society.id }, 'admin.invite', 'membership', seat!.id, already ? `${me.name} ${token ? 'made a new joining link for' : 'wrote again to'} ${name}, the admin of ${society.name}` : `${me.name} made ${name} the admin of ${society.name}`)
   return { userId: user!.id, name, phone: person.phone, token, expiresAt: token ? expiresAt : null }
 }
 

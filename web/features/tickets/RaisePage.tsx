@@ -114,7 +114,7 @@ function Raise() {
           </motion.div>
         </AnimatePresence>
         {wide && (
-          <aside className="sticky top-[4.5rem]">
+          <aside className="sticky top-[calc(4.5rem+var(--strip,0px))]">
             <DraftSlip spot={spot} problem={problem} promise={promise} />
           </aside>
         )}

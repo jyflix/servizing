@@ -44,7 +44,7 @@ export function AmenitySetup() {
       <Await query={places} skeleton={<SkeletonRows rows={6} />} empty={making ? undefined : <Empty icon={SlidersHorizontal} title="No places yet" action={add || undefined}>Start with the one people ask about most. You can change its hours, price and rules at any time.</Empty>}>
         {() => (
           <div className={wide ? 'grid grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)] items-start gap-8' : undefined}>
-            <ul className={cx('ruled card', wide ? 'sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto' : 'overflow-clip')}>
+            <ul className={cx('ruled card', wide ? 'sticky top-[calc(5rem+var(--strip,0px))] max-h-[calc(100dvh-6rem)] overflow-y-auto' : 'overflow-clip')}>
               {list.map((a) => (
                 <li key={a.id}>
                   <button type="button" aria-pressed={place?.id === a.id && !making} onClick={() => open(a.id)} className={cx('flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors duration-100', wide && place?.id === a.id && !making ? 'bg-enamel-soft' : 'hover:bg-slab/50 active:bg-slab')}>

@@ -20,7 +20,7 @@ import { Chips, Field, Input, SearchInput, Select, Switch } from '@/ui/Form'
 import { Status } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
-import { Table, type Column } from '@/ui/Table'
+import { Table, type Column, type Order } from '@/ui/Table'
 import { CategoryIcon, priorityWords, statusWords } from './face'
 import { LANES } from './board'
 import { placeHi } from './places'
@@ -81,9 +81,11 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
   useEffect(() => {
     if (settled !== f.get('q')) f.set({ q: settled })
   }, [settled]) // eslint-disable-line react/exhaustive-deps
+  const [order, setOrder] = useState<Order>({ key: 'raised', dir: -1 })
+  const input = { ...f.input, sort: order.key as In['tickets']['list']['sort'], down: order.dir < 0 }
   const q = useInfiniteQuery({
-    queryKey: [['tickets', 'list'], { input: f.input, type: 'pages' }],
-    queryFn: ({ pageParam }) => client.tickets.list.query({ ...f.input, page: pageParam }),
+    queryKey: [['tickets', 'list'], { input, type: 'pages' }],
+    queryFn: ({ pageParam }) => client.tickets.list.query({ ...input, page: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.more ? all.length : undefined),
     placeholderData: keepPreviousData,
@@ -109,7 +111,7 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
               <p className="mr-1 text-ink-2 t-label" aria-live="polite">{rows.length < total ? t(`Showing ${rows.length} of ${plural(total, 'complaint')}`, `${total} में से ${rows.length} शिकायतें`) : t(plural(total, 'complaint'), `${total} शिकायतें`)}</p>
               <Narrowed filters={f} rows={rows} />
             </div>
-            <Table rows={rows} columns={columns} rowKey={(x) => x.id} selected={open} onRow={onOpen} limit={400} empty={<div className="card"><Empty icon={MagnifyingGlass} title={t('Nothing matches', 'कुछ नहीं मिला')} action={<Button tone="slab" icon={X} onClick={() => { setText(''); f.clear() }}>{t('Clear the filters', 'फ़िल्टर हटाएं')}</Button>}>{t('Try fewer words, or another status.', 'कम शब्द या दूसरी स्थिति चुनें।')}</Empty></div>} />
+            <Table rows={rows} columns={columns} order={order} onOrder={setOrder} rowKey={(x) => x.id} selected={open} onRow={onOpen} limit={400} empty={<div className="card"><Empty icon={MagnifyingGlass} title={t('Nothing matches', 'कुछ नहीं मिला')} action={<Button tone="slab" icon={X} onClick={() => { setText(''); f.clear() }}>{t('Clear the filters', 'फ़िल्टर हटाएं')}</Button>}>{t('Try fewer words, or another status.', 'कम शब्द या दूसरी स्थिति चुनें।')}</Empty></div>} />
             {q.hasNextPage && <Button tone="slab" full className="mt-3" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t(`Show more of ${total}`, `${total} में से और दिखाएं`)}</Button>}
           </div>
         )}

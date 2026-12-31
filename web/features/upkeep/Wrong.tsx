@@ -4,6 +4,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
+import { ActionBar } from '@/ui/Page'
 import type { Given, Shot } from './answers'
 import { PilotLamp } from './fittings'
 import { WRONG_NUMBER, WRONG_TICK } from './hindi'
@@ -30,7 +31,7 @@ export function Wrong({ check, given, shot, onShot, onDone, onBack }: { check: C
           {check.kind === 'number' && <p className="mt-0.5 font-[600] text-stop-text">{t(`It should be ${range(check)}`, `होना चाहिए ${range(check)}`)}</p>}
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-4 py-5">
+      <div className="flex flex-1 flex-col gap-4 pb-2 pt-5">
         <p className="t-heading">{t('What is wrong? One tap is enough.', 'क्या गड़बड़ है? एक दबाना काफ़ी है।')}</p>
         <div className="grid grid-cols-2 gap-2.5" role="group" aria-label={t('What is wrong', 'क्या गड़बड़ है')}>
           {words.map(([en, hi]) => (
@@ -42,8 +43,10 @@ export function Wrong({ check, given, shot, onShot, onDone, onBack }: { check: C
         <Input value={tapped ? '' : note} onChange={(e) => setNote(e.target.value)} maxLength={180} lang={lang} autoComplete="off" placeholder={t('Or say it in your words', 'या अपने शब्दों में लिखें')} aria-label={t('What is wrong', 'क्या गड़बड़ है')} />
         <Snap shot={shot} onChange={(s) => { setShown(Boolean(s)); onShot(s) }} prompt={t('Take a photo of it', 'इसकी फ़ोटो लें')} />
       </div>
-      <Button tone="bay" size="xl" full after={ArrowRight} disabled={!ready} onClick={() => onDone({ ...given, note: note.trim(), shown: shown && Boolean(shot) })}>{ready ? t('Next', 'आगे') : t('Tap what is wrong', 'गड़बड़ चुनें')}</Button>
-      <Button tone="ghost" full className="mt-1" onClick={onBack}>{check.kind === 'number' ? t('Type it again', 'दोबारा लिखें') : t('No, it is OK', 'नहीं, ठीक है')}</Button>
+      <Button tone="ghost" full onClick={onBack}>{check.kind === 'number' ? t('Type it again', 'दोबारा लिखें') : t('No, it is OK', 'नहीं, ठीक है')}</Button>
+      <ActionBar className="!pt-3">
+        <Button tone="bay" size="xl" full after={ArrowRight} disabled={!ready} onClick={() => onDone({ ...given, note: note.trim(), shown: shown && Boolean(shot) })}>{ready ? t('Next', 'आगे') : t('Tap what is wrong', 'गड़बड़ चुनें')}</Button>
+      </ActionBar>
     </>
   )
 }

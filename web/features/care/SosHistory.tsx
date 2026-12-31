@@ -88,7 +88,7 @@ function Speed({ sums }: { sums: History }) {
     [t('Drills', 'अभ्यास'), drills.total ? `${drills.total}${drills.medianSeconds === null ? '' : t(`, answered in ${wait(drills.medianSeconds)}`, `, ${wait(drills.medianSeconds)} में जवाब`)}` : t('None yet', 'अभी नहीं')],
   ]
   return (
-    <section className="min-[1100px]:sticky min-[1100px]:top-20" aria-label={t('How fast help came', 'मदद कितनी जल्दी आई')}>
+    <section className="min-[1100px]:sticky min-[1100px]:top-[calc(5rem+var(--strip,0px))]" aria-label={t('How fast help came', 'मदद कितनी जल्दी आई')}>
       {m === null ? (
         <p className="t-title">{t('No real alert has been answered yet', 'अभी किसी असली अलर्ट का जवाब नहीं')}</p>
       ) : (

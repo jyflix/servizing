@@ -30,9 +30,11 @@ export const endsAt = (s: Shift): string => clockWord(SHIFTS[s].to)
 export const hoursShort = (s: Shift, lang: 'en' | 'hi'): string => `${clockWord(SHIFTS[s].from)} ${lang === 'hi' ? 'से' : 'to'} ${clockWord(SHIFTS[s].to)}`
 
 const LETTERS = { en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], hi: ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श'] }
+/** A date stays on one line: `6` at the end of one and `January` at the start of the next is hard to read. */
+const whole = (date: string) => date.replace(/ /g, '\u00a0')
 const dayWord = (day: string, lang: 'en' | 'hi') => {
   const s = fmtDate(day, { weekday: true, year: false })
-  return lang === 'hi' ? dateHi(s) : s
+  return whole(lang === 'hi' ? dateHi(s) : s)
 }
 
 /** Words for days and shifts in the reader's language. */
@@ -46,7 +48,7 @@ export function useDays() {
     /** `M`, over a narrow column. */
     letter: (day: string) => LETTERS[lang][istWeekday(startOfDay(day))],
     /** `4 Jan 2026` and the like, from `shared/time`, in the reader's language. */
-    dated: (text: string) => t(text, dateHi(text)),
+    dated: (text: string) => whole(t(text, dateHi(text))),
     /** `Mon, 4 Jan to Wed, 6 Jan` */
     span: (from: string, to: string) => (from === to ? dayWord(from, lang) : t(`${dayWord(from, lang)} to ${dayWord(to, lang)}`, `${dayWord(from, lang)} से ${dayWord(to, lang)}`)),
     shift: (s: RosterShift) => pick(shiftFace[s]),

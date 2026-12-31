@@ -8,8 +8,8 @@ import type { Tone } from '@/ui/Lamp'
 
 export type Say = (en: string, hi: string) => string
 export const first = (name: string): string => name.split(' ')[0] ?? name
-/** A date from `fmtDate`, in the reader's language. */
-export const dated = (text: string, t: Say): string => t(text, dateHi(text))
+/** A date from `fmtDate` in the reader's language, kept on one line. */
+export const dated = (text: string, t: Say): string => t(text, dateHi(text)).replace(/ /g, '\u00a0')
 
 /** `12:07`, or `1:12:07` after an hour. */
 export const clock = (ms: number): string => {

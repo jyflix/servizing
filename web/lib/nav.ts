@@ -38,7 +38,12 @@ export function useBack(fallback: string) {
 export function useMorph(to: string): CSSProperties {
   return useViewTransitionState(to) ? { viewTransitionName: 'morph' } : NONE
 }
+/** The same for a row. It crosses other rows on its way, so it brings its own paper: words over words cannot be read. */
+export function useMorphRow(to: string): CSSProperties {
+  return useViewTransitionState(to) ? ROW : NONE
+}
 const NONE: CSSProperties = {}
+const ROW: CSSProperties = { viewTransitionName: 'morph', background: 'var(--card)', borderRadius: '1rem' }
 export const useIsHere = (to: string): string => useHref(to)
 
 /**
@@ -47,15 +52,15 @@ export const useIsHere = (to: string): string => useHref(to)
  */
 export function useParam(name: string): [string | null, (value: string | null) => void] {
   const [params, setParams] = useSearchParams()
-  const set = (value: string | null) =>
-    setParams(
-      (now) => {
-        const next = new URLSearchParams(now)
-        if (value === null) next.delete(name)
-        else next.set(name, value)
-        return next
-      },
-      { replace: true, preventScrollReset: true },
-    )
+  const set = (value: string | null) => {
+    const next = new URLSearchParams(changing ?? params)
+    if (value === null) next.delete(name)
+    else next.set(name, value)
+    if (!changing) queueMicrotask(() => (changing = null))
+    changing = next
+    setParams(next, { replace: true, preventScrollReset: true })
+  }
   return [params.get(name), set]
 }
+/** What the address is about to be. Two changes in one tap would otherwise both start from the old one, and only the last would count. */
+let changing: URLSearchParams | null = null

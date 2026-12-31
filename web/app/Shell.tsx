@@ -108,7 +108,7 @@ function TabBar({ nav, tabs }: { nav: NavItem[]; tabs: number }) {
     <>
       {/* `layoutScroll`: the plate is measured in the bar and not on the page, which jumps to its top as the plate slides. */}
       <motion.nav layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card pb-[var(--safe-bottom)]">
-        <ul className="mx-auto flex h-[4.25rem] max-w-xl items-stretch px-1.5">
+        <ul className="isolate mx-auto flex h-[4.25rem] max-w-xl items-stretch px-1.5">
           {shown.map((i) => (
             <li key={i.to} className="min-w-0 flex-1">
               <Tab item={i} on={isOn(pathname, i)} />
@@ -168,8 +168,8 @@ function TabFace({ icon: I, label, on, badge }: { icon: Icon; label: string; on:
     <span className={cx('relative flex h-full flex-col items-center justify-center gap-1 transition-transform duration-100 active:scale-90', on ? 'text-enamel-text' : 'text-ink-3')}>
       <span className="relative grid h-8 w-[3.75rem] place-items-center">
         {on && <motion.span layoutId="tab-plate" transition={spring.lively} className="absolute inset-0 rounded-full bg-enamel-soft" />}
-        <I size={25} weight={on ? 'fill' : 'regular'} className="relative" aria-hidden />
-        {badge ? <Badge n={badge} className="absolute -top-1 right-1" /> : null}
+        <I size={25} weight={on ? 'fill' : 'regular'} className="relative z-[1]" aria-hidden />
+        {badge ? <Badge n={badge} className="absolute -top-1 right-1 z-[1]" /> : null}
       </span>
       <span className={cx('max-w-full truncate px-0.5 text-[0.75rem] leading-none', on ? 'font-[680]' : 'font-[540]')}>{label}</span>
     </span>
@@ -198,7 +198,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
         <SocietyLine className="mt-4" />
       </div>
       <motion.nav ref={list} layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
-        <ul className="space-y-0.5">
+        <ul className="isolate space-y-0.5">
           {nav.map((i) => {
             const on = isOn(pathname, i)
             const heading = i.group && i.group !== last ? i.group : null
@@ -208,9 +208,9 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
                 {heading && <p className="px-3 pb-1 pt-4 t-small text-ink-3">{heading}</p>}
                 <Link to={i.to} viewTransition onClick={() => goto('tab')} aria-current={on ? 'page' : undefined} className={cx('relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-[580] transition-colors duration-100', on ? 'text-enamel-text' : 'text-ink-2 hover:bg-slab/60 hover:text-ink')}>
                   {on && <motion.span layoutId="side-plate" transition={spring.lively} className="absolute inset-0 rounded-xl bg-enamel-soft" />}
-                  <i.icon size={21} weight={on ? 'fill' : 'regular'} className="relative shrink-0" aria-hidden />
-                  <span className="relative min-w-0 flex-1 truncate pt-[0.08em]">{t(i.label, i.labelHi ?? i.label)}</span>
-                  {i.badge ? <Badge n={i.badge} className="relative" /> : null}
+                  <i.icon size={21} weight={on ? 'fill' : 'regular'} className="relative z-[1] shrink-0" aria-hidden />
+                  <span className="relative z-[1] min-w-0 flex-1 truncate pt-[0.08em]">{t(i.label, i.labelHi ?? i.label)}</span>
+                  {i.badge ? <Badge n={i.badge} className="relative z-[1]" /> : null}
                 </Link>
               </li>
             )

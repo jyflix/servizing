@@ -182,7 +182,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
       {wide ? (
         <div className="grid grid-cols-[minmax(0,48rem)_auto] items-start justify-start gap-10 min-[1500px]:gap-20">
           <div>{form}<div className="mt-7">{send1}</div></div>
-          <div className="sticky top-20"><PhonePreview notice={notice} /></div>
+          <div className="sticky top-[calc(5rem+var(--strip,0px))]"><PhonePreview notice={notice} /></div>
         </div>
       ) : (
         <>{form}<div className="space-y-2 text-center">{send1}{clear}</div></>

@@ -11,26 +11,38 @@ export function page<M, K extends keyof M & string>(load: () => Promise<M>, name
   return lazy(async () => ({ default: (await load())[name] as ComponentType }))
 }
 
+let coming = 0
 /** Whether every page of this role is already here, so that going to one takes no time. */
-export const pagesReady = (): boolean => ahead.size === 0
+export const pagesReady = (): boolean => ahead.size === 0 && coming === 0
 
-/** One page at a time, so a slow line stays free for what the person is doing. Skipped when they have asked to save data. */
+/**
+ * A few pages at a time on a good line, one on a slow one, so that it stays free for what the person is doing. Skipped when they
+ * have asked to save data.
+ */
 export function fetchAhead(): () => void {
-  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
   if (connection?.saveData) return () => {}
   let on = true
+  const timers = new Set<number>()
   const idle = window.requestIdleCallback ?? ((next: () => void) => window.setTimeout(next, 200))
   const next = () => {
     const [load] = ahead
     if (!on || !load) return
     ahead.delete(load)
+    coming++
     void load()
-      .catch(() => ahead.add(load))
       .then(() => idle(next))
+      .catch(() => {
+        // The line is gone. Asking again at once would only keep the phone busy.
+        ahead.add(load)
+        timers.add(window.setTimeout(next, 8000))
+      })
+      .finally(() => coming--)
   }
-  const timer = window.setTimeout(next, 2500)
+  const lanes = (connection?.effectiveType ?? '4g') === '4g' ? 4 : 1
+  timers.add(window.setTimeout(() => Array.from({ length: lanes }, next), 2500))
   return () => {
     on = false
-    window.clearTimeout(timer)
+    timers.forEach((t) => window.clearTimeout(t))
   }
 }

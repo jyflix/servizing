@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byDay, perHour, sideIn, usualOf, worthAsking } from './readings'
+import { byDay, figure, perHour, sideIn, usualOf, worthAsking } from './readings'
 import type { Reading } from './words'
 
 const points = (...values: number[]) => values.map((value, i) => ({ day: `2026-12-${String(i + 1).padStart(2, '0')}`, value, note: '', by: null }))
@@ -31,6 +31,10 @@ describe('what is usual', () => {
     expect(usualOf(of('water_kl', 80, 82, 85))).toBeNull()
     expect(sideIn(500, null)).toBe('usual')
   })
+})
+
+it('shows a figure with its commas and its half hour', () => {
+  expect([0, 1.5, 100, 2610, 123456.25, 0.333, 12.999].map(figure)).toEqual(['0', '1.5', '100', '2,610', '1,23,456.25', '0.33', '13'])
 })
 
 it('leaves a gap where nobody wrote anything', () => {

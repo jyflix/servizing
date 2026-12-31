@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { brand } from '@shared/brand'
 import type { TreeId } from '@shared/catalog'
+import { clip } from '@shared/format'
 import { dayPart, fmtTime, fmtWeekday, istDay } from '@shared/time'
 import { lights } from '@/art/light'
 import { Mark } from '@/art/Logo'
@@ -52,7 +53,7 @@ export function Alert({ message: m, className }: { message: Message; className?:
         <span className="ml-auto font-[500]">now</span>
       </p>
       <p className="mt-1.5 text-[0.875rem] font-[720] leading-tight [overflow-wrap:anywhere]">{m.title.trim() || <Blank w="70%" />}</p>
-      <p className="mt-1 line-clamp-4 text-[0.8125rem] leading-snug text-ink-2 [overflow-wrap:anywhere]">{m.body.trim() ? m.body.trim().slice(0, 140) : <><Blank w="95%" /><Blank w="60%" /></>}</p>
+      <p className="mt-1 line-clamp-4 text-[0.8125rem] leading-snug text-ink-2 [overflow-wrap:anywhere]">{m.body.trim() ? clip(m.body.trim(), 140) : <><Blank w="95%" /><Blank w="60%" /></>}</p>
       <AnimatePresence initial={false}>
         {urgent && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-2 text-[0.75rem] font-[680] text-stop-text">Rings out loud</motion.p>}
       </AnimatePresence>

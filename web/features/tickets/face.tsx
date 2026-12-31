@@ -4,7 +4,7 @@ import { categoryOf } from '@shared/catalog'
 import type { Priority, TicketStatus } from '@shared/tickets'
 import { isOpen } from '@shared/tickets'
 import { useWords } from '@/lib/i18n'
-import { useMorph } from '@/lib/nav'
+import { useMorphRow } from '@/lib/nav'
 import { Lamp, type Tone } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Row, Tile } from '@/ui/Surface'
@@ -64,7 +64,7 @@ export interface TicketLine {
 export function TicketRow({ ticket: x, to, where, sub, end }: { ticket: TicketLine; to: string; where?: boolean; sub?: ReactNode; end?: ReactNode }) {
   const { t } = useWords()
   const s = statusWords[x.status]
-  const morph = useMorph(to)
+  const morph = useMorphRow(to)
   return (
     <Row
       to={to}

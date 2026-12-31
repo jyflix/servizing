@@ -13,7 +13,6 @@ import { Input } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { useChosenInView, useKeys } from './hooks'
 import { Kbd } from './Kbd'
-import { NoSignal } from './NoSignal'
 import { Picture } from './Picture'
 import { ago, methodName, readable, referenceName, type OfficePayment } from './words'
 
@@ -144,7 +143,6 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
               <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="whitespace-nowrap max-[1199px]:!px-2 min-[1200px]:min-w-60">In the bank<Kbd>Y</Kbd></Button>
             </div>
           )}
-          <NoSignal sending={decide.busy} className="mt-3 max-w-lg" />
         </div>
         {c.photoId && beside && (
           <figure key={c.photoId} className="flex flex-col items-center">

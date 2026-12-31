@@ -195,7 +195,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
         </div>
       )}
       <div className={beside ? 'grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-start gap-6' : 'space-y-5'}>
-        {(wide || !found) && <div className={beside ? 'sticky top-20' : ''}>{picture}</div>}
+        {(wide || !found) && <div className={beside ? 'sticky top-[calc(5rem+var(--strip,0px))]' : ''}>{picture}</div>}
         {/* Who owes longest comes first when that is the question. */}
         <Table key={lens === 'owing' ? 'owing' : 'flats'} rows={rows} columns={columns} rowKey={(f) => f.id} onRow={(f) => open(f, false)} initialSort={{ key: lens === 'owing' ? 'owes' : 'flat', dir: 1 }} limit={limit} empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={found ? 'No flat matches' : 'No flat like that'}>{found ? 'Try part of the name, or the last four digits of the phone or the number plate.' : undefined}</Empty></div>} />
       </div>

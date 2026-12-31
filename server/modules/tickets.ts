@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { CATEGORIES } from '@shared/catalog'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
+import { share } from '@shared/money'
 import type { Role } from '@shared/roles'
 import { DAY, endOfDay, fmtTime, istDay, istMonth, startOfDay } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type TicketSource } from '@shared/tickets'
@@ -25,6 +26,16 @@ const BOARD = 400
 const RATINGS_FOR_AVERAGE = 5
 /** What a thank-you card says when the resident adds no words. The crew read Hindi first. */
 const thanksWords = { quick: 'फटाफट काम. Quick work.', polite: 'अच्छा व्यवहार. Very polite.', neat: 'साफ़-सुथरा काम. Neat work.', extra_mile: 'उम्मीद से बढ़कर. Went the extra mile.' }
+
+const LIST_ORDERS = ['raised', 'title', 'where', 'status', 'who', 'time'] as const
+const orderOf: Record<(typeof LIST_ORDERS)[number], SQL> = {
+  raised: sql`${tickets.number}`,
+  title: sql`lower(${tickets.title})`,
+  where: sql`coalesce(${units.label}, ${tickets.place})`,
+  status: sql`array_position(${sql.raw(`array[${TICKET_STATUSES.map((s) => `'${s}'`).join(', ')}]`)}, ${tickets.status})`,
+  who: sql`${assigneeUser.name}`,
+  time: dueAt,
+}
 
 const one = z.object({ ticketId: f.id })
 const paged = z.object({ page: z.number().int().min(0).max(1000).default(0) })
@@ -117,6 +128,9 @@ export const ticketsRouter = router({
         defectOnly: z.boolean().default(false),
         from: f.day.optional(),
         to: f.day.optional(),
+        /** The whole list is sorted before it is cut into pages. */
+        sort: z.enum(LIST_ORDERS).default('raised'),
+        down: z.boolean().default(true),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -143,7 +157,7 @@ export const ticketsRouter = router({
             )
           : undefined,
       )
-      const rows = await selectItems(db).where(where).orderBy(desc(tickets.number)).limit(PAGE + 1).offset(input.page * PAGE)
+      const rows = await selectItems(db).where(where).orderBy(sql`${orderOf[input.sort]} ${sql.raw(input.down ? 'desc' : 'asc')} nulls last`, desc(tickets.number)).limit(PAGE + 1).offset(input.page * PAGE)
       const [all] = await db.select({ n: count() }).from(tickets).leftJoin(units, eq(units.id, tickets.unitId)).leftJoin(assigneeUser, eq(assigneeUser.id, tickets.assigneeId)).where(where)
       return { now, ...cut(rows.map((t) => present(ctx, t))), total: all?.n ?? 0, pageSize: PAGE }
     }),
@@ -183,13 +197,12 @@ export const ticketsRouter = router({
     const kinds = await db.select({ kind: kudos.kind, n: count() }).from(kudos).where(thanks).groupBy(kudos.kind)
     const cards = await db.select({ id: kudos.id, kind: kudos.kind, note: kudos.note, from: users.name, createdAt: kudos.createdAt }).from(kudos).innerJoin(users, eq(users.id, kudos.fromUserId)).where(thanks).orderBy(desc(kudos.createdAt)).limit(5)
     const n = done?.n ?? 0
-    const share = (part = 0) => (n ? Math.round((part / n) * 100) : null)
     const rated = stars?.n ?? 0
     return {
       month,
       done: n,
-      onTimePct: share(done?.onTime),
-      firstVisitPct: share(done?.firstVisit),
+      onTimePct: share(done?.onTime ?? 0, n),
+      firstVisitPct: share(done?.firstVisit ?? 0, n),
       rating: rated >= RATINGS_FOR_AVERAGE ? Math.round((stars?.average ?? 0) * 10) / 10 : null,
       ratings: rated,
       ratingsNeeded: Math.max(0, RATINGS_FOR_AVERAGE - rated),

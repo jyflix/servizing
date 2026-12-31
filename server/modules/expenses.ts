@@ -13,7 +13,7 @@ import { schema, type Db } from '../db/client'
 import { checkPastDay, sumOf } from './billing.books'
 import { monthInput } from './billing.monthly'
 
-const { expenses, files, payments, units, users, vendors } = schema
+const { expenses, files, memberships, payments, units, users, vendors } = schema
 const decider = alias(users, 'decider')
 const PAGE = 60
 
@@ -39,7 +39,11 @@ async function findExpense(ctx: InSociety, id: string) {
 }
 
 /** Residents only ever see totals by category, so only a decision that changes those reaches them. */
-const tell = (ctx: InSociety, residentsToo = false) => touch(ctx, ctx.society.orgId, ctx.society.id, ['expenses'], { roles: ['accountant', 'supervisor', 'admin', 'hq', ...(residentsToo ? (['resident'] as const) : [])] })
+/** The committee looks over the society's money, and any of them may say yes to a bill. */
+const committeeOf = async (ctx: InSociety) =>
+  (await ctx.db.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.societyId, ctx.society.id), eq(memberships.status, 'active'), eq(memberships.committee, true)))).map((m) => m.userId)
+const tell = async (ctx: InSociety, residentsToo = false) =>
+  touch(ctx, ctx.society.orgId, ctx.society.id, ['expenses'], { roles: ['accountant', 'supervisor', 'admin', 'hq', ...(residentsToo ? (['resident'] as const) : [])], userIds: await committeeOf(ctx) })
 const addNote = (note: string, more: string) => [note, more].filter(Boolean).join('. ')
 
 const sumWhen = (amount: AnyPgColumn, when: SQL) => sql<number>`coalesce(sum(${amount}) filter (where ${when}), 0)::float8`
@@ -125,8 +129,9 @@ export const expensesRouter = router({
         await tx.insert(expenses).values({ ...input, id, societyId: society.id, createdBy: me.userId, createdAt: now })
         await audit(tx, me, 'expense.add', 'expense', id, `${me.name} added ${rupees(input.amountPaise)} for ${input.title} (${expenseLabels[input.category]})`)
       })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['admin'], except: me.userId }, kind: 'expense_waiting', params: { title: input.title, amount: input.amountPaise }, link: `/expenses?id=${id}`, data: { expenseId: id } })
-      tell(ctx)
+      // Both the admin and the committee may say yes, so both hear that something waits.
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['admin'], userIds: await committeeOf(ctx), except: me.userId }, kind: 'expense_waiting', params: { title: input.title, amount: input.amountPaise }, link: `/expenses?id=${id}`, data: { expenseId: id } })
+      await tell(ctx)
       return { id }
     }),
 
@@ -147,7 +152,7 @@ export const expensesRouter = router({
       else await audit(tx, me, 'expense.reject', 'expense', e.id, `${me.name} did not approve ${what}: ${input.reason}`)
     })
     await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [e.createdBy], except: me.userId }, kind: 'expense_decided', params: { title: e.title, amount: e.amountPaise, ok, reason: input.reason }, link: `/expenses?id=${e.id}`, data: { expenseId: e.id } })
-    tell(ctx, ok)
+    await tell(ctx, ok)
     return { status: ok ? ('approved' as const) : ('rejected' as const) }
   }),
 
@@ -162,7 +167,7 @@ export const expensesRouter = router({
       if (!done) throw conflict('This is already marked as paid.')
       await audit(tx, me, 'expense.paid', 'expense', e.id, `${me.name} paid ${rupees(e.amountPaise)} for ${e.title}${e.vendor ? ` to ${e.vendor}` : ''}${input.note ? ` (${input.note})` : ''}`)
     })
-    tell(ctx)
+    await tell(ctx)
     return { status: 'paid' as const }
   }),
 

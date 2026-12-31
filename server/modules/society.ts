@@ -5,7 +5,7 @@ import type { BillingRules } from '@shared/billing'
 import { CATEGORIES, categoryOf, HOLD_REASONS } from '@shared/catalog'
 import { currentDuty, dutyState, type Duty } from '@shared/duty'
 import * as f from '@shared/forms'
-import { plural, rupees } from '@shared/money'
+import { plural, rupees, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
 import type { SocietySettings } from '@shared/settings'
 import { quarterOf } from '@shared/sla'
@@ -31,16 +31,6 @@ export const instant = (at: Date) => sql`${at.toISOString()}::timestamptz`
 /** Counts the rows that meet a condition, beside other counts over the same rows. */
 export const countIf = (condition: SQL | undefined) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number)
 const sumIf = (value: SQL, condition: SQL | undefined) => sql<number>`coalesce(sum(${value}) filter (where ${condition}), 0)`.mapWith(Number)
-
-/**
- * A share out of a hundred, or null when there is nothing to take a share of.
- * 100 and 0 are promises ("everyone has paid"), so they are only given when exactly true.
- */
-export function share(part: number, whole: number): number | null {
-  if (whole <= 0) return null
-  if (part >= whole) return 100
-  return part <= 0 ? 0 : Math.min(99, Math.max(1, Math.round((part / whole) * 100)))
-}
 
 /** When a complaint has to be fixed by, with the time it spent on hold given back. */
 export const deadline = sql`(${tickets.resolveBy} + ${tickets.heldMs} * interval '1 millisecond')`

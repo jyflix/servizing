@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { clip } from './format'
 import * as f from './forms'
 import { newId, numericCode, secretToken, sha256 } from './ids'
-import { rupees, rupeesInWords, rupeesShort } from './money'
+import { percent, rupees, rupeesInWords, rupeesShort, share } from './money'
 import { addDays, addMonths, atTime, dayPart, daysBetween, daysInMonth, financialYear, fmtAgo, fmtDayName, fmtDuration, fmtTime, istDay, istMinutes, startOfDay } from './time'
 
 describe('IST time', () => {
@@ -69,6 +70,10 @@ describe('money', () => {
     expect(rupeesShort(20_00_000_00)).toBe('₹20 L')
     expect(rupeesShort(10_000_00)).toBe('₹10K')
   })
+  it('says 100% and 0% only when they are exactly true', () => {
+    expect([share(0, 0), share(2, 3), share(299, 300), share(1, 300), share(3, 3), share(0, 3)]).toEqual([null, 67, 99, 1, 100, 0])
+    expect([percent(299, 300), percent(1, 300), percent(300, 300), percent(0, 0)]).toEqual(['99%', '1%', '100%', '0%'])
+  })
   it('writes amounts in words for receipts', () => {
     expect(rupeesInWords(4250_00)).toBe('Rupees Four Thousand Two Hundred Fifty only')
     expect(rupeesInWords(1_05_019_50)).toBe('Rupees One Lakh Five Thousand Nineteen and Fifty Paise only')
@@ -103,6 +108,13 @@ describe('what people type', () => {
   it('keeps the lines of a longer text', () => {
     expect(f.line(40).parse('Ring twice.\nThen\u200B wait.')).toBe('Ring twice.\nThen wait.')
     expect(f.line(10).safeParse('x'.repeat(11)).success).toBe(false)
+  })
+  it('cuts a long text between two words', () => {
+    expect(clip('Water is off.', 40)).toBe('Water is off.')
+    expect(clip('Tea at ten. Bring your questions and a chair.', 28)).toBe('Tea at ten. Bring your…')
+    expect(clip('Tea at ten. Bring your questions and a chair.', 12)).toBe('Tea at ten…')
+    expect(clip('a'.repeat(50), 10)).toBe(`${'a'.repeat(9)}…`)
+    for (let n = 2; n < 46; n++) expect(clip('Tea at ten. Bring your questions and a chair.', n).length).toBeLessThanOrEqual(n)
   })
   it('reads a phone number however it is written, within reason', () => {
     expect(['98765 43210', '+91 98765-43210', '09876543210'].map((s) => f.phone.parse(s))).toEqual(['9876543210', '9876543210', '9876543210'])

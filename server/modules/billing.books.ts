@@ -316,22 +316,27 @@ export async function settle(tx: Db, society: Pick<Society, 'id'>, now: Date, un
   }
 }
 
+const openIn = (societyId: string) => and(eq(invoices.societyId, societyId), inArray(invoices.status, OPEN_BILL))
+const dearerThan = (pct: number) => or(isNull(invoices.lateMonthlyPct), gt(invoices.lateMonthlyPct, pct))
+
 /**
- * Settles every flat with an overdue bill: each night, and at once when a society lowers its interest. Call it inside a transaction.
- *
- * At night a bill that came with more interest than the society asks for now takes on the lower one for good. Were it to go up
- * again with the society's, whoever paid what the app asked for in between would owe the difference. It waits for the night, so
- * that a slip in the settings can be put right the same day.
+ * Open bills that came with more interest than the society asks for now take on the lower one for good. Were it to go up again with
+ * the society's, whoever paid what the app asked for in between would owe the difference. It is done as soon as a flat says that it
+ * has paid, and every night for the others, so a slip in the settings can be put right the same day. Lock the flats first.
  */
+export async function keepLowerInterest(tx: Db, societyId: string, unitIds: readonly string[]): Promise<void> {
+  const pct = await interestNow(tx, societyId)
+  await tx.update(invoices).set({ lateMonthlyPct: pct }).where(and(openIn(societyId), dearerThan(pct), inArray(invoices.unitId, [...unitIds])))
+}
+
+/** Settles every flat with an overdue bill: each night, and at once when a society lowers its interest. Call it inside a transaction. */
 export async function settleLate(tx: Db, society: Pick<Society, 'id'>, now: Date, { overnight = false } = {}): Promise<void> {
-  const pct = await interestNow(tx, society.id)
-  const out = and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL))
-  const dearer = overnight ? or(isNull(invoices.lateMonthlyPct), gt(invoices.lateMonthlyPct, pct)) : undefined
-  const found = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(out, or(lt(invoices.dueOn, istDay(now)), dearer)))
+  const dearer = overnight ? dearerThan(await interestNow(tx, society.id)) : undefined
+  const found = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(openIn(society.id), or(lt(invoices.dueOn, istDay(now)), dearer)))
   if (!found.length) return
   const unitIds = found.map((u) => u.unitId)
   await lockFlats(tx, society.id, unitIds)
-  if (dearer) await tx.update(invoices).set({ lateMonthlyPct: pct }).where(and(out, dearer, inArray(invoices.unitId, unitIds)))
+  if (overnight) await keepLowerInterest(tx, society.id, unitIds)
   await settle(tx, society, now, unitIds)
 }
 

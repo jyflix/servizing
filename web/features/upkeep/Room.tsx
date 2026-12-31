@@ -38,7 +38,7 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
   const c = walls[kind === 'lift' ? 'lobby' : 'room']
   const glow = lamp?.large ? LIGHT[lamp.tone] : undefined
   return (
-    <div className={cx('relative isolate overflow-hidden', className)} style={{ height }}>
+    <div className={cx('relative isolate overflow-hidden [container-type:size]', className)} style={{ height }}>
       {outside ? (
         <Outside grounds={!kind} />
       ) : (
@@ -74,7 +74,7 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
         />
       )}
       {(lamp || code) && (
-        <div className={cx('absolute flex flex-col items-center', lamp?.large ? 'right-[4%] top-[8%] h-[92%] w-[36%] max-w-44' : 'right-[5%] top-[15%] h-[85%] w-[34%] max-w-40')}>
+        <div className={cx('absolute flex flex-col items-center', lamp?.large ? 'right-[4%] top-[8%] h-[92%] w-[36%] max-w-44' : 'right-[5%] top-[15%] h-[85%] w-[34%] max-w-40 [@container(max-height:7rem)]:top-[4%]')}>
           {/* Out of doors there is no wall to hang it on, so it stands on a post. */}
           {outside && <span className="absolute bottom-[8%] top-8 w-2 rounded-full" style={{ background: 'linear-gradient(90deg,#c3ccc7,#76837d)' }} aria-hidden />}
           {lamp && (
@@ -82,7 +82,7 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
               <PilotLamp tone={lamp.tone} flash={lamp.flash} size={lamp.large ? 78 : 44} />
             </span>
           )}
-          {code && <RatingPlate code={code} size={code.length > 9 ? 's' : 'm'} className="mt-3" />}
+          {code && <RatingPlate code={code} size={code.length > 9 ? 's' : 'm'} className="mt-3 [@container(max-height:8.25rem)]:hidden" />}
           {children}
         </div>
       )}

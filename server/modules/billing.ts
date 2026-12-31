@@ -12,7 +12,7 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
+import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
 import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
 import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, letterhead, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
@@ -206,6 +206,9 @@ export const billingRouter = router({
     await db.transaction(async (tx) => {
       await refuseRepeat(tx, ctx, input.method, reference)
       await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'submitted', paidOn: input.paidOn, submittedBy: me.userId, photoId: input.photoId, createdAt: now })
+      // They paid what the app asked for. It must still be enough when we get round to checking it.
+      await lockFlats(tx, society.id, [unitId])
+      await keepLowerInterest(tx, society.id, [unitId])
     })
     const { unit } = await findFlat(ctx, unitId)
     await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['accountant', 'admin'] }, kind: 'payment_to_check', params: { amount: input.amountPaise, unit }, link: `/payments?id=${id}`, data: { paymentId: id } })

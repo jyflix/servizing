@@ -1,6 +1,7 @@
 import { CurrencyInr, House, IdentificationCard, UsersFour, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { saysIfFixed } from '@shared/tickets'
 import { page } from '@/app/page'
 import { useMe } from '@/app/me'
 import { NotFound } from '@/app/Root'
@@ -45,8 +46,9 @@ function Pages() {
   const api = useApi()
   const me = useMe()
   const { list } = useRinging()
+  const { search } = useLocation()
   const tickets = useQuery(api.tickets.mine.queryOptions({}))
-  const toConfirm = tickets.data?.items.filter((t) => t.status === 'resolved').length ?? 0
+  const toConfirm = tickets.data?.items.filter((t) => t.status === 'resolved' && saysIfFixed(t, me.homes)).length ?? 0
   const nav: NavItem[] = [
     { to: '/resident', icon: House, label: 'Home', labelHi: 'होम', end: true },
     { to: '/resident/gate', icon: IdentificationCard, label: 'Gate', labelHi: 'गेट', badge: list.length },
@@ -78,6 +80,8 @@ function Pages() {
           <Route path="society/documents" element={<Documents />} />
           <Route path="society/directory" element={<Directory />} />
           <Route path="society/pulse" element={<PulsePage />} />
+          {/* The message about a bill that waits goes to the office as well, where this is its address. */}
+          <Route path="expenses" element={<Navigate to={`/resident/committee/spending${search}`} replace />} />
           <Route path="committee/*" element={me.active.committee ? <Committee /> : <Navigate to="/resident/society" replace />} />
           <Route path="sos" element={<SosPage back="/resident" />} />
           <Route path="sos/:id" element={<SosRecord back="/resident" />} />

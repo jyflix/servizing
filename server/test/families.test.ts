@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { DAY, istDay } from '@shared/time'
+import { DAY, HOUR, istDay } from '@shared/time'
 import { createApp } from '../app'
 import { schema } from '../db/client'
+import { allJobs } from '../jobs'
 import { BEFORE, furnish, type House, type Person } from './furnish'
 import { message } from './harness'
 
@@ -80,6 +81,43 @@ describe('what else a family leaves behind', () => {
 })
 
 describe('the day people moved in', () => {
+  it('begins when they were added, because the last family may have left that very morning', async () => {
+    const { guard, helpdesk } = h.staff
+    const { upstairs } = h.units
+    await h.w.person('resident', h.soc.id, { name: 'Morning Tenant', unitIds: [upstairs.id], relation: 'tenant' })
+    h.w.later(DAY)
+    await guard.api.gate.askFlat({ unitIds: [upstairs.id], kind: 'guest', name: 'Came to say goodbye' })
+    const parcel = await guard.api.gate.keepParcel({ unitId: upstairs.id, courier: 'For those who left' })
+    h.w.later(HOUR)
+    const linked = (await helpdesk.api.people.flat({ unitId: upstairs.id })).people
+    await helpdesk.api.people.moveOut({ unitId: upstairs.id, residentIds: linked.filter((p) => p.livesHere).map((p) => p.id) })
+    h.w.later(HOUR)
+    await helpdesk.api.people.addResident({ unitId: upstairs.id, name: 'Evening Tenant', phone: '9855577781', relation: 'tenant', movedInOn: istDay(h.w.clock) })
+    const signIn = async (phone: string) => {
+      const anyone = await h.w.as(null)
+      return h.w.as((await anyone.auth.verifyCode({ phone, code: (await anyone.auth.requestCode({ phone })).shown! })).token)
+    }
+    const evening = await signIn('9855577781')
+    h.w.later(HOUR)
+    await guard.api.gate.askFlat({ unitIds: [upstairs.id], kind: 'guest', name: 'Came to say hello' })
+    // Somebody who joins the household later has no more of that day than the others.
+    h.w.later(2 * DAY)
+    await evening.people.addFamily({ unitId: upstairs.id, name: 'Late Wife', phone: '9855577782' })
+    const wife = await signIn('9855577782')
+    for (const who of [evening, wife]) {
+      expect((await who.gate.history({})).items.map((v) => v.name)).toEqual(['Came to say hello'])
+      expect(await who.gate.parcels({})).toEqual([])
+    }
+    const heard: string[] = []
+    await evening.me.subscribePush({ endpoint: 'https://push.example/evening', p256dh: 'k', auth: 'a' })
+    h.w.platform.sendPush = async (to, m) => {
+      if (to.endpoint.endsWith('/evening')) heard.push(m.title)
+      return 'sent'
+    }
+    await allJobs.find((job) => job.name === 'gate.parcels')!.run(h.w.services)
+    expect(heard).toEqual([])
+    expect((await guard.api.gate.parcels({})).map((p) => p.id)).toContain(parcel.id)
+  })
   it('starts afresh for an owner who comes back to a flat they had let', async () => {
     const { helpdesk, guard } = h.staff
     // The office leaves the old date as it was: the page sends it along with everything else.

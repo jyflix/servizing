@@ -5,7 +5,7 @@ import { defaultSettings, type SocietySettings } from '@shared/settings'
 import { DAY, HOUR, MINUTE } from '@shared/time'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
-import { settingChanges, share } from './society'
+import { settingChanges } from './society'
 
 type Soc = Awaited<ReturnType<World['society']>>
 type Person = Awaited<ReturnType<World['person']>>
@@ -52,12 +52,6 @@ async function pay(invoiceId: string, paidOn: string, amountPaise: number, over:
 const pulse = async (quarter: string, scores: number[]) => {
   for (const score of scores) await w.db.insert(schema.pulses).values({ id: newId('pul'), societyId: soc.id, userId: (await w.person('resident', soc.id)).userId, quarter, score })
 }
-
-describe('shares', () => {
-  it('says 100% and 0% only when they are exactly true', () => {
-    expect([share(0, 0), share(2, 3), share(299, 300), share(1, 300), share(3, 3), share(0, 3)]).toEqual([null, 67, 99, 1, 100, 0])
-  })
-})
 
 describe('the dashboard', () => {
   it('counts complaints that are open, late, due today, on hold and nobody’s', async () => {

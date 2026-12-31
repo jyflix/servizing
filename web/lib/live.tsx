@@ -7,12 +7,17 @@ import { authHeaders, session } from './session'
 export type LiveState = 'live' | 'joining' | 'offline'
 type Handler = (event: LiveEvent) => void
 
-class Stream {
+/** The server says something every 20 seconds. After this much silence the line is dead, whatever the phone thinks. */
+const SILENCE = 50_000
+
+export class Stream {
   private handlers = new Set<Handler>()
   private reopened = new Set<() => void>()
   private stop: AbortController | null = null
   private tries = 0
   private timer: ReturnType<typeof setTimeout> | undefined
+  /** When something last came in. */
+  private heard = 0
   onState: (s: LiveState) => void = () => {}
 
   on(h: Handler) {
@@ -30,6 +35,7 @@ class Stream {
     this.stop?.abort()
     const stop = (this.stop = new AbortController())
     this.onState(this.tries ? 'offline' : 'joining')
+    this.heard = Date.now()
     try {
       const res = await session.transport.fetch('/api/live', { headers: authHeaders(), signal: stop.signal })
       if (res.status === 401) return
@@ -44,6 +50,7 @@ class Stream {
       for (;;) {
         const { value, done } = await reader.read()
         if (done || stop.signal.aborted) break
+        this.heard = Date.now()
         buffer += decoder.decode(value, { stream: true })
         let cut: number
         while ((cut = buffer.indexOf('\n\n')) >= 0) {
@@ -63,6 +70,15 @@ class Stream {
     this.onState('offline')
     this.timer = setTimeout(() => void this.open(), Math.min(15_000, 600 * 2 ** Math.min(this.tries, 5)))
   }
+  /** The line may be gone. Opening it again also fetches what was missed in between. */
+  again() {
+    this.tries ||= 1
+    void this.open()
+  }
+  /** A phone that went from wifi to mobile data, or slept in a pocket, is not told that its line is dead. */
+  check() {
+    if (Date.now() - this.heard > SILENCE) this.again()
+  }
   close() {
     clearTimeout(this.timer)
     this.stop?.abort()
@@ -79,10 +95,18 @@ export function LiveProvider({ who, children }: { who: string; children: ReactNo
   useEffect(() => {
     stream.onState = setState
     void stream.open()
-    const wake = () => void stream.open()
-    window.addEventListener('online', wake)
+    const again = () => stream.again()
+    const check = () => stream.check()
+    const seen = () => document.hidden || stream.check()
+    const timer = setInterval(check, 10_000)
+    window.addEventListener('online', again)
+    window.addEventListener('offline', again)
+    document.addEventListener('visibilitychange', seen)
     return () => {
-      window.removeEventListener('online', wake)
+      clearInterval(timer)
+      window.removeEventListener('online', again)
+      window.removeEventListener('offline', again)
+      document.removeEventListener('visibilitychange', seen)
       stream.close()
     }
   }, [stream, who])

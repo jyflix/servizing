@@ -29,8 +29,16 @@ export const toPaise = (rupeeAmount: number): Paise => Math.round(rupeeAmount * 
 export const roundRupee = (paise: Paise): Paise => Math.round(paise / 100) * 100
 
 export const count = (n: number): string => inr.format(n)
-export const percent = (part: number, whole: number, digits = 0): string =>
-  whole === 0 ? '0%' : `${((part / whole) * 100).toFixed(digits).replace(/\.0+$/, '')}%`
+/**
+ * A share out of a hundred, or null when there is nothing to take a share of.
+ * 100 and 0 are promises ("everyone has paid"), so they are only given when exactly true.
+ */
+export function share(part: number, whole: number): number | null {
+  if (whole <= 0) return null
+  if (part >= whole) return 100
+  return part <= 0 ? 0 : Math.min(99, Math.max(1, Math.round((part / whole) * 100)))
+}
+export const percent = (part: number, whole: number): string => `${share(part, whole) ?? 0}%`
 export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']

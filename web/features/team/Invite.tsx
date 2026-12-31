@@ -89,7 +89,7 @@ export function JoinLink({ made, onDone }: { made: Made; onDone: () => void }) {
     <div className="space-y-5 pb-2">
       <div className="flex flex-col items-center gap-3 rounded-card bg-card p-5 text-center shadow-[inset_0_0_0_1px_var(--line)]">
         <Qr text={link} size={176} label={t(`Joining link for ${made.name}`, `${made.name} का जुड़ने का लिंक`)} />
-        <p className="max-w-[30ch] font-[600]">{t(`${name} can scan this with the phone's camera and is in.`, `${name} इसे फ़ोन के कैमरे से स्कैन करें, बस हो गया।`)}</p>
+        <p className="max-w-[30ch] font-[600]">{t(`${name} can scan this with the phone's camera to join.`, `${name} इसे फ़ोन के कैमरे से स्कैन करके जुड़ें।`)}</p>
       </div>
       <a href={`https://wa.me/91${made.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-go px-5 text-[1.0625rem] font-[640] text-white enamelled active:translate-y-px">
         <WhatsappLogo size={24} weight="bold" aria-hidden />{t(`Send to ${fmtPhone(made.phone)}`, `${fmtPhone(made.phone)} पर भेजें`)}

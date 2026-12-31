@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { rupees } from '@shared/money'
 import { dayPart, fmtClock, fmtDate, greeting, HOUR, istDay, minutesOf } from '@shared/time'
-import { isOpen } from '@shared/tickets'
+import { isOpen, saysIfFixed } from '@shared/tickets'
 import { helperLabels } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
 import { lights } from '@/art/light'
@@ -79,7 +79,7 @@ function Today() {
   const checkIn = useQuery(api.care.myCheckIn.queryOptions(undefined, { enabled: society.features.wellbeing }))
 
   const mine = tickets.data?.items ?? []
-  const toConfirm = mine.filter((x) => x.status === 'resolved')
+  const toConfirm = mine.filter((x) => x.status === 'resolved' && saysIfFixed(x, me.homes))
   const moving = mine.filter((x) => x.status === 'on_the_way' || x.status === 'in_progress')
   const others = mine.filter((x) => isOpen(x.status) && !moving.includes(x))
   const inside = history.data?.items.filter((v) => v.status === 'inside' && istDay(v.createdAt) === istDay(now)) ?? []

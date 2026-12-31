@@ -22,7 +22,7 @@ import { ActionBar, Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Section } from '@/ui/Surface'
 import { FlatFinder } from './FlatFinder'
-import { NoSignal } from './NoSignal'
+import { refusalOf, Refused, type Refusal } from './Refusal'
 import { DocActions } from './Print'
 import { ReceiptPaper } from './ReceiptPaper'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -129,7 +129,8 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   const [on, setOn] = useState(today)
   const [note, setNote] = useState('')
   const field = useRef<HTMLDivElement>(null)
-  const record = useAct(api.billing.record.mutationOptions(), { touch: ['billing'], feel: 'yes', quiet: true, onDone })
+  const [no, setNo] = useState<Refusal | null>(null)
+  const record = useAct(api.billing.record.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, en)) }), { touch: ['billing'], feel: 'yes', quiet: true, onDone })
   // The sum is filled in and selected: right for most people, and typed over for the rest.
   useEffect(() => {
     if (wide) field.current?.querySelector('input')?.select()
@@ -137,9 +138,11 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   useKeys({ Escape: onChange })
   const ready = Boolean(amount) && !referenceProblem(method, reference, en)
   const how = { cash: 'in cash', cheque: 'by cheque', upi: 'by UPI', bank: 'by transfer', card: 'by card' }[method]
+  // Cash has no number to stand beside.
+  const atNumber = no?.number && method !== 'cash'
   const submit = (
     <div className="space-y-2.5">
-      <NoSignal sending={record.busy} />
+      {no && !atNumber && <Refused words={no.words} />}
       <Button type="submit" size="xl" full busy={record.busy} disabled={!ready}>{amount ? `Take ${rupees(amount)} ${how}` : 'Enter the amount'}</Button>
     </div>
   )
@@ -167,15 +170,14 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
           </div>
         </div>
         <Field label="How">
-          <Choice<PaymentMethod> label="How" columns={roomy ? 5 : 3} value={method} onChange={(m) => { setMethod(m); record.reset() }} options={WAYS} />
+          <Choice<PaymentMethod> label="How" columns={roomy ? 5 : 3} value={method} onChange={(m) => { setMethod(m); setNo(null) }} options={WAYS} />
         </Field>
         {/* On a phone the number is out of sight under the button, so choosing how brings it up. On a desk the arrow keys are still walking the choices. */}
-        {method !== 'cash' && <ReferenceInput key={wide ? 'desk' : method} autoFocus={!wide} brief method={method} value={reference} onChange={(v) => { setReference(v); if (record.error) record.reset() }} error={record.error} />}
+        {method !== 'cash' && <ReferenceInput key={wide ? 'desk' : method} autoFocus={!wide} brief method={method} value={reference} onChange={(v) => { setReference(v); setNo(null) }} error={atNumber ? no.words : null} />}
         <div className="grid items-end gap-4 min-[700px]:grid-cols-2">
           <Field label="Paid on"><Input type="date" value={on} max={today} min={addDays(today, -365)} onChange={(e) => e.target.value && setOn(e.target.value)} /></Field>
           <Field label="Note for the receipt" optional><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} placeholder={method === 'cheque' ? 'Bank and date on the cheque' : ''} autoComplete="off" /></Field>
         </div>
-        {method === 'cash' && record.error && <p role="alert" className="flex items-start gap-2 font-[600] text-stop-text"><WarningCircle size={20} weight="fill" className="shrink-0" aria-hidden />{record.error}</p>}
         {wide ? submit : null}
       </div>
       <WhatItPays account={a} amount={amount ?? 0} />

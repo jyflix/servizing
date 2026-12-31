@@ -40,8 +40,9 @@ export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt }: { i
   const { t } = useWords()
   const [busy, setBusy] = useState(0)
   const input = useRef<HTMLInputElement>(null)
-  const latest = useRef(ids)
-  latest.current = ids
+  // A photo takes a while to go up. By then the form around it has gone on, so its newest `onChange` is the one to call.
+  const latest = useRef({ ids, onChange })
+  latest.current = { ids, onChange }
   const id = useId()
   const take = async (list: FileList | null) => {
     const files = [...(list ?? [])].slice(0, max - ids.length)
@@ -50,7 +51,7 @@ export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt }: { i
       try {
         const fileId = await upload(f, kind, f.name)
         haptic('light')
-        onChange([...latest.current, fileId])
+        latest.current.onChange([...latest.current.ids, fileId])
       } catch (e) {
         toast((e as Error).message, { tone: 'bad' })
       } finally {

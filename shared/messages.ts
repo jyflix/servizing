@@ -1,3 +1,4 @@
+import { clip } from './format'
 import { rupees } from './money'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
 
@@ -102,8 +103,8 @@ export const messages = {
     hi: { title: `भुगतान जांचें: ${rupees(p.amount)}`, body: `${p.unit}` },
   }),
   notice: (p: { title: string; body: string }): Both => ({
-    en: { title: p.title, body: p.body.slice(0, 140) },
-    hi: { title: p.title, body: p.body.slice(0, 140) },
+    en: { title: p.title, body: clip(p.body, 140) },
+    hi: { title: p.title, body: clip(p.body, 140) },
   }),
   poll_new: (p: { question: string }): Both => ({
     en: { title: 'Your flat has a vote', body: p.question },

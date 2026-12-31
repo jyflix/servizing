@@ -1,7 +1,7 @@
 import { CaretLeft, CaretRight, DownloadSimple } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import { count, percent } from '@shared/money'
+import { percent } from '@shared/money'
 import { READING_KINDS } from '@shared/upkeep'
 import { useMe, useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -17,7 +17,7 @@ import { Segmented } from '@/ui/Segmented'
 import { BandChart } from './BandChart'
 import { EnterReadings, inUse, meterIcon, useMeter, type Book } from './EnterReadings'
 import { HeadAction } from './HeadAction'
-import { AS_BARS, byDay, perHour, usualOf, worthAsking } from './readings'
+import { AS_BARS, byDay, figure, perHour, usualOf, worthAsking } from './readings'
 import { useUpkeepWords, type Reading } from './words'
 
 /** The book of the plant room: today's figures first, then thirty days of each against what is usual here. */
@@ -43,6 +43,7 @@ export function LogBook() {
 function Open({ book }: { book: Book }) {
   const { t, date } = useUpkeepWords()
   const me = useMe()
+  const wide = useWide()
   const { days } = book
   const today = days.at(-1)!
   const [at, setAt] = useState<number | null>(null)
@@ -63,14 +64,14 @@ function Open({ book }: { book: Book }) {
             <IconButton icon={CaretLeft} label={t('The day before', 'पिछला दिन')} disabled={i <= 0} onClick={() => step(-1)} />
             <IconButton icon={CaretRight} label={t('The day after', 'अगला दिन')} disabled={i >= days.length - 1} onClick={() => step(1)} />
           </div>
-          <EnterReadings book={book} day={day} />
+          <EnterReadings book={book} day={day} tall={!wide} />
         </section>
       )}
       {!empty && (
         <>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="px-1 t-heading">{t('Thirty days', 'तीस दिन')}</h2>
-            <Segmented className="w-52" label={t('Show as', 'कैसे दिखाएं')} value={view === 'book' ? 'book' : 'charts'} onChange={(v) => setView(v === 'book' ? v : null)} options={[{ value: 'charts', label: t('Charts', 'चार्ट') }, { value: 'book', label: t('Figures', 'आंकड़े') }]} />
+            <h2 className="shrink-0 px-1 t-heading">{t('Thirty days', 'तीस दिन')}</h2>
+            <Segmented className="min-w-0 max-w-52 flex-1" label={t('Show as', 'कैसे दिखाएं')} value={view === 'book' ? 'book' : 'charts'} onChange={(v) => setView(v === 'book' ? v : null)} options={[{ value: 'charts', label: t('Charts', 'चार्ट') }, { value: 'book', label: t('Figures', 'आंकड़े') }]} />
           </div>
           {view === 'book' ? <Figures book={book} kinds={kinds} onDay={writes ? (d) => { setDay(d); window.scrollTo({ top: 0, behavior: 'smooth' }) } : undefined} /> : <Charts book={book} kinds={kinds} at={at} onAt={setAt} />}
         </>
@@ -97,7 +98,7 @@ function Headline({ book }: { book: Book }) {
     : t('A usual day', 'आम दिन जैसा')
   const more = blank ? t('Write down today’s meters. After a week or so it shows what is usual here.', 'आज के मीटर लिखें। करीब एक हफ़्ते बाद आम स्तर दिखने लगेगा।')
     : missing.length ? missing.length < 4 ? missing.map((k) => meter.name(k.kind)).join(', ') : ''
-    : odd.length ? odd.map((k) => `${meter.name(k.kind)} ${count(k.latest!.value)} ${meter.unit(k.kind)}`).join(', ')
+    : odd.length ? odd.map((k) => `${meter.name(k.kind)} ${figure(k.latest!.value)} ${meter.unit(k.kind)}`).join(', ')
     : t('Every meter is within what is usual here', 'हर मीटर आम स्तर के अंदर है')
   return (
     <div>
@@ -143,15 +144,15 @@ function OneMeter({ reading: r, values, days, at, onAt, note }: { reading: Readi
       <header className="flex items-start justify-between gap-3">
         <h3 className="flex min-w-0 items-center gap-2 font-[660] leading-tight"><I size={21} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{meter.name(r.kind)}</h3>
         <p className="shrink-0 text-right leading-tight">
-          <span className={cx('text-xl t-figure', off && 'text-bay-text')}>{v === null ? t('none', 'नहीं') : count(v)}</span>
+          <span className={cx('text-xl t-figure', off && 'text-bay-text')}>{v === null ? t('none', 'नहीं') : figure(v)}</span>
           <span className="ml-1 text-ink-2 t-small">{meter.unit(r.kind)}</span>
           <span className={cx('mt-1 block t-small', off ? 'font-[640] text-bay-text' : 'text-ink-3')}>{i === days.length - 1 ? t('today', 'आज') : date(days[i]!)}{off && `, ${side === 'high' ? t('high', 'ज़्यादा') : t('low', 'कम')}`}</span>
         </p>
       </header>
       <div className="mt-2.5">
-        <BandChart values={values} band={band} bars={AS_BARS.has(r.kind)} at={at} onAt={onAt} height={116} format={count} odd="bay" highIsFine={r.kind === 'solar_kwh'} label={`${meter.name(r.kind)}${band ? `, ${t('usually', 'आम तौर पर')} ${count(band.from!)} ${t('to', 'से')} ${count(band.to!)}` : ''}`} say={(k) => `${date(days[k]!)}: ${values[k] === null || values[k] === undefined ? t('nothing written', 'कुछ नहीं लिखा') : `${count(values[k])} ${meter.unit(r.kind)}`}`} ends={[date(days[0]!), t('Today', 'आज')]} />
+        <BandChart values={values} band={band} bars={AS_BARS.has(r.kind)} at={at} onAt={onAt} height={116} format={figure} odd="bay" highIsFine={r.kind === 'solar_kwh'} label={`${meter.name(r.kind)}${band ? `, ${t('usually', 'आम तौर पर')} ${figure(band.from!)} ${t('to', 'से')} ${figure(band.to!)}` : ''}`} say={(k) => `${date(days[k]!)}: ${values[k] === null || values[k] === undefined ? t('nothing written', 'कुछ नहीं लिखा') : `${figure(values[k])} ${meter.unit(r.kind)}`}`} ends={[date(days[0]!), t('Today', 'आज')]} />
       </div>
-      <p className="mt-1.5 border-t border-line pt-2 text-ink-2 t-small">{said ? <span className="text-ink">{said}</span> : note ?? t(`${count(Math.round(total))} ${meter.unit(r.kind)} in thirty days`, `तीस दिन में ${count(Math.round(total))} ${meter.unit(r.kind)}`)}</p>
+      <p className="mt-1.5 border-t border-line pt-2 text-ink-2 t-small">{said ? <span className="text-ink">{said}</span> : note ?? t(`${figure(total)} ${meter.unit(r.kind)} in thirty days`, `तीस दिन में ${figure(total)} ${meter.unit(r.kind)}`)}</p>
     </section>
   )
 }
@@ -198,7 +199,7 @@ function Figures({ book, kinds, onDay }: { book: Book; kinds: Reading[]; onDay?:
                 {kinds.map((k, n) => {
                   const v = lines[n]![i] ?? null
                   const off = v !== null && worthAsking(k.kind, v, bands[n]!) !== 'usual'
-                  return <td key={k.kind} className={cx('px-4 text-right t-num', off && 'bg-bay-soft font-[720] text-bay-text')}>{v === null ? <span className="text-ink-3" aria-label={t('nothing written', 'कुछ नहीं लिखा')}>–</span> : count(v)}</td>
+                  return <td key={k.kind} className={cx('px-4 text-right t-num', off && 'bg-bay-soft font-[720] text-bay-text')}>{v === null ? <span className="text-ink-3" aria-label={t('nothing written', 'कुछ नहीं लिखा')}>–</span> : figure(v)}</td>
                 })}
               </tr>
             )

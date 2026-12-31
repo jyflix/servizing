@@ -2,6 +2,7 @@ import { CheckCircle, PaperPlaneRight, PencilSimple, WarningCircle } from '@phos
 import { useState } from 'react'
 import { Button } from '@/ui/Button'
 import { Field, Textarea } from '@/ui/Form'
+import { ActionBar } from '@/ui/Page'
 import { markOf, type Answers } from './answers'
 import { Snap } from './Snap'
 import { useUpkeepWords, withUnit, type Order } from './words'
@@ -18,7 +19,7 @@ export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Orde
   }
   return (
     <>
-      <div className="flex-1 space-y-5 pb-5 pt-2">
+      <div className="flex-1 space-y-5 pt-2">
         <div className="flex items-start gap-3.5">
           {wrong.length ? <WarningCircle size={44} weight="fill" className="shrink-0 text-stop" aria-hidden /> : <CheckCircle size={44} weight="fill" className="shrink-0 text-go" aria-hidden />}
           <div className="min-w-0 pt-0.5">
@@ -49,7 +50,9 @@ export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Orde
           <Textarea value={answers.note} onChange={(e) => set({ note: e.target.value })} maxLength={400} rows={2} lang={lang} className="min-h-[4.5rem]" />
         </Field>
       </div>
-      <Button size="xl" tone="go" full icon={PaperPlaneRight} busy={busy} onClick={send}>{t('Hand it in', 'जांच जमा करें')}</Button>
+      <ActionBar>
+        <Button size="xl" tone="go" full icon={PaperPlaneRight} busy={busy} onClick={send}>{t('Hand it in', 'जांच जमा करें')}</Button>
+      </ActionBar>
     </>
   )
 }

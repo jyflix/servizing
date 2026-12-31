@@ -15,7 +15,7 @@ export function CallButton({ phone, name, full, className }: { phone: string | n
       title={fmtPhone(phone)}
       className={cx('inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-go-soft font-[640] text-go-text transition-transform duration-100 active:scale-95', full ? 'w-full px-5' : 'size-11 shrink-0', className)}
     >
-      <Phone size={20} weight="fill" aria-hidden />
+      <Phone size={20} weight="fill" className="shrink-0" aria-hidden />
       {full && <span className="truncate">{t(`Call ${name.split(' ')[0]}`, `${name.split(' ')[0]} को फ़ोन करें`)}</span>}
     </a>
   )

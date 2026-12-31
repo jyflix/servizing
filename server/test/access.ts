@@ -442,5 +442,6 @@ export const PRIVATE: { [what: string]: { word: (h: House) => string; may: strin
   'why somebody is on leave': { word: () => 'Kidneystone', may: 'technician supervisor admin hq' },
   'a note among staff': { word: () => 'hard to please', may: `technician supervisor ${OFFICE}` },
   'what a vendor costs': { word: () => '77700000', may: `supervisor ${MONEY}` },
+  'how the family before paid': { word: () => '111122223333', may: `before landlord helpdesk ${MONEY}` },
   'the reference of a payment': { word: () => '444455556666', may: `${FLAT} helpdesk ${MONEY}` },
 }

@@ -1,7 +1,13 @@
+import { count } from '@shared/money'
 import type { ReadingKind } from '@shared/upkeep'
 import type { Band } from './BandChart'
 import type { Reading } from './words'
 
+/** A figure off a meter: with commas, and with the half hour it may have. */
+export function figure(n: number): string {
+  const [whole = '0', part] = n.toFixed(2).replace(/\.?0+$/, '').split('.')
+  return `${count(Number(whole))}${part ? `.${part}` : ''}`
+}
 /** Counted in whole events, so columns say more than a line between them. */
 export const AS_BARS = new Set<ReadingKind>(['dg_hours', 'diesel_l', 'tankers'])
 /** With fewer days than this nobody can say what is usual. */

@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { DAY, HOUR } from '@shared/time'
+import { movedInAt } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
 import { schema } from '../db/client'
@@ -42,7 +43,7 @@ export const gateJobs: Job[] = [
       const waiting = await s.db
         .select({
           courier: parcels.courier, pieces: parcels.pieces, code: parcels.code, unit: units.label, societyId: parcels.societyId, orgId: societies.orgId,
-          userIds: sql<string[]>`array(select r.user_id from residents r where r.unit_id = ${parcels.unitId} and r.status = 'active' and r.lives_here and not r.child and r.user_id is not null and coalesce((r.moved_in_on || 'T00:00:00+05:30')::timestamptz, r.created_at) <= ${parcels.receivedAt})`,
+          userIds: sql<string[]>`array(select r.user_id from residents r where r.unit_id = ${parcels.unitId} and r.status = 'active' and r.lives_here and not r.child and r.user_id is not null and ${movedInAt} <= ${parcels.receivedAt})`,
         })
         .from(parcels)
         .innerJoin(units, eq(units.id, parcels.unitId))

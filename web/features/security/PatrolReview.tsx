@@ -29,11 +29,16 @@ export function PatrolReview() {
   const wide = useWide()
   const [tabParam, setTab] = useParam('tab')
   const tab: Tab = tabParam === 'points' ? 'points' : 'rounds'
-  const tabs = <Segmented<Tab> className={wide ? 'w-72' : undefined} label={t('Show', 'दिखाएं')} value={tab} onChange={(v) => setTab(v === 'rounds' ? null : v)} options={[{ value: 'rounds', label: t('Rounds', 'गश्त') }, { value: 'points', label: t('Points', 'पॉइंट') }]} />
+  const show = (v: Tab) => {
+    // The tabs stay in the bar above, so the other one has to start at its top, and not halfway down where this one was left.
+    window.scrollTo(0, 0)
+    setTab(v === 'rounds' ? null : v)
+  }
+  const tabs = <Segmented<Tab> className={wide ? 'w-72' : undefined} label={t('Show', 'दिखाएं')} value={tab} onChange={show} options={[{ value: 'rounds', label: t('Rounds', 'गश्त') }, { value: 'points', label: t('Points', 'पॉइंट') }]} />
   return (
     <Page wide title={t('Patrols', 'गश्त')} actions={<>{wide && tabs}<TopActions /></>}>
       {!wide && tabs}
-      {tab === 'points' ? <Points /> : <Rounds onPoints={() => setTab('points')} />}
+      {tab === 'points' ? <Points /> : <Rounds onPoints={() => show('points')} />}
     </Page>
   )
 }

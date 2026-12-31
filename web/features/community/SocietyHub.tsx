@@ -52,6 +52,7 @@ export function SocietyHub() {
   const neighbours = useQuery(api.people.directory.queryOptions({}, { staleTime: 10 * 60_000 }))
   const spending = useQuery(api.expenses.whereItGoes.queryOptions({}))
   const polls = useQuery(api.community.polls.queryOptions({}))
+  const waiting = useQuery(api.expenses.list.queryOptions({ status: 'pending' }, { enabled: me.active.committee })).data?.totals.pending ?? 0
   const places = useQuery(api.amenities.list.queryOptions())
   const open = polls.data?.open.length ?? 0
   const papers = documents.data?.items.length ?? 0
@@ -68,7 +69,7 @@ export function SocietyHub() {
           value={neighbours.data && (people.length ? <span className="flex items-center gap-2.5"><span className="flex -space-x-1.5">{people.slice(0, 3).map((p) => <Avatar key={p.id} name={p.name} size={28} className="shadow-[0_0_0_2px_var(--card)]" />)}</span>{count(people.length)}{neighbours.data.more && '+'}</span> : t('nobody listed yet', 'अभी कोई नहीं'))}
         />
         <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां खर्च होता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft`, `₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फ़ुट`) : null)} />
-        {me.active.committee && <Line to={`${base}/committee`} title={t('Committee', 'कमेटी')} value={t('money, complaints, spending', 'पैसा, शिकायतें, खर्च')} />}
+        {me.active.committee && <Line to={`${base}/committee`} title={t('Committee', 'कमेटी')} value={waiting ? <b className="font-[660] text-ink">{t(`${waiting} waiting for a yes`, `${waiting} को मंज़ूरी चाहिए`)}</b> : t('money, complaints, spending', 'पैसा, शिकायतें, खर्च')} />}
         {society.helpdesk.phone && (
           <li>
             <a href={`tel:${society.helpdesk.phone}`} className="flex min-h-15 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">

@@ -75,7 +75,7 @@ export function PulseResults() {
                 {!wide && <ToCall list={calls} named={me.can('people.manage')} onOpen={setId} />}
                 <Said key={r.quarter} answers={r.answers} more={r.more} onOpen={setId} picked={id} />
               </div>
-              {wide && <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto pb-2"><ToCall list={calls} named={me.can('people.manage')} onOpen={setId} /></div>}
+              {wide && <div className="sticky top-[calc(5rem+var(--strip,0px))] max-h-[calc(100dvh-6rem)] overflow-y-auto pb-2"><ToCall list={calls} named={me.can('people.manage')} onOpen={setId} /></div>}
             </div>
           )
         }}

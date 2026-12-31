@@ -1,7 +1,8 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { sha256 } from '@shared/ids'
 import { can, type Permission, type Role } from '@shared/roles'
-import { DAY, startOfDay } from '@shared/time'
+import { DAY } from '@shared/time'
 import { schema, type Db } from '../db/client'
 import type { Bus } from './bus'
 import type { Platform } from './platform'
@@ -65,6 +66,15 @@ export function readToken(headers: Headers): string | null {
   return found ? found.slice(SESSION_COOKIE.length + 1) : null
 }
 
+const r = alias(schema.residents, 'r')
+const dayStarts = sql`(r.moved_in_on || 'T00:00:00+05:30')::timestamptz`
+/**
+ * From when on a flat's affairs are a resident's own, in a query that calls their row `r`. The office writes down a day, and
+ * the last household may have left that very morning. So on that day it starts when the first of the new one was added, and if
+ * nobody was until later, when the day is over.
+ */
+export const movedInAt = sql`coalesce(greatest(${dayStarts}, least(${dayStarts} + interval '1 day', (select min(h.created_at) from residents h where h.unit_id = r.unit_id and h.moved_in_on = r.moved_in_on and h.lives_here and h.status <> 'pending'))), r.created_at)`.mapWith(schema.residents.createdAt)
+
 export async function createContext(services: Services, req: Request, answer?: Headers, ip = ''): Promise<Ctx> {
   const { db, platform } = services
   const ctx: Ctx = {
@@ -117,11 +127,10 @@ export async function createContext(services: Services, req: Request, answer?: H
   const homes =
     member.role === 'resident' && member.societyId
       ? await db
-          .select({ unitId: schema.residents.unitId, relation: schema.residents.relation, livesHere: schema.residents.livesHere, movedInOn: schema.residents.movedInOn, createdAt: schema.residents.createdAt })
-          .from(schema.residents)
-          .where(and(eq(schema.residents.userId, member.userId), eq(schema.residents.societyId, member.societyId), eq(schema.residents.status, 'active')))
+          .select({ unitId: r.unitId, relation: r.relation, livesHere: r.livesHere, createdAt: r.createdAt, since: movedInAt })
+          .from(r)
+          .where(and(eq(r.userId, member.userId), eq(r.societyId, member.societyId), eq(r.status, 'active')))
       : []
-  const since = (h: (typeof homes)[number]) => (h.movedInOn ? startOfDay(h.movedInOn) : h.createdAt)
   ctx.me = {
     userId: found.user.id,
     name: found.user.name,
@@ -129,8 +138,8 @@ export async function createContext(services: Services, req: Request, answer?: H
     orgId: member.orgId,
     societyId: ctx.society?.id ?? null,
     unitIds: homes.map((h) => h.unitId),
-    lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: since(h) })),
-    belongs: homes.map((h) => ({ unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < since(h) ? h.createdAt : since(h) })),
+    lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: h.since })),
+    belongs: homes.map((h) => ({ unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < h.since ? h.createdAt : h.since })),
     committee: member.committee,
     can: (p) => can(member.role, p, member.committee),
   }

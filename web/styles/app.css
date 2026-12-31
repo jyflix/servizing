@@ -367,9 +367,20 @@
 }
 
 /* ── Page changes ─────────────────────────────────────────────────── */
+/* Whatever comes in from the side must not make the page wider: on a phone the tab bar would then drop off the screen. */
+.page-stage {
+  overflow-x: clip;
+}
 @media (prefers-reduced-motion: no-preference) {
+  /*
+   * From the moment the next page is there it goes by another name than the one that leaves. Under one name for both, the browser
+   * would lay the old page where the new one begins, and a list that had been scrolled would jump to its top before it faded.
+   */
   .page-stage {
-    view-transition-name: page;
+    view-transition-name: leaving;
+  }
+  html[data-arriving] .page-stage {
+    view-transition-name: arriving;
   }
   /* The frame around the page stays put while the page changes. */
   .tabbar {
@@ -385,41 +396,25 @@
   ::view-transition-new(tabbar) {
     animation: none;
   }
-  ::view-transition-group(page) {
-    animation-duration: 0s;
+  ::view-transition-old(leaving) {
+    animation: page-out 130ms var(--ease-out) both;
   }
-  ::view-transition-old(page),
-  ::view-transition-new(page) {
-    animation-duration: 240ms;
-    animation-timing-function: var(--ease-out);
-    mix-blend-mode: normal;
-    height: 100%;
-    object-fit: none;
-    object-position: top left;
-    overflow: clip;
+  ::view-transition-new(arriving) {
+    animation: page-in 240ms var(--ease-out) both;
   }
-  ::view-transition-old(page) {
-    animation-name: page-out;
-    animation-duration: 130ms;
+  html[data-nav='push']::view-transition-old(leaving) {
+    animation: page-push-out 220ms var(--ease-out) both;
   }
-  ::view-transition-new(page) {
-    animation-name: page-in;
+  html[data-nav='push']::view-transition-new(arriving) {
+    animation: page-push-in 300ms var(--ease-out) both;
   }
-  html[data-nav='push']::view-transition-new(page) {
-    animation-name: page-push-in;
-    animation-duration: 300ms;
+  html[data-nav='pop']::view-transition-old(leaving) {
+    animation: page-pop-out 220ms var(--ease-out) both;
   }
-  html[data-nav='push']::view-transition-old(page) {
-    animation-name: page-push-out;
-    animation-duration: 220ms;
+  html[data-nav='pop']::view-transition-new(arriving) {
+    animation: page-pop-in 260ms var(--ease-out) both;
   }
-  html[data-nav='pop']::view-transition-new(page) {
-    animation-name: page-pop-in;
-    animation-duration: 260ms;
-  }
-  html[data-nav='pop']::view-transition-old(page) {
-    animation-name: page-pop-out;
-    animation-duration: 220ms;
+  html[data-nav='pop']::view-transition-group(leaving) {
     z-index: 1;
   }
   /* Things that travel from a list into the page that explains them. */
@@ -428,12 +423,32 @@
     animation-timing-function: var(--ease-move);
     z-index: 2;
   }
+  /* Each keeps its own height, and one is gone before the other can be read: two lines of text on top of each other are none. */
   ::view-transition-old(morph),
   ::view-transition-new(morph) {
-    height: 100%;
+    height: auto;
     width: 100%;
-    object-fit: cover;
-    object-position: left top;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-old(morph) {
+    animation-name: page-out;
+    animation-duration: 110ms;
+  }
+  ::view-transition-new(morph) {
+    animation-name: morph-in;
+  }
+  /* A panel that was left open stands over its page while the page comes back, not under it. */
+  body > dialog[open]:last-of-type {
+    view-transition-name: sheet;
+  }
+  ::view-transition-group(sheet) {
+    z-index: 4;
+    animation: none;
+  }
+  ::view-transition-old(sheet),
+  ::view-transition-new(sheet) {
+    animation-duration: 140ms;
+    height: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -456,6 +471,15 @@
   60%,
   to {
     opacity: 0;
+  }
+}
+@keyframes morph-in {
+  from,
+  12% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 1;
   }
 }
 @keyframes page-in {

@@ -14,7 +14,7 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
     <div className={cx('mx-auto w-full min-w-0', wide ? 'max-w-[92rem]' : 'max-w-2xl', className)}>
       {header}
       {(title || back || actions) && (
-        <header className="sticky top-[var(--strip,0px)] z-20 flex min-h-16 items-center gap-2 bg-paper/95 px-4 pt-[var(--safe-top)] md:px-6">
+        <header className="sticky top-[var(--strip,0px)] z-20 flex min-h-16 items-center gap-2 bg-paper px-4 pt-[var(--safe-top)] md:px-6">
           {back !== undefined && <BackButton to={back} />}
           <div className="min-w-0 flex-1 py-2.5">
             {title && <h1 className="t-title [overflow-wrap:anywhere]">{title}</h1>}

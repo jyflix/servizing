@@ -15,23 +15,35 @@ export interface Column<T> {
   phone?: 'title' | 'end' | 'hide'
 }
 
-/** A table on a desk, cards on a phone. Rows open on click and with the keyboard. */
-export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, limit = 60, selected }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; onRow?: (row: T) => void; initialSort?: { key: string; dir: 1 | -1 }; empty?: ReactNode; limit?: number; selected?: string | null }) {
+export interface Order {
+  key: string
+  dir: 1 | -1
+}
+
+/** Whatever has no value comes last, whichever way the rest runs. */
+function inOrder<T>(rows: T[], columns: Column<T>[], order: Order | undefined): T[] {
+  const by = columns.find((c) => c.key === order?.key)?.sort
+  if (!by || !order) return rows
+  return [...rows].sort((a, b) => {
+    const [x, y] = [by(a), by(b)]
+    if (x === y) return 0
+    if (x === null) return 1
+    if (y === null) return -1
+    return (x < y ? -1 : 1) * order.dir
+  })
+}
+
+/**
+ * A table on a desk, cards on a phone. Rows open on click and with the keyboard. It sorts what it was given; a list that comes in
+ * parts has to be sorted by whoever fetches it, who then says in which `order` it is and hears `onOrder`.
+ */
+export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, limit = 60, selected, order, onOrder }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; onRow?: (row: T) => void; initialSort?: Order; order?: Order; onOrder?: (next: Order) => void; empty?: ReactNode; limit?: number; selected?: string | null }) {
   const wide = useWide()
-  const [sort, setSort] = useState(initialSort)
+  const [own, setOwn] = useState(initialSort)
+  const sort = onOrder ? order : own
+  const setSort = onOrder ?? setOwn
   const [shown, setShown] = useState(limit)
-  const sorted = useMemo(() => {
-    const col = columns.find((c) => c.key === sort?.key)
-    if (!col?.sort || !sort) return rows
-    return [...rows].sort((a, b) => {
-      const x = col.sort!(a)
-      const y = col.sort!(b)
-      if (x === y) return 0
-      if (x === null) return 1
-      if (y === null) return -1
-      return (x < y ? -1 : 1) * sort.dir
-    })
-  }, [rows, columns, sort])
+  const sorted = useMemo(() => (onOrder ? rows : inOrder(rows, columns, own)), [rows, columns, own, onOrder])
   if (!rows.length) return <>{empty}</>
   const page = sorted.slice(0, shown)
   const more = sorted.length > shown && (

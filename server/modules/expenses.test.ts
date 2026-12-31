@@ -46,7 +46,9 @@ describe('spending', () => {
   it('is asked for, approved and paid, with a trail', async () => {
     const vendorId = await vendor()
     const id = await add({ vendorId, note: 'Three quotes taken' })
-    expect((await inbox(farah, 'expense_waiting'))[0]).toMatchObject({ title: 'Approve ₹12,000?', body: 'New pump seal' })
+    // The admin and the committee may both say yes. Other residents hear nothing.
+    for (const p of [farah, chair]) expect(await inbox(p, 'expense_waiting')).toMatchObject([{ title: 'Approve ₹12,000?', body: 'New pump seal', link: `/expenses?id=${id}` }])
+    expect(await inbox(meera, 'expense_waiting')).toEqual([])
     expect(await message(vikram.api.expenses.markPaid({ expenseId: id }))).toBe('This has not been approved yet.')
     expect(await approve(id)).toEqual({ status: 'approved' })
     expect((await inbox(vikram, 'expense_decided'))[0]!.title).toBe('₹12,000 approved')

@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, exists, getTableColumns, gt, inArray, isNotN
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
-import { plural } from '@shared/money'
+import { plural, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
 import { nps, quarterOf } from '@shared/sla'
 import { endOfDay, istDay } from '@shared/time'
@@ -207,7 +207,6 @@ async function showPolls(ctx: InSociety, list: Awaited<ReturnType<typeof selectP
         .innerJoin(users, eq(users.id, pollVotes.userId))
         .where(and(inArray(pollVotes.pollId, ids), inArray(pollVotes.unitId, homes.map((h) => h.unitId))))
     : []
-  const share = (n: number, of: number) => (of ? Math.min(100, Math.round((n / of) * 100)) : 0)
   return list.map(({ options, societyId: _societyId, createdBy: _createdBy, ...p }) => {
     const open = p.closesAt > now
     const resultsHidden = open && p.hideUntilClosed
@@ -218,10 +217,10 @@ async function showPolls(ctx: InSociety, list: Awaited<ReturnType<typeof selectP
       open,
       /** Nobody sees the count early, the office included. How many have voted is no secret. */
       resultsHidden,
-      options: options.map((o) => ({ ...o, votes: resultsHidden ? null : votesFor(o.id), pct: resultsHidden ? null : share(votesFor(o.id), voted) })),
+      options: options.map((o) => ({ ...o, votes: resultsHidden ? null : votesFor(o.id), pct: resultsHidden ? null : (share(votesFor(o.id), voted) ?? 0) })),
       flatsVoted: voted,
       flatsOccupied: flats!.n,
-      turnoutPct: share(voted, flats!.n),
+      turnoutPct: share(voted, flats!.n) ?? 0,
       myFlats: homes.map((h) => {
         const why = whyNoVote(p, h)
         const since = ctx.me.lives.find((home) => home.unitId === h.unitId)?.since

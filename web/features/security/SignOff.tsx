@@ -34,16 +34,16 @@ export function SignOff({ notes, children }: { notes: LogEntry[]; children: Reac
     setSigned(notes)
     haptic('yes')
     const drawn = new Promise((r) => setTimeout(r, 1100))
-    let trouble: string | null = null
-    for (const n of notes) {
-      try {
-        await client.security.ackHandover.mutate({ entryId: n.id })
-      } catch (e) {
-        trouble = sayError(e)
-      }
+    const refresh = () => queryClient.invalidateQueries({ queryKey: [['security']] })
+    try {
+      for (const n of notes) await client.security.ackHandover.mutate({ entryId: n.id })
+      await Promise.all([drawn, refresh()])
+    } catch (e) {
+      // Nothing was signed, so the name goes at once. Without a signal the refresh alone would take seconds.
+      haptic('warn')
+      toast(sayError(e), { tone: 'bad' })
+      void refresh()
     }
-    await Promise.all([drawn, queryClient.invalidateQueries({ queryKey: [['security']] })])
-    if (trouble) toast(trouble, { tone: 'bad' })
     setSigned(null)
   }
 

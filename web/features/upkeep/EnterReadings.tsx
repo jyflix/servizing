@@ -1,13 +1,12 @@
 import { Check, Drop, GasPump, Lightning, Plus, Recycle, SolarPanel, Timer, Truck, type Icon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
-import { count } from '@shared/money'
 import { READING_KINDS, type ReadingKind } from '@shared/upkeep'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { Button, Spinner } from '@/ui/Button'
 import { useOnce } from './once'
-import { byDay, usualOf, worthAsking } from './readings'
+import { byDay, figure, usualOf, worthAsking } from './readings'
 import { useUpkeepWords, type Reading } from './words'
 
 export type Book = Out['assets']['readings']
@@ -79,10 +78,10 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
   }
   const shown = text ?? (saved === null ? '' : String(saved))
   return (
-    <div className={cx('min-w-0 bg-card transition-colors', tall ? 'flex items-center gap-4 px-4 py-3' : 'px-4 pb-3 pt-3.5')}>
+    <div className={cx('min-w-0 bg-card transition-colors', tall ? 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3' : 'px-4 pb-3 pt-3.5')}>
       <label className={cx('min-w-0', tall && 'flex-1')} htmlFor={`meter-${r.kind}`}>
         <span className={cx('flex items-center gap-1.5 text-ink-2', tall ? 'text-[1.0625rem] font-[620] !text-ink' : 't-label')}><I size={tall ? 24 : 18} weight="duotone" className={cx('shrink-0', !tall && 'min-[1250px]:hidden')} aria-hidden /><span className="truncate">{meter.name(r.kind)}</span></span>
-        {tall && <span className="block pl-[1.875rem] text-ink-3 t-small">{before === null ? ' ' : t(`yesterday ${count(before)}`, `कल ${count(before)}`)}</span>}
+        {tall && <span className="block pl-[1.875rem] text-ink-3 t-small">{before === null ? meter.unit(r.kind) : t(`yesterday ${figure(before)} ${meter.unit(r.kind)}`, `कल ${figure(before)} ${meter.unit(r.kind)}`)}</span>}
       </label>
       <div className={cx('relative', tall ? 'w-36 shrink-0' : 'mt-1.5')}>
         <input
@@ -101,11 +100,11 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
         />
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden>{save.busy ? <Spinner size={18} /> : saved !== null && text === null ? <Check size={18} weight="bold" className="text-go-text" /> : null}</span>
       </div>
-      {!tall && <p className="mt-1.5 truncate text-ink-3 t-small">{meter.unit(r.kind)}{before !== null && t(`, ${count(before)} before`, `, पहले ${count(before)}`)}</p>}
+      {!tall && <p className="mt-1.5 truncate text-ink-3 t-small">{meter.unit(r.kind)}{before !== null && t(`, ${figure(before)} before`, `, पहले ${figure(before)}`)}</p>}
       {(side !== 'usual' || sure !== null) && (
         <div className={cx('t-small', tall ? 'basis-full' : 'mt-1')} role="status">
           {sure !== null ? (
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void send(true)} className="min-h-10 w-full rounded-xl bg-bay px-2 font-[680] text-bay-ink">{t(`${count(sure)}? Yes, save it`, `${count(sure)}? हां, सेव करें`)}</button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void send(true)} className="min-h-10 w-full rounded-xl bg-bay px-2 font-[680] text-bay-ink">{t(`${figure(sure)}? Yes, save it`, `${figure(sure)}? हां, सेव करें`)}</button>
           ) : (
             <span className="font-[640] text-bay-text">{side === 'high' ? t('More than usual', 'आम से ज़्यादा') : t('Less than usual', 'आम से कम')}</span>
           )}

@@ -57,7 +57,7 @@ export function NoticeBoard() {
               )}
               {more && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>{t('Show older', 'और पुरानी')}</Button>}
             </div>
-            {open && <div className="sticky top-20 -mt-1 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-card pb-4"><NoticeReader key={open} id={open} bar={false} /></div>}
+            {open && <div className="sticky top-[calc(5rem+var(--strip,0px))] -mt-1 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-card pb-4"><NoticeReader key={open} id={open} bar={false} /></div>}
           </div>
         )}
       </Await>

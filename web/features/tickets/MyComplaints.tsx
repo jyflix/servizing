@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { DAY } from '@shared/time'
-import { isOpen } from '@shared/tickets'
+import { isOpen, saysIfFixed } from '@shared/tickets'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -12,7 +12,7 @@ import { useApi, useApiClient, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { goto, useGo, useMorph, useParam } from '@/lib/nav'
+import { goto, useGo, useMorph, useMorphRow, useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
@@ -107,16 +107,15 @@ function MineList() {
   )
 }
 
-/** Whoever lives in a flat says whether it is fixed and how it went. An owner who has let it only looks on. */
 function useSays() {
   const { homes } = useMe()
-  return (x: Mine): boolean => !x.unitId || homes.some((h) => h.unitId === x.unitId && h.livesHere)
+  return (x: Mine): boolean => saysIfFixed(x, homes)
 }
 
 /** Finished with, one way or another. */
 function Over({ ticket: x, to }: { ticket: Mine; to: string }) {
   const { t, day } = useWords()
-  const morph = useMorph(to)
+  const morph = useMorphRow(to)
   const says = useSays()
   const asks = says(x) && unrated(x)
   return (
@@ -163,7 +162,7 @@ function Asking({ ticket: x }: { ticket: Mine }) {
 /** One complaint on its way, with the same five stops as its page. */
 function Going({ ticket: x, to, flat }: { ticket: Mine; to: string; flat: boolean }) {
   const { t } = useWords()
-  const morph = useMorph(to)
+  const morph = useMorphRow(to)
   return (
     <li style={morph}>
       <Link to={to} viewTransition onClick={() => goto('push')} className="block px-4 py-4 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
@@ -200,7 +199,7 @@ function CommonRow({ ticket: x }: { ticket: Common }) {
   const { t } = useWords()
   const to = `${base}/complaints/${x.id}`
   const wide = useWide()
-  const morph = useMorph(to)
+  const morph = useMorphRow(to)
   return (
     // Side by side with my own list, one of mine is on the page twice, and only one of the two can travel.
     <li style={wide && x.raisedByMe ? undefined : morph} className="flex items-center gap-2 pr-3.5">

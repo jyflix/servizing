@@ -1,5 +1,5 @@
-import { use, useEffect, useMemo, type ReactNode } from 'react'
-import { UNSAFE_DataRouterContext as DataRouter, UNSAFE_NavigationContext as Navigation, type Navigator } from 'react-router'
+import { use, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { UNSAFE_DataRouterContext as DataRouter, UNSAFE_NavigationContext as Navigation, UNSAFE_ViewTransitionContext as Turning, useLocation, type Navigator } from 'react-router'
 import { goto } from '@/lib/nav'
 import { pagesReady } from './page'
 
@@ -25,5 +25,13 @@ export function PageChanges({ children }: { children: ReactNode }) {
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   }, [])
+  // `data-arriving` from the moment the next page is in the document until the change is over. The stylesheet names the page by it.
+  const { isTransitioning } = use(Turning)
+  const { key } = useLocation()
+  const from = useRef(key)
+  useLayoutEffect(() => {
+    if (!isTransitioning) from.current = key
+    document.documentElement.toggleAttribute('data-arriving', isTransitioning && key !== from.current)
+  }, [isTransitioning, key])
   return <Navigation value={value}>{children}</Navigation>
 }
