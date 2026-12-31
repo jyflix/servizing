@@ -44,7 +44,7 @@ function PersonForm({ person: p, flat, onDone }: { person: FlatPerson | null; fl
   const newNumber = Boolean(p?.phone) && digits !== p?.phone
   const livesHere = owner && (lives !== true || p) ? lives : undefined
   const send = async () => {
-    const both = { name: f.v.name, phone: child ? '' : f.v.phone, relation, child, senior: senior && !child, movedInOn: f.v.movedInOn || undefined, ...(livesHere === undefined ? {} : { livesHere }) }
+    const both = { name: f.v.name, phone: child ? (p?.child ? (p.phone ?? '') : '') : f.v.phone, relation, child, senior: senior && !child, movedInOn: f.v.movedInOn || undefined, ...(livesHere === undefined ? {} : { livesHere }) }
     const out = p ? await change.run({ residentId: p.id, ...both }) : await add.run({ unitId: flat.id, ...both, livesHere: owner ? lives && !tenanted : undefined })
     if (!out) return
     f.sent()

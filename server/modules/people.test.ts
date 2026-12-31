@@ -661,6 +661,9 @@ describe('the neighbours’ list', () => {
     await add({ name: 'Kavya Rao' })
     await add({ name: 'Aarav Rao', phone: '', relation: 'family', child: true })
     await add({ name: 'Arun Gupta', relation: 'owner' })
+    // Being added by the office is not a yes.
+    expect((await meera.api.people.directory({})).items).toEqual([])
+    await w.db.update(schema.residents).set({ inDirectory: true }).where(eq(schema.residents.societyId, soc.id))
     const { items, more } = await meera.api.people.directory({})
     expect(items.map(({ id: _id, ...p }) => p)).toEqual([{ name: 'Meera Krishnan', unit: 'A-101', tower: 'A' }, { name: 'Kavya Rao', unit: 'A-102', tower: 'A' }])
     expect(more).toBe(false)

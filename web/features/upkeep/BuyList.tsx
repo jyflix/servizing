@@ -24,7 +24,7 @@ export function BuyList({ open, items, onClose }: { open: boolean; items: Item[]
 
 function List({ items }: { items: Item[] }) {
   const api = useApi()
-  const { t } = useUpkeepWords()
+  const { t, item, counted } = useUpkeepWords()
   const { name } = useSociety()
   const [want, setWant] = useState<Record<string, number>>(() => Object.fromEntries(items.map((x) => [x.id, toBuy(x)])))
   const [shop, setShop] = useState('')
@@ -39,10 +39,10 @@ function List({ items }: { items: Item[] }) {
       <ul className="card ruled">
         {items.map((x) => (
           <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="min-w-0 flex-1"><span className="block font-[640] leading-snug">{x.name}</span><span className={cx('block t-small', x.qty ? 'text-ink-2' : 'text-stop-text')}>{x.qty ? t(`${x.qty} ${x.unit} left`, `${x.qty} ${x.unit} बाकी`) : t('None left', 'खत्म')}</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-[640] leading-snug">{item(x.name)}</span><span className={cx('block t-small', x.qty ? 'text-ink-2' : 'text-stop-text')}>{x.qty ? t(`${x.qty} ${x.unit} left`, `${x.qty} ${counted(x.unit)} बाकी`) : t('None left', 'खत्म')}</span></span>
             <label className="flex shrink-0 items-center gap-2 text-ink-2 t-label">
-              <input inputMode="numeric" value={want[x.id] ? String(want[x.id]) : ''} placeholder="0" aria-label={t(`How many of ${x.name}`, `${x.name} कितने`)} onFocus={(e) => e.target.select()} onChange={(e) => setWant({ ...want, [x.id]: Math.min(9999, Number(e.target.value.replace(/\D/g, '')) || 0) })} className="h-11 w-16 rounded-control bg-paper text-center text-lg font-[720] text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2)] outline-none t-num focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" />
-              <span className="w-10">{x.unit}</span>
+              <input inputMode="numeric" value={want[x.id] ? String(want[x.id]) : ''} placeholder="0" aria-label={t(`How many of ${x.name}`, `${item(x.name)} कितने`)} onFocus={(e) => e.target.select()} onChange={(e) => setWant({ ...want, [x.id]: Math.min(9999, Number(e.target.value.replace(/\D/g, '')) || 0) })} className="h-11 w-16 rounded-control bg-paper text-center text-lg font-[720] text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2)] outline-none t-num focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" />
+              <span className="w-10">{counted(x.unit)}</span>
             </label>
           </li>
         ))}

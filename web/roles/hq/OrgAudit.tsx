@@ -6,8 +6,8 @@ import { fmtDate, fmtDayName, fmtTime } from '@shared/time'
 import { TopActions } from '@/app/Shell'
 import { useApi, useApiClient, usePages } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useSettled, useWide } from '@/lib/hooks'
-import { goto } from '@/lib/nav'
+import { useWide } from '@/lib/hooks'
+import { goto, useSearchBox } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { SearchInput, Select } from '@/ui/Form'
@@ -23,8 +23,7 @@ export function OrgAudit() {
   const [params, setParams] = useSearchParams()
   const societyId = params.get('society') ?? undefined
   const who = params.get('who')
-  const [text, setText] = useState('')
-  const words = useSettled(text.trim())
+  const { text, setText, query: words } = useSearchBox()
   const societies = useQuery(api.org.admins.queryOptions())
   const trees = useMemo(() => new Map(societies.data?.map((s) => [s.societyId, s.tree])), [societies.data])
   const only = (part: { society?: string | null; who?: string | null }) =>

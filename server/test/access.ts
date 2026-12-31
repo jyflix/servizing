@@ -74,6 +74,8 @@ export const TABLE: Table = {
   'me.notifications': { may: 'signedIn', ask: () => ({}) },
   'me.markRead': { may: 'signedIn', ask: () => ({}) },
   'me.subscribePush': { may: 'signedIn', ask: () => ({ endpoint: 'https://push.example/x', p256dh: 'k', auth: 'a' }) },
+  'me.otherDevices': { may: 'signedIn', ask: () => undefined },
+  'me.signOutOthers': { may: 'signedIn', ask: () => ({ endpoint: null }) },
   'me.unsubscribePush': { may: 'signedIn', ask: () => ({ endpoint: 'https://push.example/x' }) },
   'me.testAlert': { may: 'signedIn', ask: async (_h, me) => void (await me?.api.me.subscribePush({ endpoint: 'https://push.example/x', p256dh: 'k', auth: 'a' })) },
 

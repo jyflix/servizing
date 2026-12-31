@@ -9,7 +9,7 @@ import { TopActions } from '@/app/Shell'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
-import { goto } from '@/lib/nav'
+import { goto, useSearchBox } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Button, ButtonLink, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -34,7 +34,7 @@ export function Admins() {
   const api = useApi()
   const wide = useWide()
   const q = useQuery(api.org.admins.queryOptions())
-  const [text, setText] = useState('')
+  const { text, setText } = useSearchBox()
   const [invite, setInvite] = useState<{ id: string; name: string } | null>(null)
   const [link, setLink] = useState<{ seat: Seat; society: string } | null>(null)
   const active = (s: Place) => s.admins.filter((a) => a.status === 'active')

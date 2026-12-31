@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
 import { isOpen } from '@shared/tickets'
+import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -51,7 +52,7 @@ export function Board() {
   const items = board.data?.items
   const people = useOnDuty(items)
   const [giving, setGiving] = useState<Item | null>(null)
-  const [only, setOnly] = useState<string | null>(null)
+  const [only, setOnly] = useAsLeft<string | null>('board person', null)
   const triage = me.can('ticket.triage')
 
   const assign = useAct(api.tickets.assign.mutationOptions(), { touch: ['tickets', 'team'], feel: 'yes', done: (x) => (x.assignee ? t(`Given to ${x.assignee.name}`, `${x.assignee.name} को सौंपा`) : null) })

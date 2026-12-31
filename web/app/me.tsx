@@ -19,7 +19,8 @@ export function useMe(): MeNow {
   const me = use(MeContext)
   if (!me?.active) throw new Error('useMe is only for pages inside a role')
   const active = me.active
-  return { ...me, active, can: (p) => can(active.role, p, active.committee) }
+  // A child may have a phone, but a grown-up answers the gate and says who belongs to the family. The server says the same.
+  return { ...me, active, can: (p) => can(active.role, p, active.committee) && !(me.child && p === 'gate.approve') }
 }
 /** The society being worked in. Head office gets the one it has opened. */
 export function useSociety(): Society {

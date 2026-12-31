@@ -1,6 +1,7 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { LayoutGroup, motion } from 'motion/react'
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useAsLeft } from '@/app/asLeft'
 import { cx } from '@/lib/cx'
 import { useCalm } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -44,7 +45,7 @@ function bringIn(card: HTMLElement, box: HTMLElement, bar: HTMLElement, behavior
 /** Four bays painted on the ground. A complaint drives from one to the next by itself, whoever moved it and wherever they were. */
 export function BoardColumns({ strip, lanes, open, only, carrying, onOpen, onGive, onGrab }: Props) {
   const { t } = useWords()
-  const [pages, setPages] = useState<Partial<Record<Lane, number>>>({})
+  const [pages, setPages] = useAsLeft<Partial<Record<Lane, number>>>('board pages', {})
   const box = useRef<HTMLDivElement>(null)
   const names = useRef<HTMLDivElement>(null)
   const calm = useCalm()

@@ -22,7 +22,9 @@ const GROUND = 214
  */
 export function HomeScene({ home, tree, actors = [], parcels = 0, at, className }: { home: { label: string; floor: number; place: number; floors: number; perFloor: number; tower: string }; tree: TreeId; actors?: Actor[]; parcels?: number; at?: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(390)
+  // On a narrow phone, or with larger text, the picture is taller than the scene is wide. The sky grows then: nothing is cut off at
+  // the sides, where the reader's own window is.
+  const [{ width, more }, setSize] = useState({ width: 390, more: 0 })
   const tick = useNow(60_000)
   const now = at ?? tick
   const id = useId().replace(/[^a-z0-9]/gi, '')
@@ -33,7 +35,11 @@ export function HomeScene({ home, tree, actors = [], parcels = 0, at, className 
 
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => el.clientWidth && setWidth(Math.max(340, Math.min(1500, el.clientWidth * (HEIGHT / Math.max(1, el.clientHeight)))))
+    const measure = () => {
+      if (!el.clientWidth || !el.clientHeight) return
+      const across = Math.max(340, Math.min(1500, el.clientWidth * (HEIGHT / el.clientHeight)))
+      setSize({ width: across, more: Math.max(0, (across * el.clientHeight) / el.clientWidth - HEIGHT) })
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -58,11 +64,13 @@ export function HomeScene({ home, tree, actors = [], parcels = 0, at, className 
 
   return (
     <div ref={box} className={className} aria-hidden>
-      <svg viewBox={`0 0 ${width} ${HEIGHT}`} className="block size-full" preserveAspectRatio="xMidYMax slice">
-        <Sky id={`sky${id}`} light={light} width={width} height={GROUND + 6} />
-        {light.dark && <Stars width={width} height={GROUND} />}
+      <svg viewBox={`0 ${-more} ${width} ${HEIGHT + more}`} className="block size-full" preserveAspectRatio="xMidYMax slice">
+        <g transform={`translate(0 ${-more})`}>
+          <Sky id={`sky${id}`} light={light} width={width} height={GROUND + 6 + more} />
+          {light.dark && <Stars width={width} height={GROUND + more} />}
+        </g>
         {/* The greeting has the left of the sky and the bell its top, so the sun and the moon keep clear of both. */}
-        <g transform={`translate(${words} 64)`}>
+        <g transform={`translate(${words} ${64 - more * 0.4})`}>
           <SkyLight minutes={minutes} width={width - words} height={118} light={light} />
         </g>
         <Cloud y={34} scale={1.15} seconds={120} delay={40} light={light} width={cloudWidth} />

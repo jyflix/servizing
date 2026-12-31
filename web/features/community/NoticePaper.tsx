@@ -6,7 +6,7 @@ import { lights } from '@/art/light'
 import { Tree } from '@/art/parts'
 import { useSociety } from '@/app/me'
 import { cx } from '@/lib/cx'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import { Button, IconButton } from '@/ui/Button'
 import { Stamp } from '@/ui/Moments'
 import { saveToCalendar } from './calendarFile'
@@ -20,7 +20,7 @@ export function DateLeaf({ at, size = 'm', className }: { at: Date | string; siz
   const [, month = ''] = fmtDate(on, { year: false }).split(' ')
   return (
     <span className={cx('grid shrink-0 overflow-hidden rounded-xl bg-card text-center leading-none shadow-[inset_0_0_0_1.5px_var(--slab-2)]', size === 's' ? 'w-12' : 'w-[3.75rem]', className)} aria-label={day(on)} role="img">
-      <span className={cx('bg-stop font-[680] text-white t-small', size === 's' ? 'py-[0.2rem]' : 'py-1')}>{month}</span>
+      <span className={cx('bg-stop font-[680] text-white t-small', size === 's' ? 'py-[0.2rem]' : 'py-1')}>{t(month, dateHi(month))}</span>
       <span className={cx('font-[780] t-num [font-stretch:94%]', size === 's' ? 'pb-1.5 pt-2 text-[1.375rem]' : 'pb-0.5 pt-2 text-[1.75rem]')}>{Number(on.slice(8))}</span>
       {size === 'm' && <span className="pb-1.5 pt-0.5 text-ink-3 t-small">{weekday(on, t)}</span>}
     </span>
@@ -136,7 +136,7 @@ export function NoticePaper({ notice: n, children, still, className }: { notice:
             <span className="block truncate font-[700] [font-stretch:108%]">{society.name}</span>
             <span className="block truncate text-ink-3 t-small">{n.fromHeadOffice ? t('From head office', 'मुख्यालय से') : society.city}</span>
           </p>
-          <time dateTime={n.createdAt.toISOString()} className="shrink-0 text-ink-2 t-small">{fmtDate(n.createdAt)}</time>
+          <time dateTime={n.createdAt.toISOString()} className="shrink-0 text-ink-2 t-small">{t(fmtDate(n.createdAt), dateHi(fmtDate(n.createdAt)))}</time>
         </header>
         <p className="mt-5 flex flex-wrap items-center gap-x-1.5 text-ink-2 t-label">
           {!urgent && <><face.icon size={17} weight="duotone" aria-hidden />{t(face.en, face.hi)}<span aria-hidden>·</span></>}

@@ -4,7 +4,7 @@ import { count, rupees } from '@shared/money'
 import { fmtMonth, addMonths } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
-import { useParam } from '@/lib/nav'
+import { useParam, useSearchBox } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { Chips, SearchInput } from '@/ui/Form'
@@ -38,7 +38,7 @@ const columnsFor = (before: string): Column<Row>[] => [
 export function IssueTable({ plan }: { plan: Preview }) {
   const [asked, setShow] = useParam('show')
   const show = (asked as Show | null) ?? 'all'
-  const [search, setSearch] = useState('')
+  const { text: search, setText: setSearch } = useSearchBox()
   const [picked, setPicked] = useState<string | null>(null)
   const before = fmtMonth(addMonths(plan.month, -1)).split(' ')[0]!
   const rows = useMemo(() => {

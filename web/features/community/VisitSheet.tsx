@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { rupees } from '@shared/money'
 import { present } from '@shared/time'
 import { useSociety } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
@@ -112,7 +113,7 @@ function CancelVisit({ visit: v, open, onClose, onDone }: { visit: Visit; open: 
     onDone()
   }
   return (
-    <Confirm open={open} onClose={onClose} title={t(`Cancel ${v.first.amenity}?`, `${v.first.amenity} रद्द करें?`)} yes={t('Cancel it', 'रद्द करें')} busy={busy} onYes={() => void run()} body={t(`${day(v.startsAt)}, ${time(v.startsAt)}. ${money}`, `${day(v.startsAt)}, ${time(v.startsAt)}। ${money}`)}>
+    <Confirm open={open} onClose={onClose} title={t(`Cancel ${v.first.amenity}?`, `${placeHi(v.first.amenity)} की बुकिंग रद्द करें?`)} yes={t('Cancel it', 'रद्द करें')} busy={busy} onYes={() => void run()} body={t(`${day(v.startsAt)}, ${time(v.startsAt)}. ${money}`, `${day(v.startsAt)}, ${time(v.startsAt)}। ${money}`)}>
       {can.length > 1 && (
         <ul className="ruled card mt-4 overflow-clip">
           {can.map((p) => <li key={p.id}><CheckRow checked={!off.includes(p.id)} onChange={(on) => (on ? setOff(off.filter((x) => x !== p.id)) : chosen.length > 1 && setOff([...off, p.id]))}>{span(p)}</CheckRow></li>)}

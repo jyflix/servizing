@@ -33,7 +33,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 7. **Only what is needed.** Guards see no finances and no full phone numbers. Visitor photos and logs are deleted on schedule. Residents see their own flat.
 8. **No dead ends.** Every screen has content, an empty state that says what to do next, or an error with a retry.
 9. **A flat has to be confirmed.** Anyone can say which flat is theirs. Until the office agrees they can use SOS and their own account, and see nothing else.
-10. **The gate follows who lives there.** An owner who has let the flat keeps its bills and loses its gate, visitors and house help. A new family never sees what the last one did.
+10. **The gate follows who lives there.** An owner who has let the flat keeps its bills and loses its gate, visitors and house help. A new family never sees what the last one did: what a household may see starts when the one before it left, whatever date the office writes down. A child with an account sees the flat and does not act for it.
 11. **A joining link is not a key to everything.** Where codes can be texted, opening a link also needs a code from that person's own phone. Without a text service the session it gives stays in the one role it was made for. A second link, or a new number for a staff member, shuts out whoever came in before: their session, their PIN and their phone alerts.
 12. **A bill keeps its word.** The interest that applied when a bill went out is the most it can ever charge. A later cut helps, a later rise does not reach back. Open bills keep a lower rate for good once it has stood a night, or as soon as the flat says it has paid.
 
@@ -103,7 +103,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `requests` (people.manage): pending residents with waiting time. `decideRequest` {approve | reject, reason}: approving sets occupancy and notifies.
 - `addResident`, `updateResident`, `moveOut` (ends membership when it was their last flat), `saveVehicle`, `removeVehicle`. Residents may manage their own flat's family and vehicles (`myHome`, `addFamily`, `removeFamily`, `saveMyVehicle`, `removeMyVehicle`).
 - `inviteResident`: joining link. `importResidents`: rows of flat, name, phone, relation; returns what was added and a reason for each row it could not use, and never half-applies a row.
-- `directory` (member): neighbours who chose to be listed (`setListed`): name and flat only.
+- `directory` (member): neighbours who chose to be listed (`setListed`): name and flat only. Nobody is listed until they say so.
 - `setCommittee`, `saveFlat` (home phone, area). When a household leaves, its vehicles, gate rules, helpers, passes and future bookings go with it.
 
 ### helpers (house help, cooks, drivers)
@@ -113,7 +113,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 ### security (patrol, log book, incidents, permits)
 - `checkpoints`, `saveCheckpoint`, `startPatrol`, `scan` {code} (in any order, once each), `endPatrol` {reason} (incomplete when points were missed; both are kept with the round), `myPatrol` (picks a round up again after a reload), `patrols` (review).
 - `log` and `addLog` (kinds in the schema), `ackHandover`. `incidents`, `report`, `closeIncident`.
-- `permits` (mine, or all for staff), `askPermit`, `cancelPermit`, `decidePermit`, `todayPermits` (guard), `finishPermit`. Unpaid bills are shown to whoever decides and never block anything.
+- `permits` (mine, or all for staff), `askPermit`, `cancelPermit`, `decidePermit`, `todayPermits` (guard), `finishPermit`. Only the household that asked, or the office, can cancel one. Unpaid bills are shown to whoever decides and never block anything.
 
 ### billing
 - `myBills` (bill.own): outstanding (with interest up to today), advance, bills, payments, pending claims, and the UPI details. `invoice` (own or bill.view): lines, payments applied.

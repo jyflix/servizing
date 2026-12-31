@@ -71,6 +71,13 @@
       "when": 1798737954988,
       "tag": "0009_fat_shinobi_shaw",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798747060584,
+      "tag": "0010_colorful_vanisher",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import { SocietyPortrait } from '@/art/Skyline'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -19,6 +20,7 @@ import { goto } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Skeleton } from '@/ui/Feedback'
 import { Lamp } from '@/ui/Lamp'
+import { Plate } from '@/ui/Plate'
 import { Section } from '@/ui/Surface'
 import { DateLeaf } from './NoticePaper'
 import { PlaceCard } from './places'
@@ -68,7 +70,7 @@ export function SocietyHub() {
           title={t('Neighbours', 'पड़ोसी')}
           value={neighbours.data && (people.length ? <span className="flex items-center gap-2.5"><span className="flex -space-x-1.5">{people.slice(0, 3).map((p) => <Avatar key={p.id} name={p.name} size={28} className="shadow-[0_0_0_2px_var(--card)]" />)}</span>{count(people.length)}{neighbours.data.more && '+'}</span> : t('nobody listed yet', 'अभी कोई नहीं'))}
         />
-        <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां खर्च होता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft`, `₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फ़ुट`) : null)} />
+        <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां जाता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft`, `₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फुट`) : null)} />
         {me.active.committee && <Line to={`${base}/committee`} title={t('Committee', 'कमेटी')} value={waiting ? <b className="font-[660] text-ink">{t(`${waiting} waiting for a yes`, `${waiting} को मंज़ूरी चाहिए`)}</b> : t('money, complaints, spending', 'पैसा, शिकायतें, खर्च')} />}
         {society.helpdesk.phone && (
           <li>
@@ -105,7 +107,7 @@ export function SocietyHub() {
       </header>
       <div className={cx('relative px-4 pb-8 md:px-6', wide ? 'mt-7 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-8' : '-mt-6 space-y-8')}>
         <div className="space-y-8">{wide ? <Section title={t('New for you', 'आपके लिए नया')}><WhatIsNew /></Section> : <WhatIsNew />}{book}</div>
-        {rest}
+        <div className="space-y-8"><MyHome />{rest}</div>
       </div>
     </div>
   )
@@ -114,6 +116,30 @@ export function SocietyHub() {
 const More = ({ to, children }: { to: string; children: ReactNode }) => (
   <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-11 items-center px-1 font-[640] text-enamel-text">{children}</Link>
 )
+
+/** The flat itself: who lives there, who works there, and what the office has allowed. It has no tab of its own, so it is found here. */
+function MyHome() {
+  const api = useApi()
+  const base = useBase()
+  const { t } = useWords()
+  const homes = useMe().homes.filter((h) => h.status === 'active')
+  const lives = homes.some((h) => h.livesHere)
+  const flats = useQuery(api.people.myHome.queryOptions(undefined, { enabled: homes.length > 0 })).data?.filter((f) => f.livesHere)
+  const helpers = useQuery(api.helpers.mine.queryOptions({}, { enabled: lives })).data?.items.length
+  const permits = useQuery(api.security.permits.queryOptions({ only: 'open' }, { enabled: homes.length > 0 })).data?.items
+  if (!homes.length) return null
+  const [people, cars] = [flats?.reduce((n, f) => n + f.people.length, 0) ?? 0, flats?.reduce((n, f) => n + f.vehicles.length, 0) ?? 0]
+  const asked = permits?.filter((p) => p.status === 'asked').length ?? 0
+  return (
+    <Section title={t('My home', 'मेरा घर')} action={<span className="flex gap-1.5">{homes.slice(0, 3).map((h) => <Plate key={h.unitId} label={h.label} size="s" />)}</span>}>
+      <ul className="ruled card overflow-clip">
+        <Line to={`${base}/home`} title={lives ? t('Family and vehicles', 'परिवार और गाड़ियां') : t('My flat', 'मेरा फ्लैट')} value={lives ? flats && t(`${plural(people, 'person', 'people')}${cars ? `, ${plural(cars, 'vehicle')}` : ''}`, `${people} लोग${cars ? `, ${cars} गाड़ी` : ''}`) : t('let to tenants', 'किराये पर')} />
+        {lives && <Line to={`${base}/helpers`} title={t('House help', 'घरेलू सहायक')} value={helpers !== undefined && (helpers ? t(plural(helpers, 'person', 'people'), `${helpers} लोग`) : t('add someone', 'जोड़ें'))} />}
+        <Line to={`${base}/permits`} title={t('Moving and works', 'शिफ्टिंग और काम')} value={permits && (asked ? t('with the office', 'ऑफिस के पास') : permits.length ? t('approved', 'मंज़ूर') : t('ask for a permit', 'अनुमति लें'))} />
+      </ul>
+    </Section>
+  )
+}
 
 /** One thing the residents share, with what is true about it today instead of a description. */
 function Line({ to, title, value }: { to: string; title: string; value: ReactNode }) {
@@ -185,7 +211,7 @@ function WhatIsNew() {
           <li><Link to={`${here}/notices`} {...go} className="flex min-h-12 items-center justify-between gap-3 px-4 font-[640] text-enamel-text hover:bg-slab/50 active:bg-slab">{t('Notice board', 'सूचना पट्ट')}<span className="flex items-center gap-1.5 font-[560] text-ink-2 t-label">{fresh.length > 0 ? t(`${fresh.length} not read`, `${fresh.length} बिना पढ़ी`) : board.length > 0 && t(plural(board.length, 'notice'), `${board.length} सूचनाएं`)}<CaretRight size={15} weight="bold" className="text-ink-3" aria-hidden /></span></Link></li>
         </ul>
       </section>
-      {next && <Link to={`${here}/bookings?id=${next.first.id}`} {...go} aria-label={t(`Your next booking: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`, `आपकी अगली बुकिंग: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`)} className="block transition-transform duration-100 active:scale-[0.985]"><Ticket visit={next} /></Link>}
+      {next && <Link to={`${here}/bookings?id=${next.first.id}`} {...go} aria-label={t(`Your next booking: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`, `आपकी अगली बुकिंग: ${placeHi(next.first.amenity)}, ${day(next.startsAt)}, ${time(next.startsAt)}`)} className="block transition-transform duration-100 active:scale-[0.985]"><Ticket visit={next} /></Link>}
       {!me.homes.some((h) => h.status === 'active') && <p className="px-1 text-ink-2 t-label">{t('The office has not linked a flat to you yet, so votes and bookings are closed for now.', 'ऑफिस ने अभी आपको किसी फ्लैट से नहीं जोड़ा है, इसलिए वोट और बुकिंग बंद हैं।')}</p>}
     </div>
   )

@@ -69,7 +69,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
     <div className="grid items-start gap-6 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-6">
         <figure>
-          <DoorScene label={flat.label} floor={flat.floor} people={live ? flat.people : []} className="relative h-[12.25rem] overflow-hidden rounded-card" />
+          <DoorScene label={flat.label} floor={flat.floor} people={live ? flat.people : []} className="relative h-[196px] overflow-hidden rounded-card" />
           <figcaption className="mt-2.5 px-1 t-label text-ink-2">
             {[t(`Tower ${flat.tower}`, `टावर ${flat.tower}`), floorWords(flat.floor, t), flat.layout, t(`${count(flat.areaSqft)} sq ft`, `${count(flat.areaSqft)} वर्ग फुट`)].join(' · ')}
           </figcaption>
@@ -141,7 +141,8 @@ function Known({ flat }: { flat: MyFlat }) {
   const { t } = useWords()
   const rules = useQuery(api.gate.rules.queryOptions({ unitId: flat.id }, { enabled: flat.livesHere }))
   const r = rules.data
-  const rings = flat.people.filter((p) => p.phone && !p.child && p.livesHere)
+  // Only a phone with the app on it can be rung.
+  const rings = flat.people.filter((p) => p.onApp && !p.child && p.livesHere)
   const answer = { ask: t('Ask us', 'हमसे पूछें'), allow: t('Let in, then tell us', 'आने दें, फिर बताएं'), gate: t('Keep at the gate', 'गेट पर रखें') }
   const gate: [string, string | null][] = [
     [t('Rings', 'घंटी जाती है'), r?.callFirst ? t(`${fmtPhone(r.homePhone)} first`, `पहले ${fmtPhone(r.homePhone)}`) : rings.length ? everyone(rings.map((p) => first(p.name)), t) : t('Nobody yet', 'अभी किसी को नहीं')],
@@ -150,7 +151,7 @@ function Known({ flat }: { flat: MyFlat }) {
     [t('Guards see', 'गार्ड को दिखता है'), t('Names and vehicles. Phone numbers are partly hidden.', 'नाम और गाड़ियां। फ़ोन नंबर आधे छिपे रहते हैं।')],
   ]
   const office: [string, string | null][] = [
-    [t('Has', 'के पास है'), t('Names, mobile numbers, and the size of the flat, which sets the bill.', 'नाम, मोबाइल नंबर, और फ्लैट का साइज़, जिससे बिल बनता है।')],
+    [t('Has', 'रिकॉर्ड में'), t('Names, mobile numbers, and the size of the flat, which sets the bill.', 'नाम, मोबाइल नंबर, और फ्लैट का साइज़, जिससे बिल बनता है।')],
     [t('Here since', 'कब से'), flat.livesHere && flat.since ? dated(fmtDate(flat.since, { year: true }), t) : null],
   ]
   return (
@@ -159,8 +160,8 @@ function Known({ flat }: { flat: MyFlat }) {
         <div className="px-4 pb-1.5 pt-4">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 className="t-heading">{t('What the gate knows', 'गेट को क्या पता है')}</h2></div>
           <Lines items={gate} />
-          <Link to="/resident/gate" viewTransition onClick={() => goto('push')} className="mt-1.5 flex min-h-11 items-center gap-1.5 t-label text-enamel-text">
-            <span className="min-w-0">{t('Change this in Standing rules, on the gate page', 'गेट पेज के स्थायी नियम में बदलें')}</span>
+          <Link to={`/resident/gate?rules=${flat.id}`} viewTransition onClick={() => goto('push')} className="mt-1.5 flex min-h-11 items-center gap-1.5 t-label text-enamel-text">
+            <span className="min-w-0">{t('Change what happens with deliveries and cabs', 'डिलीवरी और कैब के नियम बदलें')}</span>
             <CaretRight size={14} weight="bold" className="shrink-0" aria-hidden />
           </Link>
         </div>

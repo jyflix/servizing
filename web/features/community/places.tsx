@@ -5,6 +5,7 @@ import { addDays, istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
 import { useBase } from '@/app/base'
 import { useSociety } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApiClient } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
@@ -69,7 +70,7 @@ export function PlaceCard({ place: a, compact }: { place: Place; compact?: boole
         {a.needsApproval && !compact && !shut && <span className="absolute bottom-2 left-2 rounded-lg bg-[rgb(12_19_16/0.78)] px-2 py-0.5 text-white t-small">{t('On request', 'मंज़ूरी से')}</span>}
       </span>
       <span className="mt-2 flex items-baseline justify-between gap-2 px-1">
-        <span className="min-w-0 font-[680] leading-snug [overflow-wrap:anywhere]">{a.name}</span>
+        <span className="min-w-0 font-[680] leading-snug [overflow-wrap:anywhere]">{t(a.name, placeHi(a.name))}</span>
         {!compact && <span className={cx('shrink-0 t-small', a.pricePaise ? 'font-[650]' : 'text-ink-3')}>{priceShort(a, t)}</span>}
       </span>
       <span className="mt-0.5 block min-h-[1.15rem] px-1 text-ink-2 t-small"><NextFree place={a} next={next} /></span>

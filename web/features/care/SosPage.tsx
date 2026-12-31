@@ -1,22 +1,27 @@
-import { Check, PhoneCall, ShieldCheck, X } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
+import { Check, PhoneCall, ShieldCheck, WifiSlash, X } from '@phosphor-icons/react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SOS_KINDS, type SosKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { sayError, useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
+import { refresh } from '@/lib/refresh'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
+import { Spinner } from '@/ui/Button'
 import { BackButton } from '@/ui/Page'
-import { clock, sosFace } from './words'
+import { clock, numberHi, sosFace } from './words'
 
 type Alert = Out['care']['mySos']['open'][number]
 const HOLD_MS = 900
 const UNDO_SECONDS = 5
+/** An alert that has had no answer for this long may not have got through. In a lift the phone can go on hoping for a minute. */
+const PATIENCE_MS = 6000
+const AGAIN_MS = 5000
 
 /**
  * Press and hold, then five seconds to change your mind. Nothing to choose and nothing to type first: the kind of help can be
@@ -24,31 +29,50 @@ const UNDO_SECONDS = 5
  */
 export function SosPage({ back }: { back: string }) {
   const api = useApi()
+  const client = useApiClient()
+  const cache = useQueryClient()
   const { t } = useWords()
+  const resident = useMe().active.role === 'resident'
   const mine = useQuery(api.care.mySos.queryOptions(undefined, { staleTime: 0, refetchInterval: 15_000 }))
   const [counting, setCounting] = useState(false)
-  const raise = useAct(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes' })
+  const [sending, setSending] = useState(false)
+  /** The alert did not get out of this phone. Kept until it does, or until help is no longer wanted. */
+  const [stuck, setStuck] = useState<{ kind: SosKind; why: string } | null>(null)
   const open = mine.data?.open.find((a) => a.mine) ?? mine.data?.open[0]
+  const { refetch } = mine
+  // Sent again it is still one alert: the server knows who is already waiting for help.
+  const send = useCallback(async (kind: SosKind) => {
+    setSending(true)
+    try {
+      await Promise.race([client.care.raiseSos.mutate({ kind }), new Promise<never>((_, no) => setTimeout(() => no(new Error('')), PATIENCE_MS))])
+      haptic('yes')
+      await refetch()
+      setStuck(null)
+      refresh(cache, ['care'])
+    } catch (e) {
+      haptic('warn')
+      setStuck({ kind, why: (e as Error).message ? sayError(e) : '' })
+    }
+    setCounting(false)
+    setSending(false)
+  }, [client, cache, refetch])
   return (
     <div className="scheme-dark -mb-[calc(var(--tabbar)+0.5rem)] flex min-h-dvh flex-col bg-[#7c1509] pb-[var(--tabbar)] text-white min-[900px]:-mb-10 min-[900px]:pb-0">
       <header className="flex items-center gap-1 px-4 pt-[calc(0.75rem+var(--safe-top))]">
-        {!counting && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
+        {!counting && !stuck && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
       </header>
       <AnimatePresence mode="wait" initial={false}>
         {open ? (
           <Sent key="sent" alert={open} />
+        ) : stuck ? (
+          <NotSent key="stuck" why={stuck.why} sending={sending} onAgain={() => void send(stuck.kind)} onStop={() => setStuck(null)} />
         ) : counting ? (
-          <Counting
-            key="count"
-            busy={raise.busy}
-            onCancel={() => setCounting(false)}
-            onSend={(kind) => void raise.run({ kind }).then((ok) => { if (ok) void mine.refetch().then(() => setCounting(false)); else setCounting(false) })}
-          />
+          <Counting key="count" busy={sending} onCancel={() => setCounting(false)} onSend={(kind) => void send(kind)} />
         ) : (
           <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center justify-between px-6 pb-8 text-center">
             <div>
               <h1 className="mt-4 t-display">{t('Need help now?', 'अभी मदद चाहिए?')}</h1>
-              <p className="mx-auto mt-3 max-w-[32ch] text-lg text-white/85">{t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।')}</p>
+              <p className="mx-auto mt-3 max-w-[32ch] text-lg text-white/85">{resident ? t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।') : t('The guards, the supervisor and the office are told at once.', 'गार्ड, सुपरवाइज़र और ऑफिस को तुरंत खबर जाएगी।')}</p>
             </div>
             <HoldButton onDone={() => { sound.unlock(); setCounting(true) }} />
             <Numbers />
@@ -75,10 +99,11 @@ function HoldButton({ onDone }: { onDone: () => void }) {
     if (p.get() < 1) animate(p, 0, spring.calm)
   }
   return (
-    <div className="my-6 flex w-full flex-col items-center overflow-x-clip">
-      <div className="relative grid size-[17.5rem] place-items-center">
-        {[0, 0.9].map((d) => <span key={d} className="absolute inset-6 rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
-        <svg viewBox="0 0 280 280" className="absolute inset-0 -rotate-90" aria-hidden>
+    // As large as fits: on a short phone, or with large letters, the numbers to call below it must stay in sight.
+    <div className="my-4 flex w-full flex-col items-center overflow-x-clip [--dial:min(17.5rem,74vw,38dvh)]">
+      <div className="relative grid size-[var(--dial)] place-items-center">
+        {[0, 0.9].map((d) => <span key={d} className="absolute inset-[8.5%] rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
+        <svg viewBox="0 0 280 280" className="absolute inset-0 size-full -rotate-90" aria-hidden>
           <circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeOpacity="0.2" strokeWidth="9" />
           <motion.circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} style={{ strokeDashoffset: offset }} />
         </svg>
@@ -93,9 +118,9 @@ function HoldButton({ onDone }: { onDone: () => void }) {
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && (e.preventDefault(), press())}
           onKeyUp={release}
           aria-label={t('Press and hold to call for help', 'मदद बुलाने के लिए दबाकर रखें')}
-          className="relative grid size-56 touch-none select-none place-items-center rounded-full bg-white text-[#a92414] shadow-[inset_0_-10px_0_rgb(0_0_0/0.12),0_18px_50px_-12px_rgb(0_0_0/0.6)]"
+          className="relative grid size-[80%] touch-none select-none place-items-center rounded-full bg-white text-[#a92414] shadow-[inset_0_-10px_0_rgb(0_0_0/0.12),0_18px_50px_-12px_rgb(0_0_0/0.6)]"
         >
-          <span className="text-[4.5rem] font-[840] leading-none [font-stretch:112%]">SOS</span>
+          <span className="text-[calc(var(--dial)*0.257)] font-[840] leading-none [font-stretch:112%]">SOS</span>
         </motion.button>
       </div>
       <p className="mt-3 text-xl font-[660]">{t('Press and hold', 'दबाकर रखें')}</p>
@@ -148,6 +173,40 @@ function Counting({ onCancel, onSend, busy }: { onCancel: () => void; onSend: (k
   )
 }
 
+/**
+ * No signal, and somebody needs help. The one thing that must not happen is that they wait for people who know nothing about it, so
+ * this says so first, puts the numbers that need no internet under the thumb, and keeps trying meanwhile.
+ */
+function NotSent({ why, sending, onAgain, onStop }: { why: string; sending: boolean; onAgain: () => void; onStop: () => void }) {
+  const { t } = useWords()
+  const again = useRef(onAgain)
+  again.current = onAgain
+  useEffect(() => {
+    if (sending) return
+    const timer = setTimeout(() => again.current(), AGAIN_MS)
+    const back = () => again.current()
+    window.addEventListener('online', back)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', back)
+    }
+  }, [sending])
+  return (
+    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-6 px-6 pb-8 pt-2 text-center">
+      <div className="flex flex-col items-center" role="alert">
+        <span className="grid size-24 place-items-center rounded-full bg-white text-[#a92414]"><WifiSlash size={52} weight="bold" aria-hidden /></span>
+        <h1 className="mt-5 t-display">{t('Nobody has been told yet', 'अभी किसी को खबर नहीं गई')}</h1>
+        <p className="mt-3 max-w-[30ch] text-lg text-white/90">{why || t('There is no connection.', 'नेटवर्क नहीं है।')} {t('Call one of these now.', 'अभी फ़ोन करें।')}</p>
+      </div>
+      <Numbers large />
+      <div className="w-full max-w-md space-y-3">
+        <p className="flex min-h-7 items-center justify-center gap-2.5 text-lg font-[620]" role="status"><Spinner size={22} />{t('We keep trying as well', 'हम भी भेजने की कोशिश कर रहे हैं')}</p>
+        <button type="button" onClick={onStop} className="min-h-14 w-full rounded-2xl bg-white/15 font-[660]">{t('I am safe now', 'मैं अब ठीक हूं')}</button>
+      </div>
+    </motion.div>
+  )
+}
+
 function Sent({ alert: a }: { alert: Alert }) {
   const api = useApi()
   const { t } = useWords()
@@ -180,18 +239,21 @@ function Sent({ alert: a }: { alert: Alert }) {
   )
 }
 
-function Numbers() {
+/** The numbers to call. `large` is for when they are the only way left. */
+function Numbers({ large }: { large?: boolean }) {
   const society = useSociety()
   const me = useMe()
   const { t } = useWords()
   const list = [...(society.gatePhone && me.active.role !== 'guard' ? [{ label: t('Main gate', 'मेन गेट'), phone: society.gatePhone }] : []), ...society.emergency].slice(0, 4)
   return (
-    <div className="grid w-full max-w-md gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(4, list.length)}, minmax(0, 1fr))` }}>
+    <div className="grid w-full max-w-md gap-2" style={{ gridTemplateColumns: `repeat(${large ? Math.min(2, list.length) : Math.min(4, list.length)}, minmax(0, 1fr))` }}>
       {list.map((n) => (
-        <a key={n.label} href={`tel:${n.phone}`} className="rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35">
-          <PhoneCall size={20} weight="fill" className="mx-auto" aria-hidden />
-          <span className="mt-1 block truncate t-small">{n.label}</span>
-          <span className="block text-[0.9375rem] font-[720] t-num">{n.phone.length > 5 ? t('Call', 'फ़ोन') : n.phone}</span>
+        <a key={n.label} href={`tel:${n.phone}`} className={large ? 'flex min-h-20 items-center gap-3 rounded-2xl bg-white px-4 text-left text-[#a92414] active:scale-[0.98]' : 'flex flex-col items-center rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35'}>
+          <PhoneCall size={large ? 28 : 20} weight="fill" className="shrink-0" aria-hidden />
+          <span className={cx('min-w-0 leading-tight', !large && 'mt-1 flex flex-1 flex-col justify-between')}>
+            <span className={cx('block [overflow-wrap:anywhere]', large ? 'text-lg font-[720]' : 't-small [font-stretch:92%]')}>{t(n.label, numberHi(n.label))}</span>
+            <span className={cx('block text-[0.9375rem] font-[720] t-num', large && 'text-[#14201a]')}>{n.phone.length > 5 ? t('Call', 'फ़ोन') : n.phone}</span>
+          </span>
         </a>
       ))}
     </div>

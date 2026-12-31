@@ -79,7 +79,7 @@ export function Settings() {
       </Page>
     )
   return (
-    <Page wide title="Settings" actions={<TopActions />} className={cx(wide && '!max-w-[76rem]')}>
+    <Page wide={76} title="Settings" actions={<TopActions />}>
       <Await query={q} skeleton={wide ? <div className="grid grid-cols-[19rem_minmax(0,1fr)] gap-6"><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : <Skeleton className="h-[30rem] !rounded-card" />}>
         {(saved) =>
           wide ? (

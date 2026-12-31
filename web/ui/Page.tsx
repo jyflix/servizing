@@ -7,11 +7,12 @@ import { IconButton } from './Button'
 
 /**
  * The frame of a page. `back` is where the arrow goes when there is no history.
- * `wide` lets office pages use the whole width; phone pages keep a readable column.
+ * `wide` lets office pages use the whole width, or as many rem of it as they have a use for. Either way the title stands where the
+ * other pages of the menu have theirs. Phone pages keep a readable column.
  */
-export function Page({ title, sub, back, actions, children, wide, bare, className, header }: { title?: ReactNode; sub?: ReactNode; back?: string; actions?: ReactNode; children: ReactNode; wide?: boolean; bare?: boolean; className?: string; header?: ReactNode }) {
-  return (
-    <div className={cx('mx-auto w-full min-w-0', wide ? 'max-w-[92rem]' : 'max-w-2xl', className)}>
+export function Page({ title, sub, back, actions, children, wide, bare, className, header }: { title?: ReactNode; sub?: ReactNode; back?: string; actions?: ReactNode; children: ReactNode; wide?: boolean | number; bare?: boolean; className?: string; header?: ReactNode }) {
+  const page = (
+    <>
       {header}
       {(title || back || actions) && (
         <header className="sticky top-[var(--strip,0px)] z-20 flex min-h-16 items-center gap-2 bg-paper px-4 pt-[var(--safe-top)] md:px-6">
@@ -24,8 +25,9 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
         </header>
       )}
       <div className={cx(!bare && 'space-y-6 px-4 pb-8 pt-2 md:px-6')}>{children}</div>
-    </div>
+    </>
   )
+  return <div className={cx('mx-auto w-full min-w-0', wide ? 'max-w-[92rem]' : 'max-w-2xl', className)}>{typeof wide === 'number' ? <div style={{ maxWidth: `${wide}rem` }}>{page}</div> : page}</div>
 }
 
 export function BackButton({ to, className }: { to: string; className?: string }) {

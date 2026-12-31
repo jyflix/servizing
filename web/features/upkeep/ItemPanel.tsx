@@ -24,11 +24,11 @@ import { first, useUpkeepWords } from './words'
 
 /** One item: how much there is, how long that lasts, and where every piece of it went. */
 export function ItemPanel({ item, missing, onClose, onMove }: { item: Item | null; missing: boolean; onClose: () => void; onMove: (item: Item, way: Way) => void }) {
-  const { t } = useUpkeepWords()
+  const { t, item: named } = useUpkeepWords()
   const [kept, setKept] = useState(item)
   if (item && item !== kept) setKept(item)
   return (
-    <Sheet open={Boolean(item) || missing} onClose={onClose} kind="side" width={520} title={missing ? t('Not on the shelves', 'स्टोर में नहीं है') : kept?.name} sub={!missing && kept ? t(shelfOf(kept.category).en, shelfOf(kept.category).hi) : undefined}>
+    <Sheet open={Boolean(item) || missing} onClose={onClose} kind="side" width={520} title={missing ? t('Not on the shelves', 'स्टोर में नहीं है') : kept && named(kept.name)} sub={!missing && kept ? t(shelfOf(kept.category).en, shelfOf(kept.category).hi) : undefined}>
       {missing ? <Empty icon={Archive} title={t('We could not find that item', 'यह सामान नहीं मिला')}>{t('It may have been taken off the list.', 'शायद सूची से हटा दिया गया है।')}</Empty> : kept && <Body key={kept.id} item={kept} onClose={onClose} onMove={(way) => onMove(kept, way)} />}
     </Sheet>
   )
@@ -36,7 +36,7 @@ export function ItemPanel({ item, missing, onClose, onMove }: { item: Item | nul
 
 function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; onMove: (way: Way) => void }) {
   const api = useApi()
-  const { t } = useUpkeepWords()
+  const { t, item, counted } = useUpkeepWords()
   const now = useNow(300_000)
   const [pages, setPages] = useState(1)
   const got = useQueries({ queries: Array.from({ length: pages }, (_, page) => api.stock.history.queryOptions({ itemId: x.id, page })) })
@@ -56,7 +56,7 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
     <div className="space-y-6 pb-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={cx('leading-none', state !== 'fine' && (state === 'empty' ? 'text-stop-text' : 'text-bay-text'))}><span className="text-[3rem] t-figure">{x.qty}</span><span className="ml-2 text-xl font-[640]">{x.unit}</span></p>
+          <p className={cx('leading-none', state !== 'fine' && (state === 'empty' ? 'text-stop-text' : 'text-bay-text'))}><span className="text-[3rem] t-figure">{x.qty}</span><span className="ml-2 text-xl font-[640]">{counted(x.unit)}</span></p>
           <p className="mt-2 text-ink-2">{state === 'empty' ? t('Nothing left', 'खत्म हो गया') : state === 'low' ? t(`Running out. More is bought at ${x.reorderAt}.`, `कम है। ${x.reorderAt} पर और मंगाते हैं।`) : x.reorderAt ? t(`More is bought at ${x.reorderAt}`, `${x.reorderAt} पर और मंगाते हैं`) : t('No level is set for buying more', 'और मंगाने का लेवल तय नहीं')}</p>
         </div>
         <Menu
@@ -86,7 +86,7 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
         )}
       </Section>
       <ItemForm open={edit} item={x} onClose={() => setEdit(false)} />
-      <Confirm open={off} onClose={() => setOff(false)} title={t(`Take ${x.name} off the list?`, `${x.name} को सूची से हटाएं?`)} body={x.qty > 0 ? t(`There are still ${x.qty} ${x.unit} on the shelf. Give them out or count the shelf to zero first.`, `अभी ${x.qty} ${x.unit} बाकी हैं। पहले इन्हें दें या गिनती शून्य करें।`) : t('It leaves the store list. What came and went stays on record, and you can bring it back.', 'यह सूची से हट जाएगा। पुराना हिसाब रहेगा और इसे वापस ला सकते हैं।')} yes={x.qty > 0 ? t('Count the shelf', 'गिनती करें') : t('Take it off', 'हटाएं')} tone={x.qty > 0 ? 'enamel' : 'stop'} busy={remove.busy} onYes={() => { if (x.qty > 0) { setOff(false); onMove('count') } else void remove.run({ itemId: x.id }) }} />
+      <Confirm open={off} onClose={() => setOff(false)} title={t(`Take ${x.name} off the list?`, `${item(x.name)} को सूची से हटाएं?`)} body={x.qty > 0 ? t(`There are still ${x.qty} ${x.unit} on the shelf. Give them out or count the shelf to zero first.`, `अभी ${x.qty} ${counted(x.unit)} बाकी हैं। पहले इन्हें दें या गिनती शून्य करें।`) : t('It leaves the store list. What came and went stays on record, and you can bring it back.', 'यह सूची से हट जाएगा। पुराना हिसाब रहेगा और इसे वापस ला सकते हैं।')} yes={x.qty > 0 ? t('Count the shelf', 'गिनती करें') : t('Take it off', 'हटाएं')} tone={x.qty > 0 ? 'enamel' : 'stop'} busy={remove.busy} onYes={() => { if (x.qty > 0) { setOff(false); onMove('count') } else void remove.run({ itemId: x.id }) }} />
     </div>
   )
 }

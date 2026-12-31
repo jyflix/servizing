@@ -1,11 +1,13 @@
-import { CalendarBlank, CheckCircle } from '@phosphor-icons/react'
+import { CalendarBlank, CheckCircle, HouseLine } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
 import { istDay } from '@shared/time'
+import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { Plan } from '@/art/Plans'
 import { useAct, useApi } from '@/lib/api'
-import { Button } from '@/ui/Button'
+import { Button, ButtonLink } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
@@ -38,6 +40,8 @@ export function BookingPanel({ id, known, day, onDay, onClose }: { id: string | 
 
 function Body({ booking: b, onDay, onClose }: { booking: Booking; onDay?: () => void; onClose: () => void }) {
   const api = useApi()
+  const base = useBase()
+  const me = useMe()
   const span = useSpan()
   const [asking, setAsking] = useState<'decline' | 'cancel' | null>(null)
   const decide = useAct(api.amenities.decide.mutationOptions(), { touch: ['amenities'], feel: 'yes', done: (r) => (r.status === 'confirmed' ? `Confirmed. ${r.unit} has been told.` : `Declined. ${r.unit} has been told why.`), onDone: onClose })
@@ -73,6 +77,7 @@ function Body({ booking: b, onDay, onClose }: { booking: Booking; onDay?: () => 
       ) : (
         open && <Button tone="slab" full className="!text-stop-text" onClick={() => setAsking('cancel')}>Cancel this booking</Button>
       )}
+      {me.can('people.manage') && <ButtonLink to={`${base}/people/${b.unitId}`} tone="slab" full icon={HouseLine}>Open {b.unit}</ButtonLink>}
       <AskWhy open={asking === 'decline'} onClose={() => setAsking(null)} title={`Decline ${b.unit}?`} reasons={declineReasons} yes="Decline" busy={decide.busy} onYes={(reason) => void decide.run({ bookingId: b.id, answer: 'reject', reason })} />
       <AskWhy open={asking === 'cancel'} onClose={() => setAsking(null)} title={`Cancel it for ${b.unit}?`} body={b.amountPaise ? `The ${rupees(b.amountPaise)} comes off their next bill, unless it is already billed.` : undefined} reasons={cancelReasons} yes="Cancel it" busy={cancel.busy} onYes={(reason) => void cancel.run({ bookingId: b.id, reason })} />
     </div>

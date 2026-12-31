@@ -1,19 +1,18 @@
 import { ClipboardText } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
-import type { Shift } from '@shared/duty'
 import { plural } from '@shared/money'
 import { can } from '@shared/roles'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useNow, useWide } from '@/lib/hooks'
+import { useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { Rows, Section } from '@/ui/Surface'
 import { PersonRow } from './PersonRow'
 import { notJoined, shiftOver, ShiftRibbon, type Staff } from './ShiftRibbon'
-import { endsAt, GROUPS, groupFace, groupOf, jobTitle, STATE_ORDER, startsAt, stateFace, useDays, type Group } from './words'
+import { endsAt, GROUPS, groupFace, groupOf, jobTitle, SHIFT_ORDER, STATE_ORDER, startsAt, stateFace, useDays, type Group } from './words'
 
 /** Somebody with two roles is still one person who is or is not here. */
 export const oncePerPerson = (list: Staff[]): Staff[] => list.filter((p, i) => list.findIndex((q) => q.userId === p.userId) === i)
@@ -25,7 +24,8 @@ export function StaffNow({ staff }: { staff: Staff[] }) {
   const me = useMe()
   const wide = useWide()
   const now = useNow(60_000)
-  const [shift, setShift] = useState<Shift | null>(null)
+  const [asked, setShift] = useParam('shift')
+  const shift = SHIFT_ORDER.find((s) => s === asked) ?? null
   const people = oncePerPerson(staff.filter((p) => p.status === 'active' && p.today))
   const shown = shift ? people.filter((p) => p.today!.shift === shift) : people
   const late = (p: Staff) => Number(shiftOver(p.today!, now))

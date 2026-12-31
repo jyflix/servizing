@@ -26,7 +26,7 @@ export function MyWork() {
   const stats = useQuery(api.tickets.myStats.queryOptions())
   const cards = useQuery(api.team.kudos.queryOptions())
   return (
-    <Page className="min-[900px]:!max-w-[64rem]" title={t('My work', 'मेरा काम')} actions={<TopActions />}>
+    <Page className="min-[900px]:!max-w-[64rem]" title={t('My record', 'मेरा रिकॉर्ड')} actions={<TopActions />}>
       <Await query={stats} skeleton={<div className="space-y-4"><Skeleton className="h-64" /><Skeleton className="h-28" /></div>}>
         {(s) => (
           <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-6' : 'space-y-6'}>

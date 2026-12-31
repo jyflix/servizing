@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { plural } from '@shared/money'
 import { fmtDate, fmtWhen } from '@shared/time'
+import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi, type Out } from '@/lib/api'
@@ -157,8 +158,9 @@ function ToCall({ list, named, onOpen }: { list: Answer[]; named: boolean; onOpe
 }
 
 function Said({ answers, more, onOpen, picked }: { answers: Answer[]; more: boolean; onOpen: (id: string) => void; picked: string | null }) {
-  const [group, setGroup] = useState<Group>('all')
-  const [shown, setShown] = useState(20)
+  const [asked, ask] = useParam('group')
+  const group: Group = asked === 'unhappy' || asked === 'between' || asked === 'happy' ? asked : 'all'
+  const [shown, setShown] = useAsLeft('pulse words', 20)
   const spoke = answers.filter((a) => a.comment).sort((a, b) => b.at.getTime() - a.at.getTime())
   const list = group === 'all' ? spoke : spoke.filter((a) => groupOf(a.score) === group)
   const n = (g: Group) => spoke.filter((a) => groupOf(a.score) === g).length
@@ -166,7 +168,7 @@ function Said({ answers, more, onOpen, picked }: { answers: Answer[]; more: bool
     <Section title="What people said" count={spoke.length || undefined}>
       {spoke.length ? (
         <>
-          <Chips<Group> label="Which answers" className="mb-3" value={group} onChange={(g) => { setGroup(g); setShown(20) }} options={[{ value: 'all', label: 'All' }, { value: 'unhappy', label: 'Unhappy', count: n('unhappy') }, { value: 'between', label: 'So-so', count: n('between') }, { value: 'happy', label: 'Happy', count: n('happy') }]} />
+          <Chips<Group> label="Which answers" className="mb-3" value={group} onChange={(g) => { ask(g === 'all' ? null : g); setShown(20) }} options={[{ value: 'all', label: 'All' }, { value: 'unhappy', label: 'Unhappy', count: n('unhappy') }, { value: 'between', label: 'So-so', count: n('between') }, { value: 'happy', label: 'Happy', count: n('happy') }]} />
           <ul className="ruled card overflow-clip">
             {list.slice(0, shown).map((a) => (
               <li key={a.id}>

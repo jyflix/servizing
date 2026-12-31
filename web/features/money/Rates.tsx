@@ -23,7 +23,7 @@ export function Rates() {
   const api = useApi()
   const q = useQuery(api.billing.rates.queryOptions())
   return (
-    <Page title="Rates" wide className="!max-w-6xl" actions={<TopActions />}>
+    <Page title="Rates" wide={72} actions={<TopActions />}>
       <Await query={q} skeleton={<div className="grid gap-10 min-[900px]:grid-cols-2"><Skeleton className="h-80" /><Skeleton className="h-80" /></div>}>
         {(r) => <Sheet r={r} />}
       </Await>

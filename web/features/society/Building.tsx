@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
 import { lights, seedOf } from '@/art/light'
+import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
@@ -75,8 +76,10 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
   const light = lights[dayPart(now)]
   const [box, { width }] = useSize()
   const [words, { height: said }] = useSize()
-  const [only, setOnly] = useState<number | null>(null)
-  useEffect(() => setOnly(null), [lens])
+  // The step of the scale that was picked out, still so on the way back from one of its flats. It means something for one question only.
+  const [kept, keep] = useAsLeft<{ lens: Lens; level: number } | null>('building', null)
+  const only = kept?.lens === lens ? kept.level : null
+  const setOnly = (level: number | null) => keep(level === null ? null : { lens, level })
   // Towers do not change with the question, so they are laid out once.
   const shape = data.towers.map((t) => `${t.id}:${t.floors}:${t.perFloor}`).join()
   const towers = useMemo(() => data.towers, [shape]) // eslint-disable-line react/exhaustive-deps

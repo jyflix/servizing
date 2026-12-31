@@ -5,6 +5,7 @@ import { page } from '@/app/page'
 import { useMe, useSociety } from '@/app/me'
 import { NotFound } from '@/app/Root'
 import type { NavItem } from '@/app/Shell'
+import { ToRequests } from '@/features/people/ToRequests'
 import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
 import { Overview } from '@/features/society/Overview'
@@ -69,13 +70,13 @@ export function useAdminNav(base: string): NavItem[] {
   return [
     { to: at(''), icon: SquaresFour, label: 'Overview', end: true, group: 'Today' },
     { to: at('complaints'), icon: Kanban, label: 'Complaints', group: 'Today' },
-    { to: at('gate-log'), icon: IdentificationCard, label: 'Gate', group: 'Today' },
+    { to: at('gate-log'), icon: IdentificationCard, label: 'Gate log', group: 'Today' },
     { to: at('people'), icon: Buildings, label: 'Flats', group: 'People' },
     { to: at('requests'), icon: UserPlus, label: 'Join requests', badge: waiting, group: 'People' },
     ...(status === 'onboarding' ? [{ to: at('handovers'), icon: Key, label: 'Handovers', group: 'People' }] : []),
     { to: at('helpers'), icon: Broom, label: 'House help', group: 'People' },
     { to: at('permits'), icon: Truck, label: 'Moving and works', group: 'People' },
-    { to: at('team'), icon: UsersThree, label: 'Staff', group: 'Staff' },
+    { to: at('team'), icon: UsersThree, label: 'Team', group: 'Staff' },
     // Head office looks at the team, and the society keeps its book.
     ...(me.can('attendance.manage')
       ? [
@@ -85,7 +86,7 @@ export function useAdminNav(base: string): NavItem[] {
         ]
       : []),
     { to: at('money'), icon: CurrencyInr, label: 'Money', end: true, group: 'Money' },
-    { to: at('payments'), icon: CheckSquareOffset, label: 'Payments', group: 'Money' },
+    { to: at('payments'), also: at('take-payment'), icon: CheckSquareOffset, label: 'Payments', group: 'Money' },
     { to: at('bills'), icon: Receipt, label: 'Bills', group: 'Money' },
     { to: at('dues'), icon: HandCoins, label: 'Dues', group: 'Money' },
     { to: at('expenses'), icon: Wallet, label: 'Spending', group: 'Money' },
@@ -123,7 +124,7 @@ export function AdminPages({ home }: { home: string }) {
       <Route path="patrols" element={<PatrolReview />} />
       <Route path="incidents" element={<Incidents />} />
       <Route path="people" element={<Flats />} />
-      <Route path="people/requests" element={<Requests />} />
+      <Route path="people/requests" element={<ToRequests />} />
       <Route path="people/import" element={<ImportResidents />} />
       <Route path="people/:id" element={<FlatPage />} />
       <Route path="requests" element={<Requests />} />

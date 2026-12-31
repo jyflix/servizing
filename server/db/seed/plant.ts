@@ -225,7 +225,7 @@ function logReadings(soc: Soc): void {
     }
     // Tankers are called when the tanks are low.
     const tankers = figures.tankers ?? 0
-    figures.tank_pct = tankers === 2 && day < last ? water.int(33, 46) : tankers ? water.int(48, 64) : water.int(68, 97)
+    figures.tank_pct = tankers === 2 && day < last ? water.int(37, 52) : tankers ? water.int(50, 66) : water.int(68, 97)
     // Two weeks ago the dosing pump ran dry over a weekend.
     figures.chlorine_ppm = main && last - day > 12 && last - day < 15 ? 0.1 : water.int(3, 7) / 10
     for (const [kind, value] of Object.entries(figures) as [ReadingKind, number][]) rows.readings.push({ id: soc.newId('rdg'), societyId: soc.id, kind, day: clock.day(day), value, byUserId: by, createdAt: clock.at(day, '08:30') })

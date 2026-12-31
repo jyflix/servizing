@@ -5,11 +5,13 @@ import type { CheckItem } from '@shared/settings'
 import { isAnswered, isFine } from '@shared/upkeep'
 import { useMe } from '@/app/me'
 import { sayError, useApiClient } from '@/lib/api'
-import { shrink, upload } from '@/lib/files'
+import { now } from '@/lib/clock'
+import { upload } from '@/lib/files'
 import { useWords } from '@/lib/i18n'
 import { useLiveState } from '@/lib/live'
 import { refresh } from '@/lib/refresh'
 import { toast } from '@/lib/toast'
+import { asBlob, forgetPicture, keepPicture, makeRoom, pictureOf } from './pictures'
 import type { Outcome } from './words'
 
 /** One answer on a check list, as it was tapped or typed. */
@@ -17,20 +19,33 @@ export interface Given {
   ok?: boolean
   value?: number
   note?: string
-  /** The photo was taken to show this. */
-  shown?: boolean
+  /** What it looked like, when it is not right. */
+  shot?: Shot | null
 }
-/** A photo that has reached the server, or one that is still only on this phone. */
+/** A photo that has reached the server, or the name of one that is still only on this phone. */
 export interface Shot {
   id?: string
-  data?: string
+  kept?: string
+  /** The phone had no room for it, so it is gone when the page is closed. */
+  loose?: boolean
+  /** How often the server would not take it. */
+  tries?: number
 }
 export interface Answers {
   given: Record<string, Given>
   note: string
+  /** Of the whole machine, for a check with nothing to show. */
   shot: Shot | null
-  /** Handed in, and waiting on this phone for a signal. */
-  waiting?: { at: number; name: string; place: string }
+  /** Sent off, and waiting on this phone for a signal. With a reason it goes back to the supervisor instead of being handed in. */
+  waiting?: About & { at: number }
+  /** It has gone back. What was answered until then stays here, in case it comes round again. */
+  returned?: boolean
+}
+export interface About {
+  name: string
+  place: string
+  /** Why it cannot be done. */
+  back?: string
 }
 
 const SHELF = 'check-'
@@ -47,6 +62,13 @@ const emit = () => listeners.forEach((l) => l())
 /** Phones are shared and lent. What one person has answered is never handed in under somebody else's name. */
 const slot = (who: string, id: string) => `${SHELF}${who}/${id}`
 
+/** The picture of the whole machine stands beside those of the answers. */
+const WHOLE = '*'
+const shotAt = (a: Answers, at: string): Shot | null | undefined => (at === WHOLE ? a.shot : a.given[at]?.shot)
+const withShot = (a: Answers, at: string, shot: Shot | null): Answers => (at === WHOLE ? { ...a, shot } : { ...a, given: { ...a.given, [at]: { ...a.given[at], shot } } })
+const places = (a: Answers) => [...Object.keys(a.given), WHOLE]
+const keptIn = (a: Answers) => places(a).flatMap((at) => shotAt(a, at)?.kept ?? [])
+
 /** Pump rooms are in basements. Every answer is written on the phone the moment it is given, so a closed page or a dead signal costs nothing. */
 function read(key: string): Answers {
   const known = shelf.get(key)
@@ -57,17 +79,27 @@ function read(key: string): Answers {
   } catch {
     /* storage blocked or spoilt: start again */
   }
+  // A picture the phone had no room for went with the page. The answer it belongs to is still here.
+  for (const at of places(found)) if (shotAt(found, at)?.kept && !pictureOf(shotAt(found, at)!.kept)) found = withShot(found, at, null)
   shelf.set(key, found)
   return found
 }
 function write(key: string, next: Answers | null) {
+  const pictures = new Set(keptIn(read(key)))
   shelf.set(key, next ?? NONE)
-  try {
-    if (next) localStorage.setItem(key, JSON.stringify(next))
-    else localStorage.removeItem(key)
-  } catch {
-    /* storage full or blocked: they are still in memory */
+  const text = next && JSON.stringify(next)
+  for (;;) {
+    try {
+      if (text) localStorage.setItem(key, text)
+      else localStorage.removeItem(key)
+      break
+    } catch {
+      // An answer matters more than a picture. When storage is blocked altogether, both are still in memory.
+      if (!makeRoom()) break
+    }
   }
+  for (const name of next ? keptIn(next) : []) pictures.delete(name)
+  pictures.forEach(forgetPicture)
   waitingNow = null
   emit()
 }
@@ -78,6 +110,8 @@ export function useAnswers(id: string) {
   return {
     answers,
     begun: Object.keys(answers.given).length > 0,
+    /** Takes in the photo of one answer, or of the whole machine. */
+    snap: (check: string | null) => (file: Blob) => keepShot(key, check ?? WHOLE, file),
     give: (check: string, g: Given) => write(key, { ...read(key), given: { ...read(key).given, [check]: g } }),
     set: (change: Partial<Answers>) => write(key, { ...read(key), ...change }),
     clear: () => write(key, null),
@@ -89,7 +123,7 @@ export const markOf = (c: CheckItem, g: Given | undefined): Mark => (!g || !isAn
 /** An answer that says something is wrong also has to say what: a word or a photo. */
 export const isSettled = (c: CheckItem, g: Given | undefined): boolean => {
   const m = markOf(c, g)
-  return m === 'fine' || (m === 'wrong' && Boolean(g?.note?.trim() || g?.shown))
+  return m === 'fine' || (m === 'wrong' && Boolean(g?.note?.trim() || g?.shot))
 }
 
 /** The answer of the server to a check that has just gone in. The page shows it until it is left. */
@@ -98,10 +132,8 @@ export function forgetOutcome(id: string) {
   if (outcomes.delete(id)) emit()
 }
 
-export interface Waiting {
+export interface Waiting extends About {
   id: string
-  name: string
-  place: string
   at: number
 }
 let waitingNow: { who: string; list: Waiting[] } | null = null
@@ -129,55 +161,66 @@ function useWaiting(): Waiting[] {
   return useSyncExternalStore(subscribe, () => allWaiting(who))
 }
 
-const asBlob = (data: string): Blob => {
-  const [head = '', body = ''] = data.split(',')
-  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
-  return new Blob([bytes], { type: /data:([^;]+)/.exec(head)?.[1] ?? 'image/jpeg' })
-}
-const asData = (blob: Blob) =>
-  new Promise<string>((done, fail) => {
-    const r = new FileReader()
-    r.addEventListener('load', () => done(String(r.result)))
-    r.addEventListener('error', () => fail(new Error('We could not read that photo. Please try another.')))
-    r.readAsDataURL(blob)
-  })
 const noSignal = (e: unknown) => e instanceof TypeError || (e instanceof Error && e.name === 'AbortError') || (e instanceof TRPCClientError && !e.data)
 
+/** Long enough for a weak signal on the stairs, short enough that nobody stands there wondering. */
+const PATIENCE = 12_000
+/** A picture is larger than an answer. */
+const PATIENCE_PICTURE = 25_000
+/** A server that is only busy takes a picture the next time. One that it really will not have must not hold the answers back. */
+const TRIES = 3
+const send = (file: Blob): Promise<string> =>
+  Promise.race([upload(file, 'upkeep', 'check.jpg'), new Promise<never>((_, late) => setTimeout(() => late(new DOMException('No answer in time', 'AbortError')), PATIENCE_PICTURE))])
+
 /** Takes a photo in. Without a signal it stays on the phone, small, and goes up together with the check. */
-export async function keepShot(file: Blob): Promise<Shot> {
+async function keepShot(key: string, at: string, file: Blob): Promise<Shot> {
   try {
-    return { id: await upload(file, 'upkeep', 'check.jpg') }
+    return { id: await send(file) }
   } catch (e) {
     if (!noSignal(e)) throw e
-    return { data: await asData(await shrink(file, 1000)) }
+    const { name, safe } = await keepPicture(`${key.slice(SHELF.length)}/${at}`, file)
+    return { kept: name, loose: !safe }
   }
+}
+
+/** Sends the pictures ahead of the answers, one by one. False when they have to wait. */
+async function sendPictures(key: string): Promise<boolean> {
+  for (const at of places(read(key))) {
+    const shot = shotAt(read(key), at)
+    const data = pictureOf(shot?.kept)
+    if (!shot?.kept) continue
+    let sent: Shot | null = null
+    try {
+      if (data) sent = { id: await send(asBlob(data)) }
+    } catch (e) {
+      const tries = (shot.tries ?? 0) + 1
+      if (!noSignal(e) && tries < TRIES) write(key, withShot(read(key), at, { ...shot, tries }))
+      if (noSignal(e) || tries < TRIES) return false
+    }
+    write(key, withShot(read(key), at, sent))
+  }
+  return true
 }
 
 /** `kept` means that it waits for a signal. `no` is what the server said, and `gone` that somebody else has ended this check. */
 export type Sent = 'in' | 'kept' | { no: string; gone: boolean }
-/** Long enough for a weak signal on the stairs, short enough that nobody stands there wondering. */
-const PATIENCE = 12_000
 const going = new Map<string, Promise<Sent>>()
 
 type Client = ReturnType<typeof useApiClient>
-async function hand(client: Client, who: string, id: string): Promise<Sent> {
+async function hand(client: Client, who: string, id: string, back: string | undefined): Promise<Sent> {
   const key = slot(who, id)
-  const { shot } = read(key)
-  let photoId = shot?.id
-  if (!photoId && shot?.data) {
-    try {
-      photoId = await upload(asBlob(shot.data), 'upkeep', 'check.jpg')
-      write(key, { ...read(key), shot: { id: photoId } })
-    } catch (e) {
-      if (noSignal(e)) return 'kept'
-      // A photo that the server will not take must not hold the check back.
-    }
-  }
-  const { given, note } = read(key)
+  if (!back && !(await sendPictures(key))) return 'kept'
+  const { given, note, shot } = read(key)
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), PATIENCE)
   try {
-    const out = await client.assets.finishWork.mutate({ workId: id, results: Object.entries(given).map(([check, g]) => ({ id: check, ok: g.ok, value: g.value, note: g.note?.trim() ?? '' })), note: note.trim(), photoId }, { signal: stop.signal })
+    if (back) {
+      await client.assets.handBack.mutate({ workId: id, reason: back }, { signal: stop.signal })
+      write(key, { ...read(key), waiting: undefined, returned: true })
+      return 'in'
+    }
+    const results = Object.entries(given).map(([check, g]) => ({ id: check, ok: g.ok, value: g.value, note: g.note?.trim() ?? '', photoId: g.shot?.id }))
+    const out = await client.assets.finishWork.mutate({ workId: id, results, note: note.trim(), photoId: shot?.id }, { signal: stop.signal })
     outcomes.set(id, out)
     write(key, null)
     return 'in'
@@ -189,10 +232,10 @@ async function hand(client: Client, who: string, id: string): Promise<Sent> {
   }
 }
 /** The same check is never on its way twice, however many taps and retries there are. */
-const handOnce = (client: Client, who: string, id: string) => {
+const handOnce = (client: Client, who: string, id: string, back: string | undefined) => {
   const known = going.get(id)
   if (known) return known
-  const job = hand(client, who, id).finally(() => {
+  const job = hand(client, who, id, back).finally(() => {
     going.delete(id)
     emit()
   })
@@ -206,15 +249,15 @@ export const useSending = (id: string): boolean => useSyncExternalStore(subscrib
 /** What a finished check may have changed: the machine, a complaint, and the overview. */
 const CHANGED = ['assets', 'tickets', 'society'] as const
 
-/** Hands a check in. If there is no signal it is marked as waiting, and `useOutbox` sends it later. */
+/** Hands a check in, or with a reason in `back`, hands it back. If there is no signal it is marked as waiting, and `useOutbox` sends it later. */
 export function useHandIn() {
   const client = useApiClient()
   const queryClient = useQueryClient()
   const who = useMe().user.id
-  return async (id: string, about: { name: string; place: string }): Promise<Sent> => {
-    const out = await handOnce(client, who, id)
+  return async (id: string, about: About): Promise<Sent> => {
+    const out = await handOnce(client, who, id, about.back)
     const key = slot(who, id)
-    if (out === 'kept') write(key, { ...read(key), waiting: { at: Date.now(), ...about } })
+    if (out === 'kept') write(key, { ...read(key), waiting: { at: now(), ...about } })
     else if (out !== 'in') write(key, out.gone ? null : { ...read(key), waiting: undefined })
     if (out !== 'kept') refresh(queryClient, CHANGED)
     return out
@@ -235,14 +278,14 @@ export function useOutbox() {
     if (!some) return
     const flush = async () => {
       for (const w of allWaiting(who)) {
-        const out = await handOnce(client, who, w.id)
+        const out = await handOnce(client, who, w.id, w.back)
         if (out === 'kept') return
         if (out !== 'in') {
           // A list that was changed in the office meanwhile still needs an answer or two. What was given is kept for that.
           const key = slot(who, w.id)
           write(key, out.gone ? null : { ...read(key), waiting: undefined })
           toast(`${w.name}: ${out.no}`, { tone: 'bad' })
-        } else toast(t(`${w.name}: the check has gone in`, `${w.name}: जांच पहुंच गई`), { tone: 'good' })
+        } else toast(w.back ? t(`${w.name}: your supervisor has been told`, `${w.name}: सुपरवाइज़र को खबर मिल गई`) : t(`${w.name}: the check has gone in`, `${w.name}: जांच पहुंच गई`), { tone: 'good' })
         refresh(queryClient, CHANGED)
       }
     }

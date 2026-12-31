@@ -90,7 +90,7 @@ export const markFace: Record<DayStatus, { en: string; hi: string; letter: strin
   half_day: { en: 'Half day', hi: 'आधा दिन', letter: 'HD' },
   leave: { en: 'Leave', hi: 'छुट्टी', letter: 'L' },
   absent: { en: 'Absent', hi: 'गैरहाज़िर', letter: 'A' },
-  week_off: { en: 'Day off', hi: 'साप्ताहिक', letter: 'WO' },
+  week_off: { en: 'Day off', hi: 'साप्ताहिक छुट्टी', letter: 'WO' },
 }
 export const MARKS: readonly DayStatus[] = ['present', 'late', 'half_day', 'leave', 'absent', 'week_off']
 

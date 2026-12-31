@@ -77,7 +77,7 @@ export function DoorScene({ label, floor, people, className }: { label: string; 
           })}
         </AnimatePresence>
       </svg>
-      <div className="absolute left-3.5 top-5 flex w-[6.7rem] flex-col items-center gap-2.5" style={wide ? { left: `calc(${(door / width) * 100}% - 9.2rem)` } : tight ? { left: 9, width: '6.2rem' } : undefined}>
+      <div className="absolute left-3.5 top-5 flex w-[6.7rem] flex-col items-center gap-2" style={wide ? { left: `calc(${(door / width) * 100}% - 9.2rem)` } : tight ? { left: 9, width: 'min(6.2rem, 104px)' } : { width: 'min(6.7rem, 112px)' }}>
         <Plate label={label} size="l" />
         {adults.length > 0 && (
           <span className="w-full rounded-[0.3rem] bg-[linear-gradient(165deg,#f0d690,#c89a43_55%,#e3bf6d)] px-2 py-1.5 text-center font-[680] leading-tight text-[#3a2905] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.4),0_1px_3px_rgb(10_18_14/0.35)] [font-stretch:92%] t-small">

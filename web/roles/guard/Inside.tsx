@@ -24,7 +24,7 @@ export function Inside() {
   const [tab, setTab] = useState<'people' | 'cars'>('people')
   return (
     <Page title={t('Inside', 'अंदर')} actions={<TopActions />}>
-      <Segmented label={t('Show', 'दिखाएं')} value={tab} onChange={setTab} options={[{ value: 'people', label: t('Visitors', 'आगंतुक') }, { value: 'cars', label: t('Find a vehicle', 'गाड़ी खोजें') }]} />
+      <Segmented label={t('Show', 'दिखाएं')} value={tab} onChange={setTab} options={[{ value: 'people', label: t('Visitors', 'विज़िटर') }, { value: 'cars', label: t('Find a vehicle', 'गाड़ी खोजें') }]} />
       {tab === 'people' ? <People /> : <Cars />}
     </Page>
   )
@@ -39,7 +39,7 @@ function People() {
   const out = useAct(api.gate.checkOut.mutationOptions(), { touch: ['gate'], feel: 'light' })
   const [going, setGoing] = useState<string | null>(null)
   return (
-    <Await query={q} isEmpty={(b) => !b.inside.length} empty={<Empty icon={UsersThree} title={t('No visitors inside', 'अंदर कोई आगंतुक नहीं')}>{t('People you let in stay on this list until they leave.', 'अंदर आए लोग जाने तक यहां दिखेंगे।')}</Empty>}>
+    <Await query={q} isEmpty={(b) => !b.inside.length} empty={<Empty icon={UsersThree} title={t('No visitors inside', 'अंदर कोई विज़िटर नहीं')}>{t('People you let in stay on this list until they leave.', 'अंदर आए लोग जाने तक यहां दिखेंगे।')}</Empty>}>
       {(b) => {
         const s = search.trim().toLowerCase().replace(/[\s-]/g, '')
         const list = b.inside.filter((v) => !s || [v.name, v.company, v.unit, v.vehicleNo].some((x) => x.toLowerCase().replace(/[\s-]/g, '').includes(s)))

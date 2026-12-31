@@ -3,10 +3,11 @@ import { SKILLS, type Skill } from '@shared/catalog'
 import type { CheckItem } from '@shared/settings'
 import { fmtDate, fmtMonth, istDay } from '@shared/time'
 import { ASSET_KINDS, rangeText, type AssetKind } from '@shared/upkeep'
+import { placeHi } from '@/features/gate/placeWords'
 import type { Out } from '@/lib/api'
 import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
-import { nameHi, phraseHi, placeHi, problemHi } from './hindi'
+import { itemHi, nameHi, phraseHi, problemHi, unitHi } from './hindi'
 
 export type Machine = Out['assets']['list']['items'][number]
 export type Detail = Out['assets']['get']
@@ -55,9 +56,6 @@ export const often = (days: number, t: Say): string => {
 /** `Ramesh Kumar` to `Ramesh`, and `Md. Imran Khan` to `Md. Imran`. */
 export const first = (name: string): string => /^((md|mohd|dr|smt|shri|mr|mrs|ms)\.?\s+)?\S+/i.exec(name)?.[0] ?? name
 
-/** As short as they are printed on a calendar, for bands of months that stand close together. */
-const MONTH_HI = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्टू', 'नव', 'दिस']
-
 /** Everything about machines and checks in the reader's language, on top of the usual words. */
 export function useUpkeepWords() {
   const words = useWords()
@@ -72,6 +70,9 @@ export function useUpkeepWords() {
     say: (s: string) => (hi ? phraseHi(s) : s),
     place: (s: string) => (hi ? placeHi(s) : s),
     problem: (s: string) => (hi ? problemHi(s) : s),
+    /** What is on a shelf, and how it is counted. */
+    item: (s: string) => (hi ? itemHi(s) : s),
+    counted: (unit: string) => (hi ? unitHi(unit) : unit),
     kind: (k: AssetKind) => ASSET_KINDS[k][lang],
     skill: (s: string) => SKILLS[(s in SKILLS ? s : 'multi_skill') as Skill][lang],
     range: (c: CheckItem) => rangeText(c, lang),
@@ -79,8 +80,8 @@ export function useUpkeepWords() {
     date: (d: string) => inWords(fmtDate(d, { weekday: true })),
     /** `7 Jan 2027`: for papers and contracts, where the year is half of it. */
     dated: (d: string, year = true) => inWords(fmtDate(d, { year })),
-    /** `Jan`, of a day or a month. */
-    month: (d: string) => (hi ? MONTH_HI[Number(d.slice(5, 7)) - 1]! : fmtMonth(d.slice(0, 7), false).slice(0, 3)),
+    /** `Jan`, of a day or a month. In Hindi months are not cut short, so they need twice the room. */
+    month: (d: string) => inWords(fmtMonth(d.slice(0, 7), false).slice(0, 3)),
     /** `today`, `tomorrow`, `in 6 days`, `2 days late`. */
     due: (daysLeft: number) =>
       daysLeft < 0 ? t(`${-daysLeft} ${daysLeft === -1 ? 'day' : 'days'} late`, `${-daysLeft} दिन की देरी`) : daysLeft === 0 ? t('today', 'आज') : daysLeft === 1 ? t('tomorrow', 'कल') : t(`in ${daysLeft} days`, `${daysLeft} दिन में`),

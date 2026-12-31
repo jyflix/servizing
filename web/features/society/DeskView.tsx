@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import { categoryOf } from '@shared/catalog'
 import { count } from '@shared/money'
+import { useBase } from '@/app/base'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
+import { useGo } from '@/lib/nav'
 import { CategoryIcon } from '@/features/tickets/face'
 import { Avatar } from '@/ui/Avatar'
 import { Bars, ChartCard, Lines, Meter, series } from '@/ui/charts'
@@ -29,7 +31,7 @@ export function useDeskFigures(d: DeskReport, before: DeskReport | undefined): F
 
 /**
  * Raised and fixed, for each mark on the chart, with the totals so far. A handful a day jumps up and down and says nothing;
- * added up, the gap between the two lines is the work still waiting.
+ * added up, it shows whether the crew keeps pace.
  */
 export function useDeskDays(d: DeskReport) {
   const { lang } = useWords()
@@ -56,6 +58,8 @@ export function useKeepingUp(d: DeskReport): string {
 export function DeskView({ d, before, period }: { d: DeskReport; before: DeskReport | undefined; period: Period }) {
   const w = useWords()
   const { t, pick, length } = w
+  const base = useBase()
+  const go = useGo()
   const figures = useDeskFigures(d, before)
   const days = useDeskDays(d)
   const keeping = useKeepingUp(d)
@@ -84,7 +88,7 @@ export function DeskView({ d, before, period }: { d: DeskReport; before: DeskRep
           <div className="grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <ChartCard
               title={keeping}
-              sub={t('Added up day by day. The gap between the lines is what is still waiting.', 'दिन-ब-दिन जोड़कर। दोनों लाइनों के बीच का फ़र्क बचा हुआ काम है।')}
+              sub={t('Added up day by day. Fixed also counts complaints from before, so it can run ahead.', 'दिन-ब-दिन जोड़कर। ठीक हुईं में पहले की शिकायतें भी हैं, इसलिए वे आगे भी निकल सकती हैं।')}
               legend={[{ label: t('Came in', 'आईं'), color: series[3] }, { label: t('Fixed', 'ठीक हुईं'), color: series[0] }]}
               table={{ head: [t('When', 'कब'), t('Came in', 'आईं'), t('Fixed', 'ठीक हुईं')], rows: days.map((x) => [x.full, x.raised, x.fixed]) }}
             >
@@ -93,7 +97,7 @@ export function DeskView({ d, before, period }: { d: DeskReport; before: DeskRep
             <RatingCard d={d} />
           </div>
           <Section title={t('By kind of complaint', 'किस तरह की शिकायतें')}>
-            <Table rows={d.byCategory} columns={kinds} rowKey={(c) => c.category} initialSort={{ key: 'raised', dir: -1 }} />
+            <Table rows={d.byCategory} columns={kinds} rowKey={(c) => c.category} initialSort={{ key: 'raised', dir: -1 }} onRow={(c) => go(`${base}/complaints?view=list&category=${c.category}&from=${d.from}&to=${d.to}`)} />
           </Section>
           <div className="grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             {d.byCrew.length > 0 && (

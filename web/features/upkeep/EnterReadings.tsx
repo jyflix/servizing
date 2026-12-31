@@ -1,12 +1,12 @@
 import { Check, Cylinder, Drop, GasPump, Lightning, Plus, Recycle, SolarPanel, TestTube, Timer, Truck, type Icon } from '@phosphor-icons/react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { READING_KINDS, type ReadingKind } from '@shared/upkeep'
 import { type Out, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { Button, Spinner } from '@/ui/Button'
 import { byDay, figure, isWild, usualOf, worthAsking, type Side } from './readings'
-import { useUpkeepWords, withUnit, type Reading } from './words'
+import { useUpkeepWords, type Reading } from './words'
 
 export type Book = Out['assets']['readings']
 export const meterIcon: Record<ReadingKind, Icon> = { grid_kwh: Lightning, dg_hours: Timer, diesel_l: GasPump, water_kl: Drop, tankers: Truck, tank_pct: Cylinder, chlorine_ppm: TestTube, stp_kl: Recycle, solar_kwh: SolarPanel }
@@ -20,10 +20,15 @@ export const useMeter = () => {
   return {
     name: (k: ReadingKind) => READING_KINDS[k][lang],
     unit: (k: ReadingKind) => (lang === 'hi' ? READING_KINDS[k].unitHi : READING_KINDS[k].unit),
+    /** A figure with its unit: `2,995 units`, `95%`. */
+    amount: (k: ReadingKind, v: number) => `${figure(v)}${READING_KINDS[k].unit === '%' ? '%' : ` ${lang === 'hi' ? READING_KINDS[k].unitHi : READING_KINDS[k].unit}`}`,
     /** What a figure outside the green is: unlike the weeks before, or not what it should be in any place. */
     off: (k: ReadingKind, side: Side) => (READING_KINDS[k].normal ? (side === 'high' ? t('too high', 'ज़्यादा है') : t('too low', 'कम है')) : side === 'high' ? t('more than usual', 'आम से ज़्यादा') : t('less than usual', 'आम से कम')),
   }
 }
+
+/** Rows that come out even, or nearly: nine meters are three rows of three, or five above four, and never seven above two. */
+const evenRows = (n: number): CSSProperties => ({ '--some': n % 4 === 0 || n % 4 === 3 ? 4 : 3, '--many': n <= 7 ? n : Math.ceil(n / 2) }) as CSSProperties
 
 /** The meters of one day, side by side. Type a figure and press Enter: it is saved, and the next empty one is waiting. */
 export function EnterReadings({ book, day, tall }: { book: Book; day: string; tall?: boolean }) {
@@ -39,7 +44,7 @@ export function EnterReadings({ book, day, tall }: { book: Book; day: string; ta
   }
   return (
     <div>
-      <div ref={box} className={cx('card grid overflow-clip [&>*]:shadow-[0_0_0_0.5px_var(--line)]', tall ? 'grid-cols-1' : 'grid-cols-2 min-[620px]:grid-cols-4 min-[1250px]:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]')}>
+      <div ref={box} style={evenRows(kinds.length)} className={cx('card grid overflow-clip [&>*]:shadow-[0_0_0_0.5px_var(--line)]', tall ? 'grid-cols-1' : 'grid-cols-2 min-[620px]:grid-cols-[repeat(var(--some),minmax(0,1fr))] min-[1250px]:grid-cols-[repeat(var(--many),minmax(0,1fr))]')}>
         {kinds.map((k) => <Meter key={`${k.kind}${day}`} reading={k} days={book.days} day={day} tall={tall} onNext={next} />)}
       </div>
       {!all && kinds.length < book.kinds.length && <Button size="s" tone="ghost" icon={Plus} className="mt-1" onClick={() => setAll(true)}>{t('Another meter', 'और मीटर')}</Button>}
@@ -86,7 +91,7 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
     <div className={cx('min-w-0 bg-card transition-colors', tall ? 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3' : 'px-4 pb-3 pt-3.5')}>
       <label className={cx('min-w-0', tall && 'flex-1')} htmlFor={`meter-${r.kind}`}>
         <span className={cx('flex items-center gap-1.5 text-ink-2', tall ? 'text-[1.0625rem] font-[620] !text-ink' : 't-label')}><I size={tall ? 24 : 18} weight="duotone" className={cx('shrink-0', !tall && 'min-[1250px]:hidden')} aria-hidden /><span className={tall ? 'leading-tight' : 'truncate'}>{meter.name(r.kind)}</span></span>
-        {tall && <span className="block pl-[1.875rem] text-ink-3 t-small">{before === null ? meter.unit(r.kind) : t(`yesterday ${figure(before)} ${meter.unit(r.kind)}`, `कल ${figure(before)} ${meter.unit(r.kind)}`)}</span>}
+        {tall && <span className="block pl-[1.875rem] text-ink-3 t-small">{before === null ? meter.unit(r.kind) : t(`yesterday ${meter.amount(r.kind, before)}`, `कल ${meter.amount(r.kind, before)}`)}</span>}
       </label>
       <div className={cx('relative', tall ? 'w-36 shrink-0' : 'mt-1.5')}>
         <input
@@ -109,7 +114,7 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
       {(side !== 'usual' || sure !== null || over) && (
         <div className={cx('t-small', tall ? 'basis-full' : 'mt-1')} role="status">
           {over ? (
-            <span className="font-[640] text-stop-text">{t(`It cannot be more than ${withUnit(most, meter.unit(r.kind))}`, `${withUnit(most, meter.unit(r.kind))} से ज़्यादा नहीं हो सकता`)}</span>
+            <span className="font-[640] text-stop-text">{t(`It cannot be more than ${meter.amount(r.kind, most)}`, `${meter.amount(r.kind, most)} से ज़्यादा नहीं हो सकता`)}</span>
           ) : sure !== null ? (
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void send(true)} className="min-h-10 w-full rounded-xl bg-bay px-2 font-[680] text-bay-ink">{t(`${figure(sure)}? Yes, save it`, `${figure(sure)}? हां, सेव करें`)}</button>
           ) : (

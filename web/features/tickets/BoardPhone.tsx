@@ -1,6 +1,6 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useWords } from '@/lib/i18n'
 import { useMorph } from '@/lib/nav'
@@ -18,7 +18,7 @@ const PAGE = 40
 /** The board on a phone: the same four groups, one at a time, the most pressing complaint on top. */
 export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Record<Lane, Item[]>; lane: Lane; onLane: (l: Lane) => void; onOpen: (x: Item) => void; onGive: (x: Item) => void }) {
   const { t } = useWords()
-  const [shown, setShown] = useState(PAGE)
+  const [shown, setShown] = useAsLeft('board shown', PAGE)
   const list = lanes[lane].slice(0, shown)
   const more = lanes[lane].length - list.length
   const info = LANES.find((l) => l.id === lane)!

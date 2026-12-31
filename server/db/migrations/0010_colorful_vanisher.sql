@@ -1,0 +1,1 @@
+ALTER TABLE "residents" ALTER COLUMN "in_directory" SET DEFAULT false;

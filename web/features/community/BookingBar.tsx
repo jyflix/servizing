@@ -2,6 +2,7 @@ import { ArrowRight, Minus, Plus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -64,7 +65,7 @@ export function BookingBar({ place: a, slots, busy, onBook }: { place: Place; sl
           )}
         </div>
       </div>
-      <Sheet open={more} onClose={() => !busy && setMore(false)} title={a.name} sub={span({ startsAt: slots[0]!.startsAt, endsAt: slots.at(-1)!.endsAt })}>
+      <Sheet open={more} onClose={() => !busy && setMore(false)} title={t(a.name, placeHi(a.name))} sub={span({ startsAt: slots[0]!.startsAt, endsAt: slots.at(-1)!.endsAt })}>
         <Details place={a} cost={cost} busy={busy} crowd={crowd} people={people} onBook={onBook} />
       </Sheet>
     </div>

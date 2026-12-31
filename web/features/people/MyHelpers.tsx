@@ -56,7 +56,7 @@ export function MyHelpers() {
         {(d) => (
           <div className="space-y-4">
             <MonthNav month={month} onChange={setMonth} min={firstMonth()} max={thisMonth()} className="-mx-2 min-[600px]:mx-0 min-[600px]:w-fit" />
-            <ul className="grid items-start gap-4 min-[900px]:grid-cols-2">
+            <ul className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[900px]:grid-cols-2">
               <AnimatePresence initial={false} mode="popLayout">
                 {d.items.map((h) => (
                   <motion.li key={h.linkId} layout="position" initial={{ opacity: 0, y: -18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
@@ -103,12 +103,12 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
       <button type="button" onClick={onOpen} aria-label={t(`${h.name}: days, rating and more`, `${h.name}: दिन, रेटिंग और बाकी`)} className="relative block w-full border-t border-line text-left transition-colors duration-100 before:absolute before:inset-x-0 before:bottom-full before:h-60 before:content-[''] hover:bg-slab/40 active:bg-slab">
         <span className="flex items-center gap-4 px-4 pb-3.5 pt-3.5">
         <span className="min-w-0 flex-1">
-          <span className="block text-[3.75rem] t-figure t-num">{came}</span>
+          <span className="block text-[clamp(2.75rem,15vw,3.75rem)] t-figure t-num">{came}</span>
           <span className="mt-1.5 block font-[600] leading-snug">{t(came === 1 ? 'day came' : 'days came', 'दिन आए')}</span>
           <span className="mt-1 block t-small text-ink-3">{!came ? t('No entry this month', 'इस महीने एंट्री नहीं') : without ? t(`No entry on ${without}`, `${without} दिन एंट्री नहीं`) : t('Every day so far', 'अब तक हर दिन')}</span>
           {from && <span className="block t-small text-ink-3">{t('First came', 'पहली बार')} {dated(fmtDate(from), t)}</span>}
         </span>
-        <span className="block w-[10.25rem] shrink-0" aria-label={dated(fmtMonth(month), t)}>
+        <span className="block w-[clamp(8.5rem,42vw,10.25rem)] shrink-0" aria-label={dated(fmtMonth(month), t)}>
           <MonthGrid month={month} cell={(day) => <DayDot day={day} came={days.get(day)} />} className="!gap-x-1.5 !gap-y-[0.3rem]" />
         </span>
         </span>

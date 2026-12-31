@@ -30,7 +30,7 @@ export function BillPage() {
   const q = useQuery(api.billing.invoice.queryOptions({ invoiceId: id }))
   const resident = useMe().active.role === 'resident'
   return (
-    <Page title={<span className="flex items-center gap-3">{t('Bill', 'बिल')}{q.data && !resident && <Plate label={q.data.unit} />}</span>} back={`${base}/bills`} wide className="!max-w-6xl" actions={q.data && <OfficeMenu bill={q.data} />}>
+    <Page title={<span className="flex items-center gap-3">{t('Bill', 'बिल')}{q.data && !resident && <Plate label={q.data.unit} />}</span>} back={`${base}/bills`} wide={resident || 72} className={resident ? '!max-w-6xl' : undefined} actions={q.data && <OfficeMenu bill={q.data} />}>
       <Await query={q} skeleton={<Skeleton className="h-[34rem] max-w-3xl rounded-none" />}>
         {(b) => <Document bill={b} />}
       </Await>

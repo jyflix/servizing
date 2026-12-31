@@ -38,9 +38,10 @@ export function EquipmentPage() {
   const listed = useListed(id)
   const m = q.data ?? listed
   const here = `${base}/equipment/${id}`
-  const back = me.active.role === 'technician' ? `${base}/upkeep` : `${base}/equipment`
+  const crew = me.active.role === 'technician'
+  const back = crew ? `${base}/upkeep` : `${base}/equipment`
   return (
-    <Page className="!max-w-[78rem]" back={back} title={m ? name(m.name) : ' '} sub={m && [kind(m.kind), place(m.place)].filter((x) => x && x !== name(m.name)).join(', ')} actions={q.data && <Actions machine={q.data} />}>
+    <Page wide={!crew && 78} className={crew ? '!max-w-[78rem]' : undefined} back={back} title={m ? name(m.name) : ' '} sub={m && [kind(m.kind), place(m.place)].filter((x) => x && x !== name(m.name)).join(', ')} actions={q.data && <Actions machine={q.data} />}>
       {listed && q.isPending ? (
         <Coming machine={listed} here={here} />
       ) : (

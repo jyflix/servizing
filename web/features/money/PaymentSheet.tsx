@@ -1,11 +1,13 @@
-import { ArrowUUpLeft, Prohibit } from '@phosphor-icons/react'
+import { ArrowUUpLeft, ListNumbers, Prohibit } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useLocation } from 'react-router'
 import { rupees, type Paise } from '@shared/money'
 import { fmtDate } from '@shared/time'
+import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
-import { Button } from '@/ui/Button'
+import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Field, MoneyInput } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
@@ -28,6 +30,13 @@ export function PaymentSheet({ id, known, onClose }: { id: string | null; known?
   )
 }
 
+/** The next question about a payment is what else the flat owes. Not asked when its account is the page behind this. */
+function ToAccount({ unitId, unit }: { unitId: string; unit: string }) {
+  const to = `${useBase()}/dues/${unitId}`
+  if (useLocation().pathname === to) return null
+  return <ButtonLink to={to} tone="line" full icon={ListNumbers}>All of {unit}'s bills and payments</ButtonLink>
+}
+
 function Refused({ p }: { p: OfficePayment }) {
   return (
     <div className="space-y-5">
@@ -36,6 +45,7 @@ function Refused({ p }: { p: OfficePayment }) {
         <p className="mt-1 t-label">{[p.receiptNo && `Receipt ${p.receiptNo} is cancelled`, p.decidedBy && `by ${p.decidedBy}`, p.decidedAt && fmtDate(p.decidedAt)].filter(Boolean).join(', ')}</p>
       </div>
       <PaymentFacts p={p} />
+      <ToAccount unitId={p.unitId} unit={p.unit} />
       <Sent p={p} office />
     </div>
   )
@@ -54,6 +64,7 @@ function Confirmed({ id, known, onClose }: { id: string; known: OfficePayment | 
         <div className="space-y-5">
           <ReceiptPaper receipt={r} />
           <DocActions doc={{ kind: 'receipt', receipt: r }} />
+          <ToAccount unitId={r.unitId} unit={r.unit} />
           {known && <Sent p={known} office />}
           {me.can('bill.manage') && (
             <div className="grid gap-2 border-t border-line pt-4">

@@ -12,7 +12,7 @@ import { useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { useGo } from '@/lib/nav'
+import { useGo, useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -36,7 +36,8 @@ export function SosHistory() {
   const client = useApiClient()
   const me = useMe()
   const { t } = useWords()
-  const [only, setOnly] = useState<Only>('all')
+  const [asked, ask] = useParam('only')
+  const only: Only = asked === 'real' || asked === 'drills' ? asked : 'all'
   const [drill, setDrill] = useState(false)
   const { query: q, items, more, loadMore, loadingMore } = usePages('care', 'sosHistory', { only }, (before) => client.care.sosHistory.query({ only, before }), (a) => a.createdAt)
   const sums = q.data?.pages[0] as History | undefined
@@ -55,7 +56,7 @@ export function SosHistory() {
               <div className="min-w-0 space-y-6">
                 {open.length > 0 && <Section title={t('Right now', 'अभी')}><ul className="card ruled overflow-clip shadow-[inset_0_0_0_2.5px_var(--stop)]">{open.map((a) => <OpenAlert key={a.id} alert={a} />)}</ul></Section>}
                 <div className="space-y-4">
-                  <Chips<Only> label={t('Show', 'दिखाएं')} value={only} onChange={setOnly} options={[{ value: 'all', label: t('All', 'सभी') }, { value: 'real', label: t('Real', 'असली'), count: sums?.real.total }, { value: 'drills', label: t('Drills', 'अभ्यास'), count: sums?.drills.total }]} />
+                  <Chips<Only> label={t('Show', 'दिखाएं')} value={only} onChange={(v) => ask(v === 'all' ? null : v)} options={[{ value: 'all', label: t('All', 'सभी') }, { value: 'real', label: t('Real', 'असली'), count: sums?.real.total }, { value: 'drills', label: t('Drills', 'अभ्यास'), count: sums?.drills.total }]} />
                   {over.length ? <Past list={over} /> : <Empty compact icon={Lifebuoy} title={only === 'drills' ? t('No drill has been run yet', 'अभी कोई अभ्यास नहीं हुआ') : t('Nothing here yet', 'अभी यहां कुछ नहीं')} />}
                   {more && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>{t('Show older', 'और पुराने')}</Button>}
                 </div>

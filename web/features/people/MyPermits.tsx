@@ -62,7 +62,7 @@ export function MyPermits() {
                 <AnimatePresence initial={false} mode="popLayout">
                   {live.map((p) => (
                     <motion.li key={p.id} ref={p.id === id ? pointed : undefined} layout="position" initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
-                      <PermitSlip permit={p} land={land === p.id} foot={saidNo(p) ? <Again onClick={() => setAsking(p)} /> : <Cancel permit={p} />} />
+                      <PermitSlip permit={p} land={land === p.id} foot={saidNo(p) ? <Again onClick={() => setAsking(p)} /> : p.canCancel ? <Cancel permit={p} /> : null} />
                     </motion.li>
                   ))}
                 </AnimatePresence>

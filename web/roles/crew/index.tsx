@@ -28,7 +28,7 @@ export default function Crew() {
     { to: '/crew', icon: Wrench, label: 'Jobs', labelHi: 'काम', end: true, badge: fresh },
     { to: '/crew/upkeep', icon: CalendarCheck, label: 'Upkeep', labelHi: 'देखरेख' },
     { to: '/crew/duty', icon: UserCheck, label: 'My duty', labelHi: 'मेरी ड्यूटी' },
-    { to: '/crew/me', icon: Medal, label: 'My work', labelHi: 'मेरा काम' },
+    { to: '/crew/me', icon: Medal, label: 'My record', labelHi: 'मेरा रिकॉर्ड' },
     { to: '/crew/scan', icon: QrCode, label: 'Scan equipment', labelHi: 'मशीन स्कैन' },
     { to: '/crew/complaints/new', icon: WarningCircle, label: 'Report a fault', labelHi: 'खराबी बताएं' },
     { to: '/crew/notices', icon: Megaphone, label: 'Notices', labelHi: 'सूचनाएं' },

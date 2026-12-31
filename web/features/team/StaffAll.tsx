@@ -1,10 +1,9 @@
 import { MagnifyingGlass, Star } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { can, roleInfo } from '@shared/roles'
 import { useBase } from '@/app/base'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
-import { useGo } from '@/lib/nav'
+import { useGo, useSearchBox } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Empty } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
@@ -55,7 +54,7 @@ export function StaffAll({ staff }: { staff: Staff[] }) {
   const go = useGo()
   const words = useDays()
   const { t, lang, shift } = words
-  const [text, setText] = useState('')
+  const { text, setText } = useSearchBox()
   const s = text.trim().toLowerCase()
   const list = s ? staff.filter((p) => [p.name, p.title, p.phone, p.post, roleInfo[p.role].label, roleInfo[p.role].labelHi, ...p.skills.flatMap((k) => Object.values(skillWord(k)))].some((x) => x.toLowerCase().includes(s))) : staff
   return (

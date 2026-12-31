@@ -44,6 +44,9 @@ const WAYS: { value: PaymentMethod; label: string; icon: typeof Money }[] = [
 /** At the counter, with somebody waiting: which flat, how much, how. The receipt is ready before they have put their wallet away. */
 export function TakePayment() {
   const me = useMe()
+  const base = useBase()
+  // The desk and accounts have a line for this in their menu. An admin comes from the payments.
+  const back = me.active.role === 'admin' || me.active.role === 'hq' ? `${base}/payments` : undefined
   const [unitId, setUnitId] = useParam('flat')
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const next = () => {
@@ -51,7 +54,7 @@ export function TakePayment() {
     setUnitId(null)
   }
   return (
-    <Page title="Take a payment" wide className="!max-w-6xl" actions={<TopActions />}>
+    <Page title="Take a payment" back={back} wide={72} actions={<TopActions />}>
       {!me.can('payment.record') ? <Trouble error={new Error('Payments are taken by accounts, the helpdesk and the society admin.')} /> : receipt ? <Done receipt={receipt} onNext={next} /> : unitId ? <AtCounter key={unitId} unitId={unitId} onChange={next} onDone={setReceipt} /> : <Start onPick={setUnitId} />}
     </Page>
   )

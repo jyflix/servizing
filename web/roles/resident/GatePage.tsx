@@ -1,4 +1,4 @@
-import { BellRinging, Flag, Key, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
+import { BellRinging, Flag, HouseLine, Key, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { fmtVehicle } from '@shared/format'
@@ -90,7 +90,7 @@ function MyGate() {
           value={tab}
           onChange={(v) => setTab(v === 'visitors' ? null : v)}
           options={[
-            { value: 'visitors', label: t('Visitors', 'आगंतुक') },
+            { value: 'visitors', label: t('Visitors', 'विज़िटर') },
             { value: 'passes', label: t('Passes', 'पास'), count: passes.data?.filter((p) => p.live).length },
             { value: 'parcels', label: t('Parcels', 'पार्सल'), count: held },
           ]}
@@ -102,9 +102,10 @@ function MyGate() {
       <Rows>
         <Row lead={<Tile icon={UsersThree} />} title={t('House help and drivers', 'घरेलू सहायक और ड्राइवर')} sub={t('Attendance, ratings, who is in', 'हाज़िरी, रेटिंग, कौन अंदर है')} to="/resident/helpers" />
         <Row lead={<Tile icon={SlidersHorizontal} />} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('Ask me, let them in, or keep at the gate', 'पूछें, आने दें, या गेट पर रखें')} onClick={() => setRules('1')} chevron />
+        <Row lead={<Tile icon={HouseLine} />} title={t('Family and vehicles', 'परिवार और गाड़ियां')} sub={t('Who the gate rings, and the cars it knows', 'घंटी किसे जाए, और गार्ड किस गाड़ी को पहचाने')} to="/resident/home" />
       </Rows>
       <InviteSheet open={inviting !== null} onClose={() => setInvite(false)} />
-      <RulesSheet open={rules !== null} onClose={() => setRules(null)} />
+      <RulesSheet flat={rules} onClose={() => setRules(null)} />
     </Page>
   )
 }
@@ -261,14 +262,14 @@ function Parcels({ list }: { list: Out['gate']['parcels'] }) {
   )
 }
 
-function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+function RulesSheet({ flat, onClose }: { /** The flat it was opened for, or anything else for the first of mine. */ flat: string | null; onClose: () => void }) {
   const { t } = useWords()
   const homes = useLived()
   const [chosen, setChosen] = useState<string | null>(null)
-  const home = homes.find((h) => h.unitId === chosen) ?? homes[0]
+  const home = homes.find((h) => h.unitId === chosen) ?? homes.find((h) => h.unitId === flat) ?? homes[0]
   return (
     // Named like the line that opens it, and like the notice that told everybody about it.
-    <Sheet open={open} onClose={onClose} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('What the guard does without ringing you. You still get a note each time.', 'गार्ड बिना घंटी बजाए क्या करे। हर बार सूचना मिलेगी।')}>
+    <Sheet open={flat !== null} onClose={onClose} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('What the guard does without ringing you. You still get a note each time.', 'गार्ड बिना घंटी बजाए क्या करे। हर बार सूचना मिलेगी।')}>
       {homes.length > 1 && <FlatChoice className="mb-5" label={t('Which flat', 'कौन सा फ्लैट')} value={home?.unitId} onChange={setChosen} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
       {home && <RulesForm unitId={home.unitId} onDone={onClose} />}
     </Sheet>

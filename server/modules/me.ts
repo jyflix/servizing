@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { deviceOf } from '@shared/devices'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { MUTABLE_TOPICS } from '@shared/settings'
@@ -64,6 +65,8 @@ export const meRouter = router({
       homes,
       /** A resident whose flats are all still waiting for the office. */
       waiting: member?.role === 'resident' && homes.length > 0 && homes.every((h) => h.status === 'pending'),
+      /** A child with a phone of its own sees the flat, and does not answer for it. */
+      child: ctx.me?.child ?? false,
       unread: unread?.n ?? 0,
       pushOn: Boolean(device),
     }
@@ -77,6 +80,25 @@ export const meRouter = router({
     // The other tabs share this session, so they change with it, and stop hearing what was meant for the role before.
     touch(ctx, ctx.me?.orgId ?? m.orgId, null, ['me'], { userIds: [ctx.user.id] })
     return { role: m.role }
+  }),
+
+  /** Where else this person is signed in, the one used last first, so that a lost phone can be told from the one at home. */
+  otherDevices: signedIn.query(async ({ ctx }) => {
+    const others = await ctx.db
+      .select({ userAgent: sessions.userAgent, lastSeenAt: sessions.lastSeenAt })
+      .from(sessions)
+      .where(and(eq(sessions.userId, ctx.user.id), ne(sessions.id, ctx.sessionId), gt(sessions.expiresAt, ctx.platform.now())))
+      .orderBy(desc(sessions.lastSeenAt))
+      .limit(20)
+    return others.map((s) => ({ device: deviceOf(s.userAgent), lastSeenAt: s.lastSeenAt }))
+  }),
+  /** For a phone that was lost or sold: every other device is out at once, and rings for the gate no more. This one stays, with its alerts. */
+  signOutOthers: signedIn.input(z.object({ endpoint: z.string().max(1000).nullable() })).mutation(async ({ ctx, input }) => {
+    const mine = eq(pushSubscriptions.userId, ctx.user.id)
+    await ctx.db.delete(pushSubscriptions).where(input.endpoint ? and(mine, ne(pushSubscriptions.endpoint, input.endpoint)) : mine)
+    const gone = await ctx.db.delete(sessions).where(and(eq(sessions.userId, ctx.user.id), ne(sessions.id, ctx.sessionId))).returning({ id: sessions.id })
+    if (ctx.me) touch(ctx, ctx.me.orgId, null, ['me'], { userIds: [ctx.user.id] })
+    return { signedOut: gone.length }
   }),
 
   update: signedIn

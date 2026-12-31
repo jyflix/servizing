@@ -1,10 +1,11 @@
 import { Headset, PaperPlaneRight, Phone } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
+import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useApi } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
@@ -42,13 +43,13 @@ export function DeskRaise() {
   const rules = useRules()
   const page = useMadePage()
   const [caller, setCaller] = useState<Caller | null>(null)
-  const [problem, setProblem] = useState<Problem | null>(null)
-  const [source, setSource] = useState<Source>('phone')
-  const [worse, setWorse] = useState<Priority | null>(null)
-  const [draft, setDraft] = useState<Draft>(blankDraft)
+  // Whoever looks at one of the flat's other complaints first, and comes back, finds the form as they left it. The flat is in the address.
+  const [problem, setProblem] = useAsLeft<Problem | null>('raise problem', null)
+  const [source, setSource] = useAsLeft<Source>('raise source', 'phone')
+  const [worse, setWorse] = useAsLeft<Priority | null>('raise worse', null)
+  const [draft, setDraft] = useAsLeft<Draft>('raise draft', blankDraft)
   usePreset(setCaller, setDraft)
   const [, setParams] = useSearchParams()
-  /** The flat stays in the address too, so looking at one of its complaints and coming back finds it still chosen. */
   const choose = (c: Caller | null, who?: { name: string; phone: string | null }) => {
     setCaller(c)
     setDraft((d) => ({ ...d, name: who?.name ?? '', phone: who?.phone ?? '' }))
@@ -80,10 +81,10 @@ export function DeskRaise() {
     return () => window.removeEventListener('keydown', key)
   }, [])
   const urgent = priority === 'emergency'
-  const button = <Button size="xl" full tone={urgent ? 'stop' : 'enamel'} icon={PaperPlaneRight} busy={raise.busy} disabled={!ready} onClick={send}>{!caller ? t('Choose the flat first', 'पहले फ्लैट चुनें') : !problem ? t('Choose the problem', 'दिक्कत चुनें') : mustSay ? t('Say what it is', 'बताएं क्या है') : urgent ? t('Send help now', 'अभी मदद भेजें') : t('Send and print the slip', 'भेजें और पर्ची निकालें')}</Button>
+  const button = <Button size="xl" full tone={urgent ? 'stop' : 'enamel'} icon={PaperPlaneRight} busy={raise.busy} disabled={!ready} onClick={send}>{!caller ? t('Choose the flat first', 'पहले फ्लैट चुनें') : !problem ? t('Choose the problem', 'दिक्कत चुनें') : mustSay ? t('Say what it is', 'बताएं क्या है') : urgent ? t('Send help now', 'अभी मदद भेजें') : t('Send the complaint', 'शिकायत भेजें')}</Button>
 
   return (
-    <Page className="!max-w-[72rem]" title={t('New complaint', 'नई शिकायत')} back={`${base}/complaints`}>
+    <Page wide={72} title={t('New complaint', 'नई शिकायत')} back={`${base}/complaints`}>
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-10' : 'space-y-6'}>
         <div className="min-w-0 space-y-7">
           <Section title={t('Who is it for?', 'किसके लिए?')} action={<Segmented<Source> className="w-60" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
@@ -94,7 +95,7 @@ export function DeskRaise() {
             {problem && (
               <div className="space-y-6">
                 <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'}>
-                  <Textarea value={draft.words} onChange={(e) => setDraft((d) => ({ ...d, words: e.target.value }))} maxLength={1000} rows={2} autoFocus={problem.sub.id === 'other'} />
+                  <Textarea value={draft.words} onChange={(e) => setDraft((d) => ({ ...d, words: e.target.value }))} maxLength={1000} rows={2} autoFocus={wide || problem.sub.id === 'other'} />
                 </Field>
                 <Field label={t('How urgent', 'कितना ज़रूरी')} hint={t('You can raise it, not lower it.', 'बढ़ा सकते हैं, घटा नहीं सकते।')}>
                   <Chips<Priority> label={t('How urgent', 'कितना ज़रूरी')} value={priority} onChange={(p) => setWorse(p)} options={PRIORITIES.filter((p) => PRIORITIES.indexOf(p) >= PRIORITIES.indexOf(problem.sub.priority)).map((p) => ({ value: p, label: t(priorityWords[p].en, priorityWords[p].hi) }))} />
@@ -127,7 +128,7 @@ export function DeskRaise() {
 }
 
 /** A flat's own page links here with the flat already chosen. */
-function usePreset(setCaller: (c: Caller) => void, setDraft: (d: Draft) => void) {
+function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAction<Draft>>) {
   const api = useApi()
   const [params] = useSearchParams()
   // Only what the page was opened with. Later on the address follows what is chosen here.
@@ -140,7 +141,8 @@ function usePreset(setCaller: (c: Caller) => void, setDraft: (d: Draft) => void)
     else if (flat.data) {
       const main = flat.data.people.find((p) => p.primary && p.livesHere) ?? flat.data.people.find((p) => p.livesHere && !p.child)
       setCaller({ unitId: flat.data.id, unit: flat.data.label, place: '' })
-      setDraft({ ...blankDraft, name: main?.name ?? '', phone: main?.phone ?? flat.data.homePhone })
+      const home = flat.data.homePhone
+      setDraft((d) => (d.name || d.phone ? d : { ...d, name: main?.name ?? '', phone: main?.phone ?? home }))
     } else return
     setUsed(true)
   }, [used, place, flat.data, setCaller, setDraft])

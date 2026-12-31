@@ -6,8 +6,8 @@ import { TopActions } from '@/app/Shell'
 import { useAct, useApi, useApiClient, usePages } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
-import { useWords } from '@/lib/i18n'
-import { useParam } from '@/lib/nav'
+import { dateHi, useWords } from '@/lib/i18n'
+import { useParam, useSearchBox } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
@@ -29,7 +29,7 @@ export function Documents() {
   const wide = useWide()
   const { t } = useWords()
   const [id, setId] = useParam('id')
-  const [search, setSearch] = useState('')
+  const { text: search, setText: setSearch } = useSearchBox()
   const [adding, setAdding] = useState(false)
   const manage = me.can('document.manage')
   const resident = me.active.role === 'resident'
@@ -91,7 +91,7 @@ export function Documents() {
 
 const mayRead = (d: Paper, t: T) => sentTo({ audience: d.audience, tower: null }, t)
 const asFile = (d: Paper): StoredFile => ({ id: d.fileId, name: d.fileName ?? d.title, mime: d.mime ?? '', size: d.size ?? 0 })
-const about = (d: Paper, t: T) => t(`${mayRead(d, t)} can see this. Added ${fmtDate(d.createdAt)} by ${d.by}.`, `${mayRead(d, t)} देख सकते हैं। ${d.by} ने ${fmtDate(d.createdAt)} को जोड़ा।`)
+const about = (d: Paper, t: T) => t(`${mayRead(d, t)} can see this. Added ${fmtDate(d.createdAt)} by ${d.by}.`, `${mayRead(d, t)} देख सकते हैं। ${d.by} ने ${dateHi(fmtDate(d.createdAt))} को जोड़ा।`)
 
 function PaperRow({ paper: d, on, onOpen }: { paper: Paper; on: boolean; onOpen: () => void }) {
   const { t } = useWords()
@@ -103,7 +103,7 @@ function PaperRow({ paper: d, on, onOpen }: { paper: Paper; on: boolean; onOpen:
         <span className="min-w-0 flex-1">
           <span className="block font-[620] leading-snug [overflow-wrap:anywhere]">{d.title}</span>
           <span className="mt-0.5 block text-ink-2 t-small">
-            {fmtDate(d.createdAt)}{d.size !== null && `, ${isPdf(d.mime) ? 'PDF' : t('picture', 'तस्वीर')} ${fileSize(d.size)}`}
+            {t(fmtDate(d.createdAt), dateHi(fmtDate(d.createdAt)))}{d.size !== null && `, ${isPdf(d.mime) ? 'PDF' : t('picture', 'तस्वीर')} ${fileSize(d.size)}`}
             <span className={cx('before:mx-1.5 before:content-["·"]', some && 'font-[650] text-bay-text')}>{some ? t(`${mayRead(d, t)} only`, `सिर्फ़ ${mayRead(d, t)}`) : mayRead(d, t)}</span>
           </span>
         </span>

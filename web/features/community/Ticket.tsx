@@ -1,6 +1,7 @@
 import { Users } from '@phosphor-icons/react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import { Plan } from '@/art/Plans'
+import { placeHi } from '@/features/gate/placeWords'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -58,11 +59,11 @@ export function Ticket({ visit: v, big, dead, end, ref, className }: { visit: Vi
         <span className="relative block overflow-hidden"><Plan kind={b.kind} className="absolute inset-0 size-full" /></span>
         <div className={cx('min-w-0 border-dashed border-slab-2', big ? 'border-t-2 px-6 pb-6 pt-5' : 'border-l-2 px-4 pb-4 pt-3.5')}>
           <div className="flex items-start justify-between gap-3">
-            <p className={cx('min-w-0 leading-snug [overflow-wrap:anywhere]', big ? 't-title' : 'font-[680]')}>{b.amenity}</p>
+            <p className={cx('min-w-0 leading-snug [overflow-wrap:anywhere]', big ? 't-title' : 'font-[680]')}>{t(b.amenity, placeHi(b.amenity))}</p>
             <Plate label={b.unit} size={big ? 'm' : 's'} className="mt-0.5" />
           </div>
           <div className={big ? 'mt-3' : 'mt-1.5'}><When visit={v} big={big} /></div>
-          {b.place && <p className={cx('mt-1 text-ink-2', big ? '' : 't-small')}>{b.place}</p>}
+          {b.place && <p className={cx('mt-1 text-ink-2', big ? '' : 't-small')}>{t(b.place, placeHi(b.place))}</p>}
           <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1.5 text-ink-2 t-small', big ? 'mt-4' : 'mt-2.5')}>
             {b.status === 'confirmed' ? <span className="rounded-md bg-slab px-1.5 py-0.5 font-[680] text-ink t-num">{t('No.', 'नं.')} {ticketNo(b.id)}</span> : <Status tone={s.tone}>{t(s.en, s.hi)}</Status>}
             <span className="flex items-center gap-1"><Users size={15} weight="fill" aria-hidden /><span className="sr-only">{t('People', 'लोग')} </span>{b.people}</span>

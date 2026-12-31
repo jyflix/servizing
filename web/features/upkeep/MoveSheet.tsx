@@ -23,13 +23,13 @@ export interface MoveAsk {
 
 /** Something goes out or comes in. How many is one already, so the second tap, the reason, is also the last. */
 export function MoveSheet({ ask, items, inPanel = false, onClose }: { ask: MoveAsk | null; /** The shelves as they are now: somebody else may take from them while this is open. */ items: readonly Item[]; /** The item itself is open underneath, where its last line can be taken back. */ inPanel?: boolean; onClose: () => void }) {
-  const { t } = useUpkeepWords()
+  const { t, item } = useUpkeepWords()
   const [kept, setKept] = useState<{ ask: MoveAsk; n: number } | null>(null)
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
   const x = kept && (items.find((i) => i.id === kept.ask.item.id) ?? kept.ask.item)
   const title = kept ? { out: t('Give out', 'स्टोर से दें'), in: t('Take in', 'स्टोर में रखें'), count: t('Count again', 'फिर से गिनें') }[kept.ask.way] : ''
   return (
-    <Sheet open={Boolean(ask)} onClose={onClose} width={460} title={title} sub={x && <span className="text-[1.0625rem] font-[620] text-ink">{x.name}</span>}>
+    <Sheet open={Boolean(ask)} onClose={onClose} width={460} title={title} sub={x && <span className="text-[1.0625rem] font-[620] text-ink">{item(x.name)}</span>}>
       {kept && x && (kept.ask.way === 'count' ? <Count key={kept.n} item={x} inPanel={inPanel} onDone={onClose} /> : <Pass key={kept.n} item={x} way={kept.ask.way} inPanel={inPanel} onDone={onClose} />)}
     </Sheet>
   )
@@ -38,7 +38,7 @@ export function MoveSheet({ ask, items, inPanel = false, onClose }: { ask: MoveA
 /** One change of the count, with a way back for a slip of the thumb. */
 function useMove(item: Item, inPanel: boolean, onDone: () => void) {
   const api = useApi()
-  const { t } = useUpkeepWords()
+  const { t, counted } = useUpkeepWords()
   const back = useAct(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
   return useAct(api.stock.move.mutationOptions(), {
     touch: ['stock'],
@@ -46,8 +46,8 @@ function useMove(item: Item, inPanel: boolean, onDone: () => void) {
     onDone: (now) => {
       onDone()
       if (!now.delta) return toast(t('The count was right already.', 'गिनती पहले से सही थी।'), { tone: 'good' })
-      const n = Math.abs(now.delta)
-      toast(now.delta < 0 ? t(`${n} ${item.unit} out, ${now.qty} left`, `${n} ${item.unit} गए, ${now.qty} बाकी`) : t(`${n} ${item.unit} in, ${now.qty} on the shelf`, `${n} ${item.unit} आए, अब ${now.qty}`), {
+      const n = `${Math.abs(now.delta)} ${counted(item.unit)}`
+      toast(now.delta < 0 ? t(`${n} out, ${now.qty} left`, `${n} गए, ${now.qty} बाकी`) : t(`${n} in, ${now.qty} on the shelf`, `${n} आए, अब ${now.qty}`), {
         tone: 'good',
         action: inPanel ? undefined : { label: t('Undo', 'वापस लें'), run: () => void back.run({ itemId: item.id, ...undoOf(now.delta) }) },
       })
@@ -56,7 +56,7 @@ function useMove(item: Item, inPanel: boolean, onDone: () => void) {
 }
 
 function Pass({ item: x, way, inPanel, onDone }: { item: Item; way: 'out' | 'in'; inPanel: boolean; onDone: () => void }) {
-  const { t } = useUpkeepWords()
+  const { t, counted } = useUpkeepWords()
   const me = useMe()
   const [n, setN] = useState(1)
   const [going, setGoing] = useState<string | null>(null)
@@ -73,11 +73,11 @@ function Pass({ item: x, way, inPanel, onDone }: { item: Item; way: 'out' | 'in'
   const after = way === 'out' ? x.qty - n : x.qty + n
   return (
     <div className="space-y-5 pb-2">
-      <HowMany value={n} onChange={setN} max={most} unit={x.unit} />
+      <HowMany value={n} onChange={setN} max={most} unit={counted(x.unit)} />
       <div>
         <Level item={{ ...x, qty: ok ? after : x.qty, low: (ok ? after : x.qty) <= x.reorderAt }} tall />
         <p className={cx('mt-1.5 text-center t-label', !ok && n > most ? 'text-stop-text' : 'text-ink-2')} aria-live="polite">
-          {n > most ? t(`There are only ${x.qty} ${x.unit}`, `सिर्फ़ ${x.qty} ${x.unit} हैं`) : t(`${after} ${x.unit} on the shelf after this`, `इसके बाद ${after} ${x.unit} रहेंगे`)}
+          {n > most ? t(`There are only ${x.qty} ${x.unit}`, `सिर्फ़ ${x.qty} ${counted(x.unit)} हैं`) : t(`${after} ${x.unit} on the shelf after this`, `इसके बाद ${after} ${counted(x.unit)} रहेंगे`)}
         </p>
       </div>
       <div className="grid gap-2.5" role="group" aria-label={t('Why', 'क्यों')}>
@@ -127,10 +127,10 @@ function HowMany({ value, onChange, max, min = 1, unit }: { value: number; onCha
 /** A part for a complaint goes through the complaint, so that it is on the flat's bill and in its story. */
 function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () => void }) {
   const api = useApi()
-  const { t } = useUpkeepWords()
+  const { t, counted } = useUpkeepWords()
   const q = useQuery(api.tickets.board.queryOptions())
   const [going, setGoing] = useState<string | null>(null)
-  const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: (r) => t(`${qty} ${x.unit} put down to complaint #${r.number}`, `${qty} ${x.unit} शिकायत #${r.number} में लिखा`), onDone })
+  const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: (r) => t(`${qty} ${x.unit} put down to complaint #${r.number}`, `${qty} ${counted(x.unit)} शिकायत #${r.number} में लिखा`), onDone })
   return (
     <Await query={q}>
       {({ items }) => {
@@ -161,7 +161,7 @@ function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () 
 
 /** What is really there. The difference is worked out and kept, with the reason. */
 function Count({ item: x, inPanel, onDone }: { item: Item; inPanel: boolean; onDone: () => void }) {
-  const { t, lang } = useUpkeepWords()
+  const { t, lang, counted } = useUpkeepWords()
   const [n, setN] = useState(x.qty)
   const [why, setWhy] = useState('')
   const move = useMove(x, inPanel, onDone)
@@ -169,11 +169,11 @@ function Count({ item: x, inPanel, onDone }: { item: Item; inPanel: boolean; onD
   const gap = n - x.qty
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (gap && why.trim().length > 1 && !move.busy) void move.run({ itemId: x.id, reason: 'corrected', qty: n, note: why.trim() }) }}>
-      <HowMany value={n} onChange={setN} min={0} max={100_000} unit={x.unit} />
+      <HowMany value={n} onChange={setN} min={0} max={100_000} unit={counted(x.unit)} />
       <p className={cx('-mt-2 text-center font-[600]', gap < 0 ? 'text-stop-text' : gap > 0 ? 'text-go-text' : 'text-ink-2')} aria-live="polite">{!gap ? t('The same as on record', 'रिकॉर्ड के बराबर') : gap < 0 ? t(`${-gap} fewer than on record`, `रिकॉर्ड से ${-gap} कम`) : t(`${gap} more than on record`, `रिकॉर्ड से ${gap} ज़्यादा`)}</p>
       <Choice label={t('Why it is different', 'फ़र्क क्यों है')} value={known ? why : null} onChange={setWhy} options={WHY_COUNTED.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
       <Input value={known ? '' : why} onChange={(e) => setWhy(e.target.value)} maxLength={200} lang={lang} autoComplete="off" placeholder={t('Or write why', 'या कारण लिखें')} aria-label={t('Why it is different', 'फ़र्क क्यों है')} />
-      <Button type="submit" size="l" full icon={ListNumbers} busy={move.busy} disabled={!gap || why.trim().length < 2}>{gap ? t(`Put it right: ${n} ${x.unit}`, `सही करें: ${n} ${x.unit}`) : t('Nothing to change', 'कुछ बदलना नहीं')}</Button>
+      <Button type="submit" size="l" full icon={ListNumbers} busy={move.busy} disabled={!gap || why.trim().length < 2}>{gap ? t(`Put it right: ${n} ${x.unit}`, `सही करें: ${n} ${counted(x.unit)}`) : t('Nothing to change', 'कुछ बदलना नहीं')}</Button>
     </form>
   )
 }

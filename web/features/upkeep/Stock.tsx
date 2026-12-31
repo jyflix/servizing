@@ -46,7 +46,7 @@ export function Stock() {
 function Shelves({ onGone }: { onGone: () => void }) {
   const api = useApi()
   const me = useMe()
-  const { t } = useUpkeepWords()
+  const { t, item } = useUpkeepWords()
   const q = useQuery(api.stock.items.queryOptions())
   const [id, setId] = useParam('item')
   const [text, setText] = useFind()
@@ -60,7 +60,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
   const items = useMemo(() => [...(q.data?.items ?? [])].sort(byNeed), [q.data])
   const low = items.filter((x) => x.low)
   const find = plain(useSettled(text, 120))
-  const list = items.filter((x) => (shelf === 'all' || x.category === shelf) && (!find || plain(x.name).includes(find)))
+  const list = items.filter((x) => (shelf === 'all' || x.category === shelf) && (!find || [x.name, item(x.name)].some((s) => plain(s).includes(find))))
   const shelves = [...new Set(items.map((x) => x.category))].map((c) => ({ value: c, label: t(shelfOf(c).en, shelfOf(c).hi), icon: shelfOf(c).icon })).sort((a, b) => a.label.localeCompare(b.label))
   const open = items.find((x) => x.id === id) ?? null
   const ask = (item: Item, way: Way) => setMove({ item, way })
@@ -109,10 +109,10 @@ function Shelves({ onGone }: { onGone: () => void }) {
 }
 
 function Headline({ items, low }: { items: Item[]; low: Item[] }) {
-  const { t } = useUpkeepWords()
+  const { t, item } = useUpkeepWords()
   const empty = low.filter((x) => levelOf(x) === 'empty').length
   const worth = items.reduce((n, x) => n + x.qty * x.pricePaise, 0)
-  const say = !low.length ? t('Nothing is running out', 'कुछ कम नहीं है') : low.length === 1 ? t(`${low[0]!.name} is running out`, `${low[0]!.name} कम है`) : t(`${low.length} things are running out`, `${low.length} चीज़ें खत्म होने वाली हैं`)
+  const say = !low.length ? t('Nothing is running out', 'कुछ कम नहीं है') : low.length === 1 ? t(`${low[0]!.name} is running out`, `${item(low[0]!.name)} कम है`) : t(`${low.length} things are running out`, `${low.length} चीज़ें खत्म होने वाली हैं`)
   return (
     <div>
       <h2 className="t-display text-[clamp(1.75rem,1.2rem+2vw,2.5rem)]">{say}</h2>
@@ -124,32 +124,32 @@ function Headline({ items, low }: { items: Item[]; low: Item[] }) {
 /** One line of the shelf: what it is, how full it stands, and a hand to give or to put back. */
 function ShelfRows({ items, runs, onOpen, onMove }: { items: Item[]; runs: boolean; onOpen: (id: string) => void; onMove: (item: Item, way: Way) => void }) {
   const wide = useWide()
-  const { t } = useUpkeepWords()
+  const { t, item, counted } = useUpkeepWords()
   return (
     <ul className="card ruled overflow-clip">
       {items.map((x) => {
         const state = levelOf(x)
         const s = shelfOf(x.category)
         const ink = state === 'empty' ? 'text-stop-text' : state === 'low' ? 'text-bay-text' : ''
-        const count = <span className={cx('whitespace-nowrap', ink)}><span className="text-xl font-[760] t-num">{x.qty}</span> <span className="t-label">{x.unit}</span></span>
+        const count = <span className={cx('whitespace-nowrap', ink)}><span className="text-xl font-[760] t-num">{x.qty}</span> <span className="t-label">{counted(x.unit)}</span></span>
         const hands = runs && (
           <span className="flex shrink-0 items-center gap-2">
-            <IconButton icon={Minus} label={t(`Give out ${x.name}`, `${x.name} दें`)} tone="slab" size={wide ? 44 : 46} disabled={x.qty < 1} onClick={() => onMove(x, 'out')} />
-            <IconButton icon={Plus} label={t(`Take in ${x.name}`, `${x.name} रखें`)} tone="slab" size={wide ? 44 : 46} onClick={() => onMove(x, 'in')} />
+            <IconButton icon={Minus} label={t(`Give out ${x.name}`, `${item(x.name)} दें`)} tone="slab" size={wide ? 44 : 46} disabled={x.qty < 1} onClick={() => onMove(x, 'out')} />
+            <IconButton icon={Plus} label={t(`Take in ${x.name}`, `${item(x.name)} रखें`)} tone="slab" size={wide ? 44 : 46} onClick={() => onMove(x, 'in')} />
           </span>
         )
         return (
           <li key={x.id} className="flex items-center gap-3 pr-3 min-[900px]:gap-5 min-[900px]:pr-4">
             {wide ? (
               <button type="button" onClick={() => onOpen(x.id)} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(8rem,1fr)_6.5rem_5.5rem] items-center gap-6 px-5 py-2.5 text-left hover:bg-slab/45">
-                <span className="flex min-w-0 items-center gap-3.5"><s.icon size={23} weight="duotone" className="shrink-0 text-ink-3" aria-hidden /><span className="min-w-0"><span className="line-clamp-2 font-[650] leading-snug">{x.name}</span><span className="block text-ink-3 t-small">{t(s.en, s.hi)}</span></span></span>
+                <span className="flex min-w-0 items-center gap-3.5"><s.icon size={23} weight="duotone" className="shrink-0 text-ink-3" aria-hidden /><span className="min-w-0"><span className="line-clamp-2 font-[650] leading-snug">{item(x.name)}</span><span className="block text-ink-3 t-small">{t(s.en, s.hi)}</span></span></span>
                 <Level item={x} />
                 {count}
                 <span className="text-right text-ink-2 t-num">{x.pricePaise ? rupees(x.pricePaise) : ''}</span>
               </button>
             ) : (
               <button type="button" onClick={() => onOpen(x.id)} className="min-w-0 flex-1 py-3 pl-4 text-left active:opacity-70">
-                <span className="block font-[650] leading-snug [overflow-wrap:anywhere]">{x.name}</span>
+                <span className="block font-[650] leading-snug [overflow-wrap:anywhere]">{item(x.name)}</span>
                 <span className="mt-1.5 flex items-center gap-3"><Level item={x} className="min-w-0 flex-1" /><span className="w-[4.75rem] shrink-0">{count}</span></span>
               </button>
             )}
@@ -163,7 +163,7 @@ function ShelfRows({ items, runs, onOpen, onMove }: { items: Item[]; runs: boole
 
 function Gone({ onBack }: { onBack: () => void }) {
   const api = useApi()
-  const { t } = useUpkeepWords()
+  const { t, item } = useUpkeepWords()
   const q = useQuery(api.stock.items.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
   const back = useAct(api.stock.archive.mutationOptions(), { touch: ['stock'], feel: 'yes', done: t('Back on the shelves', 'फिर सूची में') })
@@ -174,7 +174,7 @@ function Gone({ onBack }: { onBack: () => void }) {
           <ul className="card ruled">
             {d.items.map((x) => (
               <li key={x.id} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
-                <span className="min-w-0 flex-1"><span className="block font-[640]">{x.name}</span><span className="block text-ink-2 t-label">{t(shelfOf(x.category).en, shelfOf(x.category).hi)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-[640]">{item(x.name)}</span><span className="block text-ink-2 t-label">{t(shelfOf(x.category).en, shelfOf(x.category).hi)}</span></span>
                 <Button size="s" tone="slab" icon={ArrowCounterClockwise} busy={back.busy && going === x.id} onClick={() => { setGoing(x.id); void back.run({ itemId: x.id, archived: false }) }}>{t('Bring back', 'वापस लाएं')}</Button>
               </li>
             ))}

@@ -1,7 +1,7 @@
 import { Broom, MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { HELPER_KINDS, type HelperKind } from '@shared/visits'
+import { HELPER_KINDS } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { useWide } from '@/lib/hooks'
@@ -30,8 +30,9 @@ export function Register() {
   const [id, setId] = useParam('id')
   const [check, setCheck] = useParam('check')
   const { text, setText, query: search } = useSearchBox()
-  const [lens, setLens] = useState<Lens>('all')
-  const [kind, setKind] = useState<HelperKind | ''>('')
+  const [shown, show] = useParam('show')
+  const [work, setKind] = useParam('kind')
+  const kind = HELPER_KINDS.find((k) => k === work) ?? ''
   const [adding, setAdding] = useState(false)
   const everyone = useQuery(api.helpers.list.queryOptions({}))
   const q = useQuery(api.helpers.list.queryOptions({ search, ...(kind ? { kind } : {}) }, { placeholderData: keepPreviousData }))
@@ -39,6 +40,7 @@ export function Register() {
   const picked = open ? (q.data?.items.find((h) => h.id === open) ?? everyone.data?.items.find((h) => h.id === open) ?? null) : null
   const all = everyone.data?.items ?? []
   const is: Record<Lens, (h: Helper) => boolean> = { all: () => true, inside: (h) => h.state === 'inside', unchecked: (h) => !h.verifiedOn && h.status === 'active', blocked: (h) => h.status === 'blocked' }
+  const lens: Lens = shown && shown in is ? (shown as Lens) : 'all'
   const n = (l: Lens) => all.filter(is[l]).length
 
   const columns: Column<Helper>[] = [
@@ -61,8 +63,8 @@ export function Register() {
     <Page title="House help" sub={everyone.data ? `${n('inside')} inside now, ${all.length}${everyone.data.more ? '+' : ''} registered` : undefined} wide actions={<><Button icon={Plus} size={wide ? 'm' : 's'} className="min-h-11" onClick={() => setAdding(true)}>{wide ? 'Register' : 'Add'}</Button><TopActions /></>}>
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput value={text} onChange={setText} placeholder="Name, flat, phone or card code" autoFocus={wide && !open} className="w-full min-[900px]:w-80" />
-        <Chips<Lens> scroll className="min-[900px]:mx-0 min-[900px]:px-0" label="Show" value={lens} onChange={setLens} options={[{ value: 'all', label: 'Everyone' }, { value: 'inside', label: 'Inside now', count: n('inside') }, { value: 'unchecked', label: 'No police check', count: n('unchecked') }, { value: 'blocked', label: 'Not allowed in', count: n('blocked') }]} />
-        <Select aria-label="Kind of work" value={kind} onChange={(e) => setKind(e.target.value as HelperKind | '')} className="!h-11 !w-auto !min-w-44 min-[900px]:ml-auto">
+        <Chips<Lens> scroll className="min-[900px]:mx-0 min-[900px]:px-0" label="Show" value={lens} onChange={(l) => show(l === 'all' ? null : l)} options={[{ value: 'all', label: 'Everyone' }, { value: 'inside', label: 'Inside now', count: n('inside') }, { value: 'unchecked', label: 'No police check', count: n('unchecked') }, { value: 'blocked', label: 'Not allowed in', count: n('blocked') }]} />
+        <Select aria-label="Kind of work" value={kind} onChange={(e) => setKind(e.target.value || null)} className="!h-11 !w-auto !min-w-44 min-[900px]:ml-auto">
           <option value="">All kinds of work</option>
           {HELPER_KINDS.map((k) => <option key={k} value={k}>{helperWords[k].en}</option>)}
         </Select>

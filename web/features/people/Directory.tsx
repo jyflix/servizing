@@ -43,8 +43,12 @@ export function Directory() {
     </>
   )
   const person = mine.data?.find((f) => f.livesHere)?.people.find((p) => p.isMe)
+  // Whoever is not on the board yet is asked before they read it. The switch stays where it was found until the page is left.
+  const [first, setFirst] = useState<boolean | null>(null)
+  if (person && first === null) setFirst(!person.inDirectory)
   return (
     <Page title={t('Neighbours', 'पड़ोसी')} back="/resident/society" className="min-[900px]:max-w-4xl">
+      {person && first && <Listed person={person} />}
       <SearchInput value={text} onChange={setText} placeholder={t('Name or flat', 'नाम या फ्लैट')} />
       {search ? (
         <Await query={found} skeleton={<Skeleton className="h-60 rounded-card" />} isEmpty={(d) => !d.items.length} empty={<Empty icon={MagnifyingGlass} title={t(`Nobody listed matches “${search}”`, `“${search}” से कोई नहीं मिला`)}>{t('They may have chosen not to be listed. The office can pass on a message.', 'हो सकता है उन्होंने सूची में न रहना चुना हो। ऑफिस संदेश पहुंचा सकता है।')}</Empty>}>
@@ -65,7 +69,7 @@ export function Directory() {
           )}
         </Await>
       )}
-      {person && <Listed person={person} />}
+      {person && first === false && <Listed person={person} />}
     </Page>
   )
 }

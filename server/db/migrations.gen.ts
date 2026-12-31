@@ -329,4 +329,7 @@ export const migrations: { id: string; statements: string[] }[] = [
     "ALTER TABLE \"work_orders\" ADD CONSTRAINT \"work_orders_handed_back_by_users_id_fk\" FOREIGN KEY (\"handed_back_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE set null ON UPDATE no action;",
     "ALTER TABLE \"work_orders\" ADD CONSTRAINT \"work_orders_ticket_id_tickets_id_fk\" FOREIGN KEY (\"ticket_id\") REFERENCES \"public\".\"tickets\"(\"id\") ON DELETE set null ON UPDATE no action;"
   ] },
+  { id: "0010_colorful_vanisher", statements: [
+    "ALTER TABLE \"residents\" ALTER COLUMN \"in_directory\" SET DEFAULT false;"
+  ] },
 ]

@@ -31,11 +31,13 @@ export interface NavItem {
   badge?: number
   /** Match only the exact address, for a role's first page. */
   end?: boolean
+  /** Another page that belongs to this one and has no line of its own in the menu. */
+  also?: string
   /** Section heading in the sidebar, shown above the first item that carries it. */
   group?: string
 }
 
-const isOn = (path: string, item: NavItem) => (item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`))
+const isOn = (path: string, item: NavItem) => path === item.to || path === item.also || (!item.end && path.startsWith(`${item.to}/`))
 
 /**
  * The frame every role lives in: tabs under the thumb on a phone, a sidebar on a desk.

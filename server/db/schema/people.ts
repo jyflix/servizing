@@ -125,7 +125,8 @@ export const residents = pgTable(
     primary: boolean().notNull().default(false),
     child: boolean().notNull().default(false),
     senior: boolean().notNull().default(false),
-    inDirectory: boolean().notNull().default(true),
+    /** Neighbours find them by name. Nobody is on the list until they say so themselves. */
+    inDirectory: boolean().notNull().default(false),
     /** False for an owner who has let the flat. They keep the bills; the gate is the tenant's business. */
     livesHere: boolean().notNull().default(true),
     status: text({ enum: ['active', 'pending', 'moved_out'] }).notNull().default('active'),

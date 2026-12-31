@@ -7,6 +7,7 @@ import { addDays, fmtDate, istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
 import { useMe } from '@/app/me'
 import { NotFound } from '@/app/Root'
+import { placeHi } from '@/features/gate/placeWords'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -104,10 +105,10 @@ function Booker({ place: a }: { place: Place }) {
   const facts = (
     <div className="space-y-4">
       <div>
-        <h1 className="t-title">{a.name}</h1>
+        <h1 className="t-title">{t(a.name, placeHi(a.name))}</h1>
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-ink-2 t-label">
           <span className="flex items-center gap-1.5"><Clock size={17} weight="bold" className="text-ink-3" aria-hidden />{t(a.hours, a.hours.replace(' to ', ' से '))}</span>
-          {a.place && <span className="flex items-center gap-1.5"><MapPin size={17} weight="bold" className="text-ink-3" aria-hidden />{a.place}</span>}
+          {a.place && <span className="flex items-center gap-1.5"><MapPin size={17} weight="bold" className="text-ink-3" aria-hidden />{t(a.place, placeHi(a.place))}</span>}
         </p>
       </div>
       <p className="t-label">

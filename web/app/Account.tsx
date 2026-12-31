@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { brand } from '@shared/brand'
 import { TREES } from '@shared/catalog'
+import { deviceWords } from '@shared/devices'
 import { fmtPhone } from '@shared/format'
 import { roleInfo } from '@shared/roles'
 import { MUTABLE_TOPICS, type MutableTopic } from '@shared/settings'
@@ -16,10 +17,10 @@ import { Button } from '@/ui/Button'
 import { Switch } from '@/ui/Form'
 import { CodeInput } from '@/ui/Keypad'
 import { Segmented } from '@/ui/Segmented'
-import { Sheet } from '@/ui/Sheet'
+import { Confirm, Sheet } from '@/ui/Sheet'
 import { Row, Rows, Tile } from '@/ui/Surface'
 import { useMe } from './me'
-import { usePush, useSignOut } from './push'
+import { ownEndpoint, usePush, useSignOut } from './push'
 import { useTheme, type Theme } from './theme'
 
 const topicWords: Record<MutableTopic, [string, string]> = {
@@ -150,10 +151,12 @@ function Account({ onClose }: { onClose: () => void }) {
 
       <Block title={t('Security', 'सुरक्षा')}>
         <Rows>
-          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'पिन बदलें') : t('Set a 4-digit PIN', '4 अंकों का पिन बनाएं')} sub={t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => setPin(true)} chevron />
+          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'PIN बदलें') : t('Set a 4-digit PIN', '4 अंकों का PIN बनाएं')} sub={t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => setPin(true)} chevron />
           {me.active.role === 'resident' && <Row lead={<Tile icon={DeviceMobile} />} title={t('My home and family', 'मेरा घर और परिवार')} onClick={() => { onClose(); go('/resident/home') }} chevron />}
         </Rows>
       </Block>
+
+      {!session.framed && <Elsewhere />}
 
       {!session.framed && (
         <Button tone="slab" icon={SignOut} full busy={signOut.busy} onClick={() => void signOut.run()}>
@@ -163,6 +166,43 @@ function Account({ onClose }: { onClose: () => void }) {
       <p className="text-center t-small text-ink-3">{brand.name}</p>
       <PinSheet open={pin} onClose={() => setPin(false)} />
     </div>
+  )
+}
+
+/** The other phones and computers this person is signed in on, and the way to put them out when one is lost. */
+function Elsewhere() {
+  const api = useApi()
+  const { t, day, time } = useWords()
+  const [ask, setAsk] = useState(false)
+  const others = useQuery(api.me.otherDevices.queryOptions(undefined, { staleTime: 0 })).data ?? []
+  const out = useAct(api.me.signOutOthers.mutationOptions(), { touch: ['me'], feel: 'yes', done: t('The others are signed out', 'बाकी सब साइन आउट हो गए'), onDone: () => setAsk(false) })
+  if (!others.length) return null
+  const list = (
+    <ul className="space-y-2.5">
+      {others.map((o, i) => (
+        <li key={i} className="flex items-baseline justify-between gap-4">
+          <span className="font-[620]">{t(...deviceWords[o.device])}</span>
+          <span className="text-ink-2 t-label">{t(`last used ${day(o.lastSeenAt).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}, ${time(o.lastSeenAt)}`, `पिछली बार ${day(o.lastSeenAt)}, ${time(o.lastSeenAt)}`)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <Block title={t('Signed in elsewhere', 'और कहां साइन इन है')}>
+      <div className="card space-y-4 p-4">
+        {list}
+        <Button tone="slab" size="s" full onClick={() => setAsk(true)}>{t('Sign the others out', 'बाकी सब साइन आउट करें')}</Button>
+      </div>
+      <Confirm
+        open={ask}
+        onClose={() => setAsk(false)}
+        title={t('Sign the others out?', 'बाकी सब साइन आउट करें?')}
+        body={t('For a phone that is lost, sold or lent. They will need your PIN or a code to come back in, and they stop ringing for the gate. This one stays signed in.', 'फ़ोन खो गया हो, बेच दिया हो या किसी को दिया हो, तब के लिए। दोबारा आने के लिए आपका PIN या कोड चाहिए होगा, और उन पर गेट की घंटी नहीं बजेगी। यह वाला साइन इन रहेगा।')}
+        yes={t('Sign them out', 'साइन आउट करें')}
+        busy={out.busy}
+        onYes={() => void ownEndpoint().then((endpoint) => out.run({ endpoint }))}
+      />
+    </Block>
   )
 }
 
@@ -203,12 +243,12 @@ export function PinSheet({ open, onClose }: { open: boolean; onClose: () => void
     setSecond('')
     setStep(1)
   }
-  const save = useAct(api.auth.setPin.mutationOptions(), { done: t('Your PIN is set', 'पिन सेट हो गया'), touch: ['me'], onDone: () => { start(); setError(null); onClose() } })
+  const save = useAct(api.auth.setPin.mutationOptions(), { done: t('Your PIN is set', 'PIN सेट हो गया'), touch: ['me'], onDone: () => { start(); setError(null); onClose() } })
   return (
-    <Sheet open={open} onClose={() => { start(); setError(null); onClose() }} title={t('Your PIN', 'आपका पिन')} sub={t('Four digits only you know. It works with your mobile number.', 'चार अंक, जो सिर्फ आप जानते हों।')} width={420}>
+    <Sheet open={open} onClose={() => { start(); setError(null); onClose() }} title={t('Your PIN', 'आपका PIN')} sub={t('Four digits only you know. It works with your mobile number.', 'चार अंक, जो सिर्फ आप जानते हों।')} width={420}>
       <div className="py-4">
         {step === 1 ? (
-          <CodeInput key="a" label={t('Choose a PIN', 'पिन चुनें')} length={4} value={first} onChange={(v) => { setFirst(v); setError(null) }} autoFocus error={error} shake={shake} onFull={() => setTimeout(() => setStep(2), 180)} />
+          <CodeInput key="a" label={t('Choose a PIN', 'PIN चुनें')} length={4} value={first} onChange={(v) => { setFirst(v); setError(null) }} autoFocus error={error} shake={shake} onFull={() => setTimeout(() => setStep(2), 180)} />
         ) : (
           <CodeInput key="b" label={t('Type it once more', 'एक बार फिर लिखें')} length={4} value={second} onChange={setSecond} autoFocus error={save.error} onFull={(v) => {
             if (v !== first) {

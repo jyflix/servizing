@@ -104,8 +104,7 @@ export function Expenses() {
     <Page
       title={own ? t('Bills to be paid', 'भुगतान के बिल') : 'Spending'}
       sub={own ? t('What you asked for, and what became of it', 'आपने जो मांगा और उसका क्या हुआ') : undefined}
-      wide
-      className={own ? '!max-w-5xl' : undefined}
+      wide={own ? 64 : true}
       actions={<>{me.can('expense.create') && <HeadAction icon={Plus} label={t('Add a bill', 'बिल जोड़ें')} onClick={() => setAdd(true)} />}<TopActions /></>}
     >
       <div className={cx(!own && 'min-[1340px]:grid min-[1340px]:grid-cols-[minmax(0,1fr)_20rem] min-[1340px]:items-start min-[1340px]:gap-8')}>

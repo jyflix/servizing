@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useMe } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -109,7 +110,7 @@ function Earlier({ visits, onOpen }: { visits: Visit[]; onOpen: (id: string) => 
       <Rows>
         {visits.slice(0, n).map((v) => {
           const s = bookingWords[v.first.status]
-          return <Row key={v.key} title={v.first.amenity} sub={whole(`${day(v.startsAt)}, ${span(v)}`)} end={v.first.status === 'confirmed' ? undefined : <Status bare tone={s.tone}>{t(s.en, s.hi)}</Status>} onClick={() => onOpen(v.first.id)} />
+          return <Row key={v.key} title={t(v.first.amenity, placeHi(v.first.amenity))} sub={whole(`${day(v.startsAt)}, ${span(v)}`)} end={v.first.status === 'confirmed' ? undefined : <Status bare tone={s.tone}>{t(s.en, s.hi)}</Status>} onClick={() => onOpen(v.first.id)} />
         })}
         {visits.length > n && <li><button type="button" onClick={() => setN(n + 25)} className="w-full py-3.5 text-center font-[640] text-enamel-text hover:bg-slab/50">{t('Show more', 'और देखें')}</button></li>}
       </Rows>

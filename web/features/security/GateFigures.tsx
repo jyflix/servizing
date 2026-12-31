@@ -19,6 +19,7 @@ export function GateFigures({ className }: { className?: string }) {
       <Await query={q} skeleton={<Skeleton className="h-28 rounded-card min-[1100px]:h-72" />}>
         {(r) => (
           <div className="card grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-5 p-4 min-[1100px]:grid-cols-1 min-[1100px]:p-5">
+            <p className="col-span-full -mb-3 t-small text-ink-3">{t('The last 7 days', 'पिछले 7 दिन')}</p>
             <div>
               <p className="t-label text-ink-2">{t('Flats answer in', 'जवाब आता है')}</p>
               <p className="mt-1.5 whitespace-nowrap text-[1.75rem] t-figure min-[1100px]:text-[2.125rem]">{r.answers.medianMs === null ? t('No rings', 'घंटी नहीं') : length(r.answers.medianMs)}</p>

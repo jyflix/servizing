@@ -45,8 +45,9 @@ function Raise() {
   const spot: Spot | null = home ? { unit: home.label, place: '' } : a.place ? { place: a.place } : null
   const problem = spot && a.category && a.sub ? { category: a.category, sub: a.sub } : null
 
-  // A guard may look up the towers. The crew cannot, so they write the tower with the place.
-  const towers = useQuery(api.gate.flats.queryOptions(undefined, { enabled: role === 'guard', staleTime: 5 * 60_000 }))
+  // Guards and crew see the whole place, so they point at any tower. A society that is still being set up has none to show, and then
+  // the tower is written with the place.
+  const towers = useQuery(api.auth.societyTowers.queryOptions({ societyId: society.id }, { enabled: !resident, staleTime: Infinity }))
   const amenities = useQuery(api.amenities.list.queryOptions(undefined, { staleTime: 5 * 60_000 }))
   const groups = useMemo(() => placesFor(resident ? [...new Set(me.homes.filter((h) => h.status === 'active').map((h) => h.tower))] : (towers.data?.map((x) => x.name) ?? []), society.gates, amenities.data ?? []), [resident, me.homes, towers.data, society.gates, amenities.data])
   const common = useQuery(api.tickets.common.queryOptions({}, { enabled: !home }))
@@ -99,7 +100,7 @@ function Raise() {
               <Where
                 homes={homes}
                 groups={groups}
-                askTower={!resident && !towers.data}
+                askTower={!resident && !towers.data?.length}
                 onHome={(unit) => a.answer({ unit })}
                 onPlace={(place) => {
                   const only = onlyOneAt(place)

@@ -82,6 +82,12 @@ export function ThisPhone() {
   return null
 }
 
+/** The address this very device is rung at, or null when it is not. */
+export const ownEndpoint = async (): Promise<string | null> => {
+  const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+  return (await reg?.pushManager?.getSubscription())?.endpoint ?? null
+}
+
 /** Leaving silences the phone as well. Whoever signs in on it next must not hear about somebody else's flat. */
 export function useSignOut() {
   const api = useApi()

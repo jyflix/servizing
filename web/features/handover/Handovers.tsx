@@ -4,10 +4,12 @@ import { useMemo, useState } from 'react'
 import { plural } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { TopActions } from '@/app/Shell'
+import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
 import { useApi, useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useMedia, useSettled, useStored, useWide } from '@/lib/hooks'
+import { useMedia, useStored, useWide } from '@/lib/hooks'
+import { useSearchBox } from '@/lib/nav'
 import { Button, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -44,11 +46,11 @@ function Office({ societies }: { societies: Place[] | null }) {
   const [id, setId] = useQuiet('id')
   const [society, setSociety] = useQuiet('society')
   const [plan, setPlan] = useQuiet('plan')
-  const [show, setShow] = useState<Show>('open')
-  const [text, setText] = useState('')
+  const [asked, ask] = useQuiet('show')
+  const show: Show = asked === 'done' ? 'done' : 'open'
+  const { text, setText, query: search } = useSearchBox()
   const [view, setView] = useStored<'board' | 'table'>('handover-view', 'board')
   const [editing, setEditing] = useState<Handover | null>(null)
-  const search = useSettled(text.trim())
   const { query, items, counts } = useHandovers({ societyId: societies ? (society ?? undefined) : undefined, show, search })
   const open = items.find((h) => h.id === id) ?? null
   const many = societies !== null && new Set(items.map((h) => h.societyId)).size > 1
@@ -88,7 +90,7 @@ function Office({ societies }: { societies: Place[] | null }) {
       }
     >
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'On the way' }, { value: 'done', label: 'Finished' }]} className="w-full min-[560px]:w-64" />
+        <Segmented<Show> label="Show" value={show} onChange={(v) => ask(v === 'done' ? v : null)} options={[{ value: 'open', label: 'On the way' }, { value: 'done', label: 'Finished' }]} className="w-full min-[560px]:w-64" />
         <SearchInput value={text} onChange={setText} placeholder="Flat or owner" className="min-w-0 flex-1 basis-40 min-[900px]:max-w-72" />
         {societies && societies.length > 1 && (
           <Select aria-label="Society" value={society ?? ''} onChange={(e) => setSociety(e.target.value || null)} className="!w-auto max-w-full flex-1 basis-40 min-[900px]:flex-none">
@@ -178,7 +180,7 @@ function Board({ items, society, onOpen }: ListProps) {
 
 /** One stage under another, nearest to the keys first, with a row of chips to jump to one. */
 function Phone({ items, society, onOpen }: ListProps) {
-  const [only, setOnly] = useState<StageId | 'late' | 'all'>('all')
+  const [only, setOnly] = useAsLeft<StageId | 'late' | 'all'>('handover stage', 'all')
   const sorted = useMemo(() => [...items].sort(byUrgency), [items])
   const waiting = sorted.filter((h) => stuckFor(h) !== null)
   const order: StageId[] = ['day', 'ready', 'settle', 'prepare']

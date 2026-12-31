@@ -1,7 +1,6 @@
 import { Pause } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
-import { fmtDuration } from '@shared/time'
 import { clockOf } from '@shared/ticketClock'
 import type { Priority, TicketStatus } from '@shared/tickets'
 import { cx } from '@/lib/cx'
@@ -60,10 +59,10 @@ const clockTone = { ok: 'go', soon: 'bay', late: 'stop', paused: 'off', done: 'o
 /** Time left on a complaint, in words, with a bar that burns down. */
 export function SlaClock({ ticket, bar = true, className }: { ticket: Timed; bar?: boolean; className?: string }) {
   const now = useNow(15_000)
-  const { t } = useWords()
+  const { t, length } = useWords()
   const c = clockOf({ ...ticket, clockFrom: ticket.clockFrom ?? ticket.createdAt }, now)
   const tone = clockTone[c.state]
-  const left = fmtDuration(c.leftMs)
+  const left = length(c.leftMs)
   const text =
     c.state === 'done' ? (c.leftMs >= 0 ? t('Done in time', 'समय पर पूरा') : t('Done late', 'देर से पूरा')) : c.state === 'paused' ? t('Clock paused', 'समय रुका हुआ') : c.state === 'late' ? t(`Late by ${left}`, `${left} की देरी`) : t(`${left} left`, `${left} बाकी`)
   const ink = { go: 'text-go-text', bay: 'text-bay-text', stop: 'text-stop-text', off: 'text-ink-2' }[tone]

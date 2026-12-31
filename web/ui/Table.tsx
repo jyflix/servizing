@@ -37,7 +37,7 @@ function inOrder<T>(rows: T[], columns: Column<T>[], order: Order | undefined): 
 
 /** Up and down arrows go from row to row, as they do in a spreadsheet. */
 function walk(e: KeyboardEvent<HTMLElement>): void {
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('tr[tabindex]')]
+  const rows = [...e.currentTarget.parentElement!.querySelectorAll<HTMLElement>('tr[tabindex]')]
   const at = rows.indexOf(e.target as HTMLElement)
   const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key]
   if (to === undefined || !rows[to]) return
@@ -151,7 +151,7 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
             })}
           </tr>
         </thead>
-        <tbody onKeyDown={onRow && walk}>
+        <tbody>
           {page.map((r) => {
             const key = rowKey(r)
             return (
@@ -159,7 +159,7 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
                 key={key}
                 tabIndex={onRow ? 0 : undefined}
                 onClick={onRow ? () => onRow(r) : undefined}
-                onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(r) : undefined}
+                onKeyDown={onRow ? (e) => (e.key === 'Enter' ? onRow(r) : walk(e)) : undefined}
                 className={cx('border-t border-line', onRow && 'cursor-pointer hover:bg-slab/45 focus-visible:bg-slab/60', selected === key && 'bg-enamel-soft hover:bg-enamel-soft')}
               >
                 {columns.map((c) => (

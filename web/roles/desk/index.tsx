@@ -9,6 +9,7 @@ import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
 import { DeskHome } from '@/features/people/DeskHome'
+import { ToRequests } from '@/features/people/ToRequests'
 import { useApi } from '@/lib/api'
 
 const Wellbeing = page(() => import('@/features/care/Wellbeing'), 'Wellbeing')
@@ -59,7 +60,7 @@ export default function Desk() {
           <Route path="complaints/new" element={<RaisePage />} />
           <Route path="complaints/:id" element={<TicketPage />} />
           <Route path="people" element={<Flats />} />
-          <Route path="people/requests" element={<Requests />} />
+          <Route path="people/requests" element={<ToRequests />} />
           <Route path="people/:id" element={<FlatPage />} />
           <Route path="requests" element={<Requests />} />
           <Route path="permits" element={<PermitDesk />} />

@@ -1,5 +1,4 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
@@ -7,9 +6,9 @@ import { TopActions } from '@/app/Shell'
 import { kindFace, visitorName, visitWords } from '@/features/gate/words'
 import { useApiClient, usePages, type In, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useNow, useSettled, useWide } from '@/lib/hooks'
+import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { useParam } from '@/lib/nav'
+import { useParam, useSearchBox } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { Chips, SearchInput } from '@/ui/Form'
@@ -35,9 +34,9 @@ export function GateLog() {
   const wide = useWide()
   const [visit, setVisit] = useParam('visit')
   const [only, setOnly] = useParam('only')
-  const [on, setOn] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const search = useSettled(text.trim(), 300)
+  const [asked, setOn] = useParam('day')
+  const on = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : null
+  const { text, setText, query: search } = useSearchBox()
   const view = (VIEWS as readonly string[]).includes(only ?? '') ? (only as Only) : undefined
   const kind = KINDS.find((k) => k === only)
   const input = { search, ...(view ? { only: view } : {}), ...(kind ? { kind } : {}), ...(on ? { day: on } : {}) }

@@ -29,10 +29,11 @@ export function TicketPage() {
   const q = useQuery(api.tickets.get.queryOptions({ ticketId: id }, { placeholderData: () => glimpse(id) }))
   useTellLists(q.isPlaceholderData ? undefined : q.data, fresh !== null)
   const crew = me.active.role === 'technician' || me.active.role === 'guard'
+  const office = !crew && me.active.role !== 'resident'
   const list = crew ? base : `${base}/complaints`
   const x = q.data
   return (
-    <Page className="!max-w-[72rem]" back={list} title={x ? <span className="t-heading">{x.you.worker && crew ? t(`Job #${x.number}`, `काम #${x.number}`) : t(`Complaint #${x.number}`, `शिकायत #${x.number}`)}</span> : isMissing(q.error) ? <span className="t-heading">{t('Complaint', 'शिकायत')}</span> : ' '} actions={x && <Less ticket={x} />}>
+    <Page wide={office && 72} className={office ? undefined : '!max-w-[72rem]'} back={list} title={x ? <span className="t-heading">{x.you.worker && crew ? t(`Job #${x.number}`, `काम #${x.number}`) : t(`Complaint #${x.number}`, `शिकायत #${x.number}`)}</span> : isMissing(q.error) ? <span className="t-heading">{t('Complaint', 'शिकायत')}</span> : ' '} actions={x && <Less ticket={x} />}>
       {isMissing(q.error) ? <NotHere onLeave={() => go(list, 'pop', { replace: true })} /> : <Await query={q} skeleton={<TicketSkeleton />}>
         {(ticket) => <TicketBody key={ticket.id} ticket={ticket} early={q.isPlaceholderData} here={`${base}/complaints/${ticket.id}`} fresh={fresh !== null} onPrinted={() => setFresh(null)} onLeave={() => go(list, 'pop')} />}
       </Await>}

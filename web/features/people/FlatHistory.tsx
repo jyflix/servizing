@@ -1,9 +1,10 @@
 import { CheckCircle, CurrencyInr, SignIn, SignOut, Truck, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { fmtSpan } from '@shared/duty'
 import { rupees } from '@shared/money'
 import { fmtDate, fmtDuration, istDay } from '@shared/time'
+import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { kindFace, visitorName } from '@/features/gate/words'
@@ -55,8 +56,8 @@ export function FlatHistory({ flat }: { flat: Flat }) {
   const me = useMe()
   const go = useGo()
   const base = useBase()
-  const [only, setOnly] = useState<Kind | 'all'>('all')
-  const [all, setAll] = useState(false)
+  const [only, setOnly] = useAsLeft<Kind | 'all'>('flat history', 'all')
+  const [all, setAll] = useAsLeft('flat history all', false)
   const complaints = useQuery(api.tickets.list.queryOptions({ unitId: flat.id }, { enabled: me.can('ticket.viewAll') }))
   const visits = useQuery(api.gate.log.queryOptions({ search: flat.label }, { enabled: me.can('gate.log') }))
   const permits = useQuery(api.security.permits.queryOptions({ only: 'all' }))

@@ -18,7 +18,7 @@ import { BandChart } from './BandChart'
 import { EnterReadings, inUse, meterIcon, useMeter, type Book } from './EnterReadings'
 import { HeadAction } from './HeadAction'
 import { AS_BARS, byDay, figure, perHour, usualOf, worthAsking } from './readings'
-import { useUpkeepWords, withUnit, type Reading } from './words'
+import { useUpkeepWords, type Reading } from './words'
 
 /** The book of the plant room: today's figures first, then thirty days of each against what is usual here. */
 export function LogBook() {
@@ -101,7 +101,7 @@ function Headline({ book }: { book: Book }) {
   const leak = perHour(line('diesel_l'), line('dg_hours')).odd.findLast((i) => i >= book.days.length - 14)
   const more = blank ? t('Write down today’s meters. After a week or so it shows what is usual here.', 'आज के मीटर लिखें। करीब एक हफ़्ते बाद आम स्तर दिखने लगेगा।')
     : missing.length ? missing.length < 4 ? missing.map((k) => meter.name(k.kind)).join(', ') : ''
-    : odd.length ? odd.map((k) => `${meter.name(k.kind)} ${figure(k.latest!.value)} ${meter.unit(k.kind)}`).join(', ')
+    : odd.length ? odd.map((k) => `${meter.name(k.kind)} ${meter.amount(k.kind, k.latest!.value)}`).join(', ')
     : t('Every meter is within what is usual here', 'हर मीटर आम स्तर के अंदर है')
   return (
     <div>
@@ -153,14 +153,14 @@ function OneMeter({ reading: r, values, days, at, onAt, note }: { reading: Readi
         <h3 className="flex min-w-0 items-center gap-2 font-[660] leading-tight"><I size={21} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{meter.name(r.kind)}</h3>
         <p className="shrink-0 text-right leading-tight">
           <span className={cx('text-xl t-figure', off && 'text-bay-text')}>{v === null ? t('none', 'नहीं') : figure(v)}</span>
-          <span className="ml-1 text-ink-2 t-small">{meter.unit(r.kind)}</span>
+          <span className={cx('text-ink-2 t-small', meter.unit(r.kind) !== '%' && 'ml-1')}>{meter.unit(r.kind)}</span>
           <span className={cx('mt-1 block t-small', off ? 'font-[640] text-bay-text' : 'text-ink-3')}>{i === days.length - 1 ? t('today', 'आज') : date(days[i]!)}{off && `, ${side === 'high' ? t('high', 'ज़्यादा') : t('low', 'कम')}`}</span>
         </p>
       </header>
       <div className="mt-2.5">
-        <BandChart values={values} band={band} bars={AS_BARS.has(r.kind)} at={at} onAt={onAt} height={116} format={figure} odd="bay" highIsFine={r.kind === 'solar_kwh'} label={`${meter.name(r.kind)}${band ? `, ${t('usually', 'आम तौर पर')} ${figure(band.from!)} ${t('to', 'से')} ${figure(band.to!)}` : ''}`} say={(k) => `${date(days[k]!)}: ${values[k] === null || values[k] === undefined ? t('nothing written', 'कुछ नहीं लिखा') : `${figure(values[k])} ${meter.unit(r.kind)}`}`} ends={[date(days[0]!), t('Today', 'आज')]} />
+        <BandChart values={values} band={band} bars={AS_BARS.has(r.kind)} at={at} onAt={onAt} height={116} format={figure} odd="bay" highIsFine={r.kind === 'solar_kwh'} label={`${meter.name(r.kind)}${band ? `, ${t('usually', 'आम तौर पर')} ${figure(band.from!)} ${t('to', 'से')} ${figure(band.to!)}` : ''}`} say={(k) => `${date(days[k]!)}: ${values[k] === null || values[k] === undefined ? t('nothing written', 'कुछ नहीं लिखा') : meter.amount(r.kind, values[k])}`} ends={[date(days[0]!), t('Today', 'आज')]} />
       </div>
-      <p className="mt-1.5 border-t border-line pt-2 text-ink-2 t-small">{said ? <span className="text-ink">{said}</span> : note ?? t(`${figure(total)} ${meter.unit(r.kind)} in thirty days`, `तीस दिन में ${figure(total)} ${meter.unit(r.kind)}`)}</p>
+      <p className="mt-1.5 border-t border-line pt-2 text-ink-2 t-small">{said ? <span className="text-ink">{said}</span> : note ?? t(`${meter.amount(r.kind, total)} in thirty days`, `तीस दिन में ${meter.amount(r.kind, total)}`)}</p>
     </section>
   )
 }
@@ -182,7 +182,7 @@ function Right({ reading: r }: { reading: Reading }) {
   const meter = useMeter()
   const { from, to } = READING_KINDS[r.kind].normal!
   const off = r.points.filter((p) => worthAsking(r.kind, p.value, { from, to }) !== 'usual').length
-  const range = `${figure(from)} ${t('to', 'से')} ${withUnit(to, meter.unit(r.kind))}`
+  const range = `${figure(from)} ${t('to', 'से')} ${meter.amount(r.kind, to)}`
   return <>{off ? t(`It should be ${range}. It was not on ${off} ${off === 1 ? 'day' : 'days'}.`, `होना चाहिए ${range}। ${off} दिन ऐसा नहीं था।`) : t(`${range} on every day, as it should be`, `हर दिन ${range} के बीच, ठीक है`)}</>
 }
 function Sun({ solar, grid }: { solar: Reading; grid?: Reading }) {

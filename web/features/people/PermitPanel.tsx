@@ -4,18 +4,18 @@ import { useState } from 'react'
 import { fmtSpan } from '@shared/duty'
 import { fmtPhone, fmtVehicle } from '@shared/format'
 import { rupees } from '@shared/money'
-import { fmtWhen } from '@shared/time'
+import { fmtWhen, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useAct, useApi } from '@/lib/api'
-import { useWords } from '@/lib/i18n'
 import { Button, ButtonLink } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Empty } from '@/ui/Feedback'
 import { Chips, Field, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
+import type { Flat } from './FlatPage'
 import { PermitSlip } from './PermitSlip'
-import type { Permit } from './words'
+import { everyone, type Permit } from './words'
 
 const towerOf = (unit: string) => (unit.includes('-') ? unit.slice(0, unit.lastIndexOf('-')) : '')
 /** Two families cannot use one lift on one day. Says so before the office says yes. */
@@ -39,10 +39,18 @@ export function PermitPanel({ permit, all, missing, onClose }: { permit: Permit 
   )
 }
 
+/** A family that moves in may be on the list already, and the one before it should not be there any more. */
+function whoIsThere(flat: Flat, p: Permit): string {
+  const here = flat.people.filter((x) => x.livesHere && !x.child)
+  const before = here.filter((x) => !x.movedInOn || x.movedInOn < istDay(p.createdAt))
+  const names = (list: typeof here) => everyone(list.slice(0, 3).map((x) => x.name), (en) => en)
+  if (!here.length) return 'The flat is vacant at the moment.'
+  return before.length ? `Somebody still lives here: ${names(before)}.` : `${names(here)} ${here.length > 1 ? 'are' : 'is'} on the list for this flat already.`
+}
+
 function Body({ permit: p, all }: { permit: Permit; all: Permit[] }) {
   const api = useApi()
   const base = useBase()
-  const { t } = useWords()
   const [no, setNo] = useState(false)
   const [undo, setUndo] = useState(false)
   const [note, setNote] = useState('')
@@ -81,7 +89,7 @@ function Body({ permit: p, all }: { permit: Permit; all: Permit[] }) {
         <ButtonLink to={`${base}/people/${p.unitId}`} tone="slab" full icon={HouseLine}>{`Open ${p.unit}`}</ButtonLink>
         {p.status === 'approved' && p.canCancel && <Button tone="ghost" full icon={Prohibit} className="text-stop-text" onClick={() => setUndo(true)}>Take the approval back</Button>}
       </div>
-      {flat.data && p.kind === 'move_in' && <p className="t-small text-ink-3">{flat.data.occupancy === 'vacant' ? 'The flat is vacant at the moment.' : t('Somebody still lives here: ', '') + flat.data.people.filter((x) => x.livesHere).slice(0, 3).map((x) => x.name).join(', ') + '.'}</p>}
+      {flat.data && p.kind === 'move_in' && <p className="t-small text-ink-3">{whoIsThere(flat.data, p)}</p>}
       <RefuseSheet permit={no ? p : null} onClose={() => setNo(false)} />
       <RefuseSheet permit={undo ? p : null} undo onClose={() => setUndo(false)} />
     </div>
