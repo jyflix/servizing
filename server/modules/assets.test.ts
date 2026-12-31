@@ -487,7 +487,10 @@ describe('a check that cannot be done', () => {
     await plan({ title: 'Round' })
     await raju.api.assets.handBack({ workId, reason: LOCKED })
     expect(await titles(raju)).toEqual([['Round', null], ['Weekly check', LOCKED]])
-    expect(await raju.api.assets.startWork({ workId })).toMatchObject({ status: 'in_progress', mine: true, back: null })
+    // The news that he had begun it arrives late, from the same cellar. That he could not do it stands.
+    expect(await message(raju.api.assets.startWork({ workId }))).toBe('This was handed back. Read why before you begin.')
+    expect(await titles(raju)).toEqual([['Round', null], ['Weekly check', LOCKED]])
+    expect(await raju.api.assets.startWork({ workId, after: true })).toMatchObject({ status: 'in_progress', mine: true, back: null })
     expect(await titles(raju)).toEqual([['Weekly check', null], ['Round', null]])
     // Not done after all, and then done without a word of starting it, as a phone without a signal does.
     await raju.api.assets.handBack({ workId, reason: 'No power or water' })

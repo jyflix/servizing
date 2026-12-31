@@ -32,8 +32,8 @@ export function Checking({ order: w }: { order: Order }) {
   useEffect(() => {
     if (told.current) return
     told.current = true
-    if (w.status === 'due') void client.assets.startWork.mutate({ workId: w.id }).catch(() => {})
-  }, [client, w.id, w.status])
+    if (w.status === 'due') void client.assets.startWork.mutate({ workId: w.id, after: w.back !== null }).catch(() => {})
+  }, [client, w.id, w.status, w.back])
   const after = (now: Record<string, Given>, from: string): string => {
     const start = w.checks.findIndex((c) => c.id === from)
     const order = [...w.checks.slice(start + 1), ...w.checks.slice(0, start + 1)]

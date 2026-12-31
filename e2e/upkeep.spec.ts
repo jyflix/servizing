@@ -1,5 +1,15 @@
 import { istDay } from '../shared/time'
-import { expect, fresh, test } from './people'
+import { expect, fresh, test, type Person } from './people'
+
+/** A check for today that is with the plumber by name. Returns its title and its id. */
+async function checkFor(crew: Person, supervisor: Person): Promise<{ id: string; title: string }> {
+  const { user } = await crew.read<{ user: { id: string } }>('me.get')
+  const title = `Meter reading ${fresh()}`
+  await supervisor.call('assets.savePlan', { title, everyDays: 7, skill: 'plumber', assigneeId: user.id, nextOn: istDay(), checklist: [{ label: 'The seal is whole', kind: 'tick' }] })
+  const { items } = await crew.read<{ items: { id: string; title: string }[] }>('assets.myWork')
+  return { id: items.find((x) => x.title === title)!.id, title }
+}
+const handedBack = (supervisor: Person, workId: string) => supervisor.read<{ back: { reason: string } | null; status: string }>('assets.workOrder', { workId }).then((w) => w.back?.reason ?? null)
 
 test('a check that finds a weak pump raises a complaint, and the supervisor has it at once', async ({ as }) => {
   const crew = await as('crew')
@@ -42,4 +52,43 @@ test('a check that finds a weak pump raises a complaint, and the supervisor has 
   await supervisor.open(`/supervisor/equipment/${pump.id}`)
   await expect(office.getByRole('radio', { name: 'Needs attention' })).toBeChecked()
   await expect(office.getByRole('link', { name: `Complaint #${number} is open` })).toBeVisible()
+})
+
+test('what a plumber could not do stays with the supervisor, also when his phone goes a page back or was without a signal', async ({ as }) => {
+  const crew = await as('crew')
+  const supervisor = await as('supervisor')
+  const phone = crew.page
+  const giveUp = async () => {
+    await phone.getByRole('button', { name: 'More actions' }).click()
+    await phone.getByRole('menuitem', { name: 'I cannot do this one' }).click()
+    await phone.getByRole('dialog').getByRole('radio', { name: 'The room is locked' }).click()
+    await phone.getByRole('button', { name: 'Hand it back' }).click()
+  }
+  const first = await checkFor(crew, supervisor)
+  await crew.open('/crew/upkeep')
+  await phone.getByRole('link', { name: first.title }).click()
+  await phone.waitForURL(/\/crew\/upkeep\/[^/]+$/)
+  await phone.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(phone.getByRole('heading', { name: 'The seal is whole' })).toBeVisible()
+  await giveUp()
+  await expect.poll(() => handedBack(supervisor, first.id)).toBe('The room is locked')
+  await phone.goBack()
+  await phone.waitForTimeout(1500)
+  expect(await handedBack(supervisor, first.id)).toBe('The room is locked')
+
+  // The same in a cellar: begun and handed back with no signal, and sent when he is upstairs again.
+  const second = await checkFor(crew, supervisor)
+  await crew.open('/crew/upkeep')
+  await phone.getByRole('link', { name: second.title }).click()
+  await phone.waitForURL(new RegExp(second.id))
+  await expect(phone.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+  await crew.signal(false)
+  await phone.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(phone.getByRole('heading', { name: 'The seal is whole' })).toBeVisible()
+  await giveUp()
+  await expect(phone.getByText('Kept on this phone').first()).toBeVisible({ timeout: 20_000 })
+  await crew.signal(true)
+  await expect.poll(() => handedBack(supervisor, second.id), { timeout: 15_000 }).toBe('The room is locked')
+  await phone.waitForTimeout(2500)
+  expect(await handedBack(supervisor, second.id)).toBe('The room is locked')
 })

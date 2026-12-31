@@ -588,12 +588,17 @@ export const assetsRouter = router({
     return { ...page(found.map((w) => full(ctx, w)), 60), doneToday: done?.n ?? 0 }
   }),
 
-  startWork: allow('upkeep.work').input(z.object({ workId: f.id })).mutation(async ({ ctx, input }) => {
+  /**
+   * Somebody is on it. `after` says that they have read who handed it back and why, and begin it all the same. Without that a hand-back
+   * stands: the news that a check was begun can arrive long after the news that it could not be done.
+   */
+  startWork: allow('upkeep.work').input(z.object({ workId: f.id, after: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const before = await findMyWork(ctx, input.workId)
-    const [started] = await db.update(workOrders).set({ status: 'in_progress', startedAt: platform.now(), assigneeId: me.userId, ...NOT_BACK }).where(and(eq(workOrders.id, before.id), eq(workOrders.status, 'due'))).returning({ id: workOrders.id })
+    const [started] = await db.update(workOrders).set({ status: 'in_progress', startedAt: platform.now(), assigneeId: me.userId, ...NOT_BACK }).where(and(eq(workOrders.id, before.id), eq(workOrders.status, 'due'), input.after ? undefined : isNull(workOrders.handedBackAt))).returning({ id: workOrders.id })
     const after = await findWork(ctx, before.id)
     if (started) refresh(ctx, society)
+    else if (after.status === 'due') throw conflict('This was handed back. Read why before you begin.', 'यह जांच वापस की गई है। शुरू करने से पहले कारण पढ़ें।')
     else if (after.status !== 'in_progress' || after.assigneeId !== me.userId) throw takenBy(after)
     return full(ctx, after)
   }),

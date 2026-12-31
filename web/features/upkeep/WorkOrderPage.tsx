@@ -48,17 +48,21 @@ function OneCheck({ id }: { id: string }) {
   if (w && !w.open && !w.mine && begun && !outcome && !sending && !answers.waiting && !passed) setPassed({ found: w.checks.filter((c) => markOf(c, answers.given[c.id]) === 'wrong').map((c) => [words.say(c.label), c.kind === 'number' ? withUnit(answers.given[c.id]!.value!, c.unit) : null].filter(Boolean).join(' ')), returned: answers.returned ?? false })
   const over = passed !== null
   useEffect(() => { if (over) clear() }, [over]) // eslint-disable-line react-hooks/exhaustive-deps -- once, when it is over
-  // "Start" on the list has been the asking, so it leads straight to the first question.
+  // "Start" on the list has been the asking, so it leads straight to the first question. Not when somebody comes back here after handing it back.
   const [asked] = useParam('start')
-  const [started, setStarted] = useState(asked !== null)
+  const [started, setStarted] = useState(asked !== null && !answers.returned)
   useEffect(() => () => forgetOutcome(id), [id])
   // One that was left in the middle goes on where it was. Not one that has come back, or is with somebody else by now: its page says that
   // first. Once it is going on, news from outside does not throw anybody out of a question.
   const elsewhere = Boolean(w?.assigneeId && !w.mine)
   const again = w?.open && (begun || w.status === 'in_progress') && !w.back && !answers.returned && !elsewhere
   if (again && !started) setStarted(true)
-  const checking = Boolean(w && (w.open ? w.canDo : sending) && !outcome && !answers.waiting && started)
-  useEffect(() => { if (checking && answers.returned) set({ returned: undefined }) }, [checking]) // eslint-disable-line react-hooks/exhaustive-deps -- when it is taken up again
+  const checking = Boolean(w && (w.open ? w.canDo : sending) && !outcome && !answers.waiting && !answers.returned && started)
+  /** Taken up by hand, also after it was handed back. */
+  const begin = () => {
+    if (answers.returned) set({ returned: undefined })
+    setStarted(true)
+  }
   const [stuck, setStuck] = useState(false)
   const go = useGo()
   const full = checking || Boolean(outcome || answers.waiting)
@@ -74,7 +78,7 @@ function OneCheck({ id }: { id: string }) {
           <Coming work={listed} here={here} />
         ) : (
           <Await query={q} skeleton={<Waiting />}>
-            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={here} onStart={() => setStarted(true)} onStuck={() => setStuck(true)} /> : <Record order={x} here={here} passed={passed} />)}
+            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={here} onStart={begin} onStuck={() => setStuck(true)} /> : <Record order={x} here={here} passed={passed} />)}
           </Await>
         )}
       </div>
