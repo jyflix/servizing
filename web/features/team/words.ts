@@ -62,11 +62,11 @@ export function useDays() {
   }
 }
 
-/** Who settles leave and attendance for the person reading this. A supervisor's own go to the admin. */
+/** Who settles leave and attendance for the person reading this. Supervisors lead the crew and the guards, the admin everybody else. */
 export function useBoss(): string {
-  const me = useMe()
+  const { role } = useMe().active
   const { t } = useWords()
-  return me.active.role === 'supervisor' ? t('The admin', 'एडमिन') : t('Your supervisor', 'सुपरवाइज़र')
+  return role === 'technician' || role === 'guard' ? t('Your supervisor', 'सुपरवाइज़र') : t('The admin', 'एडमिन')
 }
 
 /** What someone is doing right now, for lists of people. */

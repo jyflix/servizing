@@ -134,7 +134,8 @@ export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow 
   const [aspect, setAspect] = useState(2)
   useLayoutEffect(() => {
     const el = ref.current!
-    const measure = () => setAspect(el.clientWidth / Math.max(1, el.clientHeight))
+    // Out of sight it has no size. It keeps the one it had.
+    const measure = () => el.clientWidth && setAspect(el.clientWidth / Math.max(1, el.clientHeight))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

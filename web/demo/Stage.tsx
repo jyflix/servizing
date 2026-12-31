@@ -27,7 +27,7 @@ const stories: Story[] = [
   { id: 'fix', title: 'A leak gets fixed', seats: ['resident', 'crew'], steps: ['Ramesh: open the job in B-904 and start work.', 'Add a photo, finish, and ask for the code.', 'Meera reads out the code, or confirms on her phone.'] },
   { id: 'sos', title: 'An SOS', seats: ['resident', 'guard', 'supervisor'], steps: ['Meera: tap SOS, then press and hold.', 'Every phone on duty sounds at once.', 'The first to tap "I am going" is named to Meera.'] },
   { id: 'money', title: 'A bill is paid', seats: ['resident', 'accountant'], steps: ['Meera: open Bills and pay by UPI. Enter any 12 digits.', 'Vikram: the payment waits in Payments. Confirm it.', "The stamp lands on Meera's bill."] },
-  { id: 'hq', title: 'Eight societies at once', seats: ['hq'], steps: ['Each window is a flat. Dark societies need attention.', 'Switch what the lights show, then open one society.'] },
+  { id: 'hq', title: 'Eight societies at once', seats: ['hq'], steps: ['Each lit window is an open complaint. The red ones are late.', 'Switch what the windows show, then go inside a society.'] },
 ]
 
 /**

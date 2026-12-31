@@ -33,10 +33,16 @@
 /*
  * Colours come from the place itself: Kota-stone floors, enamel number plates, the barrier at the gate, painted parking bays.
  * Each token knows its day and night value. Put `scheme-dark` on any element to turn everything inside it to night.
+ *
+ * The tokens are declared again wherever the scheme changes, and not on the root alone. For browsers without `light-dark()` the build
+ * turns it into variables of its own, and those settle where they are declared: a night inside a day would keep the colours of day.
  */
 :root {
   color-scheme: light dark;
-
+}
+:root,
+.scheme-dark,
+.scheme-light {
   --paper: light-dark(#eef1ec, #0c1310);
   --card: light-dark(#ffffff, #151e1a);
   --raised: light-dark(#ffffff, #1c2722);
@@ -74,12 +80,11 @@
 
   --shadow-lift: 0 1px 2px light-dark(rgb(20 32 26 / 0.06), rgb(0 0 0 / 0.4)), 0 10px 28px -10px light-dark(rgb(20 32 26 / 0.22), rgb(0 0 0 / 0.7));
   --shadow-sheet: 0 -12px 48px -8px light-dark(rgb(20 32 26 / 0.28), rgb(0 0 0 / 0.8));
-
+}
+:root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar: calc(4.25rem + var(--safe-bottom));
-}
-:root {
   scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
 }
 :root[data-theme='light'] {

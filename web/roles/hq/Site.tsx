@@ -28,7 +28,7 @@ export function Site({ draft: d, stage, onTower, children, className }: { draft:
   const light = lights[dayPart(now)]
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setSize({ W: el.clientWidth, H: el.clientHeight })
+    const measure = () => el.clientWidth && setSize({ W: el.clientWidth, H: el.clientHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

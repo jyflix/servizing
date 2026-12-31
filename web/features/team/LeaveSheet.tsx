@@ -107,7 +107,7 @@ function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem
             </SheetFoot>
           </form>
         ) : (
-          <p className="rounded-control bg-slab p-3.5 text-ink-2">{l.userId === me.user.id ? t('This one is yours, so the admin answers it.', 'यह आपकी अर्ज़ी है, इसलिए एडमिन जवाब देंगे।') : t('You cannot answer this one.', 'आप इसका जवाब नहीं दे सकते।')}</p>
+          <p className="rounded-control bg-slab p-3.5 text-ink-2">{l.userId === me.user.id ? t('This one is yours, so the admin answers it.', 'यह आपकी अर्ज़ी है, इसलिए एडमिन जवाब देंगे।') : t('The admin answers this one.', 'इसका जवाब एडमिन देंगे।')}</p>
         ))}
     </div>
   )

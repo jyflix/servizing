@@ -16,6 +16,7 @@ import { Page } from '@/ui/Page'
 import { Confirm } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { CheckReadings } from './CheckReadings'
+import { useListed } from './known'
 import { MachineForm } from './MachineForm'
 import { useOnce } from './once'
 import { Papers } from './Papers'
@@ -25,7 +26,7 @@ import { Room } from './Room'
 import { StateSwitch } from './StateSwitch'
 import { faultOf } from './history'
 import { Story } from './Story'
-import { first, often, stateFace, useUpkeepWords, type Detail, type Work } from './words'
+import { first, often, stateFace, useUpkeepWords, type Detail, type Machine, type Work } from './words'
 
 /** One machine: how it is, what is due on it, everything that was ever done to it, and who to ring. */
 export function EquipmentPage() {
@@ -35,14 +36,47 @@ export function EquipmentPage() {
   const me = useMe()
   const { name, kind, place } = useUpkeepWords()
   const q = useQuery(api.assets.get.queryOptions({ assetId: id }))
-  const m = q.data
+  const listed = useListed(id)
+  const m = q.data ?? listed
+  const here = `${base}/equipment/${id}`
   const back = me.active.role === 'technician' ? `${base}/upkeep` : `${base}/equipment`
   return (
-    <Page className="!max-w-[78rem]" back={back} title={m ? name(m.name) : ' '} sub={m && [kind(m.kind), place(m.place)].filter((x) => x && x !== name(m.name)).join(', ')} actions={m && <Actions machine={m} />}>
-      <Await query={q} skeleton={<Waiting />}>
-        {(x) => <OneMachine key={x.id} machine={x} here={`${base}/equipment/${x.id}`} />}
-      </Await>
+    <Page className="!max-w-[78rem]" back={back} title={m ? name(m.name) : ' '} sub={m && [kind(m.kind), place(m.place)].filter((x) => x && x !== name(m.name)).join(', ')} actions={q.data && <Actions machine={q.data} />}>
+      {listed && q.isPending ? (
+        <Coming machine={listed} here={here} />
+      ) : (
+        <Await query={q} skeleton={<Waiting />}>
+          {(x) => <OneMachine key={x.id} machine={x} here={here} />}
+        </Await>
+      )}
     </Page>
+  )
+}
+
+/** The machine in its room, with what somebody last wrote about it. */
+function Stand({ machine: m, here }: { machine: Pick<Machine, 'kind' | 'status' | 'code' | 'note'> & { archivedAt?: Date | null }; here: string }) {
+  const wide = useWide()
+  const morph = useMorph(here)
+  return (
+    <section style={morph} className="card overflow-clip">
+      <Room kind={m.kind} height={wide ? 270 : 208} lamp={{ tone: m.archivedAt ? 'off' : stateFace[m.status].tone }} code={m.code} />
+      {m.note && (
+        <div className="p-4">
+          <p className={cx('border-l-[3px] pl-3.5 text-[1.0625rem] font-[580] leading-snug [overflow-wrap:anywhere]', m.status === 'down' ? 'border-stop' : m.status === 'attention' ? 'border-bay' : 'border-slab-2')}>{m.note}</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** What the list already knew, while everything that was ever done to it is on its way. */
+function Coming({ machine, here }: { machine: Machine; here: string }) {
+  const wide = useWide()
+  return (
+    <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] items-start gap-8' : 'space-y-6')} aria-busy="true">
+      <div className="space-y-3"><Stand machine={machine} here={here} /><Skeleton className="h-24 rounded-card" /></div>
+      <div className="space-y-4 pt-10"><Skeleton className="h-40 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>
+    </div>
   )
 }
 
@@ -51,7 +85,6 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
   const api = useApi()
   const me = useMe()
   const wide = useWide()
-  const morph = useMorph(here)
   const [plan, setPlan] = useState<PlanAsk | null>(null)
   const runs = me.can('asset.manage')
   // The page itself carries the last twenty checks. A machine that is looked at every day has more to tell.
@@ -61,14 +94,7 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
 
   const head = (
     <div className="space-y-3">
-      <section style={morph} className="card overflow-clip">
-        <Room kind={m.kind} height={wide ? 270 : 208} lamp={{ tone: m.archivedAt ? 'off' : stateFace[m.status].tone }} code={m.code} />
-        {m.note && (
-          <div className="p-4">
-            <p className={cx('border-l-[3px] pl-3.5 text-[1.0625rem] font-[580] leading-snug [overflow-wrap:anywhere]', m.status === 'down' ? 'border-stop' : m.status === 'attention' ? 'border-bay' : 'border-slab-2')}>{m.note}</p>
-          </div>
-        )}
-      </section>
+      <Stand machine={m} here={here} />
       {m.archivedAt ? <OutOfUse machine={m} /> : <StateSwitch machine={m} />}
     </div>
   )

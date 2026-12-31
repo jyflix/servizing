@@ -20,7 +20,7 @@ const EVENTS_SHOWN = 200
 export const dueAt = sql`(${tickets.resolveBy} + ${tickets.heldMs} * interval '1 millisecond')`
 
 /** A wait begins when the job is put on hold. It ends when work goes on, somebody else gets the job, or it is taken back from a person who is away. */
-const ofWaits = (e: string) => sql.raw(`(${e}.kind in ('held', 'resumed', 'assigned') or ${e}.data ->> 'offHold' = 'true')`)
+export const ofWaits = (e: string) => sql.raw(`(${e}.kind in ('held', 'resumed', 'assigned') or ${e}.data ->> 'offHold' = 'true')`)
 /** How long a complaint really stood on hold, in milliseconds. `heldMs` is how far that moved the deadline, which can be a whole night more. */
 export const waitedMs = sql`(select coalesce(sum(extract(epoch from w.ended - w.began)), 0) * 1000 from (select e.kind, e.created_at as began, lead(e.created_at) over (order by e.created_at, e.id) as ended from ticket_events e where e.ticket_id = tickets.id and ${ofWaits('e')}) w where w.kind = 'held')`
 /** Every wait since the complaint was raised or last reopened, oldest first. One that is still going on has no end. */

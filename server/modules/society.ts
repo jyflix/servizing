@@ -19,6 +19,7 @@ import { allow, forbid, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { meantForMe } from './community'
 import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
+import { ofWaits } from './tickets.view'
 
 const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, allocations, rateChanges } = schema
 const responder = alias(users, 'responder')
@@ -50,7 +51,7 @@ const NOTHING = {
   open: 0, late: 0, dueToday: 0, unassigned: 0, emergencies: 0, lateEmergencies: 0, lateWeekAgo: 0, openBefore: 0, lateBefore: 0,
   fixed: 0, onTime: 0, firstVisit: 0, fixedBefore: 0, onTimeBefore: 0, firstVisitBefore: 0,
   rung: 0, answered: 0, overrides: 0, rungBefore: 0, answeredBefore: 0, overridesBefore: 0,
-  billed: 0, billedPaid: 0, billedBefore: 0, billedPaidBefore: 0, collected: 0, collectedBefore: 0, overdue: 0, flatsOverdue: 0, overdueBefore: 0, clearedSince: 0,
+  billed: 0, billedPaid: 0, billedBefore: 0, billedPaidBefore: 0, collected: 0, collectedBefore: 0, overdue: 0, flatsOverdue: 0, overdueBefore: 0,
   scores: 0, happy: 0, unhappy: 0, scores1: 0, happy1: 0, unhappy1: 0, scores2: 0, happy2: 0, unhappy2: 0,
 }
 type Tally = typeof NOTHING
@@ -80,8 +81,12 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
   const sameDay = `${lastMonth}-${String(Math.min(Number(today.slice(8)), daysInMonth(lastMonth))).padStart(2, '0')}`
 
   const ended = sql`(case when ${tickets.status} in ('resolved', 'closed', 'cancelled') then coalesce(${tickets.resolvedAt}, ${tickets.closedAt}, ${tickets.updatedAt}) end)`
-  const openAt = (at: Date) => and(lte(tickets.createdAt, at), sql`(${ended} is null or ${ended} > ${instant(at)})`)
-  const lateAt = (at: Date) => and(openAt(at), sql`${deadline} < ${instant(at)}`, or(isNull(tickets.heldAt), gt(tickets.heldAt, at)))
+  // How a complaint stood at a moment gone by is in its story. The row has been changed since by every hold, reopening and new priority.
+  const lastStep = (at: Date, which: SQL) => sql`coalesce((select e.kind from ticket_events e where e.ticket_id = tickets.id and e.created_at <= ${instant(at)} and ${which} order by e.created_at desc, e.id desc limit 1), '')`
+  const openAt = (at: Date) => and(lte(tickets.createdAt, at), sql`${lastStep(at, sql`e.kind in ('resolved', 'cancelled', 'reopened')`)} in ('', 'reopened')`)
+  // It was late once the office had been told so, until it got a new promise. On hold the clock stands still.
+  const lateAt = (at: Date) =>
+    and(openAt(at), sql`${lastStep(at, sql`(e.kind = 'reopened' or (e.kind = 'escalated' and e.data ->> 'level' = '2') or (e.kind = 'priority' and e.data ->> 'late' = 'false'))`)} = 'escalated'`, sql`${lastStep(at, ofWaits('e'))} <> 'held'`)
   const fixed = fixedBetween(ago(30), now)
   const fixedBefore = fixedBetween(ago(60), ago(30))
   const complaints = db
@@ -133,14 +138,15 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .where(and(confirmed, gt(payments.paidOn, sameDay)))
     .groupBy(allocations.invoiceId)
     .as('later')
+  const outBySameDay = and(eq(invoices.period, lastMonth), lte(invoices.issuedOn, sameDay))
   const bills = db
     .select({
       societyId: invoices.societyId,
       billed: sumIf(sql`${invoices.totalPaise}`, eq(invoices.period, month)),
       // Interest is not part of what was billed. The bills paid in part are added below.
       billedPaid: sumIf(sql`${invoices.totalPaise}`, and(eq(invoices.period, month), eq(invoices.status, 'paid'))),
-      billedBefore: sumIf(sql`${invoices.totalPaise}`, eq(invoices.period, lastMonth)),
-      billedPaidBefore: sumIf(sql`least(${invoices.totalPaise}, ${invoices.paidPaise} - coalesce(${later.paise}, 0))`, eq(invoices.period, lastMonth)),
+      billedBefore: sumIf(sql`${invoices.totalPaise}`, outBySameDay),
+      billedPaidBefore: sumIf(sql`least(${invoices.totalPaise}, ${invoices.paidPaise} - coalesce(${later.paise}, 0))`, outBySameDay),
     })
     .from(invoices)
     .leftJoin(later, eq(later.invoiceId, invoices.id))
@@ -154,14 +160,6 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     })
     .from(payments)
     .where(and(confirmed, gte(payments.paidOn, `${lastMonth}-01`)))
-    .groupBy(payments.societyId)
-  // Bills that were overdue a month ago and have been paid since.
-  const clearedSince = db
-    .select({ societyId: payments.societyId, clearedSince: sumIf(sql`${allocations.amountPaise}`, sql`true`) })
-    .from(payments)
-    .innerJoin(allocations, eq(allocations.paymentId, payments.id))
-    .innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
-    .where(and(confirmed, gt(payments.paidOn, monthAgo), eq(invoices.status, 'paid'), lt(invoices.dueOn, monthAgo)))
     .groupBy(payments.societyId)
 
   const quarter = quarterOf(now)
@@ -181,16 +179,17 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .where(and(inArray(pulses.societyId, societyIds), inArray(pulses.quarter, [quarter, quarter1, quarter2])))
     .groupBy(pulses.societyId)
 
-  const found: ({ societyId: string } & Partial<Tally>)[][] = await Promise.all([complaints, gate, bills, money, clearedSince, answers])
+  const found: ({ societyId: string } & Partial<Tally>)[][] = await Promise.all([complaints, gate, bills, money, answers])
   for (const { societyId, ...counts } of found.flat()) Object.assign(out.get(societyId)!, counts)
 
   const flatsOverdue = new Set<string>()
-  for (const b of await billsInArrears(db, societyIds, today)) {
+  for (const b of await billsInArrears(db, societyIds, today, monthAgo)) {
     const t = out.get(b.societyId)!
+    if (b.dueOn < monthAgo) t.overdueBefore += Math.max(0, standing({ ...b, applied: b.applied.filter((a) => a.paidOn <= monthAgo) }, monthAgo, b.currentPct).owedPaise)
+    if (b.status === 'paid') continue
     const { owedPaise, lateOwedPaise } = standing(b, today, b.currentPct)
     const outstandingPaise = Math.max(0, owedPaise)
     if (b.period === month) t.billedPaid += b.totalPaise - unpaidPart({ outstandingPaise, lateOwedPaise })
-    if (b.dueOn < monthAgo) t.overdueBefore += Math.max(0, standing({ ...b, applied: b.applied.filter((a) => a.paidOn <= monthAgo) }, monthAgo, b.currentPct).owedPaise)
     if (b.dueOn >= today || !outstandingPaise) continue
     t.overdue += outstandingPaise
     if (!flatsOverdue.has(b.unitId)) t.flatsOverdue++
@@ -217,7 +216,7 @@ export function figures(t: Tally, now: Date) {
       open: t.openBefore, late: t.lateBefore,
       fixed: t.fixedBefore, onTimePct: share(t.onTimeBefore, t.fixedBefore), firstVisitPct: share(t.firstVisitBefore, t.fixedBefore),
       gateAnsweredPct: share(t.answeredBefore, t.rungBefore), gateOverrides: t.overridesBefore,
-      collectionPct: share(t.billedPaidBefore, t.billedBefore), collectedPaise: t.collectedBefore, overduePaise: t.overdueBefore + t.clearedSince,
+      collectionPct: share(t.billedPaidBefore, t.billedBefore), collectedPaise: t.collectedBefore, overduePaise: t.overdueBefore,
       nps: settled ? nps(t.happy1, t.unhappy1, t.scores1) : nps(t.happy2, t.unhappy2, t.scores2),
     },
   }

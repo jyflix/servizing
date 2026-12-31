@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
@@ -11,6 +11,12 @@ export function useMachine(assetId: string | null | undefined): Machine | null {
   const api = useApi()
   const { data } = useQuery(api.assets.list.queryOptions({}, { enabled: Boolean(assetId), staleTime: LONG }))
   return data?.items.find((m) => m.id === assetId) ?? null
+}
+
+/** What the list it was opened from says about a machine, so that its page can stand there before the rest of it has come. */
+export function useListed(assetId: string): Machine | null {
+  const api = useApi()
+  return useQueryClient().getQueryData(api.assets.list.queryKey({}))?.items.find((m) => m.id === assetId) ?? null
 }
 
 /** The same check the last time it was done, for the number it read then and the day it was. */

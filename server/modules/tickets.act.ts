@@ -277,14 +277,15 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
     const waits = await waitsOf(tx, t)
     const heldMs = waits.reduce((held, { from, to }) => (to ? heldAfterResume({ priority, resolveBy: promised.resolveBy, heldMs: held, heldAt: from }, to) : held), 0)
     const times = { ...promised, ...heldFor(heldMs, promised.resolveBy) }
+    // A gentler promise that is not late yet starts the ladder again from where it now belongs.
+    const escalation = Math.min(t.escalation, lateLevel({ ...t, priority, ...times }, now))
     const [changed] = await tx
       .update(tickets)
-      // A gentler promise that is not late yet starts the ladder again from where it now belongs.
-      .set({ priority, ...times, escalation: Math.min(t.escalation, lateLevel({ ...t, priority, ...times }, now)), updatedAt: now })
+      .set({ priority, ...times, escalation, updatedAt: now })
       .where(and(unchanged(ctx, t), eq(tickets.status, t.status)))
       .returning({ id: tickets.id })
     if (!changed) throw conflict('Someone else has just changed this complaint. Please look again.')
-    await addEvent(ctx, tx, t.id, 'priority', { note, data: { from: t.priority, to: priority } })
+    await addEvent(ctx, tx, t.id, 'priority', { note, data: { from: t.priority, to: priority, late: escalation > 1 } })
     await audit(tx, me, 'ticket.priority', 'ticket', t.id, `${me.name} changed complaint #${t.number} (${t.title}) from ${t.priority} to ${priority}${note ? `: ${note}` : ''}`)
   })
   if (priority === 'emergency') {

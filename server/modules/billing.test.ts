@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@shared/ids'
 import type { SocietySettings } from '@shared/settings'
-import { addDays, DAY, istDay } from '@shared/time'
+import { addDays, DAY, istDay, MINUTE } from '@shared/time'
 import { runDueJobs } from '../core/jobs'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
@@ -723,18 +723,16 @@ describe('the office', () => {
     expect((await vikram.api.billing.dues({})).items[0]).toMatchObject({ unit: 'A-101', checkingPaise: 10000_00 })
   })
 
-  it('sends one reminder when two people press at once, and can send again when the one who began it is gone', async () => {
+  it('sends reminders for one person at a time, and does not wait for ever for one who has gone', async () => {
     await issue()
     w.later(20 * DAY)
-    const both = await Promise.allSettled([vikram, farah].map((p) => p.api.billing.remind({})))
-    expect(both.map((b) => (b.status === 'fulfilled' ? b.value.reminded : (b.reason as Error).message)).sort()).toEqual(['Reminders are going out right now. Please look again in a moment.', ['A-101', 'A-102']].sort())
-    expect(await inbox(meera, 'bill_reminder')).toHaveLength(1)
-    expect((await farah.api.billing.remind({})).alreadyToday).toEqual(['A-101', 'A-102'])
-    w.later(DAY)
-    await w.db.insert(schema.appState).values({ key: `remind:${soc.id}`, value: 'x', updatedAt: w.clock })
-    expect(await message(vikram.api.billing.remind({}))).toContain('right now')
-    w.later(3 * 60_000)
+    // A server that was stopped halfway leaves this behind.
+    await w.db.insert(schema.appState).values({ key: `remind:${soc.id}`, value: farah.userId, updatedAt: w.clock })
+    expect(await message(vikram.api.billing.remind({}))).toBe('Reminders are going out right now. Please look again in a moment.')
+    w.later(3 * MINUTE)
     expect((await vikram.api.billing.remind({})).reminded).toEqual(['A-101', 'A-102'])
+    expect((await farah.api.billing.remind({})).alreadyToday).toEqual(['A-101', 'A-102'])
+    expect(await inbox(meera, 'bill_reminder')).toHaveLength(1)
   })
 })
 

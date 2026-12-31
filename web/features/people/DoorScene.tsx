@@ -32,7 +32,7 @@ export function DoorScene({ label, floor, people, className }: { label: string; 
   const id = useId().replace(/[^a-z0-9]/gi, '')
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setWidth(Math.max(300, el.clientWidth * (H / Math.max(1, el.clientHeight))))
+    const measure = () => el.clientWidth && setWidth(Math.max(300, el.clientWidth * (H / Math.max(1, el.clientHeight))))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

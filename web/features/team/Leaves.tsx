@@ -54,21 +54,30 @@ function Desk() {
         {(d) => {
           // Whoever wants to go first needs the answer first.
           const waiting = d.items.filter((l) => l.status === 'pending').sort((a, b) => (a.fromDay < b.fromDay ? -1 : a.fromDay > b.fromDay ? 1 : a.createdAt.getTime() - b.createdAt.getTime()))
+          const mine = waiting.filter((l) => l.canDecide)
+          const others = waiting.filter((l) => !l.canDecide)
           const done = d.items.filter((l) => l.status !== 'pending')
+          const cards = (list: LeaveItem[]) => (
+            <ul className="space-y-3">
+              <AnimatePresence initial={false} mode="popLayout">
+                {list.map((l) => (
+                  <motion.li key={l.id} layout exit={{ opacity: 0, x: 80, transition: { duration: 0.18 } }} transition={spring.calm}><Waiting leave={l} onOpen={() => setId(l.id)} /></motion.li>
+                ))}
+              </AnimatePresence>
+            </ul>
+          )
           return (
             <>
               <AwayChart items={d.items} picked={id} onPick={setId} />
               <div className="grid items-start gap-6 min-[900px]:grid-cols-2">
-                <Section title={t('Waiting for you', 'आपके जवाब का इंतज़ार')} count={waiting.length || undefined}>
-                  <ul className="space-y-3">
-                    <AnimatePresence initial={false} mode="popLayout">
-                      {waiting.map((l) => (
-                        <motion.li key={l.id} layout exit={{ opacity: 0, x: 80, transition: { duration: 0.18 } }} transition={spring.calm}><Waiting leave={l} onOpen={() => setId(l.id)} /></motion.li>
-                      ))}
-                    </AnimatePresence>
-                  </ul>
-                  {!waiting.length && <p className="card flex items-center gap-3.5 p-4 font-[620]"><CheckCircle size={28} weight="duotone" className="shrink-0 text-go-text" aria-hidden />{t('Every request has its answer.', 'हर अर्ज़ी का जवाब दे दिया है।')}</p>}
-                </Section>
+                <div className="min-w-0 space-y-6">
+                  <Section title={t('Waiting for you', 'आपके जवाब का इंतज़ार')} count={mine.length || undefined}>
+                    {cards(mine)}
+                    {!mine.length && <p className="card flex items-center gap-3.5 p-4 font-[620]"><CheckCircle size={28} weight="duotone" className="shrink-0 text-go-text" aria-hidden />{others.length ? t('Nothing waits for you.', 'आपके जवाब का कुछ बाकी नहीं।') : t('Every request has its answer.', 'हर अर्ज़ी का जवाब दे दिया है।')}</p>}
+                  </Section>
+                  {/* A supervisor's own, and those of the office. */}
+                  {others.length > 0 && <Section title={t('Waiting for the admin', 'एडमिन के जवाब का इंतज़ार')} count={others.length}>{cards(others)}</Section>}
+                </div>
                 {done.length > 0 && (
                   <Section title={t('Answered', 'जवाब दिए गए')}>
                     <Rows>{done.slice(0, many).map((l) => <Answered key={l.id} leave={l} onOpen={() => setId(l.id)} />)}</Rows>

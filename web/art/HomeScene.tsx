@@ -33,7 +33,7 @@ export function HomeScene({ home, tree, actors = [], parcels = 0, at, className 
 
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setWidth(Math.max(340, Math.min(1500, el.clientWidth * (HEIGHT / Math.max(1, el.clientHeight)))))
+    const measure = () => el.clientWidth && setWidth(Math.max(340, Math.min(1500, el.clientWidth * (HEIGHT / Math.max(1, el.clientHeight)))))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

@@ -161,6 +161,13 @@ describe.skipIf(!TEST_DATABASE_URL)('at the same moment, on a real Postgres', ()
     await checkBooks()
   })
 
+  it('a family is reminded once, however many people press', async () => {
+    await vikram!.api.billing.issue({ month: '2026-12' })
+    w.later(20 * DAY)
+    await together([vikram!, second!, farah!, vikram!].map((p) => p.api.billing.remind({})))
+    for (const home of homes) expect(await w.db.select().from(notifications).where(and(eq(notifications.userId, home.userId), eq(notifications.kind, 'bill_reminder')))).toHaveLength(1)
+  })
+
   it('a booking is cancelled while the bills go out: it is off the bill, or the family is told which bill it is on', async () => {
     const hall = await place({ pricePaise: 2500_00 })
     const booked = await Promise.all(homes.map((h, i) => h.api.amenities.book({ amenityId: hall, unitId: flat(i), startsAt: atTime('2027-01-10', `${10 + i}:00`) })))

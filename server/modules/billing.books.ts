@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { ageBucket, allocate, lateInterest } from '@shared/billing'
 import { newId } from '@shared/ids'
 import type { Paise } from '@shared/money'
@@ -178,18 +178,19 @@ export function asShown({ applied, period, ...bill }: BillRow & { applied: reado
 export const unpaidPart = (b: { outstandingPaise: Paise; lateOwedPaise: Paise }): Paise => Math.max(0, b.outstandingPaise - b.lateOwedPaise)
 
 /**
- * The bills of any number of societies that are overdue or partly paid, for sums across all of them. The other open bills owe
- * exactly what they say, so the database can add those up by itself.
+ * The bills of any number of societies that are overdue or partly paid, for sums across all of them, and those that were overdue on
+ * `then` and have been paid since. The other open bills owe exactly what they say, so the database can add those up by itself.
  */
-export async function billsInArrears(db: Db, societyIds: readonly string[], today: string) {
+export async function billsInArrears(db: Db, societyIds: readonly string[], today: string, then: string) {
+  const paidSince = db.select({ one: sql`1` }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), gt(payments.paidOn, then)))
   const bills = await db
     .select({
-      id: invoices.id, societyId: invoices.societyId, unitId: invoices.unitId, period: invoices.period, dueOn: invoices.dueOn, totalPaise: invoices.totalPaise, lateMonthlyPct: invoices.lateMonthlyPct,
+      id: invoices.id, societyId: invoices.societyId, unitId: invoices.unitId, period: invoices.period, dueOn: invoices.dueOn, totalPaise: invoices.totalPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
       currentPct: sql<number>`(${societies.settings} #>> '{billing,lateMonthlyPct}')::float8`,
     })
     .from(invoices)
     .innerJoin(societies, eq(societies.id, invoices.societyId))
-    .where(and(inArray(invoices.societyId, [...societyIds]), inArray(invoices.status, OPEN_BILL), or(lt(invoices.dueOn, today), eq(invoices.status, 'part_paid'))))
+    .where(and(inArray(invoices.societyId, [...societyIds]), or(eq(invoices.status, 'part_paid'), and(eq(invoices.status, 'due'), lt(invoices.dueOn, today)), and(eq(invoices.status, 'paid'), lt(invoices.dueOn, then), exists(paidSince)))))
   return withMoney(db, bills)
 }
 

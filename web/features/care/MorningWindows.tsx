@@ -29,7 +29,7 @@ export function MorningWindows({ towers, tree, at, overdue, label, children, cla
   const [before] = useState(() => new Set(towers.flatMap((t) => t.homes.filter((h) => h.done).map((h) => h.id))))
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    const measure = () => el.clientWidth && setSize({ w: el.clientWidth, h: el.clientHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
