@@ -29,6 +29,18 @@ declare global {
   }
 }
 
+/**
+ * On the static demo the server lives in the page around this frame. Objects made there have another `Object` behind them, and
+ * code that asks "is this a plain object?" says no, so dates would stay text. Reading the answer again here makes it ours.
+ */
+const ownAnswers =
+  (fetch: Transport['fetch']): Transport['fetch'] =>
+  async (path, init) => {
+    const res = await fetch(path, init)
+    if (res.headers.get('content-type')?.startsWith('text/event-stream')) return res
+    return new Response(await res.arrayBuffer(), { status: res.status, headers: [...res.headers] })
+  }
+
 let transport: Transport = http
 let token: string | null = null
 let framed: string | null = null
@@ -41,7 +53,7 @@ export function openSession(): void {
     if (host && seat) {
       framed = seat.persona
       token = seat.token
-      if (host.transport) transport = host.transport
+      if (host.transport) transport = { ...host.transport, fetch: ownAnswers(host.transport.fetch) }
       return
     }
   } catch {

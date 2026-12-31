@@ -41,7 +41,11 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       sourcemap: false,
       chunkSizeWarningLimit: 900,
-      rollupOptions: { input: { index: at('./web/index.html') } },
+      rolldownOptions: {
+        input: { index: at('./web/index.html') },
+        // Static hosts limit how many files a site may have. The demo has the whole server to load anyway, so it gets one file for each area.
+        ...(demo ? { output: { codeSplitting: { groups: [{ name: 'icons', test: /@phosphor-icons/ }, { name: (id: string) => /web\/features\/(\w+)\//.exec(id)?.[1] ?? null }] } } } : {}),
+      },
     },
     test: {
       root: at('.'),

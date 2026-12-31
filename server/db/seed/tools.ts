@@ -101,6 +101,10 @@ export class Clock {
     const today = this.at(0, time)
     return today <= latest ? today : this.at(-1, time)
   }
+  /** Some minutes ago if people were up then, or else late the evening before. */
+  awake(minsAgo: number): Date {
+    return this.atWork(this.ago(minsAgo), '07:10', '22:40')
+  }
   /** This moment if it falls in the working day, or else the end of the last working day. Nothing is painted at 3 am. */
   atWork(at: Date, from: At = '09:15', to: At = '18:30'): Date {
     const time = this.timeOf(at)

@@ -6,6 +6,8 @@ import type { Ctx, Me, Membership, Society, User } from './context'
 
 const t = initTRPC.context<Ctx>().create({
   transformer: superjson,
+  // The static demo runs this same server inside the page.
+  allowOutsideOfServer: true,
   errorFormatter({ shape, error }) {
     // People see the first thing that is wrong with their input, in words, not a JSON dump.
     const issue = error.cause instanceof ZodError ? error.cause.issues[0] : undefined
