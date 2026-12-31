@@ -1,0 +1,101 @@
+# Design guide
+
+The app should feel like the place it runs: enamel number plates, the barrier at the gate, Kota-stone floors, painted parking
+bays, towers with their windows lit. Not like a dashboard template.
+
+See every part at `/gallery` when running `npm run dev`. The two finished exemplars are `web/roles/guard/` and
+`web/roles/resident/` (`Ring.tsx`, `GatePage.tsx`, `PassSheet.tsx`, `Home.tsx`). Match their quality and habits.
+
+## Signature elements
+
+| Element | Component | Use it for |
+|---|---|---|
+| Enamel plate | `<Plate label="B-904" />` | A flat, everywhere a flat is named. Never write a flat number as plain text beside a person. |
+| Lit windows | `Tower`, `Skyline`, `SocietyPortrait` in `web/art/` | Data about flats or societies: a window is a flat. |
+| Barrier | `GateScene`, `Barrier` | Letting in or refusing. Nothing else. |
+| Stamp | `<Stamp>Paid</Stamp>` | Something finished for good: paid, closed, approved. Once per screen. |
+| Lamp | `<Status tone live>` | State in words with a coloured lamp. `live` only when something is happening this minute. |
+| Ruled rows | `<Rows><Row …/></Rows>` | Lists. Prefer one ruled card to a stack of separate cards. |
+| Tree | `Tree`, `TREES[society.tree].bloom` | A society's identity. |
+
+## Colour
+
+Use the token classes only: `bg-paper`, `bg-card`, `bg-slab`, `text-ink`, `text-ink-2`, `text-ink-3`, `border-line`, and the four
+signal families `enamel` (interactive), `go` (good), `bay` (needs attention), `stop` (wrong or refused), each with `-soft`
+background and `-text` ink. Never raw greys or Tailwind palette colours. Day and night both come from the tokens, so there is
+nothing to do for dark mode except use them. Never let colour carry meaning alone: add a word, an icon or a shape.
+Charts use `series[0..4]` from `web/ui/charts.tsx`, in order; status colours are not series colours.
+
+## Type
+
+One family, Anek, with its width axis as the voice: `t-display` (one per page at most), `t-title`, `t-heading`, body,
+`t-label` (14px), `t-small` (13px, the smallest allowed), `t-figure` for big numbers, `t-num` for digits in columns.
+Sentence case everywhere. No capitals for emphasis, no letter-spaced labels.
+
+## Words
+
+- Plain words people say: "Let in", "Send again", "Nobody at home". Not "Approve request", "Resend OTP", "Resident unavailable".
+- A button says what will happen. The toast afterwards uses the same verb.
+- Empty states say what to do next. Errors say what happened and how to fix it; they come from the server ready to show.
+- No em dashes. No exclamation marks. No emoji.
+- Hindi for residents, guards, crew and supervisors: `const { t } = useWords()` then `t('Let in', 'अंदर आने दें')`. Use everyday Hindi with
+  common English loanwords (एंट्री, डिलीवरी, फ़ोटो), written side by side with the English. Office roles (desk, accounts, admin, hq) are English only,
+  but components they share with the others still take both.
+
+## Layout
+
+- Phone first at 390 px, correct at 360 px, and properly used at 1280 px and wider: two columns, tables, side panels. Never a stretched phone.
+- `Page` gives the title bar and padding (`wide` for office pages). `back="…"` on anything deeper than a tab. Put `<TopActions />` in `actions` on tab pages.
+- The main action is reachable by thumb: `ActionBar` at the bottom, or a full-width button near the top. One primary (`enamel`) button per view.
+- Touch targets are at least 44 px; 56 px and more for guards and crew.
+- `useWide()` (900 px) switches structure in code; Tailwind `min-[900px]:` does it in classes.
+- Detail beside a list on wide screens: `Sheet kind="side"`. On phones the same sheet rises from the bottom.
+
+## Motion
+
+Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `lively`, `stamp`, `barrier`. Never invent durations.
+
+- **Meaning first.** Something moves because it changed place, state or owner. Decoration does not move.
+- **Often used means barely animated.** Guard and crew screens: state changes only. Tables, filters and keyboard actions: none.
+- **Rare moments may be rich:** a gate opening, a bill paid, a complaint closed, the first look at the façade.
+- Lists: `AnimatePresence initial={false} mode="popLayout"` with `layout` on rows, so arrivals push in and finished items slide away.
+- Pages: use `<Row to>`, `<ButtonLink>` or `useGo()`; they set the direction and the browser animates the change. `useMorph(to)` on a list row and the detail header makes one travel into the other.
+- Numbers that change while you watch use `<Ticker>`.
+- Only `transform` and `opacity`. No animated blur, shadow, height of long lists, or infinite loops except `Lamp live` and the scenes.
+- Reduced motion is handled globally (`MotionConfig` and CSS). Do not work around it.
+- Buttons already press; do not add hover lifts or scale effects.
+
+## Building blocks (all in `web/ui/`)
+
+- `Button` (`tone`, `size` s/m/l/xl, `icon`, `after`, `busy`, `full`), `ButtonLink`, `IconButton` (needs `label`).
+- `Page`, `ActionBar`, `BackButton`. `Card`, `Section`, `Rows`, `Row`, `Tile`, `Facts`.
+- `Sheet` (bottom sheet, dialog or side panel, with `footer`), `Confirm` for anything hard to undo.
+- `Field` wrapping `Input`, `Textarea`, `Select`, `PhoneInput`, `MoneyInput` (paise). `Choice`, `Chips`, `Switch`, `Stepper`, `CheckRow`, `SearchInput`, `useFields`.
+- `Await` around every query: it gives the skeleton, the error with a retry, and the empty state. A query without it is a bug.
+- `Segmented`, `Menu`, `Table` (sortable; becomes cards on a phone), `Avatar`, `Tag`.
+- `Ring`, `Countdown`, `SlaClock`. `Ticker`, `Stamp`, `Tick`, `Slide` (slide to confirm). `Keypad`, `CodeWindows`, `CodeInput`.
+- `Photo`, `PhotoPicker`, `BeforeAfter`, `Qr`, `Scan`.
+- `Stat`, `ChartCard`, `Columns`, `Lines`, `Bars`, `Split`, `Spark`, `Meter`.
+- Icons: `@phosphor-icons/react`, `duotone` in tiles and empty states, `bold` in buttons, `fill` when selected.
+
+If something is missing, build it from these. Do not add dependencies.
+
+## Data
+
+```tsx
+const api = useApi()
+const q = useQuery(api.gate.parcels.queryOptions({ status: 'held' }))
+const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], done: 'Handed over', feel: 'yes' })
+<Await query={q} empty={<Empty …/>}>{(list) => …}</Await>
+<Button busy={give.busy} onClick={() => give.run({ parcelId, code })}>Hand over</Button>
+```
+
+- `useAct` shows the error, the toast and the haptic, and refetches the areas in `touch`. `run` resolves to undefined on failure.
+- Live events refetch changed areas by themselves; do not poll. `usePages` for long lists.
+- `useMe()` for the person and `me.can('permission')`; `useSociety()` for the society.
+- `useBase()` for links in shared pages: `to={`${base}/complaints/${id}`}`. Never hard-code a role's address in `web/features/`.
+- Types come from the API: `Out['tickets']['get']`.
+
+## Where things live
+
+`web/roles/<role>/index.tsx` holds a role's tabs and routes. Pages used by more than one role live in `web/features/<feature>/`.
