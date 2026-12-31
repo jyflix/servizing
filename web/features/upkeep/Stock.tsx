@@ -101,7 +101,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
         )}
       </Await>
       <ItemPanel item={open} missing={id !== null && !open && !q.isPending} onClose={() => setId(null)} onMove={ask} />
-      <MoveSheet ask={move} inPanel={open !== null} onClose={() => setMove(null)} />
+      <MoveSheet ask={move} items={items} inPanel={open !== null} onClose={() => setMove(null)} />
       <ItemForm open={add} onClose={() => setAdd(false)} onSaved={setId} />
       <BuyList open={buy} items={low} onClose={() => setBuy(false)} />
     </Page>

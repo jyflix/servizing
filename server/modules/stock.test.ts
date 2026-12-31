@@ -72,6 +72,20 @@ describe('coming and going', () => {
     expect(await ledger(id)).toBe(28)
   })
 
+  it('takes what is given out off the shelf, with or without a word about it', async () => {
+    const { id } = await add('Floor cleaner', { unit: 'litre' })
+    expect(await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 3, note: 'Daily use' })).toMatchObject({ qty: 7, delta: -3, low: false })
+    expect(await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 2 })).toMatchObject({ qty: 5, delta: -2, low: true })
+    expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 0 }))).toBe('Enter how many went out.')
+    expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 6 }))).toBe('Only 5 litre of Floor cleaner left in the store.')
+    await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 5 })
+    expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 1 }))).toBe('There is no Floor cleaner left in the store.')
+    expect((await ramesh.api.stock.history({ itemId: id })).items.map((m) => [m.reason, m.delta, m.note, m.by])).toEqual([['given', -5, '', 'Ramesh Yadav'], ['given', -2, '', 'Ramesh Yadav'], ['given', -3, 'Daily use', 'Ramesh Yadav'], ['corrected', 10, 'Opening count', 'Ramesh Yadav']])
+    // It is no correction: nobody has to explain a litre of floor cleaner to the auditor.
+    expect(await audits('stock.corrected')).toEqual([])
+    expect(await ledger(id)).toBe(0)
+  })
+
   it('tells the whole story, down to the job and the flat', async () => {
     const { id } = await add('Tap washer')
     const other = await add('Ball valve')
@@ -104,6 +118,22 @@ describe('coming and going', () => {
     expect((await w.db.select().from(stockItems).where(eq(stockItems.id, id)))[0]!.qty).toBe(21)
     expect(await ledger(id)).toBe(21)
   })
+
+  it('counts what both give out when two people do it at the same moment', async () => {
+    const { id } = await add('Tap washer', { openingQty: 11 })
+    const admin = await w.person('admin', soc.id)
+    const give = (who: typeof admin, qty = 1) => who.api.stock.move({ itemId: id, reason: 'given', qty })
+    // Both had eleven on their screen. The admin is quicker by a hair.
+    meanwhile(() => give(admin))
+    expect(await give(ramesh)).toMatchObject({ qty: 9, delta: -1 })
+    await Promise.all([give(ramesh), give(admin)])
+    expect((await ramesh.api.stock.items()).items[0]!.qty).toBe(7)
+    // Five and four of the last seven: the second one is told, and nothing has been taken twice.
+    meanwhile(() => give(admin, 5))
+    expect(await message(give(ramesh, 4))).toBe('Only 2 pc of Tap washer left in the store.')
+    expect((await ramesh.api.stock.items()).items[0]!.qty).toBe(2)
+    expect(await ledger(id)).toBe(2)
+  })
 })
 
 describe('who may do what', () => {
@@ -114,6 +144,7 @@ describe('who may do what', () => {
     await refusesAll('Your role does not allow this.', [
       () => raju.api.stock.save({ name: 'Mine' }),
       () => raju.api.stock.move({ itemId: id, reason: 'bought', qty: 1 }),
+      () => raju.api.stock.move({ itemId: id, reason: 'given', qty: 1 }),
       () => raju.api.stock.history({}),
       () => meera.api.stock.items(),
       () => guard.api.stock.items(),
@@ -129,7 +160,7 @@ describe('who may do what', () => {
     expect((await outsider.api.stock.items()).items).toEqual([])
     expect((await outsider.api.stock.history({})).items).toEqual([])
     expect((await outsider.api.stock.history({ itemId: id })).items).toEqual([])
-    expect(await message(outsider.api.stock.move({ itemId: id, reason: 'bought', qty: 1 }))).toBe('We could not find that item.')
+    for (const reason of ['bought', 'given'] as const) expect(await message(outsider.api.stock.move({ itemId: id, reason, qty: 1 }))).toBe('We could not find that item.')
     expect(await message(outsider.api.stock.save({ id, name: 'Mine now' }))).toBe('We could not find that item.')
     expect((await raju.api.stock.items()).items).toMatchObject([{ name: 'Tap washer', qty: 10 }])
     expect((await outsider.api.stock.save({ name: 'Tap washer' })).qty).toBe(0)

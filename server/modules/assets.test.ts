@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newId } from '@shared/ids'
 import { messages } from '@shared/messages'
 import { addDays, DAY, HOUR, istDay } from '@shared/time'
-import { isAnswered, isFine, problemText, rangeText } from '@shared/upkeep'
+import { BACK_REASONS, isAnswered, isFine, problemText, rangeText } from '@shared/upkeep'
+import { createApp } from '../app'
 import { runDueJobs } from '../core/jobs'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
@@ -17,7 +18,7 @@ vi.mock('./tickets', async (original) => {
 })
 
 type Person = Awaited<ReturnType<World['person']>>
-const { workOrders, upkeepPlans, tickets, auditLog, notifications, memberships, orgs, files, appState } = schema
+const { workOrders, upkeepPlans, tickets, auditLog, notifications, memberships, orgs, files, users, appState } = schema
 
 /** The world's clock starts at 10:30 am on this day. */
 const TODAY = '2026-12-30'
@@ -47,6 +48,12 @@ const ordersOf = (planId: string) => w.db.select().from(workOrders).where(eq(wor
 const nextOn = async (planId: string) => (await w.db.select({ on: upkeepPlans.nextOn }).from(upkeepPlans).where(eq(upkeepPlans.id, planId)))[0]!.on
 const complaints = () => w.db.select().from(tickets).where(eq(tickets.societyId, soc.id)).orderBy(asc(tickets.number))
 const recorded = async (action: string) => (await w.db.select({ summary: auditLog.summary }).from(auditLog).where(and(eq(auditLog.societyId, soc.id), eq(auditLog.action, action)))).map((a) => a.summary)
+/** A picture taken in front of a machine. The number is all there is to see on it. */
+const photo = async (n = 1, societyId = soc.id) => {
+  const id = newId('fil')
+  await w.db.insert(files).values({ id, orgId: w.orgId, societyId, ownerId: raju.userId, kind: 'upkeep', mime: 'image/jpeg', size: 1, bytes: new Uint8Array([n]) })
+  return id
+}
 /** A lift with a weekly check that is due today. */
 const liftDue = async (over: Partial<SavePlan> = {}) => {
   const { id: assetId } = await machine()
@@ -166,6 +173,15 @@ describe('upkeep plans', () => {
     const { items } = await raju.api.assets.plans({})
     expect(items.map((p) => [p.id, p.daysLeft, p.late, p.lastDoneAt])).toEqual([[soon.id, 7, false, null], [later.id, 8, false, null]])
   })
+  it('shows a large society every plan it has, and all the work of a week', async () => {
+    const ids = Array.from({ length: 300 }, () => newId('pln'))
+    await w.db.insert(upkeepPlans).values(ids.map((id, i) => ({ id, societyId: soc.id, title: `Check ${i}`, everyDays: 1, skill: 'lift', checklist: [BELL], nextOn: TODAY })))
+    await w.db.insert(workOrders).values(ids.map((planId, i) => ({ id: newId('wrk'), societyId: soc.id, planId, title: `Check ${i}`, dueOn: TODAY, checklist: [BELL] })))
+    const plans = await anil.api.assets.plans({})
+    expect([plans.items.length, plans.more]).toEqual([300, false])
+    const work = await anil.api.assets.work({ from: TODAY, to: addDays(TODAY, 6) })
+    expect([work.items.length, work.more, new Set(work.items.map((x) => x.planId)).size]).toEqual([300, false, 300])
+  })
   it('moves waiting work when the plan changes, but not work under way', async () => {
     const { assetId, planId, workId } = await liftDue()
     await plan({ id: planId, assetId, title: 'Fortnightly check', everyDays: 14, nextOn: addDays(TODAY, 2), checklist: [BELL], assigneeId: raju.userId })
@@ -269,7 +285,9 @@ describe('doing the work', () => {
     expect((await ordersOf(planId)).map((o) => [o.dueOn, o.status])).toEqual([[TODAY, 'done'], [addDays(TODAY, 7), 'due']])
     expect(await raju.api.assets.myWork()).toEqual({ items: [], more: false, doneToday: 1 })
     expect(await raju.api.assets.get({ assetId })).toMatchObject({
-      nextService: { title: 'Weekly check', on: addDays(TODAY, 7), daysLeft: 7 }, openWork: [{ dueOn: addDays(TODAY, 7) }], history: { items: [{ id: workId, assignee: 'Raju', checkCount: 2 }], more: false }, tickets: { items: [], more: false }, plans: [{ lastDoneAt: w.clock }],
+      nextService: { title: 'Weekly check', on: addDays(TODAY, 7), daysLeft: 7 }, openWork: [{ dueOn: addDays(TODAY, 7) }],
+      // The numbers come with it, so that a page about one machine does not have to ask for every check again.
+      history: { items: [{ id: workId, assignee: 'Raju', checkCount: 2, numbers: [{ ...OIL, value: 3 }] }], more: false }, tickets: { items: [], more: false }, plans: [{ lastDoneAt: w.clock }],
     })
   })
   it('wants every item answered, and a number for a number', async () => {
@@ -287,6 +305,10 @@ describe('doing the work', () => {
     ])
     expect(await recorded('upkeep.failed')).toEqual(['Raju found a problem during "Weekly check" on Lift A1: Alarm bell: not OK; Oil pressure: 1.2 bar, should be 2 to 5 bar. Complaint #1 was raised'])
     expect((await anil.api.assets.get({ assetId })).tickets.items).toMatchObject([{ number: 1, open: true }])
+    // Whoever opens the check later is led from it to what came of it, and by the plate to the machine.
+    const treasurer = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id], committee: true })
+    for (const p of [anil, raju, treasurer]) expect(await p.api.assets.workOrder({ workId })).toMatchObject({ ticket: done.ticket, assetCode: 'LIFT-1' })
+    expect((await anil.api.assets.get({ assetId })).history.items[0]).toMatchObject({ ticketId: done.ticket!.id, assetCode: 'LIFT-1' })
     expect((await anil.api.me.notifications({})).items).toHaveLength(1)
     expect(w.events.some((e) => e.type === 'refresh' && e.touch.includes('tickets'))).toBe(true)
   })
@@ -387,15 +409,143 @@ describe('doing the work', () => {
   })
   it('takes a photo only from this society', async () => {
     const { workId } = await liftDue()
-    const other = await w.society('NEE')
-    const photo = async (societyId: string) => {
-      const id = newId('fil')
-      await w.db.insert(files).values({ id, orgId: w.orgId, societyId, ownerId: raju.userId, kind: 'upkeep', mime: 'image/jpeg', size: 1, bytes: new Uint8Array([1]) })
-      return id
+    const [mine, theirs] = [await photo(), await photo(1, (await w.society('NEE')).id)]
+    const gone = 'We could not find that photo. Please add it again.'
+    expect(await message(raju.api.assets.finishWork({ workId, results: GOOD, photoId: theirs }))).toBe(gone)
+    expect(await message(raju.api.assets.finishWork({ workId, results: [{ id: 'bell', ok: false, photoId: mine }, { id: 'oil', value: 3, photoId: theirs }] }))).toBe(gone)
+    expect(await complaints()).toEqual([])
+    expect(await raju.api.assets.finishWork({ workId, results: GOOD, photoId: mine })).toMatchObject({ photoId: mine, checks: [{ photoId: null }, { photoId: null }] })
+  })
+  it('keeps a picture with every answer that is not right, and the complaint has them all for whoever comes to mend it', async () => {
+    const { workId } = await liftDue({ checklist: [BELL, { id: 'door', label: 'Doors', kind: 'tick' }, OIL] })
+    const [wire, dial, whole] = [await photo(1), await photo(2), await photo(3)]
+    const done = await raju.api.assets.finishWork({ workId, results: [{ id: 'oil', value: 1.2, photoId: dial }, { id: 'door', ok: true }, { id: 'bell', ok: false, note: 'Wire cut', photoId: wire }], photoId: whole })
+    expect(done.checks.map((c) => [c.id, c.photoId])).toEqual([['bell', wire], ['door', null], ['oil', dial]])
+    expect((await anil.api.assets.workOrder({ workId })).checks).toEqual(done.checks)
+
+    const { photos } = await anil.api.tickets.get({ ticketId: done.ticket!.id })
+    expect(photos.map((p) => [p.stage, p.by])).toEqual([['issue', 'Raju'], ['issue', 'Raju'], ['issue', 'Raju']])
+    const app = createApp(w.services)
+    const opened = async (p: Person, id: string) => {
+      const res = await app.request(`/api/files/${id}`, { headers: { authorization: `Bearer ${p.token}` } })
+      return res.status === 200 ? [...new Uint8Array(await res.arrayBuffer())] : res.status
     }
-    expect(await message(raju.api.assets.finishWork({ workId, results: GOOD, photoId: await photo(other.id) }))).toBe('We could not find that photo. Please add it again.')
-    const photoId = await photo(soc.id)
-    expect((await raju.api.assets.finishWork({ workId, results: GOOD, photoId })).photoId).toBe(photoId)
+    // In the order of the checklist. A neighbour who reads the complaint sees its pictures, and still not those of the machines.
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    for (const p of [anil, meera]) expect(await Promise.all(photos.map((x) => opened(p, x.id)))).toEqual([[1], [2], [3]])
+    expect([await opened(anil, wire), await opened(meera, wire)]).toEqual([[1], 404])
+  })
+})
+
+describe('a check that cannot be done', () => {
+  const LOCKED = 'The room is locked'
+  const told = async (p: Person, kind: string) => (await p.api.me.notifications({})).items.filter((n) => n.kind === kind).map((n) => [n.title, n.body, n.link])
+  const titles = async (p: Person) => (await p.api.assets.myWork()).items.map((x) => [x.title, x.back?.reason ?? null])
+
+  it('stays open with who, when and why, and whoever runs the place hears of it once, in their language', async () => {
+    const farah = await w.person('admin', soc.id, { name: 'Farah' })
+    await w.db.update(users).set({ lang: 'hi' }).where(eq(users.id, farah.userId))
+    const { planId, workId } = await liftDue()
+    await raju.api.assets.startWork({ workId })
+    const first = await raju.api.assets.handBack({ workId, reason: LOCKED })
+    expect(first).toMatchObject({ status: 'due', open: true, startedAt: null, assignee: null, mine: false, canDo: true, back: { by: 'Raju', at: w.clock, reason: LOCKED, mine: true } })
+    // Said again, or sent again because the answer was lost on the stairs.
+    w.later(60_000)
+    expect(await raju.api.assets.handBack({ workId, reason: 'It is not safe to go there' })).toEqual(first)
+    expect(await anil.api.assets.workOrder({ workId })).toMatchObject({ back: { by: 'Raju', reason: LOCKED, mine: false } })
+    expect(await told(anil, 'upkeep_back')).toEqual([['Raju cannot do this check: Lift A1', 'The room is locked. Weekly check, Tower A. Please decide what happens now.', `/upkeep/${workId}`]])
+    expect(await told(farah, 'upkeep_back')).toEqual([['Raju यह जांच नहीं कर पाएंगे: Lift A1', 'कमरे पर ताला है। Weekly check, Tower A. कृपया तय करें कि अब क्या करना है।', `/upkeep/${workId}`]])
+    expect(await told(raju, 'upkeep_back')).toEqual([])
+    expect(await recorded('upkeep.handed_back')).toEqual([expect.stringMatching(/^Raju could not do "Weekly check" on Lift A1, due 30 Dec.*: The room is locked$/)])
+    expect((await ordersOf(planId)).map((o) => [o.dueOn, o.status])).toEqual([[TODAY, 'due']])
+    expect(await message(raju.api.assets.handBack({ workId, reason: ' ' }))).toContain('Enter the reason')
+  })
+  it('says a round without a machine by its own name, and somebody’s own words as they are', async () => {
+    const [round] = await ordersOf((await plan({ title: 'Walk the fire exits' })).id)
+    await raju.api.assets.handBack({ workId: round!.id, reason: 'The key is with Mohan.' })
+    expect(await told(anil, 'upkeep_back')).toEqual([['Raju cannot do this check: Walk the fire exits', 'The key is with Mohan. Please decide what happens now.', `/upkeep/${round!.id}`]])
+    const { hi } = messages.upkeep_back({ by: 'Raju', what: 'Round', about: '', reason: 'चाबी मोहन के पास है।' })
+    expect(hi.body).toBe('चाबी मोहन के पास है। कृपया तय करें कि अब क्या करना है।')
+    for (const [en, inHindi] of BACK_REASONS) expect(messages.upkeep_back({ by: 'Raju', what: 'Round', about: '', reason: en }).hi.body).toContain(inHindi)
+  })
+  it('waits at the end of the crew’s list, and starting it again clears the mark', async () => {
+    const { workId } = await liftDue()
+    await plan({ title: 'Round' })
+    await raju.api.assets.handBack({ workId, reason: LOCKED })
+    expect(await titles(raju)).toEqual([['Round', null], ['Weekly check', LOCKED]])
+    expect(await raju.api.assets.startWork({ workId })).toMatchObject({ status: 'in_progress', mine: true, back: null })
+    expect(await titles(raju)).toEqual([['Weekly check', null], ['Round', null]])
+    // Not done after all, and then done without a word of starting it, as a phone without a signal does.
+    await raju.api.assets.handBack({ workId, reason: 'No power or water' })
+    expect(await raju.api.assets.finishWork({ workId, results: GOOD })).toMatchObject({ status: 'done', back: null })
+    expect(await told(anil, 'upkeep_back')).toHaveLength(2)
+  })
+  it('is for whoever may do it, and not for a check that is with somebody else or over', async () => {
+    const { workId } = await liftDue()
+    const mohan = await w.person('technician', soc.id, { name: 'Mohan', skills: ['plant'] })
+    const asha = await w.person('technician', soc.id, { name: 'Asha', skills: ['lift'] })
+    const back = (p: Person) => p.api.assets.handBack({ workId, reason: LOCKED })
+    expect(await message(back(mohan))).toContain('This needs another skill')
+    await asha.api.assets.startWork({ workId })
+    expect(await message(back(raju))).toBe('Asha has already started this.')
+    await asha.api.assets.finishWork({ workId, results: GOOD })
+    expect(await message(back(asha))).toBe('Asha has already finished this.')
+    expect(await told(anil, 'upkeep_back')).toEqual([])
+  })
+  it('can be wanted again from the crew, and whoever gave it back is told', async () => {
+    const { workId, planId } = await liftDue({ assigneeId: raju.userId })
+    await raju.api.assets.handBack({ workId, reason: LOCKED })
+    // It is still his by the plan, and marked.
+    expect(await anil.api.assets.workOrder({ workId })).toMatchObject({ assignee: 'Raju', back: { by: 'Raju' } })
+    for (let twice = 0; twice < 2; twice++) expect(await anil.api.assets.putBack({ workId })).toMatchObject({ status: 'due', assignee: 'Raju', back: null })
+    expect(await told(raju, 'upkeep_given')).toEqual([['Back on your list: Lift A1', 'Weekly check, Tower A. Anil asks for it today.', `/upkeep/${workId}`]])
+    expect(await titles(raju)).toEqual([['Weekly check', null]])
+    expect(await recorded('upkeep.put_back')).toEqual(['Anil put "Weekly check" on Lift A1 back on the list'])
+    expect((await ordersOf(planId)).map((o) => o.dueOn)).toEqual([TODAY])
+  })
+  it('can be given to one person, for this once', async () => {
+    const { workId, planId } = await liftDue({ assigneeId: raju.userId })
+    const mohan = await w.person('technician', soc.id, { name: 'Mohan', skills: ['plant'] })
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    await raju.api.assets.handBack({ workId, reason: 'The right tool is missing' })
+    expect(await message(anil.api.assets.putBack({ workId, assigneeId: meera.userId }))).toBe('Choose someone from the maintenance crew.')
+    expect(await anil.api.assets.putBack({ workId, assigneeId: mohan.userId })).toMatchObject({ assignee: 'Mohan', back: null })
+    expect(await told(mohan, 'upkeep_given')).toEqual([['A check for you: Lift A1', 'Weekly check, Tower A. Anil asks for it today.', `/upkeep/${workId}`]])
+    expect(await told(raju, 'upkeep_given')).toEqual([])
+    expect(await recorded('upkeep.put_back')).toEqual(['Anil gave "Weekly check" on Lift A1 to Mohan'])
+    // Another supervisor who decides a moment later hears what was decided.
+    const farah = await w.person('admin', soc.id, { name: 'Farah' })
+    expect(await message(farah.api.assets.putBack({ workId, assigneeId: raju.userId }))).toBe('This is back on the list already, with Mohan.')
+    expect(await message(farah.api.assets.putBack({ workId, assigneeId: null }))).toBe('This is back on the list already, with Mohan.')
+    // Mohan has not the trade. What he could not do either goes back to the plan, and he still sees that it is not his any more.
+    await mohan.api.assets.handBack({ workId, reason: LOCKED })
+    expect(await anil.api.assets.workOrder({ workId })).toMatchObject({ assignee: 'Raju', back: { by: 'Mohan' } })
+    expect(await titles(mohan)).toEqual([['Weekly check', LOCKED]])
+    expect(await mohan.api.assets.finishWork({ workId, results: GOOD })).toMatchObject({ assignee: 'Mohan', back: null })
+    expect((await w.db.select({ who: upkeepPlans.assigneeId }).from(upkeepPlans).where(eq(upkeepPlans.id, planId)))[0]!.who).toBe(raju.userId)
+    expect(await message(anil.api.assets.putBack({ workId }))).toBe('Mohan has already finished this.')
+  })
+  it('can be left out, and the record keeps both reasons', async () => {
+    const { workId, assetId } = await liftDue()
+    await raju.api.assets.handBack({ workId, reason: LOCKED })
+    await anil.api.assets.skipWork({ workId, reason: 'Painting till Monday' })
+    expect(await raju.api.assets.workOrder({ workId })).toMatchObject({ status: 'skipped', note: 'Painting till Monday', back: { by: 'Raju', reason: LOCKED } })
+    expect((await anil.api.assets.get({ assetId })).history.items).toMatchObject([{ status: 'skipped', note: 'Painting till Monday', numbers: [] }])
+    expect(await message(raju.api.assets.handBack({ workId, reason: LOCKED }))).toBe('This was skipped, so there is nothing left to do.')
+  })
+  it('is answered by another day or another person in the plan, and not by a new title', async () => {
+    const { workId, planId, assetId } = await liftDue()
+    const back = async () => (await anil.api.assets.workOrder({ workId })).back
+    await raju.api.assets.handBack({ workId, reason: LOCKED })
+    await plan({ id: planId, assetId, title: 'Weekly lift check' })
+    expect(await back()).toMatchObject({ by: 'Raju' })
+    await plan({ id: planId, assetId, nextOn: addDays(TODAY, 2) })
+    expect(await back()).toBeNull()
+    // One that lies ahead can come back early. It is at the end of his list too, though its day has not come.
+    await raju.api.assets.handBack({ workId, reason: 'The company will do it' })
+    expect(await titles(raju)).toEqual([['Weekly check', 'The company will do it']])
+    await plan({ id: planId, assetId, nextOn: addDays(TODAY, 2), assigneeId: raju.userId })
+    expect(await back()).toBeNull()
   })
 })
 
@@ -437,7 +587,7 @@ describe('the plant-room log book', () => {
     await raju.api.assets.logReading({ kind: 'dg_hours', value: 2, day: addDays(TODAY, -1) })
     const book = await raju.api.assets.readings()
     expect([book.days.length, book.days[0], book.days[29]]).toEqual([30, addDays(TODAY, -29), TODAY])
-    expect(book.kinds).toHaveLength(7)
+    expect(book.kinds).toHaveLength(9)
     expect(book.kinds[0]).toEqual({
       kind: 'grid_kwh', unit: 'units', total: 954, average: 477, loggedToday: true, latest: { day: TODAY, value: 504, note: 'Digits were swapped', by: 'Anil' },
       points: [{ day: addDays(TODAY, -2), value: 450, note: '', by: 'Raju' }, { day: TODAY, value: 504, note: 'Digits were swapped', by: 'Anil' }],
@@ -452,6 +602,16 @@ describe('the plant-room log book', () => {
     await raju.api.assets.logReading({ kind: 'dg_hours', value: 1.5 })
     expect((await anil.api.assets.readings()).kinds.find((k) => k.kind === 'dg_hours')).toMatchObject({ total: 1.5, latest: { value: 1.5 } })
     expect(await message(raju.api.assets.logReading({ kind: 'water_kl', value: -1 }))).toContain('below zero')
+  })
+  it('reads how full the tanks are and how much chlorine is in the water, to the tenth', async () => {
+    for (const [i, value] of [0.4, 0.5, 0.2].entries()) await raju.api.assets.logReading({ kind: 'chlorine_ppm', value, day: addDays(TODAY, -i) })
+    await raju.api.assets.logReading({ kind: 'tank_pct', value: 85 })
+    const { kinds } = await anil.api.assets.readings()
+    expect(kinds.find((k) => k.kind === 'chlorine_ppm')).toMatchObject({ unit: 'ppm', average: 0.37, latest: { value: 0.4 }, loggedToday: true })
+    expect(kinds.find((k) => k.kind === 'tank_pct')).toMatchObject({ unit: '%', average: 85 })
+    expect(await message(raju.api.assets.logReading({ kind: 'tank_pct', value: 850 }))).toBe('Water in the tanks cannot be more than 100 %. Please check the figure.')
+    // Four, where the point was forgotten, may still be meant. Forty is no figure for a glass of water.
+    expect(await message(raju.api.assets.logReading({ kind: 'chlorine_ppm', value: 40 }))).toContain('cannot be more than 10 ppm')
   })
   it('keeps one figure when two people write at the same moment', async () => {
     const both = await Promise.all([raju.api.assets.logReading({ kind: 'tankers', value: 3 }), anil.api.assets.logReading({ kind: 'tankers', value: 4 })])
@@ -564,7 +724,7 @@ describe('who may do what', () => {
     for (const { api } of [meera, guard]) {
       const a = api.assets
       expect(await answers([a.list({}), a.get({ assetId }), a.byCode({ code: 'LIFT-1' }), a.plans({}), a.work({}), a.workOrder({ workId }), a.myWork(), a.vendors(), a.licences(), a.readings()])).toEqual([NO])
-      expect(await answers([a.setStatus({ assetId, status: 'down' }), a.startWork({ workId }), a.finishWork({ workId, results: GOOD }), a.logReading({ kind: 'tankers', value: 1 })])).toEqual([NO])
+      expect(await answers([a.setStatus({ assetId, status: 'down' }), a.startWork({ workId }), a.handBack({ workId, reason: 'Locked' }), a.finishWork({ workId, results: GOOD }), a.logReading({ kind: 'tankers', value: 1 })])).toEqual([NO])
     }
     const treasurer = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id], committee: true })
     expect((await treasurer.api.assets.list({})).items).toHaveLength(1)
@@ -580,9 +740,9 @@ describe('who may do what', () => {
     expect(await message(hq.api.assets.list({}))).toBe('Choose a society first.')
     expect((await visiting.assets.list({})).items).toHaveLength(1)
     for (const { assets: a } of [raju.api, desk.api, visiting])
-      expect(await answers([a.save({ name: 'Lift A2', kind: 'lift' }), a.savePlan({ title: 'Mine', everyDays: 7, nextOn: TODAY, checklist: [BELL] }), a.skipWork({ workId, reason: 'Not today' }), a.saveVendor({ name: 'Otis', service: 'Lifts' }), a.saveLicence({ title: 'NOC', expiresOn: '2027-06-01' })])).toEqual([NO])
+      expect(await answers([a.save({ name: 'Lift A2', kind: 'lift' }), a.savePlan({ title: 'Mine', everyDays: 7, nextOn: TODAY, checklist: [BELL] }), a.skipWork({ workId, reason: 'Not today' }), a.putBack({ workId }), a.saveVendor({ name: 'Otis', service: 'Lifts' }), a.saveLicence({ title: 'NOC', expiresOn: '2027-06-01' })])).toEqual([NO])
     for (const { assets: a } of [desk.api, visiting])
-      expect(await answers([a.setStatus({ assetId, status: 'down' }), a.startWork({ workId }), a.finishWork({ workId, results: GOOD }), a.logReading({ kind: 'tankers', value: 1 })])).toEqual([NO])
+      expect(await answers([a.setStatus({ assetId, status: 'down' }), a.startWork({ workId }), a.handBack({ workId, reason: 'Locked' }), a.finishWork({ workId, results: GOOD }), a.logReading({ kind: 'tankers', value: 1 })])).toEqual([NO])
     const farah = await w.person('admin', soc.id)
     expect((await farah.api.assets.save({ name: 'Lift A2', kind: 'lift' })).code).toBe('LIFT-2')
     expect(await message(farah.api.assets.finishWork({ workId, results: GOOD }))).toBe(NO)
@@ -612,7 +772,7 @@ describe('who may do what', () => {
     expect(await message(boss.savePlan({ ...basic, assigneeId: raju.userId }))).toBe('Choose someone from the maintenance crew.')
     expect(await message(boss.saveVendor({ id: vendor.id, name: 'Mine', service: 'Now' }))).toBe(gone('vendor'))
     expect(await message(boss.saveLicence({ id: licence.id, title: 'Mine now', expiresOn: '2030-01-01' }))).toBe(gone('licence'))
-    expect(await answers([boss.workOrder({ workId }), boss.skipWork({ workId, reason: 'Not mine' }), crew.startWork({ workId }), crew.finishWork({ workId, results: GOOD })])).toEqual([gone('work')])
+    expect(await answers([boss.workOrder({ workId }), boss.skipWork({ workId, reason: 'Not mine' }), boss.putBack({ workId }), crew.startWork({ workId }), crew.handBack({ workId, reason: 'Locked' }), crew.finishWork({ workId, results: GOOD })])).toEqual([gone('work')])
     // The two societies count their machines separately.
     expect((await boss.save({ name: 'Lift', kind: 'lift' })).code).toBe('LIFT-1')
     expect(await raju.api.assets.get({ assetId })).toMatchObject({ name: 'Lift A1', status: 'running', openWork: [{ id: workId, status: 'due' }] })

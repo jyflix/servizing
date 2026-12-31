@@ -18,7 +18,7 @@ import { BandChart } from './BandChart'
 import { EnterReadings, inUse, meterIcon, useMeter, type Book } from './EnterReadings'
 import { HeadAction } from './HeadAction'
 import { AS_BARS, byDay, figure, perHour, usualOf, worthAsking } from './readings'
-import { useUpkeepWords, type Reading } from './words'
+import { useUpkeepWords, withUnit, type Reading } from './words'
 
 /** The book of the plant room: today's figures first, then thirty days of each against what is usual here. */
 export function LogBook() {
@@ -93,7 +93,7 @@ function Headline({ book }: { book: Book }) {
     ? t('The book is empty', 'लॉग अभी खाली है')
     : missing.length === kinds.length ? t('Nothing is written down for today', 'आज कुछ नहीं लिखा गया')
     : missing.length ? t(`${missing.length} ${missing.length === 1 ? 'figure is' : 'figures are'} missing today`, `आज के ${missing.length} आंकड़े बाकी हैं`)
-    : odd.length === 1 ? (worthAsking(only!.kind, only!.latest!.value, usualOf(only!)) === 'high' ? t(`${meter.name(only!.kind)}: more than usual`, `${meter.name(only!.kind)}: आम से ज़्यादा`) : t(`${meter.name(only!.kind)}: less than usual`, `${meter.name(only!.kind)}: आम से कम`))
+    : odd.length === 1 ? `${meter.name(only!.kind)}: ${meter.off(only!.kind, worthAsking(only!.kind, only!.latest!.value, usualOf(only!)))}`
     : odd.length ? t(`${odd.length} figures are unusual today`, `आज ${odd.length} आंकड़े आम से अलग हैं`)
     : t('A usual day', 'आम दिन जैसा')
   // Litres that the hours do not explain are asked about for two weeks, whatever else the day was like.
@@ -121,11 +121,15 @@ function Charts({ book, kinds, at, onAt }: { book: Book; kinds: Reading[]; at: n
   const shown = kinds.filter((k) => k.points.length)
   return (
     <div className={cx('grid gap-4', wide && (shown.length > 3 ? 'grid-cols-2 min-[1250px]:grid-cols-4' : 'grid-cols-2 min-[1250px]:grid-cols-3'))} onPointerLeave={() => onAt(null)}>
-      {shown.map((k) => <OneMeter key={k.kind} reading={k} values={lines.get(k.kind)!} days={book.days} at={at} onAt={onAt} note={k.kind === 'diesel_l' ? <Fuel fuel={fuel} at={at} days={book.days} /> : k.kind === 'solar_kwh' ? <Sun solar={k} grid={book.kinds.find((x) => x.kind === 'grid_kwh')} /> : null} />)}
+      {shown.map((k) => <OneMeter key={k.kind} reading={k} values={lines.get(k.kind)!} days={book.days} at={at} onAt={onAt} note={k.kind === 'diesel_l' ? <Fuel fuel={fuel} at={at} days={book.days} /> : k.kind === 'solar_kwh' ? <Sun solar={k} grid={book.kinds.find((x) => x.kind === 'grid_kwh')} /> : READING_KINDS[k.kind].normal ? <Right reading={k} /> : null} />)}
       {shown.some((k) => usualOf(k)) && (
         <p className="flex items-start gap-3 self-center px-2 text-ink-2 t-label">
           <span className="mt-0.5 h-5 w-8 shrink-0 rounded-[4px] bg-go-soft shadow-[inset_0_0_0_1px_var(--line)]" aria-hidden />
-          {t('Green is what is usual here, worked out from these thirty days. Point at a day to read it on every meter.', 'हरा हिस्सा यहां का आम स्तर है, इन्हीं तीस दिनों से निकाला गया। किसी दिन पर उंगली रखें, हर मीटर पर वही दिन दिखेगा।')}
+          <span>
+            {t('Green is what is usual here, worked out from these thirty days.', 'हरा हिस्सा यहां का आम स्तर है, इन्हीं तीस दिनों से निकाला गया।')}{' '}
+            {shown.some((k) => READING_KINDS[k.kind].normal) && `${t('For the tanks and the chlorine it is what it should be anywhere.', 'टंकी और क्लोरीन में हरा वह है जो हर जगह होना चाहिए।')} `}
+            {t('Point at a day to read it on every meter.', 'किसी दिन पर उंगली रखें, हर मीटर पर वही दिन दिखेगा।')}
+          </span>
         </p>
       )}
     </div>
@@ -171,6 +175,15 @@ function Fuel({ fuel: f, at, days }: { fuel: ReturnType<typeof perHour>; at: num
     return <span className="font-[640] text-stop-text">{on ? t(`${Math.round(on)} litres an hour on ${date(days[i]!)}, usually ${f.usual}`, `${date(days[i]!)} को घंटे के ${Math.round(on)} लीटर, आम तौर पर ${f.usual}`) : t(`Diesel went out on ${date(days[i]!)}, but the generator did not run`, `${date(days[i]!)} को डीज़ल निकला, पर जनरेटर नहीं चला`)}</span>
   }
   return <>{t(`${f.usual} litres for every hour the generator ran`, `जनरेटर के हर घंटे पर ${f.usual} लीटर`)}</>
+}
+/** Days of water in a tank do not add up to anything. What counts is whether it was as it should be. */
+function Right({ reading: r }: { reading: Reading }) {
+  const { t } = useUpkeepWords()
+  const meter = useMeter()
+  const { from, to } = READING_KINDS[r.kind].normal!
+  const off = r.points.filter((p) => worthAsking(r.kind, p.value, { from, to }) !== 'usual').length
+  const range = `${figure(from)} ${t('to', 'से')} ${withUnit(to, meter.unit(r.kind))}`
+  return <>{off ? t(`It should be ${range}. It was not on ${off} ${off === 1 ? 'day' : 'days'}.`, `होना चाहिए ${range}। ${off} दिन ऐसा नहीं था।`) : t(`${range} on every day, as it should be`, `हर दिन ${range} के बीच, ठीक है`)}</>
 }
 function Sun({ solar, grid }: { solar: Reading; grid?: Reading }) {
   const { t } = useUpkeepWords()

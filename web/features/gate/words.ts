@@ -1,4 +1,5 @@
 import { Car, HandWaving, Moped, Package, Wrench, Student, type Icon } from '@phosphor-icons/react'
+import { istMinutes } from '@shared/time'
 import type { VisitKind, VisitStatus } from '@shared/visits'
 import type { Tone } from '@/ui/Lamp'
 
@@ -13,13 +14,20 @@ export const passFace = { ...kindFace, party: { icon: Package, en: 'Party', hi: 
 
 export const visitWords: Record<VisitStatus, { tone: Tone; live?: boolean; en: string; hi: string }> = {
   waiting: { tone: 'bay', live: true, en: 'Ringing the flat', hi: 'घंटी बज रही है' },
-  approved: { tone: 'go', live: true, en: 'Allowed in', hi: 'आने दें' },
+  approved: { tone: 'go', live: true, en: 'Allowed in', hi: 'इजाज़त मिल गई' },
   denied: { tone: 'stop', en: 'Not allowed', hi: 'मना किया' },
   no_reply: { tone: 'bay', en: 'No answer', hi: 'जवाब नहीं मिला' },
-  leave_at_gate: { tone: 'enamel', en: 'Keep at the gate', hi: 'गेट पर रखें' },
+  leave_at_gate: { tone: 'off', en: 'Kept at the gate', hi: 'गेट पर रखा' },
   inside: { tone: 'go', en: 'Inside', hi: 'अंदर' },
   left: { tone: 'off', en: 'Left', hi: 'चले गए' },
   cancelled: { tone: 'off', en: 'Went away', hi: 'वापस गए' },
+}
+
+/** `Until tomorrow, 4:50 am`. A pass that runs to the end of a day only names the day. */
+export function passUntil(at: Date, { t, day, time }: { t: (en: string, hi: string) => string; day: (at: Date) => string; time: (at: Date) => string }): string {
+  const on = day(at).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())
+  const when = istMinutes(at) === 24 * 60 - 1 ? on : `${on}, ${time(at)}`
+  return t(`Until ${when}`, `${when} तक`)
 }
 
 /** "Swiggy, Rahul" or just a name; never says the same word twice. */
@@ -30,6 +38,8 @@ export function decidedLine(v: { decidedBy: string | null; decidedVia: string | 
   if (!v.decidedVia) return null
   const no = v.status === 'denied'
   const who = v.decidedBy ?? ''
+  if (v.status === 'leave_at_gate' && who && v.decidedVia === 'app') return t(`${who} asked for it`, `${who} ने कहा`)
+  if (v.status === 'leave_at_gate' && v.decidedVia === 'call') return t('Asked over the phone', 'फ़ोन पर कहा')
   if (v.decidedVia === 'app') return no ? t(`Refused by ${who}`, `${who} ने मना किया`) : t(`Allowed by ${who}`, `${who} ने अनुमति दी`)
   if (v.decidedVia === 'call') return no ? t('Refused over the phone', 'फ़ोन पर मना किया') : t('Allowed over the phone', 'फ़ोन पर अनुमति दी')
   if (v.decidedVia === 'override') return t(`Let in by the guard, ${who}`, `गार्ड ${who} ने आने दिया`)

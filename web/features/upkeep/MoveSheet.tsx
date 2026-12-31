@@ -12,7 +12,7 @@ import { Choice, Input } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Level } from './Level'
-import { GIVEN, type Item, MISTAKE, OUT_REASONS, WHY_COUNTED } from './store'
+import { type Item, OUT_REASONS, undoOf, WHY_COUNTED } from './store'
 import { useUpkeepWords } from './words'
 
 export type Way = 'out' | 'in' | 'count'
@@ -22,15 +22,15 @@ export interface MoveAsk {
 }
 
 /** Something goes out or comes in. How many is one already, so the second tap, the reason, is also the last. */
-export function MoveSheet({ ask, inPanel = false, onClose }: { ask: MoveAsk | null; /** The item itself is open underneath, where its last line can be taken back. */ inPanel?: boolean; onClose: () => void }) {
+export function MoveSheet({ ask, items, inPanel = false, onClose }: { ask: MoveAsk | null; /** The shelves as they are now: somebody else may take from them while this is open. */ items: readonly Item[]; /** The item itself is open underneath, where its last line can be taken back. */ inPanel?: boolean; onClose: () => void }) {
   const { t } = useUpkeepWords()
   const [kept, setKept] = useState<{ ask: MoveAsk; n: number } | null>(null)
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
-  const x = kept?.ask.item
+  const x = kept && (items.find((i) => i.id === kept.ask.item.id) ?? kept.ask.item)
   const title = kept ? { out: t('Give out', 'स्टोर से दें'), in: t('Take in', 'स्टोर में रखें'), count: t('Count again', 'फिर से गिनें') }[kept.ask.way] : ''
   return (
     <Sheet open={Boolean(ask)} onClose={onClose} width={460} title={title} sub={x && <span className="text-[1.0625rem] font-[620] text-ink">{x.name}</span>}>
-      {kept && (kept.ask.way === 'count' ? <Count key={kept.n} item={kept.ask.item} inPanel={inPanel} onDone={onClose} /> : <Pass key={kept.n} item={kept.ask.item} way={kept.ask.way} inPanel={inPanel} onDone={onClose} />)}
+      {kept && x && (kept.ask.way === 'count' ? <Count key={kept.n} item={x} inPanel={inPanel} onDone={onClose} /> : <Pass key={kept.n} item={x} way={kept.ask.way} inPanel={inPanel} onDone={onClose} />)}
     </Sheet>
   )
 }
@@ -49,7 +49,7 @@ function useMove(item: Item, inPanel: boolean, onDone: () => void) {
       const n = Math.abs(now.delta)
       toast(now.delta < 0 ? t(`${n} ${item.unit} out, ${now.qty} left`, `${n} ${item.unit} गए, ${now.qty} बाकी`) : t(`${n} ${item.unit} in, ${now.qty} on the shelf`, `${n} ${item.unit} आए, अब ${now.qty}`), {
         tone: 'good',
-        action: inPanel ? undefined : { label: t('Undo', 'वापस लें'), run: () => void back.run({ itemId: item.id, reason: 'corrected', qty: now.qty - now.delta, note: MISTAKE }) },
+        action: inPanel ? undefined : { label: t('Undo', 'वापस लें'), run: () => void back.run({ itemId: item.id, ...undoOf(now.delta) }) },
       })
     },
   })
@@ -89,8 +89,7 @@ function Pass({ item: x, way, inPanel, onDone }: { item: Item; way: 'out' | 'in'
         ) : (
           <>
             {me.can('ticket.work') && <Why icon={Ticket} next disabled={!ok || move.busy} onClick={() => setForJob(true)}>{t('For a complaint', 'किसी शिकायत के लिए')}</Why>}
-            {/* The store knows no other way out, so it goes down as a new count with the reason beside it. */}
-            {OUT_REASONS.map(([en, hi], i) => <Why key={en} icon={[Broom, Hammer, SmileySad][i]!} busy={move.busy && going === en} disabled={!ok || move.busy} onClick={() => run(en, { reason: 'corrected', qty: x.qty - n, note: GIVEN + en })}>{t(en, hi)}</Why>)}
+            {OUT_REASONS.map(([en, hi], i) => <Why key={en} icon={[Broom, Hammer, SmileySad][i]!} busy={move.busy && going === en} disabled={!ok || move.busy} onClick={() => run(en, { reason: 'given', qty: n, note: en })}>{t(en, hi)}</Why>)}
           </>
         )}
       </div>

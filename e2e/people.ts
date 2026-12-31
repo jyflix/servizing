@@ -67,10 +67,16 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */
 export async function settled(page: Page): Promise<void> {
+  const ready = () => {
+    const main = document.querySelector('main')
+    return Boolean(main && main.innerText.trim().length > 20 && !document.querySelector('[aria-busy="true"]'))
+  }
+  // Asked inside the page, twenty times a second. `expect` waits longer after every look, which adds up over a hundred pages; here it only says what is missing.
+  await page.waitForFunction(ready, undefined, { polling: 50, timeout: 8000 }).catch(() => undefined)
   const main = page.locator('main')
   await expect(main).toBeVisible()
-  await expect.poll(async () => (await main.innerText()).trim().length, { message: `${new URL(page.url()).pathname} stays empty` }).toBeGreaterThan(20)
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+  await expect.poll(async () => (await main.innerText()).trim().length, { message: `${new URL(page.url()).pathname} stays empty`, timeout: 1000 }).toBeGreaterThan(20)
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 1000 })
 }
 
 /** A number no earlier run has used, for things that must be told apart when a test runs twice on the same data. */
@@ -87,7 +93,7 @@ const PICTURE = fileURLToPath(new URL('../web/public/icon-512.png', import.meta.
 export async function addPhoto(page: Page, button: string | RegExp): Promise<void> {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
   await chooser.setFiles(PICTURE)
-  await expect(page.getByRole('button', { name: 'Remove photo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Remove photo|फ़ोटो हटाएं)$/ })).toBeVisible()
 }
 
 /** Opens the messages and goes where the newest one with this title leads. */

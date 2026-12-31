@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { sayError, useApiClient } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -61,7 +62,7 @@ export function SignOff({ notes, children }: { notes: LogEntry[]; children: Reac
                 </div>
                 <div className="pl-4 pr-4">
                   <p className="whitespace-pre-line text-xl font-[560] [overflow-wrap:anywhere]" style={{ lineHeight: '2.125rem', backgroundImage: RULED }}>{n.note}</p>
-                  <p className="mt-2 text-enamel-text font-[620]">{n.by}<span className="ml-2 t-small text-ink-3">{n.post}</span></p>
+                  <p className="mt-2 text-enamel-text font-[620]">{n.by}<span className="ml-2 t-small text-ink-3">{t(n.post, placeHi(n.post))}</span></p>
                 </div>
               </div>
             ))}

@@ -1,4 +1,4 @@
-import { Archive, ArrowCounterClockwise, ArrowUUpLeft, type Icon, ListNumbers, Minus, PencilSimple, Plus, ShoppingCart, SmileySad, Toolbox } from '@phosphor-icons/react'
+import { Archive, ArrowCounterClockwise, ArrowUUpLeft, HandArrowUp, type Icon, ListNumbers, Minus, PencilSimple, Plus, ShoppingCart, SmileySad, Toolbox } from '@phosphor-icons/react'
 import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -19,7 +19,7 @@ import { Section } from '@/ui/Surface'
 import { ItemForm } from './ItemForm'
 import { Level } from './Level'
 import type { Way } from './MoveSheet'
-import { canTakeBack, GIVEN, type Item, lastsFor, levelOf, MISTAKE, type Move, OUT_REASONS, shelfOf, WHY_COUNTED } from './store'
+import { canTakeBack, type Item, lastsFor, levelOf, MISTAKE, type Move, OUT_REASONS, shelfOf, undoOf, WHY_COUNTED } from './store'
 import { first, useUpkeepWords } from './words'
 
 /** One item: how much there is, how long that lasts, and where every piece of it went. */
@@ -80,7 +80,7 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
       <Section title={t('What came and went', 'क्या आया, क्या गया')}>
         {got[0]?.isPending ? <SkeletonRows rows={5} /> : !moves.length ? <p className="card px-4 py-6 text-center text-ink-2">{t('Nothing has moved yet.', 'अभी तक कुछ नहीं हुआ।')}</p> : (
           <>
-            <ul className="card ruled">{moves.map((m, i) => <MoveRow key={m.id} move={m} left={left[i]!} busy={back.busy} onBack={i === 0 && canTakeBack(m, me.user.name, now) ? () => void back.run({ itemId: x.id, reason: 'corrected', qty: x.qty - m.delta, note: MISTAKE }) : undefined} />)}</ul>
+            <ul className="card ruled">{moves.map((m, i) => <MoveRow key={m.id} move={m} left={left[i]!} busy={back.busy} onBack={i === 0 && canTakeBack(m, me.user.name, now) ? () => void back.run({ itemId: x.id, ...undoOf(m.delta) }) : undefined} />)}</ul>
             {more && <Button tone="ghost" full busy={got.at(-1)?.isPending} onClick={() => setPages(pages + 1)}>{t('Earlier', 'इससे पहले')}</Button>}
           </>
         )}
@@ -98,17 +98,16 @@ const Fact = ({ label, children, wide }: { label: string; children: string; wide
   </div>
 )
 
-const icons: Record<Move['reason'], Icon> = { bought: ShoppingCart, returned: ArrowUUpLeft, corrected: ListNumbers, used: Toolbox }
+const icons: Record<Move['reason'], Icon> = { bought: ShoppingCart, returned: ArrowUUpLeft, given: HandArrowUp, corrected: ListNumbers, used: Toolbox }
 const phrases = new Map([...OUT_REASONS, ...WHY_COUNTED, [MISTAKE, 'गलती से लिखा था'], ['Opening count', 'शुरुआती गिनती'], ['Monthly purchase', 'महीने की खरीद'], ['Added to a job by mistake', 'काम में गलती से लिखा था']].map(([en, hi]) => [en, hi]))
 
 function MoveRow({ move: m, left, busy, onBack }: { move: Move; left: number; busy: boolean; onBack?: () => void }) {
   const { t, date, hi } = useUpkeepWords()
   const base = useBase()
-  const given = m.note.startsWith(GIVEN)
-  const note = given ? m.note.slice(GIVEN.length) : m.note
-  const said = hi ? (phrases.get(note) ?? note) : note
-  const I = given ? (note.startsWith('Broken') ? SmileySad : Minus) : icons[m.reason]
-  const what = given ? said : { bought: t('Bought', 'खरीदा'), returned: t('Brought back', 'वापस आया'), corrected: said || t('Counted again', 'फिर से गिना'), used: t('Used on a job', 'काम में लगा') }[m.reason]
+  const said = hi ? (phrases.get(m.note) ?? m.note) : m.note
+  const slip = m.note === MISTAKE
+  const I = slip ? ArrowCounterClockwise : m.reason === 'given' && m.note.startsWith('Broken') ? SmileySad : icons[m.reason]
+  const what = slip ? t('Taken back', 'वापस लिया') : { bought: t('Bought', 'खरीदा'), returned: t('Brought back', 'वापस आया'), given: t('Given out', 'स्टोर से दिया'), corrected: said || t('Counted again', 'फिर से गिना'), used: t('Used on a job', 'काम में लगा') }[m.reason]
   return (
     <li className="flex items-start gap-3 px-4 py-3">
       <I size={21} weight="duotone" className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
@@ -119,7 +118,7 @@ function MoveRow({ move: m, left, busy, onBack }: { move: Move; left: number; bu
             {m.flat && <Plate label={m.flat} size="s" />}<span className="min-w-0">{m.ticketTitle}</span>
           </Link>
         )}
-        {!given && m.reason !== 'corrected' && said && <p className="text-ink-2 t-label">{said}</p>}
+        {(slip || m.reason !== 'corrected') && said && <p className="text-ink-2 t-label">{said}</p>}
         <p className="mt-0.5 text-ink-3 t-small">{date(istDay(m.createdAt))}{m.by && `, ${first(m.by)}`}</p>
         {onBack && <Button size="s" tone="slab" icon={ArrowCounterClockwise} busy={busy} className="mt-2" onClick={onBack}>{t('Take it back', 'वापस लें')}</Button>}
       </div>

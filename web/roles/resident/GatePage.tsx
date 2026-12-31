@@ -1,20 +1,23 @@
-import { BellRinging, Flag, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
+import { BellRinging, Flag, Key, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { decidedLine, kindFace, visitorName, visitWords } from '@/features/gate/words'
+import { placeHi } from '@/features/gate/placeWords'
+import { decidedLine, kindFace, passUntil, visitorName, visitWords } from '@/features/gate/words'
 import { useAct, useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
-import { Button } from '@/ui/Button'
+import { useParam } from '@/lib/nav'
+import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
+import { FlatChoice } from '@/ui/FlatChoice'
 import { Choice, Field, PhoneInput, Switch, Textarea } from '@/ui/Form'
 import { Status } from '@/ui/Lamp'
 import { Page } from '@/ui/Page'
 import { Photo } from '@/ui/Photo'
+import { Plate } from '@/ui/Plate'
 import { Segmented } from '@/ui/Segmented'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { Facts, Row, Rows, Section, Tile } from '@/ui/Surface'
@@ -25,23 +28,49 @@ type Tab = 'visitors' | 'passes' | 'parcels'
 type Visit = Out['gate']['history']['items'][number]
 type Pass = Out['gate']['passes'][number]
 
+/** The flats I live in. The gate is theirs, and with more than one each line has to say whose it is. */
+const useLived = () => useMe().homes.filter((h) => h.status === 'active' && h.livesHere)
+
 export function GatePage() {
+  return useLived().length ? <MyGate /> : <TheirGate />
+}
+
+/** For an owner who has let the flat. Its gate rings the tenants, so there is nobody to invite and nothing to set here. */
+function TheirGate() {
   const { t } = useWords()
-  const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as Tab | null) ?? 'visitors'
-  const [invite, setInvite] = useState(params.get('invite') === '1')
-  const [rules, setRules] = useState(false)
+  const flat = useMe().homes.find((h) => h.status === 'active')?.label ?? ''
+  return (
+    <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
+      <Empty icon={Key} title={t(`The gate rings whoever lives in ${flat}`, `गेट की घंटी ${flat} में रहने वालों को जाती है`)} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
+        {t('You have let this flat, so its visitors, passes and parcels are with your tenants. Its bills, notices and votes still come to you.', 'आपका यह फ्लैट किराये पर है, इसलिए मेहमान, पास और पार्सल किरायेदार के पास हैं। बिल, सूचनाएं और वोट आपको ही मिलते रहेंगे।')}
+      </Empty>
+    </Page>
+  )
+}
+
+function MyGate() {
+  const { t } = useWords()
+  const [asks, setTab] = useParam('tab')
+  const tab: Tab = asks === 'passes' || asks === 'parcels' ? asks : 'visitors'
+  const [inviting, setInviting] = useParam('invite')
+  // In the address, because the page about the flat says what the rules are and leads straight here.
+  const [rules, setRules] = useParam('rules')
+  const setInvite = (on: boolean) => setInviting(on ? '1' : null)
   const api = useApi()
   const parcels = useQuery(api.gate.parcels.queryOptions({ status: 'all' }))
   const passes = useQuery(api.gate.passes.queryOptions())
   const { list, open } = useRinging()
   const held = parcels.data?.filter((p) => p.status === 'held').length ?? 0
 
-  // A tapped notification lands here with the visit in the address: bring its question straight up.
-  const asked = params.get('visit')
+  // A tapped notification lands here with the visit in the address: bring its question straight up. Once it has been answered, or
+  // nobody has for hours, the list below opens what became of it.
+  const [asked, setAsked] = useParam('visit')
+  const rings = list.some((v) => v.id === asked)
   useEffect(() => {
-    if (asked && list.some((v) => v.id === asked)) open(asked)
-  }, [asked, list, open])
+    if (!asked || !rings) return
+    open(asked)
+    setAsked(null)
+  }, [asked, rings]) // eslint-disable-line react/exhaustive-deps
 
   return (
     <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
@@ -59,35 +88,42 @@ export function GatePage() {
         <Segmented<Tab>
           label={t('Show', 'दिखाएं')}
           value={tab}
-          onChange={(v) => setParams(v === 'visitors' ? {} : { tab: v }, { replace: true })}
+          onChange={(v) => setTab(v === 'visitors' ? null : v)}
           options={[
             { value: 'visitors', label: t('Visitors', 'आगंतुक') },
             { value: 'passes', label: t('Passes', 'पास'), count: passes.data?.filter((p) => p.live).length },
             { value: 'parcels', label: t('Parcels', 'पार्सल'), count: held },
           ]}
         />
-        {tab === 'visitors' && <Visitors onInvite={() => setInvite(true)} />}
+        {tab === 'visitors' && <Visitors asked={rings ? null : asked} onSeen={() => setAsked(null)} />}
         {tab === 'passes' && <Await query={passes} empty={<Empty icon={Ticket} title={t('No passes yet', 'अभी कोई पास नहीं')}>{t('Invite someone and they walk straight in with a six-digit code.', 'किसी को बुलाएं, वे छह अंकों के कोड से सीधे अंदर आ जाएंगे।')}</Empty>}>{(d) => <Passes list={d} />}</Await>}
         {tab === 'parcels' && <Await query={parcels} empty={<Empty icon={Package} title={t('No parcels', 'कोई पार्सल नहीं')}>{t('Anything the guard keeps for you shows here with its collection code.', 'गार्ड जो पार्सल रखेगा वह यहां कोड के साथ दिखेगा।')}</Empty>}>{(d) => <Parcels list={d} />}</Await>}
       </div>
       <Rows>
         <Row lead={<Tile icon={UsersThree} />} title={t('House help and drivers', 'घरेलू सहायक और ड्राइवर')} sub={t('Attendance, ratings, who is in', 'हाज़िरी, रेटिंग, कौन अंदर है')} to="/resident/helpers" />
-        <Row lead={<Tile icon={SlidersHorizontal} />} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('Ask me, let them in, or keep at the gate', 'पूछें, आने दें, या गेट पर रखें')} onClick={() => setRules(true)} chevron />
+        <Row lead={<Tile icon={SlidersHorizontal} />} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('Ask me, let them in, or keep at the gate', 'पूछें, आने दें, या गेट पर रखें')} onClick={() => setRules('1')} chevron />
       </Rows>
-      <InviteSheet open={invite} onClose={() => setInvite(false)} />
-      <RulesSheet open={rules} onClose={() => setRules(false)} />
+      <InviteSheet open={inviting !== null} onClose={() => setInvite(false)} />
+      <RulesSheet open={rules !== null} onClose={() => setRules(null)} />
     </Page>
   )
 }
 
-function Visitors({ onInvite }: { onInvite: () => void }) {
+function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void }) {
   const client = useApiClient()
+  const many = useLived().length > 1
   const { t, day, time } = useWords()
   const [picked, setPicked] = useState<Visit | null>(null)
   const { query: q, items, more, loadMore, loadingMore } = usePages('gate', 'history', {}, (before) => client.gate.history.query({ before }), (v) => v.createdAt)
   const days = [...new Set(items.map((v) => istDay(v.createdAt)))]
+  const found = asked ? items.find((v) => v.id === asked) : undefined
+  useEffect(() => {
+    if (!found) return
+    setPicked(found)
+    onSeen()
+  }, [found]) // eslint-disable-line react/exhaustive-deps
   return (
-    <Await query={q} isEmpty={() => !items.length} empty={<Empty icon={UsersThree} title={t('No visitors yet', 'अभी कोई नहीं आया')} action={<Button tone="slab" onClick={onInvite}>{t('Invite someone', 'किसी को बुलाएं')}</Button>}>{t('Everyone who comes to your flat is listed here, with who let them in.', 'आपके फ्लैट में आने वाले सभी यहां दिखेंगे।')}</Empty>}>
+    <Await query={q} isEmpty={() => !items.length} empty={<Empty icon={UsersThree} title={t('No visitors yet', 'अभी कोई नहीं आया')}>{t('Everyone who comes to your flat is listed here, with who let them in.', 'आपके फ्लैट में आने वाले सभी यहां दिखेंगे।')}</Empty>}>
       {() => (
         <div className="space-y-5">
           {days.map((d) => (
@@ -98,7 +134,7 @@ function Visitors({ onInvite }: { onInvite: () => void }) {
                   .map((v) => {
                     const s = visitWords[v.status]
                     const face = kindFace[v.kind]
-                    return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={visitorName(v)} sub={<><span className="t-num">{time(v.createdAt)}</span>{decidedLine(v, t) && ` · ${decidedLine(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v)} />
+                    return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={<>{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</>} sub={<><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v)} />
                   })}
               </Rows>
             </Section>
@@ -111,9 +147,13 @@ function Visitors({ onInvite }: { onInvite: () => void }) {
   )
 }
 
+/** At home a first name is enough. The guard is named in full. */
+const saysWho = (v: Visit, t: (en: string, hi: string) => string) => decidedLine({ ...v, decidedBy: v.decidedBy && v.decidedVia !== 'override' ? v.decidedBy.split(' ')[0]! : v.decidedBy }, t)
+
 function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => void }) {
   const api = useApi()
   const { t, day, time } = useWords()
+  const many = useLived().length > 1
   const [note, setNote] = useState('')
   const [ask, setAsk] = useState(false)
   // Held while the sheet slides away, so its words do not vanish first.
@@ -134,10 +174,11 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
               [t('Came', 'आए'), `${day(v.createdAt)}, ${time(v.createdAt)}`],
               [t('Went in', 'अंदर गए'), v.enteredAt && time(v.enteredAt)],
               [t('Left', 'गए'), v.leftAt && (v.leftVia === 'system' ? t('Not recorded', 'दर्ज नहीं') : time(v.leftAt))],
-              [t('Answer', 'जवाब'), decidedLine(v, t)],
+              [t('Answer', 'जवाब'), saysWho(v, t)],
               [t('Vehicle', 'गाड़ी'), v.vehicleNo && fmtVehicle(v.vehicleNo)],
               [t('People', 'लोग'), v.people > 1 ? v.people : null],
-              [t('Gate', 'गेट'), v.gate],
+              [t('Flat', 'फ्लैट'), many && v.unit],
+              [t('Gate', 'गेट'), t(v.gate, placeHi(v.gate))],
               [t('Guard', 'गार्ड'), v.guard],
               [t('Note', 'नोट'), v.note],
             ]}
@@ -153,17 +194,20 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
 }
 
 function Passes({ list }: { list: Pass[] }) {
-  const { t, day, time } = useWords()
+  const words = useWords()
+  const { t } = words
   const api = useApi()
+  const many = useLived().length > 1
+  const [ask, setAsk] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
-  const cancel = useAct(api.gate.cancelPass.mutationOptions(), { touch: ['gate'], done: t('Pass cancelled', 'पास रद्द हो गया'), onDone: () => setPicked(null) })
+  const cancel = useAct(api.gate.cancelPass.mutationOptions(), { touch: ['gate'], done: t('Pass cancelled', 'पास रद्द हो गया'), onDone: () => { setAsk(false); setPicked(null) } })
   const pass = list.find((p) => p.id === picked)
   const row = (p: Pass) => (
     <Row
       key={p.id}
       lead={<Tile icon={Ticket} tone={p.live ? 'enamel' : 'off'} />}
-      title={p.name}
-      sub={p.live ? t(`Until ${day(p.validTo)}, ${time(p.validTo)}`, `${day(p.validTo)}, ${time(p.validTo)} तक`) : p.status === 'cancelled' ? t('Cancelled', 'रद्द') : p.uses ? t('Used', 'इस्तेमाल हो गया') : t('Expired', 'समय निकल गया')}
+      title={<>{many && <Plate label={p.unit} size="s" className="mr-2 align-[0.1em]" />}{p.name}</>}
+      sub={p.live ? passUntil(p.validTo, words) : p.status === 'cancelled' ? t('Cancelled', 'रद्द') : p.uses ? t('Used', 'इस्तेमाल हो गया') : t('Expired', 'समय निकल गया')}
       end={p.live ? <span className="text-lg font-[760] [font-stretch:90%] t-num">{p.code.slice(0, 3)} {p.code.slice(3)}</span> : undefined}
       onClick={() => setPicked(p.id)}
       className={p.live ? '' : 'text-ink-3'}
@@ -179,7 +223,8 @@ function Passes({ list }: { list: Pass[] }) {
         {pass && (
           <div className="space-y-4 pb-2">
             <PassTicket pass={pass} dead={!pass.live} />
-            {pass.live && <Button tone="ghost" full className="text-stop-text" busy={cancel.busy} onClick={() => void cancel.run({ passId: pass.id })}>{t('Cancel this pass', 'पास रद्द करें')}</Button>}
+            {pass.live && <Button tone="ghost" full className="text-stop-text" onClick={() => setAsk(true)}>{t('Cancel this pass', 'पास रद्द करें')}</Button>}
+            <Confirm open={ask} onClose={() => setAsk(false)} title={t(`Cancel the pass for ${pass.name}?`, `${pass.name} का पास रद्द करें?`)} body={t('The code stops working at the gate at once. Tell them, if you have sent it already.', 'कोड गेट पर तुरंत काम करना बंद कर देगा। भेज चुके हैं तो उन्हें बता दें।')} yes={t('Cancel it', 'रद्द करें')} busy={cancel.busy} onYes={() => void cancel.run({ passId: pass.id })} />
           </div>
         )}
       </Sheet>
@@ -189,6 +234,7 @@ function Passes({ list }: { list: Pass[] }) {
 
 function Parcels({ list }: { list: Out['gate']['parcels'] }) {
   const { t, ago } = useWords()
+  const many = useLived().length > 1
   const held = list.filter((p) => p.status === 'held')
   const done = list.filter((p) => p.status !== 'held')
   return (
@@ -197,7 +243,7 @@ function Parcels({ list }: { list: Out['gate']['parcels'] }) {
         <div key={p.id} className="card flex items-center gap-4 p-4">
           {p.photoId ? <Photo id={p.photoId} alt={p.courier} className="size-16" /> : <Tile icon={Package} tone="bay" size={56} />}
           <div className="min-w-0 flex-1">
-            <p className="font-[660]">{p.courier}{p.pieces > 1 && `, ${t(`${p.pieces} pieces`, `${p.pieces} पीस`)}`}</p>
+            <p className="font-[660]">{many && <Plate label={p.unit} size="s" className="mr-2 align-[0.1em]" />}{p.courier}{p.pieces > 1 && `, ${t(`${p.pieces} pieces`, `${p.pieces} पीस`)}`}</p>
             <p className="t-small text-ink-2">{t(`At the gate since ${ago(p.receivedAt)}`, `${ago(p.receivedAt)} से गेट पर`)}</p>
           </div>
           <div className="text-center">
@@ -216,11 +262,14 @@ function Parcels({ list }: { list: Out['gate']['parcels'] }) {
 }
 
 function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const me = useMe()
   const { t } = useWords()
-  const home = me.homes.find((h) => h.status === 'active')
+  const homes = useLived()
+  const [chosen, setChosen] = useState<string | null>(null)
+  const home = homes.find((h) => h.unitId === chosen) ?? homes[0]
   return (
-    <Sheet open={open} onClose={onClose} title={t('Standing rules', 'स्थायी नियम')} sub={t('What the guard does without ringing you. You still get a note each time.', 'गार्ड बिना घंटी बजाए क्या करे। हर बार सूचना मिलेगी।')}>
+    // Named like the line that opens it, and like the notice that told everybody about it.
+    <Sheet open={open} onClose={onClose} title={t('When a delivery or cab comes', 'जब डिलीवरी या कैब आए')} sub={t('What the guard does without ringing you. You still get a note each time.', 'गार्ड बिना घंटी बजाए क्या करे। हर बार सूचना मिलेगी।')}>
+      {homes.length > 1 && <FlatChoice className="mb-5" label={t('Which flat', 'कौन सा फ्लैट')} value={home?.unitId} onChange={setChosen} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
       {home && <RulesForm unitId={home.unitId} onDone={onClose} />}
     </Sheet>
   )

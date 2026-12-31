@@ -5,6 +5,7 @@ import { shiftSpan } from '@shared/duty'
 import { MINUTE } from '@shared/time'
 import { useMe, useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -87,7 +88,7 @@ function Hero({ day: d, now, wide }: { day: MyDay; now: number; wide?: boolean }
     if (missed && today.state !== 'absent') return { key: 'missed', label: t('Your shift ended at', 'शिफ्ट खत्म हुई'), big: time(stop), sub: t('Today is not written down yet', 'आज का दिन अभी दर्ज नहीं है') }
     if (phase === 'after' && !missed) return { key: 'done', label: t('Done for today', 'आज की ड्यूटी पूरी'), big: today.minutes ? length(today.minutes * MINUTE) : t('Well done', 'शाबाश'), sub: today.inAt && today.outAt ? t(`${time(today.inAt)} to ${time(today.outAt)}`, `${time(today.inAt)} से ${time(today.outAt)}`) : undefined }
     if (today.state === 'leave') return { key: 'leave', label: t('Until', 'इस दिन तक'), big: !leave || leave.toDay === today.day ? t('Tonight', 'आज रात') : date(leave.toDay), sub: leave && reasonIn(leave.reason, lang) }
-    if (today.state === 'week_off') return next ? { key: 'off', label: t('You are back', 'अगली ड्यूटी'), big: day(next.day), sub: `${startsAt(next.shift === 'OFF' ? me.active.shift : next.shift)}${next.post && `, ${next.post}`}` } : { key: 'off', big: t('Rest well', 'आराम करें') }
+    if (today.state === 'week_off') return next ? { key: 'off', label: t('You are back', 'अगली ड्यूटी'), big: day(next.day), sub: `${startsAt(next.shift === 'OFF' ? me.active.shift : next.shift)}${next.post && `, ${t(next.post, placeHi(next.post))}`}` } : { key: 'off', big: t('Rest well', 'आराम करें') }
     if (today.state === 'absent') return { key: 'absent', label: today.markedBy ? t(`Marked by ${today.markedBy}`, `${today.markedBy} ने लिखा`) : undefined, big: t('Absent today', 'आज गैरहाज़िर'), sub: missed ? undefined : t('If you are here, start your duty', 'आप यहां हैं तो ड्यूटी शुरू करें') }
     const soon = start - now
     return { key: 'wait', label: soon <= 0 ? t('Your shift began at', 'शिफ्ट शुरू हुई') : soon < 4 * 60 * MINUTE ? t(`Your shift begins in ${length(soon)}`, `${length(soon)} में शिफ्ट`) : t('Your shift begins at', 'शिफ्ट शुरू होगी'), big: time(start) }
@@ -101,7 +102,7 @@ function Hero({ day: d, now, wide }: { day: MyDay; now: number; wide?: boolean }
       to={stop}
       now={now}
       seed={society.name}
-      place={working ? today.post : ''}
+      place={working ? t(today.post, placeHi(today.post)) : ''}
       ends={working ? [time(from), time(to)] : ['', '']}
       className={wide ? 'h-[21rem] rounded-card' : 'h-[calc(19.5rem+var(--safe-top))]'}
       top={
@@ -136,7 +137,7 @@ function NextShift({ day: d }: { day: MyDay }) {
   if (!next) return <>{t('Nothing more this week.', 'इस हफ़्ते और कुछ नहीं।')}</>
   return (
     <>
-      <span className="font-[680] text-ink">{t(`Next: ${day(next.day).toLowerCase() === 'tomorrow' ? 'tomorrow' : day(next.day)}.`, `अगली: ${day(next.day)}।`)}</span> {shiftLong(next.shift)}, {hours(next.shift)}{next.post && `, ${next.post}`}.
+      <span className="font-[680] text-ink">{t(`Next: ${day(next.day).toLowerCase() === 'tomorrow' ? 'tomorrow' : day(next.day)}.`, `अगली: ${day(next.day)}।`)}</span> {shiftLong(next.shift)}, {hours(next.shift)}{next.post && `, ${t(next.post, placeHi(next.post))}`}{t('.', '।')}
     </>
   )
 }

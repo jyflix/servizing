@@ -73,17 +73,19 @@ function KeepForm({ flat, first, onDone }: { flat?: { id: string; label: string 
   const api = useApi()
   const { t } = useWords()
   const [courier, setCourier] = useState(first)
+  const [sender, setSender] = useState('')
   const [picked, setPicked] = useState(flat ?? null)
   const [pieces, setPieces] = useState(1)
   const [photos, setPhotos] = useState<string[]>([])
   const keep = useAct(api.gate.keepParcel.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Kept. The flat has been told.', 'रख लिया। फ्लैट को बता दिया।'), onDone })
   return (
     <div className="space-y-5 pb-2">
-      <Chips label={t('Company', 'कंपनी')} value={courier} onChange={setCourier} options={[...new Set([...(first && !DELIVERY_COMPANIES.includes(first as never) ? [first] : []), ...DELIVERY_COMPANIES])].map((c) => ({ value: c, label: c }))} />
+      <Chips label={t('Company', 'कंपनी')} value={courier} onChange={setCourier} options={[...new Set([...(first && !DELIVERY_COMPANIES.includes(first as never) ? [first] : []), ...DELIVERY_COMPANIES])].map((c) => ({ value: c, label: c === 'Other' ? t('Other', 'अन्य') : c }))} />
+      {courier === 'Other' && <Field label={t('Who sent it?', 'किसने भेजा?')} optional><Input value={sender} onChange={(e) => setSender(e.target.value)} maxLength={40} autoComplete="off" autoCapitalize="words" /></Field>}
       <div className="flex items-center justify-between"><span className="t-label">{t('How many pieces', 'कितने पीस')}</span><Stepper value={pieces} onChange={setPieces} max={50} label={t('Pieces', 'पीस')} /></div>
       <PhotoPicker ids={photos} onChange={setPhotos} kind="parcel" max={1} prompt={t('Photo of the parcel', 'पार्सल की फ़ोटो')} />
       {!flat && <Field label={t('Which flat', 'कौन सा फ्लैट')}><FlatPicker picked={picked ? [picked.id] : []} onPick={(f) => setPicked(f)} /></Field>}
-      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2"><Button size="xl" full busy={keep.busy} disabled={!picked || !courier} onClick={() => picked && void keep.run({ unitId: picked.id, courier, pieces, photoId: photos[0] })}>{picked ? t(`Keep for ${picked.label}`, `${picked.label} के लिए रखें`) : t('Choose the flat', 'फ्लैट चुनें')}</Button></div>
+      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2"><Button size="xl" full busy={keep.busy} disabled={!picked || !courier} onClick={() => picked && void keep.run({ unitId: picked.id, courier: courier === 'Other' ? sender.trim() || 'Courier' : courier, pieces, photoId: photos[0] })}>{picked ? t(`Keep for ${picked.label}`, `${picked.label} के लिए रखें`) : t('Choose the flat', 'फ्लैट चुनें')}</Button></div>
     </div>
   )
 }

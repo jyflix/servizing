@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { fmtDate, istDay } from '@shared/time'
 import { LOG_KINDS, type LogKind } from '@shared/security'
 import { useSociety } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi, useApiClient, usePages } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
@@ -92,7 +93,7 @@ function Line({ entry: e }: { entry: LogEntry }) {
             </p>
           )}
           {e.canAck && <Button size="s" tone="slab" className="my-2" busy={sign.busy} onClick={() => void sign.run({ entryId: e.id })}>{t('I have read it. Sign', 'पढ़ लिया। साइन करें')}</Button>}
-          <p className="mt-1 t-small font-[600] text-enamel-text">{first(e.by)}{e.post !== gates[0] && <span className="ml-1.5 font-[500] text-ink-3">{e.post}</span>}</p>
+          <p className="mt-1 t-small font-[600] text-enamel-text">{first(e.by)}{e.post !== gates[0] && <span className="ml-1.5 font-[500] text-ink-3">{t(e.post, placeHi(e.post))}</span>}</p>
         </div>
       </div>
     </motion.li>

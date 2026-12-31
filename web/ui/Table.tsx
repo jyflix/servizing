@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp } from '@phosphor-icons/react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useAsLeft } from '@/app/asLeft'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
 
 export interface Column<T> {
   key: string
@@ -33,22 +35,62 @@ function inOrder<T>(rows: T[], columns: Column<T>[], order: Order | undefined): 
   })
 }
 
+/** Up and down arrows go from row to row, as they do in a spreadsheet. */
+function walk(e: KeyboardEvent<HTMLElement>): void {
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('tr[tabindex]')]
+  const at = rows.indexOf(e.target as HTMLElement)
+  const to = at < 0 ? undefined : { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key]
+  if (to === undefined || !rows[to]) return
+  e.preventDefault()
+  rows[to]!.focus()
+}
+
+/**
+ * Whether the table is as wide as its box. Then its head can stay in sight while the rows run under it; a table that has to be
+ * scrolled sideways takes its head along.
+ */
+function useFits() {
+  const [fits, setFits] = useState(true)
+  const ref = useCallback((table: HTMLTableElement | null) => {
+    const box = table?.parentElement
+    if (!table || !box) return
+    const measure = () => setFits(table.offsetWidth <= box.clientWidth + 1)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(table)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, fits] as const
+}
+
+/** On a desk the second press shows the rest. More rows than this at once would make the page slow to answer. */
+const REST = 400
+
 /**
  * A table on a desk, cards on a phone. Rows open on click and with the keyboard. It sorts what it was given; a list that comes in
- * parts has to be sorted by whoever fetches it, who then says in which `order` it is and hears `onOrder`.
+ * parts has to be sorted by whoever fetches it, who then says in which `order` it is and hears `onOrder`. How it was sorted and how
+ * far it was opened up are still so when somebody comes back from one of its rows.
  */
 export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, limit = 60, selected, order, onOrder }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; onRow?: (row: T) => void; initialSort?: Order; order?: Order; onOrder?: (next: Order) => void; empty?: ReactNode; limit?: number; selected?: string | null }) {
   const wide = useWide()
-  const [own, setOwn] = useState(initialSort)
+  const { t } = useWords()
+  const [table, fits] = useFits()
+  const name = `table ${columns.map((c) => c.key).join(' ')}`
+  const [own, setOwn] = useAsLeft(`${name} order`, initialSort)
   const sort = onOrder ? order : own
   const setSort = onOrder ?? setOwn
-  const [shown, setShown] = useState(limit)
+  const [opened, setOpened] = useAsLeft(`${name} rows`, limit)
+  // A list that comes in parts grows, and what has just been fetched is there to be seen.
+  const shown = Math.max(opened, limit)
   const sorted = useMemo(() => (onOrder ? rows : inOrder(rows, columns, own)), [rows, columns, own, onOrder])
   if (!rows.length) return <>{empty}</>
   const page = sorted.slice(0, shown)
-  const more = sorted.length > shown && (
-    <button type="button" className="w-full py-4 text-center font-[640] text-enamel-text hover:bg-slab/50" onClick={() => setShown(shown + limit)}>
-      Show {Math.min(limit, sorted.length - shown)} more of {sorted.length}
+  const left = sorted.length - shown
+  const step = wide && left <= REST ? left : Math.min(limit, left)
+  const more = left > 0 && (
+    <button type="button" className="w-full py-4 text-center font-[640] text-enamel-text hover:bg-slab/50" onClick={() => setOpened(shown + step)}>
+      {step === left ? t(`Show all ${sorted.length}`, `सभी ${sorted.length} दिखाएं`) : t(`Show ${step} more of ${sorted.length}`, `${sorted.length} में से ${step} और दिखाएं`)}
     </button>
   )
 
@@ -87,14 +129,15 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
     )
   }
   return (
-    <div className="card overflow-x-auto">
-      <table className="w-full border-collapse text-[0.9375rem]">
+    // The line round the card is drawn once more on top, because a head that stays in sight has to cover what runs under it.
+    <div className={cx('card', fits ? 'relative overflow-clip after:pointer-events-none after:absolute after:inset-0 after:z-[11] after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--line)]' : 'overflow-x-auto')}>
+      <table ref={table} className="w-full border-collapse text-[0.9375rem]">
         <thead>
           <tr>
             {columns.map((c) => {
               const on = sort?.key === c.key
               return (
-                <th key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('whitespace-nowrap px-4 py-3 t-small font-[600] text-ink-3 first:pl-5 last:pr-5', c.align === 'right' ? 'text-right' : 'text-left')}>
+                <th key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('whitespace-nowrap px-4 py-3 t-small font-[600] text-ink-3 first:pl-5 last:pr-5', fits && 'sticky top-[calc(4rem+var(--strip,0px))] z-10 bg-card shadow-[inset_0_-1px_0_var(--line)] print:static', c.align === 'right' ? 'text-right' : 'text-left')}>
                   {c.sort ? (
                     <button type="button" onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.align === 'right' ? -1 : 1 })} className={cx('inline-flex items-center gap-1 rounded-md hover:text-ink', on && 'text-ink')}>
                       {c.head}
@@ -108,7 +151,7 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody onKeyDown={onRow && walk}>
           {page.map((r) => {
             const key = rowKey(r)
             return (

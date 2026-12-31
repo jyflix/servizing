@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HOUR } from '@shared/time'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -98,8 +99,8 @@ function Before({ mine }: { mine: Mine }) {
   const stops: Stop[] = (points.data ?? []).map((p) => ({
     id: p.id,
     state: 'ahead',
-    title: <span className="text-ink">{p.name}</span>,
-    sub: p.last && !p.last.ok && p.last.note ? <span className="text-stop-text">{t(`Last time: ${p.last.note}`, `पिछली बार: ${sayAgain(p.last.note, t)}`)}</span> : p.place || undefined,
+    title: <span className="text-ink">{t(p.name, placeHi(p.name))}</span>,
+    sub: p.last && !p.last.ok && p.last.note ? <span className="text-stop-text">{t(`Last time: ${p.last.note}`, `पिछली बार: ${sayAgain(p.last.note, t)}`)}</span> : t(p.place, placeHi(p.place)) || undefined,
     end: last && missedLast(p.last?.at) ? <span className="text-bay-text">{p.last ? ago(p.last.at, now) : t('Not seen yet', 'अभी नहीं देखा')}</span> : undefined,
   }))
   if (!mine.checkpoints)
@@ -148,7 +149,7 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
       haptic('yes')
       if (out) queryClient.setQueryData(api.security.myPatrol.queryKey(), (old: Mine | undefined) => old && { ...old, round: out })
       else void queryClient.invalidateQueries({ queryKey: [['security']] })
-      if (out && late) toast(t(`${out.point} is ticked`, `${out.point} पर टिक लग गया`), { tone: 'good' })
+      if (out && late) toast(t(`${out.point} is ticked`, `${placeHi(out.point)} पर टिक लग गया`), { tone: 'good' })
     },
     refused: (why) => toast(sayNo(why, t), { tone: 'bad' }),
   })
@@ -191,9 +192,9 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
   }, [seen.length, complete, calm])
 
   const stops: Stop[] = [
-    ...seen.map((p): Stop => ({ id: p.id, state: p.ok ? 'done' : 'problem', title: p.name, sub: p.ok ? undefined : <span className="font-[600] text-stop-text">{sayAgain(p.note ?? '', t)}</span>, end: time(p.at!) })),
-    ...held.map((s): Stop => ({ id: s.point?.id ?? s.id, state: 'waiting', title: s.point?.name ?? t('Sticker saved', 'स्टिकर सेव है'), sub: t('On this phone until there is signal', 'नेटवर्क आने तक इस फ़ोन में'), end: time(s.at) })),
-    ...left.map((p): Stop => ({ id: p.id, state: over ? 'missed' : p === next ? 'next' : 'ahead', title: p.name, sub: over ? t('Not checked', 'नहीं देखा') : p.place || undefined })),
+    ...seen.map((p): Stop => ({ id: p.id, state: p.ok ? 'done' : 'problem', title: t(p.name, placeHi(p.name)), sub: p.ok ? undefined : <span className="font-[600] text-stop-text">{sayAgain(p.note ?? '', t)}</span>, end: time(p.at!) })),
+    ...held.map((s): Stop => ({ id: s.point?.id ?? s.id, state: 'waiting', title: s.point ? t(s.point.name, placeHi(s.point.name)) : t('Sticker saved', 'स्टिकर सेव है'), sub: t('On this phone until there is signal', 'नेटवर्क आने तक इस फ़ोन में'), end: time(s.at) })),
+    ...left.map((p): Stop => ({ id: p.id, state: over ? 'missed' : p === next ? 'next' : 'ahead', title: t(p.name, placeHi(p.name)), sub: over ? t('Not checked', 'नहीं देखा') : t(p.place, placeHi(p.place)) || undefined })),
   ]
   const spent = (end?.endedAt ?? seen[seen.length - 1]?.at ?? round.startedAt).getTime() - round.startedAt.getTime()
 
@@ -253,12 +254,12 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
       <ScanSheet
         open={scan}
         onClose={() => setScan(false)}
-        next={next?.name ?? null}
+        next={next ? t(next.name, placeHi(next.name)) : null}
         about={async (code) => {
           const id = await whose(code)
           const point = round.points.find((p) => p.id === id)
           const seen = Boolean(point?.at) || waiting.some((s) => s.code === code)
-          return point || seen ? { name: point?.name ?? '', seen } : null
+          return point || seen ? { name: point ? t(point.name, placeHi(point.name)) : '', seen } : null
         }}
         read={async (r) => {
           const out = await read(r)
@@ -269,7 +270,7 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
           return out
         }}
       />
-      <FinishSheet open={leave} onClose={() => setLeave(false)} left={left.map((p) => p.name)} done={seen.length} waiting={waiting.length} busy={ending} onRetry={() => void retry()} onFinish={(reason) => void onFinish(round, reason).then((ok) => ok && setLeave(false))} />
+      <FinishSheet open={leave} onClose={() => setLeave(false)} left={left.map((p) => t(p.name, placeHi(p.name)))} done={seen.length} waiting={waiting.length} busy={ending} onRetry={() => void retry()} onFinish={(reason) => void onFinish(round, reason).then((ok) => ok && setLeave(false))} />
     </>
   )
 }

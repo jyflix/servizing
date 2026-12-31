@@ -1,5 +1,6 @@
 import { Bank, Barbell, Barricade, Basketball, Bed, Books, Buildings, Car, Confetti, CookingPot, Drop, Elevator, FilmSlate, FlowerLotus, Garage, Park, PingPong, Racquet, Steps, SwimmingPool, TennisBall, Tree, type Icon } from '@phosphor-icons/react'
 import { CATEGORIES, type Category } from '@shared/catalog'
+import { placeHi } from '@/features/gate/placeWords'
 
 export interface Place {
   /** As it is written on the complaint, in the words the whole office uses. */
@@ -26,12 +27,7 @@ const around: Place[] = [
   { name: 'Clubhouse', en: 'Clubhouse', hi: 'क्लब हाउस', icon: Bank, first: ['electrical', 'cleaning', 'plumbing'] },
 ]
 
-const HI: [RegExp, string][] = [
-  [/children's play area/gi, 'बच्चों का खेल क्षेत्र'], [/basement parking/gi, 'बेसमेंट पार्किंग'], [/visitor parking/gi, 'विज़िटर पार्किंग'], [/swimming pool/gi, 'स्विमिंग पूल'], [/main garden/gi, 'बगीचा'], [/main gate/gi, 'मेन गेट'], [/service gate/gi, 'सर्विस गेट'], [/pump room/gi, 'पंप रूम'], [/clubhouse/gi, 'क्लब हाउस'], [/badminton court/gi, 'बैडमिंटन कोर्ट'], [/tennis court/gi, 'टेनिस कोर्ट'], [/squash court/gi, 'स्क्वॉश कोर्ट'], [/basketball court/gi, 'बास्केटबॉल कोर्ट'], [/table tennis/gi, 'टेबल टेनिस'], [/party hall/gi, 'पार्टी हॉल'], [/guest room/gi, 'गेस्ट रूम'], [/yoga deck/gi, 'योग डेक'], [/library/gi, 'लाइब्रेरी'], [/\bgym\b/gi, 'जिम'], [/\blawn\b/gi, 'लॉन'], [/\bhall\b/gi, 'हॉल'],
-  [/\btower\b/gi, 'टावर'], [/\blift\b/gi, 'लिफ्ट'], [/\blobby\b/gi, 'लॉबी'], [/\bstairs\b/gi, 'सीढ़ी'], [/\bterrace\b/gi, 'छत'], [/\bfloor\b/gi, 'मंज़िल'], [/\bbasement\b/gi, 'बेसमेंट'], [/\bparking\b/gi, 'पार्किंग'], [/\bgarden\b/gi, 'बगीचा'], [/\bgate\b/gi, 'गेट'],
-]
-/** `Tower A stairs, floor 2` for people who read Hindi. Words it does not know stay as they were written. */
-export const placeHi = (name: string): string => HI.reduce((s, [en, hi]) => s.replace(en, hi), name)
+export { placeHi }
 
 const sights: Record<string, Icon> = { pool: SwimmingPool, gym: Barbell, badminton: Racquet, tennis: TennisBall, squash: Racquet, table_tennis: PingPong, basketball: Basketball, clubhouse: Bank, hall: Confetti, guest_room: Bed, theatre: FilmSlate, yoga: FlowerLotus, bbq: CookingPot, library: Books }
 

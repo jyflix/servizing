@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { INCIDENT_KINDS, type IncidentKind } from '@shared/security'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -94,7 +95,7 @@ function Report({ kind, onDone }: { kind: IncidentKind; onDone: () => void }) {
         </Link>
       )}
       <Field label={t('Where', 'कहां')} optional>
-        <Chips className="mb-2.5" label={t('Where', 'कहां')} value={place} onChange={(p) => setPlace(place === p ? '' : p)} options={places.map((p) => ({ value: p, label: p }))} />
+        <Chips className="mb-2.5" label={t('Where', 'कहां')} value={place} onChange={(p) => setPlace(place === p ? '' : p)} options={places.map((p) => ({ value: p, label: t(p, placeHi(p)) }))} />
         <Input value={places.includes(place) ? '' : place} onChange={(e) => setPlace(e.target.value)} maxLength={80} autoComplete="off" placeholder={t('Or write the place or the flat', 'या जगह या फ्लैट लिखें')} className="h-14" />
       </Field>
       <PhotoPicker ids={photos} onChange={setPhotos} kind="incident" max={1} label={t('Photo', 'फ़ोटो')} prompt={t('Take a photo', 'फ़ोटो लें')} />

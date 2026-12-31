@@ -27,10 +27,10 @@ export function Attendance() {
   const at = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : today
   if (!me.can('attendance.manage')) return <KeptBySociety title={t('Attendance', 'हाज़िरी')} />
   return (
-    <Page title={t('Attendance', 'हाज़िरी')} wide className={byMonth ? undefined : '!max-w-6xl !mx-0'} actions={<TopActions />}>
+    <Page title={t('Attendance', 'हाज़िरी')} wide actions={<TopActions />}>
       <div className="flex flex-wrap items-center gap-2.5">
         <Segmented className="min-w-[11.5rem] max-w-sm flex-1" label={t('Show', 'दिखाएं')} value={byMonth ? 'month' : 'day'} onChange={(v) => setView(v === 'month' ? v : null)} options={[{ value: 'day', label: t('One day', 'एक दिन') }, { value: 'month', label: t('Whole month', 'पूरा महीना') }]} />
-        {!byMonth && <DayPick value={at === today ? null : at} onChange={setDay} />}
+        {!byMonth && <DayPick today value={at === today ? null : at} onChange={setDay} />}
       </div>
       {byMonth ? (
         <AttendanceMonth month={month && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7)} onMonth={(m) => setMonth(m === today.slice(0, 7) ? null : m)} onDay={(d) => setParams({ day: d }, { replace: true })} />

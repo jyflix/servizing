@@ -57,6 +57,8 @@ export interface CheckResult {
   ok: boolean
   value?: number
   note?: string
+  /** What it looked like. */
+  photoId?: string
 }
 
 /** Gate requests and SOS always come through; people can only quieten the rest. */

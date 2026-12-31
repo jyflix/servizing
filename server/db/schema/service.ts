@@ -172,7 +172,7 @@ export const stockMoves = pgTable(
     societyId: text().notNull().references(() => societies.id, { onDelete: 'cascade' }),
     itemId: text().notNull().references(() => stockItems.id, { onDelete: 'cascade' }),
     delta: integer().notNull(),
-    reason: text({ enum: ['used', 'bought', 'returned', 'corrected'] }).notNull(),
+    reason: text({ enum: ['used', 'given', 'bought', 'returned', 'corrected'] }).notNull(),
     ticketId: text().references(() => tickets.id, { onDelete: 'set null' }),
     workOrderId: text(),
     byUserId: text().references(() => users.id, { onDelete: 'set null' }),
@@ -218,6 +218,12 @@ export const workOrders = pgTable(
     doneAt: at(),
     note: text().notNull().default(''),
     photoId: text(),
+    /** Somebody stood before a locked door. The check stays open and waits for the supervisor. Empty again once it is started or put back. */
+    handedBackBy: text().references(() => users.id, { onDelete: 'set null' }),
+    handedBackAt: at(),
+    handedBackReason: text().notNull().default(''),
+    /** The complaint its answers have raised. */
+    ticketId: text().references(() => tickets.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (t) => [index('work_orders_due').on(t.societyId, t.dueOn), index('work_orders_assignee').on(t.assigneeId, t.status), uniqueIndex('work_orders_once').on(t.planId, t.dueOn)],
@@ -245,7 +251,7 @@ export const readings = pgTable(
   {
     id: id(),
     societyId: text().notNull().references(() => societies.id, { onDelete: 'cascade' }),
-    kind: text({ enum: ['grid_kwh', 'dg_hours', 'diesel_l', 'water_kl', 'tankers', 'stp_kl', 'solar_kwh'] }).notNull(),
+    kind: text({ enum: ['grid_kwh', 'dg_hours', 'diesel_l', 'water_kl', 'tankers', 'tank_pct', 'chlorine_ppm', 'stp_kl', 'solar_kwh'] }).notNull(),
     day: day().notNull(),
     value: doublePrecision().notNull(),
     byUserId: text().references(() => users.id, { onDelete: 'set null' }),

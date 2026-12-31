@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byDay, figure, perHour, sideIn, usualOf, worthAsking } from './readings'
+import { byDay, figure, isWild, perHour, sideIn, usualOf, worthAsking } from './readings'
 import type { Reading } from './words'
 
 const points = (...values: number[]) => values.map((value, i) => ({ day: `2026-12-${String(i + 1).padStart(2, '0')}`, value, note: '', by: null }))
@@ -26,6 +26,19 @@ describe('what is usual', () => {
   })
   it('starts at nothing for what does not happen every day', () => {
     expect(usualOf(of('dg_hours', 0, 1, 0, 2, 0, 0, 1, 2, 0, 1))).toEqual({ from: 0, to: 3 })
+  })
+  it('is no matter of habit for what comes out of the tap', () => {
+    const weak = of('chlorine_ppm', ...Array.from({ length: 20 }, () => 0.1))
+    expect(usualOf(weak)).toEqual({ from: 0.2, to: 1 })
+    expect([0.1, 0.2, 0.6, 1, 1.4].map((v) => sideIn(v, usualOf(weak)))).toEqual(['low', 'usual', 'usual', 'usual', 'high'])
+    expect([30, 40, 100].map((v) => sideIn(v, usualOf(of('tank_pct', 90))))).toEqual(['low', 'usual', 'usual'])
+  })
+  it('asks once more when a digit is too many or a point is missing', () => {
+    const chlorine = usualOf(of('chlorine_ppm'))
+    expect([0, 0.3, 1.5, 4].map((v) => isWild('chlorine_ppm', v, chlorine))).toEqual([true, false, false, true])
+    expect([5, 7, 30].map((v) => isWild('tankers', v, { from: 0, to: 3 }))).toEqual([false, false, true])
+    expect(isWild('grid_kwh', 26000, { from: 2400, to: 3000 })).toBe(true)
+    expect(isWild('grid_kwh', 26000, null)).toBe(false)
   })
   it('is not claimed from a handful of days', () => {
     expect(usualOf(of('water_kl', 80, 82, 85))).toBeNull()

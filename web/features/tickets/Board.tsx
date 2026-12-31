@@ -2,6 +2,7 @@ import { Kanban, ListMagnifyingGlass, MagnifyingGlass, Plus } from '@phosphor-ic
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
+import { isOpen } from '@shared/tickets'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -75,9 +76,11 @@ export function Board() {
   const setView = (v: 'board' | 'list') => setParams(v === 'list' ? { view: 'list' } : {}, { replace: true })
 
   const late = items?.filter((x) => isLate(x, now)).length ?? 0
-  const live = items?.filter((x) => laneOf(x.status)).length ?? 0
+  // Counted the way the overview and head office count: what is fixed and only waits for a yes is no longer open.
+  const left = items?.filter((x) => isOpen(x.status)).length ?? 0
+  const check = items?.filter((x) => laneOf(x.status) === 'check').length ?? 0
   const closed = items?.filter((x) => x.status === 'closed').length ?? 0
-  const sum = [t(`${live} going on`, `${live} चालू`), late ? t(`${late} late`, `${late} देर से`) : null, closed ? t(`${closed} closed today`, `आज ${closed} बंद`) : null].filter(Boolean).join(', ')
+  const sum = [t(`${left} open`, `${left} खुली`), late ? t(`${late} late`, `${late} देर से`) : null, wide && check ? t(`${check} to be confirmed`, `${check} की पुष्टि बाकी`) : null, closed ? t(`${closed} closed today`, `आज ${closed} बंद`) : null].filter(Boolean).join(', ')
   const title = me.active.role === 'supervisor' ? t('Board', 'बोर्ड') : t('Complaints', 'शिकायतें')
   const raise = me.can('ticket.raise')
 

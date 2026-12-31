@@ -195,7 +195,10 @@ export const TABLE: Table = {
   'stock.low': { may: 'technician supervisor admin' },
   'stock.archive': { may: 'supervisor admin', ask: async (h) => { await h.staff.supervisor.api.stock.move({ itemId: h.ids.item, reason: 'corrected', qty: 0, note: 'Lost' }); return { itemId: h.ids.item } } },
   'stock.save': { may: 'supervisor admin', ask: () => ({ name: 'Bulb' }) },
-  'stock.move': { may: 'supervisor admin', ask: (h) => ({ itemId: h.ids.item, reason: 'bought', qty: 5 }) },
+  'stock.move': {
+    'something comes in': { may: 'supervisor admin', ask: (h) => ({ itemId: h.ids.item, reason: 'bought', qty: 5 }) },
+    'something goes out': { may: 'supervisor admin', ask: (h) => ({ itemId: h.ids.item, reason: 'given', qty: 5 }) },
+  },
   'stock.history': { may: 'supervisor admin', ask: () => ({}) },
 
   'assets.list': { may: UPKEEP, ask: () => ({}) },
@@ -214,6 +217,8 @@ export const TABLE: Table = {
   'assets.myWork': { may: 'technician supervisor' },
   'assets.startWork': { may: 'technician supervisor', ask: (h) => ({ workId: h.ids.work }) },
   'assets.finishWork': { may: 'technician supervisor', ask: (h) => ({ workId: h.ids.work, results: [{ id: 'c1', ok: true }] }) },
+  'assets.handBack': { may: 'technician supervisor', ask: (h) => ({ workId: h.ids.work, reason: 'The room is locked' }) },
+  'assets.putBack': { may: 'supervisor admin', ask: async (h) => { await h.staff.technician.api.assets.handBack({ workId: h.ids.work, reason: 'The room is locked' }); return { workId: h.ids.work } } },
   'assets.skipWork': { may: 'supervisor admin', ask: (h) => ({ workId: h.ids.work, reason: 'The part is late' }) },
   'assets.vendors': { may: `${UPKEEP} accountant` },
   'assets.saveVendor': { may: 'supervisor admin', ask: () => ({ name: 'Kone', service: 'Lifts' }) },

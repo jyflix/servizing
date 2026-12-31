@@ -5,7 +5,8 @@ import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNod
 import { createPortal } from 'react-dom'
 import { fmtVehicle } from '@shared/format'
 import { GateScene, type GateState } from '@/art/GateScene'
-import { useSociety } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -21,6 +22,8 @@ import { Plate } from '@/ui/Plate'
 import { Countdown } from '@/ui/Time'
 
 export type Ringing = Out['gate']['ringing'][number]
+/** What an answer looks like at the gate. A parcel to be kept there opens nothing. */
+const sceneOf = (status: string): GateState => (status === 'denied' ? 'refused' : status === 'leave_at_gate' ? 'kept' : 'allowed')
 const RingContext = createContext<{ list: Ringing[]; open: (id: string) => void }>({ list: [], open: () => {} })
 /** Requests waiting for this flat, and a way to bring one back up after "Not now". */
 export const useRinging = () => use(RingContext)
@@ -38,6 +41,9 @@ export function RingProvider({ children }: { children: ReactNode }) {
   /** What just happened, shown for a moment before the screen goes back. */
   const [ended, setEnded] = useState<{ visit: Ringing; state: GateState; by: string | null } | null>(null)
   const seen = useAct(api.gate.seen.mutationOptions(), { quiet: true, feel: 'none' })
+  // This phone's own answer can come back as news before the server has said "done" to the tap.
+  const mine = useMe().user.name
+  const someoneElse = (name: string | null) => (name && name !== mine ? name.split(' ')[0]! : null)
   const told = useRef(new Set<string>())
   const shown = ended?.visit ?? list.find((v) => !hidden.includes(v.id) && (v.status === 'waiting' || told.current.has(`${v.id}:${v.rings}`))) ?? null
 
@@ -50,7 +56,7 @@ export function RingProvider({ children }: { children: ReactNode }) {
     const visit = list.find((v) => v.id === e.data?.visitId)
     if (!visit || ended?.visit.id === visit.id) return
     const status = String(e.data?.status)
-    if (status === 'approved' || status === 'denied' || status === 'leave_at_gate') setEnded({ visit, state: status === 'denied' ? 'refused' : 'allowed', by: (e.data?.decidedBy as string | null) ?? null })
+    if (status === 'approved' || status === 'denied' || status === 'leave_at_gate') setEnded({ visit, state: sceneOf(status), by: someoneElse(e.data?.decidedBy as string | null) })
   })
   useEffect(() => {
     if (!ended) return
@@ -100,7 +106,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   const ref = useRef<HTMLDialogElement>(null)
   const now = useNow(1000)
   const ringing = !ended && v.status === 'waiting' && Boolean(v.ringUntil) && v.ringUntil!.getTime() > now
-  const decide = useAct(api.gate.decide.mutationOptions(), { feel: 'yes', onDone: (r) => onAnswered(r.status === 'denied' ? 'refused' : 'allowed') })
+  const decide = useAct(api.gate.decide.mutationOptions(), { feel: 'yes', onDone: (r) => onAnswered(sceneOf(r.status)) })
   const child = v.kind === 'child_exit'
   const face = kindFace[v.kind]
 
@@ -122,7 +128,9 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   const said = ended
     ? ended.state === 'refused'
       ? ended.by ? t(`${ended.by} said no`, `${ended.by} ने मना किया`) : t('Not allowed in', 'अंदर नहीं आने दिया')
-      : ended.by ? t(`${ended.by} let them in`, `${ended.by} ने आने दिया`) : child ? t('Allowed out', 'जाने दिया') : t('The barrier is up', 'बैरियर खुल गया')
+      : ended.state === 'kept'
+        ? ended.by ? t(`${ended.by} asked the guard to keep it`, `${ended.by} ने गेट पर रखने को कहा`) : t('The guard keeps it for you', 'गार्ड इसे आपके लिए रख लेगा')
+      : ended.by ? (child ? t(`${ended.by} said yes`, `${ended.by} ने जाने दिया`) : t(`${ended.by} let them in`, `${ended.by} ने आने दिया`)) : child ? t('Allowed out', 'जाने दिया') : t('The barrier is up', 'बैरियर खुल गया')
     : null
 
   return (
@@ -158,7 +166,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
           <AnimatePresence mode="wait" initial={false}>
             {said ? (
               <motion.div key="said" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.lively} className="grid min-h-60 content-center justify-items-center gap-4 text-center" role="status">
-                <span className={cx('grid size-20 place-items-center rounded-full text-white', ended!.state === 'refused' ? 'bg-stop' : 'bg-go')}>{ended!.state === 'refused' ? <X size={44} weight="bold" /> : <Check size={44} weight="bold" />}</span>
+                <span className={cx('grid size-20 place-items-center rounded-full text-white', ended!.state === 'refused' ? 'bg-stop' : ended!.state === 'kept' ? 'bg-enamel' : 'bg-go')}>{ended!.state === 'refused' ? <X size={44} weight="bold" /> : ended!.state === 'kept' ? <Package size={44} weight="bold" /> : <Check size={44} weight="bold" />}</span>
                 <p className="t-title">{said}</p>
               </motion.div>
             ) : (
@@ -167,10 +175,10 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
                   <Plate label={v.unit} />
                   <span className="flex items-center gap-1.5 t-label text-ink-2">
                     <face.icon size={20} weight="duotone" aria-hidden />
-                    {t(face.en, face.hi)}, {v.gate}
+                    {t(face.en, face.hi)}, {t(v.gate, placeHi(v.gate))}
                   </span>
                 </div>
-                <h1 className="mt-3 t-display text-[2.125rem]">{child ? t(`${v.name} wants to go out alone`, `${v.name} अकेले बाहर जाना चाहता है`) : visitorName(v)}</h1>
+                <h1 className="mt-3 t-display text-[2.125rem]">{child ? t(`${v.name} wants to go out alone`, `${v.name} को अकेले बाहर जाना है`) : visitorName(v)}</h1>
                 <p className="mt-2 min-h-6 text-ink-2">
                   {[v.people > 1 && t(`${v.people} people`, `${v.people} लोग`), v.vehicleNo && fmtVehicle(v.vehicleNo), v.note].filter(Boolean).join(' · ') || (ringing ? t('Waiting at the barrier', 'बैरियर पर इंतज़ार') : t('The ring has stopped, but you can still answer.', 'घंटी रुक गई, पर आप अब भी जवाब दे सकते हैं।'))}
                 </p>

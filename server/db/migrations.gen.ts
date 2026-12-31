@@ -321,4 +321,12 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0008_last_left_at", statements: [
     "ALTER TABLE \"units\" ADD COLUMN \"last_left_at\" timestamp with time zone;"
   ] },
+  { id: "0009_fat_shinobi_shaw", statements: [
+    "ALTER TABLE \"work_orders\" ADD COLUMN \"handed_back_by\" text;",
+    "ALTER TABLE \"work_orders\" ADD COLUMN \"handed_back_at\" timestamp with time zone;",
+    "ALTER TABLE \"work_orders\" ADD COLUMN \"handed_back_reason\" text DEFAULT '' NOT NULL;",
+    "ALTER TABLE \"work_orders\" ADD COLUMN \"ticket_id\" text;",
+    "ALTER TABLE \"work_orders\" ADD CONSTRAINT \"work_orders_handed_back_by_users_id_fk\" FOREIGN KEY (\"handed_back_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE set null ON UPDATE no action;",
+    "ALTER TABLE \"work_orders\" ADD CONSTRAINT \"work_orders_ticket_id_tickets_id_fk\" FOREIGN KEY (\"ticket_id\") REFERENCES \"public\".\"tickets\"(\"id\") ON DELETE set null ON UPDATE no action;"
+  ] },
 ]

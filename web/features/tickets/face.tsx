@@ -8,6 +8,7 @@ import { useMorphRow } from '@/lib/nav'
 import { Lamp, type Tone } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Row, Tile } from '@/ui/Surface'
+import { placeHi } from './places'
 import { TimeLeft } from './TimeLeft'
 import { titleOf } from './words'
 
@@ -80,7 +81,7 @@ export function TicketRow({ ticket: x, to, where, sub, end }: { ticket: TicketLi
       sub={
         <span className="flex min-w-0 items-center gap-1.5">
           <Lamp tone={s.tone} live={s.live} />
-          <span className="truncate">{sub ?? t(s.en, s.hi)}{where && !x.unit && x.place ? `, ${x.place}` : ''}</span>
+          <span className="truncate">{sub ?? t(s.en, s.hi)}{where && !x.unit && x.place ? `, ${t(x.place, placeHi(x.place))}` : ''}</span>
         </span>
       }
       end={end ?? (isOpen(x.status) ? <TimeLeft ticket={x} /> : <span className="t-small text-ink-3 t-num">#{x.number}</span>)}

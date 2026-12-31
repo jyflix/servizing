@@ -1,5 +1,5 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
-import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
 import * as f from '@shared/forms'
@@ -19,11 +19,14 @@ import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { raiseSystemTicket } from './tickets'
+import { mayRead as mayReadTicket } from './tickets.view'
 
-const { assets, vendors, upkeepPlans, workOrders, compliances, readings, users, memberships, tickets, files, auditLog, appState, societies } = schema
+const { assets, vendors, upkeepPlans, workOrders, compliances, readings, users, memberships, tickets, ticketPhotos, files, appState, societies } = schema
 
 /** Work is put in front of the crew this many days before it is due. */
 const AHEAD_DAYS = 7
+/** Plans, and the work of one stretch of days, in one answer. More than the largest society has, so that nothing planned is out of sight. */
+const MOST = 1000
 /** A licence or contract with this many days left is "ending soon". */
 const SOON_DAYS = 60
 /** Days before an end date at which the office is told. -1 is the first morning after it has lapsed. */
@@ -34,7 +37,8 @@ const CLOSED_WORK = ['done', 'skipped'] as const
 const COMPLAINTS: Partial<Record<AssetKind, [category: string, sub: string]>> = {
   lift: ['lift', 'stopped'], pump: ['water', 'pressure'], wtp: ['water', 'pressure'], stp: ['water', 'sewage'], dg: ['common_power', 'backup'],
 }
-/** Not `/assets`: the web server keeps that address for the built app's own files, so an alert opened there would find nothing. */
+/** Who looks after the machines, renews the papers and decides what happens when something cannot be done. */
+const OFFICE: Role[] = ['supervisor', 'admin']
 /** Everyone with a screen that lists equipment or counts it. */
 const AUDIENCE = [...new Set([...PERMISSIONS['asset.view'], ...PERMISSIONS['society.dashboard']])]
 
@@ -64,11 +68,12 @@ async function findVendor(ctx: InSociety, id: string) {
   if (!v) throw notFound('vendor')
   return v
 }
-async function checkFile(ctx: InSociety, id: string, what: 'photo' | 'scan') {
+async function checkFiles(ctx: InSociety, what: 'photo' | 'scan', ids: string[]) {
+  if (!ids.length) return
   // Everyone who may see the equipment can open a scan once it hangs on a licence, so it has to be this person's own upload and not somebody else's paper.
   const fits = what === 'photo' ? eq(files.kind, 'upkeep') : and(eq(files.kind, 'document'), eq(files.ownerId, ctx.me.userId))
-  const [file] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, id), eq(files.societyId, ctx.society.id), fits))
-  if (!file) throw refuse(`We could not find that ${what}. Please add it again.`)
+  const found = await ctx.db.select({ id: files.id }).from(files).where(and(inArray(files.id, ids), eq(files.societyId, ctx.society.id), fits))
+  if (found.length < new Set(ids).size) throw refuse(`We could not find that ${what}. Please add it again.`)
 }
 async function checkCrew(ctx: InSociety, userId: string) {
   const [m] = await ctx.db
@@ -87,12 +92,17 @@ async function freeCode(db: Db, societyId: string, kind: AssetKind): Promise<str
 }
 
 // ── Work orders ────────────────────────────────────────────────────────
+/** Whoever could not do it, beside the one it is with. */
+const returner = alias(users, 'returner')
 /** A work order with names in place of ids. The assignee is whoever did it or started it, or else whoever the plan names. */
 const workColumns = {
   id: workOrders.id, planId: workOrders.planId, title: workOrders.title, dueOn: workOrders.dueOn, status: workOrders.status, startedAt: workOrders.startedAt, doneAt: workOrders.doneAt, note: workOrders.note, photoId: workOrders.photoId,
   checklist: workOrders.checklist, results: workOrders.results, everyDays: upkeepPlans.everyDays, skill: upkeepPlans.skill,
-  assetId: workOrders.assetId, asset: assets.name, kind: assets.kind, place: assets.place, assetStatus: assets.status, assigneeId: workOrders.assigneeId, assignee: users.name,
+  assetId: workOrders.assetId, asset: assets.name, assetCode: assets.code, kind: assets.kind, place: assets.place, assetStatus: assets.status, assigneeId: workOrders.assigneeId, assignee: users.name,
+  handedBackBy: workOrders.handedBackBy, returner: returner.name, handedBackAt: workOrders.handedBackAt, handedBackReason: workOrders.handedBackReason, ticketId: workOrders.ticketId,
 }
+/** Wanted again, from whoever it is with. */
+const NOT_BACK = { handedBackBy: null, handedBackAt: null, handedBackReason: '' }
 const selectWork = (db: Db) =>
   db
     .select(workColumns)
@@ -100,30 +110,48 @@ const selectWork = (db: Db) =>
     .leftJoin(upkeepPlans, eq(upkeepPlans.id, workOrders.planId))
     .leftJoin(assets, eq(assets.id, workOrders.assetId))
     .leftJoin(users, eq(users.id, workOrders.assigneeId))
+    .leftJoin(returner, eq(returner.id, workOrders.handedBackBy))
 type WorkRow = Awaited<ReturnType<typeof selectWork>>[number]
 
 /** Each item on the checklist beside its answer, if it has one yet. */
 const checksOf = (w: Pick<WorkRow, 'checklist' | 'results'>) =>
   w.checklist.map((item) => {
     const r = w.results.find((x) => x.id === item.id)
-    return { ...item, ok: r?.ok ?? null, value: r?.value ?? null, note: r?.note ?? '' }
+    return { ...item, ok: r?.ok ?? null, value: r?.value ?? null, note: r?.note ?? '', photoId: r?.photoId ?? null }
   })
 const failedIn = (w: Pick<WorkRow, 'checklist' | 'results'>) => checksOf(w).filter((c) => c.ok === false)
 
 const skillOf = (w: WorkRow) => (w.skill ?? 'multi_skill') as Skill
-/** A supervisor may do any of it. The crew may do what is given to them by name and what needs their trade. */
-const mayDo = (ctx: InSociety, w: WorkRow) => ctx.me.can('upkeep.work') && (ctx.me.role !== 'technician' || w.assigneeId === ctx.me.userId || ctx.member.skills.includes(skillOf(w)))
+/** A supervisor may do any of it. The crew may do what is given to them by name, what needs their trade, and what they could not do before. */
+const mayDo = (ctx: InSociety, w: WorkRow) => ctx.me.can('upkeep.work') && (ctx.me.role !== 'technician' || w.assigneeId === ctx.me.userId || w.handedBackBy === ctx.me.userId || ctx.member.skills.includes(skillOf(w)))
 /** The same rule as a filter. People who only look on see all of it. */
-const forMe = (ctx: InSociety) => (ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), inArray(upkeepPlans.skill, ctx.member.skills)) : undefined)
+const forMe = (ctx: InSociety) => (ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), eq(workOrders.handedBackBy, ctx.me.userId), inArray(upkeepPlans.skill, ctx.member.skills)) : undefined)
 
-/** For lists: everything but the checklist itself. */
+/** For lists: everything but the checklist itself. `back` says that somebody could not do it, and that the supervisor has to decide. */
 function brief(ctx: InSociety, w: WorkRow) {
-  const { checklist, results: _, ...row } = w
+  const { checklist, results: _, handedBackBy, returner: by, handedBackAt, handedBackReason, ...row } = w
   const today = istDay(ctx.platform.now())
   const open = w.status === 'due' || w.status === 'in_progress'
-  return { ...row, open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText) }
+  return {
+    ...row, open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText),
+    back: handedBackAt && { by, at: handedBackAt, reason: handedBackReason, mine: handedBackBy === ctx.me.userId },
+  }
 }
-const full = (ctx: InSociety, w: WorkRow) => ({ ...brief(ctx, w), checks: checksOf(w) })
+/** The numbers read off a machine in one check, for the line that shows a slow leak weeks before it is a fault. */
+const numbersOf = (w: WorkRow) => checksOf(w).flatMap(({ id, label, kind, unit, min, max, value }) => (kind === 'number' && value !== null ? [{ id, label, kind, unit, min, max, value }] : []))
+interface Raised {
+  id: string
+  number: number
+}
+const full = (ctx: InSociety, w: WorkRow, ticket: Raised | null = null) => ({ ...brief(ctx, w), checks: checksOf(w), ticket })
+/** The same with the complaint it has led to, for those who may open that. */
+async function inFull(ctx: InSociety, w: WorkRow) {
+  // The rule for reading a complaint names its columns in full, which takes a second table beside it.
+  const [ticket] = w.ticketId ? await ctx.db.select({ id: tickets.id, number: tickets.number }).from(workOrders).innerJoin(tickets, eq(tickets.id, workOrders.ticketId)).where(and(eq(workOrders.id, w.id), mayReadTicket(ctx))) : []
+  return full(ctx, w, ticket)
+}
+/** The check and where it is, for a message whose title already says which machine. */
+const about = (w: WorkRow) => [w.asset && w.title, w.place].filter(Boolean).join(', ')
 
 async function findWork(ctx: InSociety, id: string) {
   const [w] = await selectWork(ctx.db).where(and(eq(workOrders.id, id), eq(workOrders.societyId, ctx.society.id)))
@@ -185,18 +213,32 @@ async function closeWork(tx: Db, w: WorkRow, now: Date, set: Partial<typeof work
 }
 
 /** Judges every answer, in the order of the checklist. Nothing may be left out. */
-function judge(checklist: CheckItem[], given: { id: string; ok?: boolean; value?: number; note: string }[]): CheckResult[] {
+function judge(checklist: CheckItem[], given: { id: string; ok?: boolean; value?: number; note: string; photoId?: string }[]): CheckResult[] {
   const answers = new Map(given.map((a) => [a.id, a]))
   const left = checklist.filter((item) => !isAnswered(item, answers.get(item.id))).map((item) => item.label)
   if (left.length) throw refuse(`Please answer every item. Still to do: ${left.slice(0, 3).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}.`)
   return checklist.map((item) => {
     const a = answers.get(item.id)!
-    return { id: item.id, ok: isFine(item, a), ...(item.kind === 'number' ? { value: a.value } : {}), ...(a.note ? { note: a.note } : {}) }
+    return { id: item.id, ok: isFine(item, a), ...(item.kind === 'number' ? { value: a.value } : {}), ...(a.note ? { note: a.note } : {}), ...(a.photoId ? { photoId: a.photoId } : {}) }
   })
 }
 
+/**
+ * Hangs the pictures of a check on the complaint it raised, as copies: whoever may see the machines can open those of a check, and
+ * a complaint about a shared area is read by everybody.
+ */
+async function showProblems(ctx: InSociety, ticketId: string, photoIds: string[]) {
+  const now = ctx.platform.now()
+  for (const [i, photoId] of photoIds.entries()) {
+    const fileId = newId('fil')
+    await ctx.db.insert(files).select(ctx.db.select({ ...getTableColumns(files), id: sql<string>`${fileId}`.as('id'), kind: sql<'ticket'>`'ticket'`.as('kind') }).from(files).where(and(eq(files.id, photoId), eq(files.societyId, ctx.society.id))))
+    // In the order of the checklist, which is also the order in which the complaint names them.
+    await ctx.db.insert(ticketPhotos).values({ id: newId('pho'), ticketId, fileId, stage: 'issue', byUserId: ctx.me.userId, createdAt: new Date(now.getTime() + i) })
+  }
+}
+
 /** Raises the complaint for a failed check and flags the equipment. Something already marked down stays down. */
-async function reportProblems(ctx: InSociety, w: WorkRow, failed: ReturnType<typeof failedIn>, note: string) {
+async function reportProblems(ctx: InSociety, w: WorkRow, failed: ReturnType<typeof failedIn>, note: string, photoId?: string) {
   const [category, sub] = (w.kind && COMPLAINTS[w.kind]) ?? ['other', 'other']
   const problems = failed.map(problemText)
   const name = w.asset ?? w.title
@@ -205,6 +247,8 @@ async function reportProblems(ctx: InSociety, w: WorkRow, failed: ReturnType<typ
     title: problems.length === 1 ? `${name}, ${problems[0]}` : `${name}: ${problems.length} problems found`,
     detail: [`${ctx.me.name} found this during "${w.title}".`, ...failed.map((c, i) => (c.note ? `${problems[i]} (${c.note})` : problems[i])), note].filter(Boolean).join('\n'),
   })
+  await showProblems(ctx, ticket.id, [...new Set([...failed.map((c) => c.photoId), photoId].filter((id) => id != null))])
+  await ctx.db.update(workOrders).set({ ticketId: ticket.id }).where(eq(workOrders.id, w.id))
   if (w.assetId) await ctx.db.update(assets).set({ status: 'attention' }).where(and(eq(assets.id, w.assetId), eq(assets.status, 'running')))
   await audit(ctx.db, ctx.me, 'upkeep.failed', 'work_order', w.id, `${ctx.me.name} found a problem during "${w.title}"${w.asset ? ` on ${w.asset}` : ''}: ${problems.join('; ')}. Complaint #${ticket.number} was raised`, { ticket })
 }
@@ -214,8 +258,7 @@ async function outcome(ctx: InSociety, id: string) {
   const w = await findWork(ctx, id)
   if (w.status !== 'done' || w.assigneeId !== ctx.me.userId) throw takenBy(w)
   const [plan] = w.planId ? await ctx.db.select({ nextOn: upkeepPlans.nextOn, active: upkeepPlans.active }).from(upkeepPlans).where(eq(upkeepPlans.id, w.planId)) : []
-  const [raised] = await ctx.db.select({ data: auditLog.data }).from(auditLog).where(and(eq(auditLog.societyId, ctx.society.id), eq(auditLog.action, 'upkeep.failed'), eq(auditLog.entityId, w.id)))
-  return { ...full(ctx, w), nextOn: plan?.active ? plan.nextOn : null, ticket: (raised?.data?.ticket ?? null) as { id: string; number: number } | null }
+  return { ...(await inFull(ctx, w)), nextOn: plan?.active ? plan.nextOn : null }
 }
 
 // ── Plans ──────────────────────────────────────────────────────────────
@@ -263,7 +306,7 @@ async function listPlans(ctx: InSociety, assetId?: string) {
     .leftJoin(last, eq(last.planId, upkeepPlans.id))
     .where(and(eq(upkeepPlans.societyId, society.id), assetId ? eq(upkeepPlans.assetId, assetId) : undefined))
     .orderBy(desc(upkeepPlans.active), asc(upkeepPlans.nextOn), asc(upkeepPlans.title))
-    .limit(201)
+    .limit(MOST + 1)
   return found.map((p) => ({ ...p, daysLeft: daysBetween(today, p.nextOn), late: p.active && p.nextOn < today }))
 }
 
@@ -299,7 +342,7 @@ async function describe(ctx: InSociety, which: SQL) {
     nextService: next ? { planId: next.id, title: next.title, on: next.nextOn, daysLeft: next.daysLeft, late: next.late } : null,
     plans,
     openWork: open.map((w) => brief(ctx, w)),
-    history: page(past.map((w) => brief(ctx, w)), 20),
+    history: page(past.map((w) => ({ ...brief(ctx, w), numbers: numbersOf(w) })), 20),
     tickets: page(complaints.map((t) => ({ ...t, open: OPEN_STATUSES.includes(t.status) })), 20),
   }
 }
@@ -404,7 +447,8 @@ export const assetsRouter = router({
       const [changed] = await db.update(assets).set({ status: input.status }).where(and(eq(assets.id, asset.id), ne(assets.status, input.status))).returning({ id: assets.id })
       if (changed) {
         await audit(db, me, 'asset.status', 'asset', asset.id, `${me.name} marked ${asset.name} as ${statusWords[input.status]}${input.note ? `: ${input.note}` : ''}`, { from: asset.status, to: input.status })
-        if (input.status === 'down') await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: me.userId }, kind: 'asset_down', params: { name: asset.name, place: asset.place, by: me.name, note: input.note ?? '' }, link: `/equipment/${asset.id}` })
+        // Not `/assets`: the web server keeps that address for the built app's own files, so an alert opened there would find nothing.
+        if (input.status === 'down') await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: OFFICE, except: me.userId }, kind: 'asset_down', params: { name: asset.name, place: asset.place, by: me.name, note: input.note ?? '' }, link: `/equipment/${asset.id}` })
       }
       refresh(ctx, society)
       return { id: asset.id, status: input.status }
@@ -438,7 +482,7 @@ export const assetsRouter = router({
     }),
 
   // ── Upkeep ─────────────────────────────────────────────────────────
-  plans: allow('asset.view').input(z.object({ assetId: f.id.optional() })).query(async ({ ctx, input }) => page(await listPlans(ctx, input.assetId), 200)),
+  plans: allow('asset.view').input(z.object({ assetId: f.id.optional() })).query(async ({ ctx, input }) => page(await listPlans(ctx, input.assetId), MOST)),
 
   /** Adds or changes a plan. Work nobody has started yet follows the change; work under way keeps the list it was started with. */
   savePlan: allow('asset.manage').input(planInput).mutation(async ({ ctx, input }) => {
@@ -461,8 +505,10 @@ export const assetsRouter = router({
       if (old) await tx.update(upkeepPlans).set(plan).where(eq(upkeepPlans.id, id))
       else await tx.insert(upkeepPlans).values({ ...plan, id, societyId: society.id, createdAt: now })
       const waiting = and(eq(workOrders.planId, id), eq(workOrders.status, 'due'))
+      // Another day or another person is an answer to whoever could not do it.
+      const decided = old && (old.nextOn !== plan.nextOn || old.assigneeId !== plan.assigneeId)
       // When somebody is already on the work for that date, nothing else has to wait for it.
-      if (plan.active && !begun) await tx.update(workOrders).set({ title: plan.title, assetId: plan.assetId, checklist: plan.checklist, assigneeId: plan.assigneeId, dueOn: plan.nextOn }).where(waiting)
+      if (plan.active && !begun) await tx.update(workOrders).set({ title: plan.title, assetId: plan.assetId, checklist: plan.checklist, assigneeId: plan.assigneeId, dueOn: plan.nextOn, ...(decided ? NOT_BACK : {}) }).where(waiting)
       else await tx.delete(workOrders).where(waiting)
       await createDue(tx, society.id, now, id)
       return old ?? null
@@ -495,19 +541,19 @@ export const assetsRouter = router({
           ),
         )
         .orderBy(input.status === 'closed' ? desc(workOrders.dueOn) : asc(workOrders.dueOn), asc(workOrders.title))
-        .limit(201)
+        .limit(MOST + 1)
       const [late] = await ctx.db.select({ n: count() }).from(workOrders).leftJoin(upkeepPlans, eq(upkeepPlans.id, workOrders.planId)).where(and(here, inArray(workOrders.status, OPEN_WORK), lt(workOrders.dueOn, today)))
-      return { ...page(found.map((w) => brief(ctx, w)), 200), overdue: late?.n ?? 0 }
+      return { ...page(found.map((w) => brief(ctx, w)), MOST), overdue: late?.n ?? 0 }
     }),
-  workOrder: allow('asset.view').input(z.object({ workId: f.id })).query(async ({ ctx, input }) => full(ctx, await findWork(ctx, input.workId))),
+  workOrder: allow('asset.view').input(z.object({ workId: f.id })).query(async ({ ctx, input }) => inFull(ctx, await findWork(ctx, input.workId))),
 
-  /** What this person can do today, oldest first, with what they have already started on top. */
+  /** What this person can do today, oldest first, with what they have already started on top and what waits for the supervisor at the end. */
   myWork: allow('upkeep.work').query(async ({ ctx }) => {
     const { db, society, me, platform } = ctx
     const today = istDay(platform.now())
     const found = await selectWork(db)
-      .where(and(eq(workOrders.societyId, society.id), inArray(workOrders.status, OPEN_WORK), lte(workOrders.dueOn, today), forMe(ctx)))
-      .orderBy(sql`(${workOrders.status} = 'in_progress' and ${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.dueOn), sql`(${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.title))
+      .where(and(eq(workOrders.societyId, society.id), inArray(workOrders.status, OPEN_WORK), or(lte(workOrders.dueOn, today), eq(workOrders.handedBackBy, me.userId)), forMe(ctx)))
+      .orderBy(sql`${workOrders.handedBackAt} is not null`, sql`(${workOrders.status} = 'in_progress' and ${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.dueOn), sql`(${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.title))
       .limit(61)
     const [done] = await db.select({ n: count() }).from(workOrders).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assigneeId, me.userId), eq(workOrders.status, 'done'), gte(workOrders.doneAt, startOfDay(today))))
     return { ...page(found.map((w) => full(ctx, w)), 60), doneToday: done?.n ?? 0 }
@@ -516,7 +562,7 @@ export const assetsRouter = router({
   startWork: allow('upkeep.work').input(z.object({ workId: f.id })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const before = await findMyWork(ctx, input.workId)
-    const [started] = await db.update(workOrders).set({ status: 'in_progress', startedAt: platform.now(), assigneeId: me.userId }).where(and(eq(workOrders.id, before.id), eq(workOrders.status, 'due'))).returning({ id: workOrders.id })
+    const [started] = await db.update(workOrders).set({ status: 'in_progress', startedAt: platform.now(), assigneeId: me.userId, ...NOT_BACK }).where(and(eq(workOrders.id, before.id), eq(workOrders.status, 'due'))).returning({ id: workOrders.id })
     const after = await findWork(ctx, before.id)
     if (started) refresh(ctx, society)
     else if (after.status !== 'in_progress' || after.assigneeId !== me.userId) throw takenBy(after)
@@ -528,8 +574,9 @@ export const assetsRouter = router({
     .input(
       z.object({
         workId: f.id,
-        results: z.array(z.object({ id: z.string().max(60), ok: z.boolean().optional(), value: gauge.optional(), note: f.line(200).default('') })).max(60),
+        results: z.array(z.object({ id: z.string().max(60), ok: z.boolean().optional(), value: gauge.optional(), note: f.line(200).default(''), photoId: f.id.optional() })).max(60),
         note: f.line(400).default(''),
+        /** Of the whole check. What an answer looked like goes with that answer. */
         photoId: f.id.optional(),
       }),
     )
@@ -539,7 +586,7 @@ export const assetsRouter = router({
       if (w.status === 'done' || w.status === 'skipped') return outcome(ctx, w.id)
       const results = judge(w.checklist, input.results)
       const failed = failedIn({ checklist: w.checklist, results })
-      if (input.photoId) await checkFile(ctx, input.photoId, 'photo')
+      await checkFiles(ctx, 'photo', [...results.map((r) => r.photoId), input.photoId].filter((id) => id !== undefined))
       const now = platform.now()
       // The check and its complaint are saved together or not at all. Screens hear of the complaint only once it is saved.
       const events: LiveEvent[] = []
@@ -547,14 +594,58 @@ export const assetsRouter = router({
       later.subscribe((e) => events.push(e))
       const finished = await db.transaction(async (tx) => {
         // The list goes in with its answers, in case the plan was edited in the meantime.
-        const mine = await closeWork(tx, w, now, { status: 'done', checklist: w.checklist, results, note: input.note, photoId: input.photoId ?? null, startedAt: w.startedAt ?? now, assigneeId: me.userId })
-        if (mine && failed.length) await reportProblems({ ...ctx, db: tx, bus: later }, w, failed, input.note)
+        const mine = await closeWork(tx, w, now, { status: 'done', checklist: w.checklist, results, note: input.note, photoId: input.photoId ?? null, startedAt: w.startedAt ?? now, assigneeId: me.userId, ...NOT_BACK })
+        if (mine && failed.length) await reportProblems({ ...ctx, db: tx, bus: later }, w, failed, input.note, input.photoId)
         return mine
       })
       for (const e of events) bus.publish(e)
       if (finished) refresh(ctx, society)
       return outcome(ctx, w.id)
     }),
+
+  /**
+   * Cannot be done just now: a locked door, no power. It stays open and is again what the plan made of it, and whoever runs the place
+   * hears who could not do it and why. Said twice, or tried again after the network dropped, it is still said once.
+   */
+  handBack: allow('upkeep.work').input(z.object({ workId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
+    const { db, society, me, platform } = ctx
+    const w = await findMyWork(ctx, input.workId)
+    const [back] = await db
+      .update(workOrders)
+      .set({ status: 'due', startedAt: null, assigneeId: sql`(select p.assignee_id from upkeep_plans p where p.id = ${workOrders.planId})`, handedBackBy: me.userId, handedBackAt: platform.now(), handedBackReason: input.reason })
+      .where(and(eq(workOrders.id, w.id), isNull(workOrders.handedBackAt), or(eq(workOrders.status, 'due'), and(eq(workOrders.status, 'in_progress'), eq(workOrders.assigneeId, me.userId)))))
+      .returning({ id: workOrders.id })
+    const after = await findWork(ctx, w.id)
+    if (back) {
+      await audit(db, me, 'upkeep.handed_back', 'work_order', w.id, `${me.name} could not do "${w.title}"${w.asset ? ` on ${w.asset}` : ''}, due ${fmtDate(w.dueOn)}: ${input.reason}`)
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: OFFICE, except: me.userId }, kind: 'upkeep_back', params: { by: me.name, what: w.asset ?? w.title, about: about(w), reason: input.reason }, link: `/upkeep/${w.id}` })
+      refresh(ctx, society)
+    } else if (after.status !== 'due' || !after.handedBackAt) throw takenBy(after)
+    return full(ctx, after)
+  }),
+
+  /** The answer to that: it is wanted after all, from the crew as before or from one person. The plan stays as it is. */
+  putBack: allow('asset.manage').input(z.object({ workId: f.id, assigneeId: f.id.nullable().optional() })).mutation(async ({ ctx, input }) => {
+    const { db, society, me } = ctx
+    const { assigneeId } = input
+    const w = await findWork(ctx, input.workId)
+    if (assigneeId) await checkCrew(ctx, assigneeId)
+    const [put] = await db
+      .update(workOrders)
+      .set({ ...NOT_BACK, ...(assigneeId === undefined ? {} : { assigneeId }) })
+      .where(and(eq(workOrders.id, w.id), eq(workOrders.status, 'due'), isNotNull(workOrders.handedBackAt)))
+      .returning({ id: workOrders.id })
+    const after = await findWork(ctx, w.id)
+    if (put) {
+      await audit(db, me, 'upkeep.put_back', 'work_order', w.id, `${me.name} ${assigneeId ? `gave "${w.title}"${w.asset ? ` on ${w.asset}` : ''} to ${after.assignee}` : `put "${w.title}"${w.asset ? ` on ${w.asset}` : ''} back on the list`}`)
+      const who = assigneeId ?? w.handedBackBy
+      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy }, link: `/upkeep/${w.id}` })
+      refresh(ctx, society)
+    } else if (after.status !== 'due') throw takenBy(after)
+    // Two people deciding at once: the first answer stands, and the other one learns what it was.
+    else if (assigneeId !== undefined && after.assigneeId !== assigneeId) throw conflict(`This is back on the list already, ${after.assignee ? `with ${after.assignee}` : 'for anyone of the trade'}.`)
+    return full(ctx, after)
+  }),
 
   /** Will not be done this time. The reason is kept, and the plan moves on to its next date. */
   skipWork: allow('asset.manage').input(z.object({ workId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
@@ -622,7 +713,7 @@ export const assetsRouter = router({
       if (fields.issuedOn && fields.expiresOn < fields.issuedOn) throw refuse('The licence must end after the day it was issued.')
       const [before] = known ? await db.select().from(compliances).where(and(eq(compliances.id, known), eq(compliances.societyId, society.id))) : []
       if (known && !before) throw notFound('licence')
-      if (fields.fileId && fields.fileId !== before?.fileId) await checkFile(ctx, fields.fileId, 'scan')
+      if (fields.fileId && fields.fileId !== before?.fileId) await checkFiles(ctx, 'scan', [fields.fileId])
       const id = known ?? newId('lic')
       if (before) await db.update(compliances).set(fields).where(eq(compliances.id, id))
       else await db.insert(compliances).values({ ...fields, id, societyId: society.id, createdAt: platform.now() })
@@ -648,7 +739,9 @@ export const assetsRouter = router({
       kinds: (Object.keys(READING_KINDS) as ReadingKind[]).map((kind) => {
         const points = found.filter((r) => r.kind === kind).map((r) => ({ day: r.day, value: r.value, note: r.note, by: r.by }))
         const total = points.reduce((sum, p) => sum + p.value, 0)
-        return { kind, unit: READING_KINDS[kind].unit, points, total, average: points.length ? Math.round(total / points.length) : null, latest: points.at(-1) ?? null, loggedToday: points.at(-1)?.day === days[29] }
+        // A few tenths are all there is of some, and whole numbers would make nothing of them.
+        const exact = READING_KINDS[kind].normal ? 100 : 1
+        return { kind, unit: READING_KINDS[kind].unit, points, total, average: points.length ? Math.round((total / points.length) * exact) / exact : null, latest: points.at(-1) ?? null, loggedToday: points.at(-1)?.day === days[29] }
       }),
     }
   }),
@@ -662,6 +755,8 @@ export const assetsRouter = router({
       const on = input.day ?? today
       if (on > today) throw refuse('That day has not come yet.')
       if (on < addDays(today, -29)) throw refuse('You can fill in the last thirty days only.')
+      const { en, unit, most } = READING_KINDS[input.kind]
+      if (most !== undefined && input.value > most) throw refuse(`${en} cannot be more than ${most} ${unit}. Please check the figure.`)
       const row = { value: input.value, note: input.note, byUserId: me.userId }
       const replaced = await db.transaction(async (tx) => {
         const [added] = await tx.insert(readings).values({ ...row, id: newId('rdg'), societyId: society.id, kind: input.kind, day: on, createdAt: now }).onConflictDoNothing().returning({ id: readings.id })
@@ -671,10 +766,7 @@ export const assetsRouter = router({
         await tx.update(readings).set(row).where(same)
         return old!.value
       })
-      if (replaced !== null && replaced !== input.value) {
-        const { en, unit } = READING_KINDS[input.kind]
-        await audit(db, me, 'reading.corrected', 'reading', null, `${me.name} corrected ${en.toLowerCase()} for ${fmtDate(on)} from ${replaced} to ${input.value} ${unit}`, { kind: input.kind, day: on })
-      }
+      if (replaced !== null && replaced !== input.value) await audit(db, me, 'reading.corrected', 'reading', null, `${me.name} corrected ${en.toLowerCase()} for ${fmtDate(on)} from ${replaced} to ${input.value} ${unit}`, { kind: input.kind, day: on })
       refresh(ctx, society)
       return { day: on, replaced }
     }),
@@ -682,8 +774,6 @@ export const assetsRouter = router({
 
 /** The day end dates were last looked at. */
 const EXPIRY_MARK = 'assets.expiry.day'
-/** Who renews things. */
-const OFFICE: Role[] = ['supervisor', 'admin']
 
 export const assetJobs: Job[] = [
   {

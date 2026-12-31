@@ -6,6 +6,7 @@ import { CATEGORIES } from '@shared/catalog'
 import { plural } from '@shared/money'
 import { fmtDate, istDay, istMonth } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
+import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
 import { useAct, useApi, useApiClient, type In } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
@@ -81,7 +82,7 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
   useEffect(() => {
     if (settled !== f.get('q')) f.set({ q: settled })
   }, [settled]) // eslint-disable-line react/exhaustive-deps
-  const [order, setOrder] = useState<Order>({ key: 'raised', dir: -1 })
+  const [order, setOrder] = useAsLeft<Order>('complaints order', { key: 'raised', dir: -1 })
   const input = { ...f.input, sort: order.key as In['tickets']['list']['sort'], down: order.dir < 0 }
   const q = useInfiniteQuery({
     queryKey: [['tickets', 'list'], { input, type: 'pages' }],

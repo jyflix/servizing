@@ -2,11 +2,15 @@ import { Broom, CalendarX, CheckCircle, Hash, QrCode, Truck, WarningCircle } fro
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { fmtVehicle } from '@shared/format'
-import { helperLabels } from '@shared/visits'
+import { PERMIT_KINDS } from '@shared/security'
+import { fmtDate, istDay } from '@shared/time'
 import { passFace } from '@/features/gate/words'
+import { helperWords } from '@/features/people/words'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { now } from '@/lib/clock'
 import { haptic } from '@/lib/haptics'
-import { useWords } from '@/lib/i18n'
+import { useStored } from '@/lib/hooks'
+import { dateHi, useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
@@ -87,9 +91,11 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
 
 function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => void; onAgain: () => void }) {
   const api = useApi()
-  const { t } = useWords()
+  const { t, day, pick } = useWords()
   const go = useGo()
   const [gate] = useGateName()
+  // The page about moving and works says which codes this phone has seen today.
+  const [checked, setChecked] = useStored<Record<string, number>>(`codes-${istDay()}`, {})
   const [people, setPeople] = useState(1)
   const [vehicle, setVehicle] = useState('')
   const admit = useAct(api.gate.admitPass.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Checked in', 'एंट्री हो गई'), onDone })
@@ -133,7 +139,7 @@ function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => voi
         {banner}
         <div className="flex items-center gap-4">
           <Avatar name={h.name} photoId={h.photoId} size={72} />
-          <div className="min-w-0 flex-1"><p className="t-title">{h.name}</p><p className="t-label text-ink-2">{helperLabels[h.kind]}{!h.verifiedOn && ` · ${t('No police check yet', 'पुलिस जांच बाकी')}`}</p></div>
+          <div className="min-w-0 flex-1"><p className="t-title">{h.name}</p><p className="t-label text-ink-2">{pick(helperWords[h.kind])}{!h.verifiedOn && ` · ${t('No police check yet', 'पुलिस जांच बाकी')}`}</p></div>
         </div>
         {!bad && <Button tone="go" size="xl" full icon={Broom} className="mt-6" onClick={() => { onDone(); go(`/guard/helpers?check=${h.id}`) }}>{t('Mark attendance', 'हाज़िरी लगाएं')}</Button>}
         <Button tone={bad ? 'slab' : 'ghost'} full size="l" className="mt-3" onClick={onAgain}>{t('Try another code', 'दूसरा कोड')}</Button>
@@ -141,17 +147,17 @@ function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => voi
     )
   }
   const m = found.permit
-  const kinds = { move_in: t('Moving in', 'शिफ्टिंग, अंदर'), move_out: t('Moving out', 'शिफ्टिंग, बाहर'), renovation: t('Renovation work', 'घर का काम'), goods_out: t('Taking goods out', 'सामान बाहर') }
+  const until = t(fmtDate(m.toDay), dateHi(fmtDate(m.toDay)))
   return (
     <div className="pb-2">
       {banner}
       <div className="flex items-center gap-4">
         <Tile icon={bad ? CalendarX : Truck} tone={bad ? 'off' : 'enamel'} size={60} />
-        <p className="min-w-0 flex-1 t-title">{kinds[m.kind]}</p>
+        <p className="min-w-0 flex-1 t-title">{pick(PERMIT_KINDS[m.kind])}</p>
         <Plate label={m.unit} size="l" />
       </div>
-      <Facts className="mt-5" items={[[t('What', 'क्या'), m.detail], [t('Contractor', 'ठेकेदार'), m.contractor], [t('Workers', 'मज़दूर'), m.workers || null], [t('Vehicle', 'गाड़ी'), m.vehicleNo && fmtVehicle(m.vehicleNo)], [t('Dates', 'तारीख'), `${m.fromDay} ${t('to', 'से')} ${m.toDay}`]]} />
-      <Button tone={bad ? 'slab' : 'go'} size="xl" full className="mt-6" onClick={onDone}>{bad ? t('Close', 'बंद करें') : t('Checked', 'देख लिया')}</Button>
+      <Facts className="mt-5" items={[[t('What', 'क्या'), m.detail], [t('Contractor', 'ठेकेदार'), m.contractor], [t('Workers', 'मज़दूर'), m.workers || null], [t('Vehicle', 'गाड़ी'), m.vehicleNo && fmtVehicle(m.vehicleNo)], [t('When', 'कब'), m.fromDay === m.toDay ? day(m.fromDay) : t(`${fmtDate(m.fromDay)} to ${until}`, `${dateHi(fmtDate(m.fromDay))} से ${until} तक`)]]} />
+      <Button tone={bad ? 'slab' : 'go'} size="xl" full className="mt-6" onClick={() => { if (!bad) setChecked({ ...checked, [m.id]: now() }); onDone() }}>{bad ? t('Close', 'बंद करें') : t('Checked', 'देख लिया')}</Button>
     </div>
   )
 }

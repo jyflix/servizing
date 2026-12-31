@@ -12,7 +12,7 @@ import { useApi, useApiClient, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { goto, useGo, useMorph, useMorphRow, useParam } from '@/lib/nav'
+import { goto, useMorphRow, useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
@@ -20,7 +20,7 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Segmented } from '@/ui/Segmented'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
-import { useStep } from './acts'
+import { Asking } from './Asking'
 import { categoryIcon } from './face'
 import { MeToo } from './Follow'
 import { Track } from './Journey'
@@ -133,31 +133,6 @@ function Over({ ticket: x, to }: { ticket: Mine; to: string }) {
 
 /** Closed this week and nobody has said how it went. Later than that, the moment has passed. */
 const unrated = (x: Mine): boolean => x.status === 'closed' && x.rating === null && x.assignee !== null && x.closedAt !== null && clock() - x.closedAt.getTime() < 7 * DAY
-
-/** Fixed, says the crew. The answer is one tap, right here in the list. */
-function Asking({ ticket: x }: { ticket: Mine }) {
-  const base = useBase()
-  const go = useGo()
-  const { t } = useWords()
-  const to = `${base}/complaints/${x.id}`
-  const step = useStep(x.id, { onDone: () => go(`${to}?rate=1`) })
-  const morph = useMorph(to)
-  return (
-    <section style={morph} className="rounded-card bg-card p-4 shadow-[inset_0_0_0_2.5px_var(--go)]">
-      <button type="button" onClick={() => go(to)} className="flex w-full items-center gap-3.5 text-left">
-        <Tile icon={categoryIcon(x.category)} tone="go" size={46} />
-        <span className="min-w-0 flex-1">
-          <span className="block t-heading">{t('Is this fixed?', 'क्या यह ठीक हो गया?')}</span>
-          <span className="mt-0.5 block t-label text-ink-2 [overflow-wrap:anywhere]">{titleOf(x, t)}{x.assignee && `, ${firstOf(x.assignee.name)}`}</span>
-        </span>
-      </button>
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-        <Button tone="slab" size="l" onClick={() => go(`${to}?not-fixed=1`)}>{t('Not yet', 'अभी नहीं')}</Button>
-        <Button tone="go" size="l" busy={step.busy} onClick={() => void step.run('close')}>{t('Yes, fixed', 'हां, ठीक है')}</Button>
-      </div>
-    </section>
-  )
-}
 
 /** One complaint on its way, with the same five stops as its page. */
 function Going({ ticket: x, to, flat }: { ticket: Mine; to: string; flat: boolean }) {

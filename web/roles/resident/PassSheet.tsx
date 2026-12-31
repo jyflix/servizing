@@ -2,16 +2,18 @@ import { Car, Confetti, Copy, HandWaving, Moped, ShareNetwork, WhatsappLogo, Wre
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { CAB_COMPANIES, DELIVERY_COMPANIES, SERVICE_COMPANIES } from '@shared/catalog'
-import { addDays, atTime, fmtDayName, fmtTime, HOUR, istDay, istMinutes, present } from '@shared/time'
+import { addDays, atTime, fmtDate, fmtTime, HOUR, istDay, istMinutes, present } from '@shared/time'
 import type { PassKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
-import { passFace } from '@/features/gate/words'
+import { passFace, passUntil } from '@/features/gate/words'
 import { useAct, useApi } from '@/lib/api'
-import { useWords } from '@/lib/i18n'
+import { cx } from '@/lib/cx'
+import { dateHi, useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
-import { Button } from '@/ui/Button'
+import { Button, buttonClass } from '@/ui/Button'
 import { Chips, Choice, Field, Input, PhoneInput, Stepper, useFields } from '@/ui/Form'
+import { FlatChoice } from '@/ui/FlatChoice'
 import { Plate } from '@/ui/Plate'
 import { Qr } from '@/ui/Qr'
 import { Sheet } from '@/ui/Sheet'
@@ -108,10 +110,10 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
           { value: 'party', label: t('Party', 'पार्टी'), icon: Confetti },
         ]}
       />
-      {homes.length > 1 && <Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={setUnitId} options={homes.map((h) => ({ value: h.unitId, label: h.label }))} />}
+      {homes.length > 1 && <FlatChoice label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={setUnitId} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
       {companies ? (
         <Field label={kind === 'service' ? t('What for', 'किस काम से') : t('Which company', 'कौन सी कंपनी')}>
-          <Chips label={t('Company', 'कंपनी')} value={f.v.company} onChange={(c) => f.set('company', c)} options={companies.map((c) => ({ value: c as string, label: c }))} />
+          <Chips label={t('Company', 'कंपनी')} value={f.v.company} onChange={(c) => f.set('company', c)} options={companies.map((c) => ({ value: c as string, label: c === 'Other' ? t('Other', 'अन्य') : c }))} />
         </Field>
       ) : (
         <Field label={kind === 'party' ? t('What is the occasion?', 'क्या मौका है?') : t('Their name', 'उनका नाम')}>
@@ -159,16 +161,23 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
 
 /** A gate pass, torn along its perforation: who and when above, the code below. */
 export function PassTicket({ pass, dead }: { pass: PassInfo; dead?: boolean }) {
-  const { t, day, time } = useWords()
+  const words = useWords()
+  const { t, day, time } = words
   const society = useSociety()
+  const host = useMe().user.name
   const face = passFace[pass.kind]
   const sameDay = istDay(pass.validFrom) === istDay(pass.validTo)
-  const when = sameDay ? `${day(pass.validFrom)}, ${time(pass.validFrom)} ${t('to', 'से')} ${time(pass.validTo)}` : `${t('Until', 'तक')} ${day(pass.validTo)}`
-  const text = useMemo(
-    () =>
-      `You are invited to ${pass.unit}, ${society.name}, ${society.city}.\n${sameDay ? `${fmtDayName(pass.validFrom)}, ${fmtTime(pass.validFrom)} to ${fmtTime(pass.validTo)}` : `Valid until ${fmtDayName(pass.validTo)}`}\n\nShow this code at the gate: *${pass.code}*`,
-    [pass, society, sameDay],
-  )
+  const when = sameDay ? `${day(pass.validFrom)}, ${time(pass.validFrom)} ${t('to', 'से')} ${time(pass.validTo)}` : passUntil(pass.validTo, words)
+  // It is read on another phone, perhaps on another day: a date and never "tomorrow", and the hour it stops working.
+  const text = useMemo(() => {
+    const place = `${pass.unit}, ${society.name}, ${society.city}`
+    const [from, to, till] = [fmtTime(pass.validFrom), fmtTime(pass.validTo), fmtDate(sameDay ? pass.validFrom : pass.validTo, { weekday: true })]
+    const guest = pass.kind === 'guest' || pass.kind === 'party'
+    return t(
+      `${guest ? `${host} has invited you to ${place}` : `You are expected at ${place}`}.\n${sameDay ? `${till}, ${from} to ${to}` : `Valid until ${till}, ${to}`}\n\nShow this code at the gate: *${pass.code}*`,
+      `${guest ? `${host} ने आपको ${place} बुलाया है` : `${place} में आपका इंतज़ार है`}।\n${dateHi(till)}, ${sameDay ? `${from} से ${to}` : `${to} तक`}\n\nगेट पर यह कोड दिखाएं: *${pass.code}*`,
+    )
+  }, [pass, society, sameDay, host, t])
   const share = async () => {
     if (navigator.share) {
       try {
@@ -205,20 +214,20 @@ export function PassTicket({ pass, dead }: { pass: PassInfo; dead?: boolean }) {
         <div className="scheme-light flex items-center justify-between gap-4 rounded-b-[1.5rem] border-t-2 border-dashed border-[#c9d2c7] bg-white px-5 pb-5 pt-5 [mask:radial-gradient(circle_11px_at_0_0,#0000_98%,#000)_left/51%_100%_no-repeat,radial-gradient(circle_11px_at_100%_0,#0000_98%,#000)_right/51%_100%_no-repeat]">
           <div>
             <p className="t-small text-ink-2">{t('Code for the guard', 'गार्ड के लिए कोड')}</p>
-            <p className="mt-1 select-all text-[2.35rem] font-[800] leading-none tracking-[0.02em] [font-stretch:90%] t-num">{pass.code.slice(0, 3)} {pass.code.slice(3)}</p>
+            <p className="mt-1 select-all whitespace-nowrap text-[clamp(1.75rem,9.6vw,2.35rem)] font-[800] leading-none tracking-[0.02em] [font-stretch:90%] t-num">{pass.code.slice(0, 3)} {pass.code.slice(3)}</p>
             {pass.uses !== undefined && pass.maxUses > 1 && <p className="mt-2 t-small text-ink-3">{t(`Used ${pass.uses} times`, `${pass.uses} बार इस्तेमाल`)}</p>}
           </div>
           <Qr text={pass.code} size={92} label={t('Pass as a QR code', 'पास का QR कोड')} />
         </div>
       </div>
       {!dead && (
-        <div className="mt-5 grid grid-cols-[1fr_auto_auto] gap-2.5">
-          <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-go px-4 font-[640] text-white enamelled active:translate-y-px">
-            <WhatsappLogo size={22} weight="bold" aria-hidden />
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className={cx(buttonClass('go', 'l', true), 'col-span-2')}>
+            <WhatsappLogo size={24} weight="bold" className="shrink-0" aria-hidden />
             {t('Send on WhatsApp', 'व्हाट्सऐप पर भेजें')}
           </a>
-          <Button tone="slab" icon={ShareNetwork} aria-label={t('Share', 'शेयर')} onClick={() => void share()}>{t('Share', 'शेयर')}</Button>
-          <Button tone="slab" icon={Copy} aria-label={t('Copy', 'कॉपी')} onClick={() => void copy()}>{''}</Button>
+          {'share' in navigator && <Button tone="slab" icon={ShareNetwork} onClick={() => void share()}>{t('Share', 'शेयर करें')}</Button>}
+          <Button tone="slab" icon={Copy} className={'share' in navigator ? undefined : 'col-span-2'} onClick={() => void copy()}>{t('Copy', 'कॉपी करें')}</Button>
         </div>
       )}
     </div>

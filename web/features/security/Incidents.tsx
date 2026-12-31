@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { INCIDENT_KINDS, type IncidentKind } from '@shared/security'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -131,7 +132,7 @@ function IncidentRow({ incident: i, mine, on, onOpen }: { incident: Incident; mi
   const now = useNow(30_000)
   const s = severityWords[i.severity]
   const isOpen = i.status === 'open'
-  const where = [mine ? null : pick(INCIDENT_KINDS[i.kind]), i.place].filter(Boolean).join(', ')
+  const where = [mine ? null : pick(INCIDENT_KINDS[i.kind]), t(i.place, placeHi(i.place))].filter(Boolean).join(', ')
   return (
     <button type="button" onClick={onOpen} className={cx('flex w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab', on && 'bg-enamel-soft hover:bg-enamel-soft')}>
       {i.photoId && isOpen ? <Photo id={i.photoId} alt="" still className="size-14 shrink-0 rounded-xl" /> : <Tile icon={incidentFace[i.kind].icon} tone={isOpen && i.severity === 'high' ? 'stop' : 'off'} size={isOpen ? 56 : 44} />}

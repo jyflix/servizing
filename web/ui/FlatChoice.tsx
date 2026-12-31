@@ -1,5 +1,5 @@
 import { cx } from '@/lib/cx'
-import { Plate } from '@/ui/Plate'
+import { Plate } from './Plate'
 
 /** Which of my flats this is for, as the plates on their doors. */
 export function FlatChoice({ flats, value, onChange, label, className }: { flats: { unitId: string; unit: string; note?: string; off?: boolean }[]; value: string | undefined; onChange: (unitId: string) => void; label: string; className?: string }) {

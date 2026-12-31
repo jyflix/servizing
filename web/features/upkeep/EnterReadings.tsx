@@ -1,23 +1,28 @@
-import { Check, Drop, GasPump, Lightning, Plus, Recycle, SolarPanel, Timer, Truck, type Icon } from '@phosphor-icons/react'
+import { Check, Cylinder, Drop, GasPump, Lightning, Plus, Recycle, SolarPanel, TestTube, Timer, Truck, type Icon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { READING_KINDS, type ReadingKind } from '@shared/upkeep'
 import { type Out, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { Button, Spinner } from '@/ui/Button'
-import { byDay, figure, usualOf, worthAsking } from './readings'
-import { useUpkeepWords, type Reading } from './words'
+import { byDay, figure, isWild, usualOf, worthAsking, type Side } from './readings'
+import { useUpkeepWords, withUnit, type Reading } from './words'
 
 export type Book = Out['assets']['readings']
-export const meterIcon: Record<ReadingKind, Icon> = { grid_kwh: Lightning, dg_hours: Timer, diesel_l: GasPump, water_kl: Drop, tankers: Truck, stp_kl: Recycle, solar_kwh: SolarPanel }
+export const meterIcon: Record<ReadingKind, Icon> = { grid_kwh: Lightning, dg_hours: Timer, diesel_l: GasPump, water_kl: Drop, tankers: Truck, tank_pct: Cylinder, chlorine_ppm: TestTube, stp_kl: Recycle, solar_kwh: SolarPanel }
 /** What a place has: whatever has been written down in the last weeks, or everything when the book is still empty. */
 export const inUse = (book: Book): Reading[] => {
   const used = book.kinds.filter((k) => k.points.length)
   return used.length ? used : book.kinds
 }
 export const useMeter = () => {
-  const { lang } = useUpkeepWords()
-  return { name: (k: ReadingKind) => READING_KINDS[k][lang], unit: (k: ReadingKind) => (lang === 'hi' ? READING_KINDS[k].unitHi : READING_KINDS[k].unit) }
+  const { t, lang } = useUpkeepWords()
+  return {
+    name: (k: ReadingKind) => READING_KINDS[k][lang],
+    unit: (k: ReadingKind) => (lang === 'hi' ? READING_KINDS[k].unitHi : READING_KINDS[k].unit),
+    /** What a figure outside the green is: unlike the weeks before, or not what it should be in any place. */
+    off: (k: ReadingKind, side: Side) => (READING_KINDS[k].normal ? (side === 'high' ? t('too high', 'ज़्यादा है') : t('too low', 'कम है')) : side === 'high' ? t('more than usual', 'आम से ज़्यादा') : t('less than usual', 'आम से कम')),
+  }
 }
 
 /** The meters of one day, side by side. Type a figure and press Enter: it is saved, and the next empty one is waiting. */
@@ -56,10 +61,11 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
   const save = useAct(api.assets.logReading.mutationOptions(), { touch: ['assets'], feel: 'light' })
   const band = usualOf(r)
   const typed = text === null || text === '' ? null : Number(text)
-  const wrong = typed !== null && !Number.isFinite(typed)
+  const { most } = READING_KINDS[r.kind]
+  const over = typed !== null && most !== undefined && typed > most
+  const wrong = over || (typed !== null && !Number.isFinite(typed))
   const side = typed === null || wrong ? 'usual' : worthAsking(r.kind, typed, band)
-  // One digit too many is the usual slip. Twice the most that is ever seen, or half the least, has to be meant.
-  const wild = typed !== null && !wrong && band !== null && ((band.to! > 0 && typed > Math.max(band.to! * 2, band.to! + 5)) || (band.from! > 0 && typed < band.from! / 2))
+  const wild = typed !== null && !wrong && isWild(r.kind, typed, band)
   const I = meterIcon[r.kind]
   const send = async (go: boolean) => {
     if (typed === null || wrong || save.busy) return
@@ -100,12 +106,14 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden>{save.busy ? <Spinner size={18} /> : saved !== null && text === null ? <Check size={18} weight="bold" className="text-go-text" /> : null}</span>
       </div>
       {!tall && <p className="mt-1.5 truncate text-ink-3 t-small">{meter.unit(r.kind)}{before !== null && t(`, ${figure(before)} before`, `, पहले ${figure(before)}`)}</p>}
-      {(side !== 'usual' || sure !== null) && (
+      {(side !== 'usual' || sure !== null || over) && (
         <div className={cx('t-small', tall ? 'basis-full' : 'mt-1')} role="status">
-          {sure !== null ? (
+          {over ? (
+            <span className="font-[640] text-stop-text">{t(`It cannot be more than ${withUnit(most, meter.unit(r.kind))}`, `${withUnit(most, meter.unit(r.kind))} से ज़्यादा नहीं हो सकता`)}</span>
+          ) : sure !== null ? (
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void send(true)} className="min-h-10 w-full rounded-xl bg-bay px-2 font-[680] text-bay-ink">{t(`${figure(sure)}? Yes, save it`, `${figure(sure)}? हां, सेव करें`)}</button>
           ) : (
-            <span className="font-[640] text-bay-text">{side === 'high' ? t('More than usual', 'आम से ज़्यादा') : t('Less than usual', 'आम से कम')}</span>
+            <span className="inline-block font-[640] text-bay-text first-letter:uppercase">{meter.off(r.kind, side)}</span>
           )}
         </div>
       )}

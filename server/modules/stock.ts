@@ -96,18 +96,22 @@ export const stockRouter = router({
       return findItem(ctx, saved)
     }),
 
-  /** Stock bought, brought back unused, or counted again. For `corrected`, `qty` is what is really on the shelf. */
+  /**
+   * Stock bought, brought back unused, given out, or counted again. For `corrected`, `qty` is what is really on the shelf. For the
+   * others it is how many came or went, worked out on the count as it is that very moment, so two people at the counter cannot undo each other.
+   */
   move: allow('stock.manage')
-    .input(z.object({ itemId: f.id, reason: z.enum(['bought', 'returned', 'corrected']), qty: quantity, note: f.line(200).default('') }))
+    .input(z.object({ itemId: f.id, reason: z.enum(['bought', 'returned', 'given', 'corrected']), qty: quantity, note: f.line(200).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, me, society, platform } = ctx
       const { itemId, reason, qty, note } = input
-      if (reason !== 'corrected' && qty === 0) throw refuse('Enter how many came in.')
+      if (reason !== 'corrected' && qty === 0) throw refuse(reason === 'given' ? 'Enter how many went out.' : 'Enter how many came in.')
       if (reason === 'corrected' && !note) throw refuse('Say why the count is different, such as broken or miscounted.')
       const delta = await db.transaction(async (tx) => {
         const [item] = await tx.select().from(stockItems).where(and(eq(stockItems.id, itemId), eq(stockItems.societyId, society.id))).for('update')
         if (!item) throw notFound('item')
-        const change = reason === 'corrected' ? qty - item.qty : qty
+        if (reason === 'given' && item.qty < qty) throw refuse(item.qty ? `Only ${item.qty} ${item.unit} of ${item.name} left in the store.` : `There is no ${item.name} left in the store.`)
+        const change = reason === 'corrected' ? qty - item.qty : reason === 'given' ? -qty : qty
         if (change === 0) return 0
         await tx.update(stockItems).set({ qty: item.qty + change }).where(eq(stockItems.id, item.id))
         await tx.insert(stockMoves).values({ id: newId('mov'), societyId: society.id, itemId, delta: change, reason, byUserId: me.userId, note, createdAt: platform.now() })

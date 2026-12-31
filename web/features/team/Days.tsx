@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { DayStatus, RosterShift } from '@shared/duty'
 import { plural } from '@shared/money'
 import { fmtWeekday, istDay } from '@shared/time'
+import { placeHi } from '@/features/gate/placeWords'
 import type { Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { MonthGrid } from '@/ui/Calendar'
@@ -48,7 +49,7 @@ export function useDayLine() {
   const { t, time, mins, shiftLong, hours, pick } = useDays()
   return (d: DayBook): string => {
     const today = istDay()
-    const plan = [shiftLong(d.shift), hours(d.shift), d.shift !== 'OFF' && d.post].filter(Boolean).join(', ')
+    const plan = [shiftLong(d.shift), hours(d.shift), d.shift !== 'OFF' && t(d.post, placeHi(d.post))].filter(Boolean).join(', ')
     if (d.day > today) return d.status === 'leave' ? t('On leave', 'छुट्टी पर') : d.rostered ? plan : t(`${plan}. Not planned yet.`, `${plan}. अभी तय नहीं।`)
     const who = d.markedBy ? t(` Written by ${d.markedBy}.`, ` ${d.markedBy} ने लिखा।`) : ''
     if (d.inAt) {

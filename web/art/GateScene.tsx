@@ -6,11 +6,15 @@ import { spring } from '@/motion/tokens'
 import { lights, shade } from './light'
 import { FarCity, Sky, SkyLight, Stars, Stripes } from './parts'
 
-export type GateState = 'waiting' | 'allowed' | 'refused' | 'quiet'
+/** `kept` is a delivery the flat wants left with the guard: the arm stays down, the rider goes, and the parcel stays. */
+export type GateState = 'waiting' | 'allowed' | 'refused' | 'kept' | 'quiet'
 
 const W = 390
 const H = 330
 const GROUND = 262
+
+/** Back the way they came. Whoever leaves a parcel hands it over first. */
+const leaves = { gone: (state: GateState) => ({ opacity: 0, scale: 0.5, y: -36, transition: { duration: 0.7, ease: 'easeIn' as const, delay: state === 'kept' ? 0.45 : 0 } }) }
 
 /**
  * The gate, seen from inside. The arm across the front is the answer: it lifts when someone is let in and stays down when not.
@@ -18,7 +22,7 @@ const GROUND = 262
 export function GateScene({ kind, state, at = present(), className, company }: { kind: VisitKind; state: GateState; at?: number; className?: string; company?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const light = lights[dayPart(at)]
-  const lamp = { waiting: '#ffc430', allowed: '#4be08a', refused: '#ff5a43', quiet: '#ff5a43' }[state]
+  const lamp = { waiting: '#ffc430', allowed: '#4be08a', refused: '#ff5a43', kept: '#ffc430', quiet: '#ff5a43' }[state]
   const pillar = (x: number) => (
     <g transform={`translate(${x} 0)`}>
       <rect x={-19} y={GROUND - 148} width={38} height={148} fill={light.wall} />
@@ -42,13 +46,14 @@ export function GateScene({ kind, state, at = present(), className, company }: {
       {pillar(46)}
       {pillar(344)}
 
-      <AnimatePresence>
-        {state !== 'refused' && (
+      <AnimatePresence custom={state}>
+        {state !== 'refused' && state !== 'kept' && (
           <motion.g
             key="visitor"
             initial={{ opacity: 0, scale: 0.55, y: -34 }}
             animate={state === 'allowed' ? { opacity: [1, 1, 0], scale: 1.42, y: 76 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.5, y: -36, transition: { duration: 0.7, ease: 'easeIn' } }}
+            exit="gone"
+            variants={leaves}
             transition={state === 'allowed' ? { duration: 1.25, delay: 0.42, ease: [0.4, 0, 0.7, 0.4], times: [0, 0.72, 1] } : { type: 'spring', stiffness: 70, damping: 15 }}
             style={{ originX: 0.5, originY: 1 }}
           >
@@ -71,11 +76,31 @@ export function GateScene({ kind, state, at = present(), className, company }: {
       {state === 'waiting' && <circle cx={53} cy={GROUND - 34} r={6.4} fill={lamp} className="animate-ripple" style={{ transformOrigin: `53px ${GROUND - 34}px`, transformBox: 'view-box' }} />}
       <rect x={324} y={GROUND - 4} width={16} height={46} rx={4} fill="#f5b51b" />
       <rect x={334} y={GROUND - 4} width={6} height={46} rx={3} fill="#cf9410" />
+      {state === 'kept' && (
+        <motion.g initial={{ opacity: 0, y: -62, scale: 0.7 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring.lively, opacity: { duration: 0.12 } }} style={{ originX: 0.5, originY: 1 }}>
+          <Parcel x={W / 2} y={GROUND + 47} company={company} />
+        </motion.g>
+      )}
     </svg>
   )
 }
 
 const brands: Record<string, string> = { Amazon: '#2f3b52', Flipkart: '#2a62c9', Swiggy: '#ef7a1a', Zomato: '#d0342c', Blinkit: '#e6b412', Zepto: '#6a2fa0', BigBasket: '#5f9a35', Myntra: '#d64a86' }
+
+/** A parcel set down on our side of the arm, with its sender's label. */
+function Parcel({ x, y, company }: { x: number; y: number; company?: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx={0} cy={0} rx={40} ry={5} fill="#000" opacity={0.22} />
+      <rect x={-35} y={-47} width={70} height={47} rx={3} fill="#c99a62" />
+      <rect x={13} y={-47} width={22} height={47} rx={3} fill="#a87a45" />
+      <path d="M-35-44.500c0-1.600 1.200-2.500 3-2.500h64c1.800 0 3 .9 3 2.500v5h-70z" fill="#dcb27a" />
+      <rect x={-8} y={-47} width={13} height={47} fill="#ecd6a8" />
+      <rect x={-29} y={-29} width={17} height={12} rx={1.500} fill="#fff" />
+      <rect x={-29} y={-29} width={17} height={4.500} rx={1.500} fill={brands[company ?? ''] ?? '#e2452b'} />
+    </g>
+  )
+}
 
 /** Whoever it is, facing us. Feet at y = 0. */
 export function Front({ kind, company, idle }: { kind: VisitKind; company?: string; idle?: boolean }) {

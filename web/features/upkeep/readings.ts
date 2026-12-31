@@ -1,5 +1,5 @@
 import { count } from '@shared/money'
-import type { ReadingKind } from '@shared/upkeep'
+import { READING_KINDS, type ReadingKind } from '@shared/upkeep'
 import type { Band } from './BandChart'
 import type { Reading } from './words'
 
@@ -23,9 +23,11 @@ const round = (n: number, by: number) => Math.round(n / by) * by
 /**
  * What is normal here, read off the last weeks: the range that eight days out of ten fall into, and a third as much again on both
  * sides, so that only a day that really stands out does. No figure from a book would fit both a tower of twelve floors and a row of
- * villas.
+ * villas. Only what comes out of a tap, and how full the tanks have to be, is the same for both.
  */
 export function usualOf(r: Pick<Reading, 'kind' | 'points'>): Band | null {
+  const { normal } = READING_KINDS[r.kind]
+  if (normal) return normal
   const values = r.points.map((p) => p.value).sort((a, b) => a - b)
   if (values.length < ENOUGH) return null
   const [low, high] = [at(values, 0.1), at(values, 0.9)]
@@ -42,6 +44,16 @@ export const worthAsking = (kind: ReadingKind, v: number, b: Band | null): Side 
   return side === 'high' && GOOD_WHEN_HIGH.has(kind) ? 'usual' : side
 }
 export const sideIn = (v: number, b: Band | null): Side => (b?.to !== undefined && v > b.to ? 'high' : b?.from !== undefined && v < b.from ? 'low' : 'usual')
+
+/**
+ * One digit too many, or a point that was forgotten, is the usual slip: twice the most that is ever seen, or half the least, has to be
+ * meant. Where little is counted in whole numbers, a few more are no slip.
+ */
+export function isWild(kind: ReadingKind, v: number, b: Band | null): boolean {
+  if (b?.to === undefined || b.from === undefined) return false
+  const few = READING_KINDS[kind].normal ? 0 : 5
+  return (b.to > 0 && v > Math.max(b.to * 2, b.to + few)) || (b.from > 0 && v < b.from / 2)
+}
 
 /** One value for every day, with a gap where nobody wrote anything. */
 export const byDay = (r: Pick<Reading, 'points'>, days: readonly string[]): (number | null)[] => {

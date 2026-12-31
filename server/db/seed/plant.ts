@@ -5,7 +5,7 @@ import { PUMP_CHECK, pumpCheckedAt } from './gulmohar'
 import type { Soc, Worker } from './people'
 import type { Row } from './save'
 import { shiftStart, type Rota } from './shifts'
-import { later } from './tools'
+import { Dice, later } from './tools'
 import { STORE } from './words'
 
 const code = (soc: Soc) => soc.p.code.toLowerCase()
@@ -191,7 +191,7 @@ export function failPumpCheck(soc: Soc, ticket: { id: string; number: number }):
   const at = pumpCheckedAt(soc)
   const work = soc.rows.workOrders.find((w) => w.assetId === 'ast_gul_pump_2' && w.dueOn === soc.clock.day(soc.clock.offset(at)))!
   const santosh = soc.worker('santosh')
-  Object.assign(work, { doneAt: at, startedAt: later(at, -14), assigneeId: santosh.userId, note: 'The seal is dripping. Pump 1 is carrying the load.', results: work.results!.map((r) => (r.id === 'c1' ? { ...r, ok: false, value: PUMP_CHECK.value } : r)) })
+  Object.assign(work, { doneAt: at, startedAt: later(at, -14), assigneeId: santosh.userId, ticketId: ticket.id, note: 'The seal is dripping. Pump 1 is carrying the load.', results: work.results!.map((r) => (r.id === 'c1' ? { ...r, ok: false, value: PUMP_CHECK.value } : r)) })
   soc.audit(at, santosh, 'upkeep.failed', 'work_order', work.id, `${santosh.name} found a problem during "${PUMP_CHECK.title}" on ${PUMP_CHECK.pump}: ${PUMP_CHECK.item}: ${PUMP_CHECK.value} bar, should be ${PUMP_CHECK.range}. Complaint #${ticket.number} was raised`, { ticket })
 }
 
@@ -211,33 +211,48 @@ function logReadings(soc: Soc): void {
   const { rows, clock, d, p } = soc
   if (!p.bills.months) return
   const main = p.code === 'GUL'
+  // Dice of its own, so that nothing else in the story falls differently because somebody looked into a tank.
+  const water = new Dice([...p.code].reduce((n, c) => n * 31 + c.charCodeAt(0), 7))
   const homes = soc.livedIn.length
   const by = (soc.staff.find((w) => w.skills?.includes('plant')) ?? soc.worker('multi') ?? soc.office('supervisor')).userId
   const written = clock.last('08:30')
-  for (let day = clock.offset(written); day > (main ? -30 : -14); day--) {
+  const last = clock.offset(written)
+  for (let day = last; day > (main ? -30 : -14); day--) {
     const cuts = d.draw([[0, 5], [1, 3], [2, 2], [4, 1]])
     const figures: Partial<Record<ReadingKind, number>> = {
       grid_kwh: Math.round(homes * d.between(17, 21)), water_kl: Math.round(homes * d.between(0.52, 0.62)), diesel_l: cuts * 17,
       ...(main ? { dg_hours: cuts, tankers: d.draw([[0, 5], [1, 3], [2, 2]]), stp_kl: Math.round(homes * d.between(0.38, 0.46)), solar_kwh: d.int(168, 262) } : {}),
     }
+    // Tankers are called when the tanks are low.
+    const tankers = figures.tankers ?? 0
+    figures.tank_pct = tankers === 2 && day < last ? water.int(33, 46) : tankers ? water.int(48, 64) : water.int(68, 97)
+    // Two weeks ago the dosing pump ran dry over a weekend.
+    figures.chlorine_ppm = main && last - day > 12 && last - day < 15 ? 0.1 : water.int(3, 7) / 10
     for (const [kind, value] of Object.entries(figures) as [ReadingKind, number][]) rows.readings.push({ id: soc.newId('rdg'), societyId: soc.id, kind, day: clock.day(day), value, byUserId: by, createdAt: clock.at(day, '08:30') })
   }
 }
 
-/** The store's ledger, written so that what came in less what was used is what is on the shelf. */
+/** What goes over the counter for no complaint in particular: every so many days, so much. */
+const COUNTER: Record<string, [every: number, qty: number, note: string]> = {
+  cleaner: [7, 4, 'Daily use'], bags: [7, 2, 'Daily use'], chlorine: [9, 2, 'Daily use'], bulb: [13, 2, 'Repair in a common area'], coolant: [31, 2, 'Daily use'], paint: [23, 3, 'Repair in a common area'],
+}
+
+/** The store's ledger, written so that what came in less what went out is what is on the shelf. */
 export function stockUp(soc: Soc): void {
   const { rows, clock, d } = soc
   const anil = soc.worker('anil')
   const boughtOn = clock.at(-41, '16:20')
   for (const { key, ...it } of STORE) {
     const id = `itm_gul_${key}`
-    const used = rows.stockMoves.filter((m) => m.itemId === id && m.reason === 'used')
+    const move = (delta: number, reason: 'bought' | 'corrected' | 'given', note: string, createdAt: Date) => rows.stockMoves.push({ id: soc.newId('mov'), societyId: soc.id, itemId: id, delta, reason, byUserId: anil.userId, note, createdAt })
+    const [every, qty, why] = COUNTER[key] ?? [Infinity, 0, '']
+    for (let day = 3; day < 98; day += every) move(-qty, 'given', why, clock.at(-day, '09:40'))
+    const used = rows.stockMoves.filter((m) => m.itemId === id)
     const before = used.filter((m) => m.createdAt! < boughtOn).reduce((n, m) => n - m.delta, 0)
     const after = used.reduce((n, m) => n - m.delta, 0) - before
     const spare = Math.min(d.int(1, 9), it.qty + after)
     const bought = it.qty + after - spare
     rows.stockItems.push({ id, societyId: soc.id, ...it, createdAt: clock.at(-100, '12:00') })
-    const move = (delta: number, reason: 'bought' | 'corrected', note: string, createdAt: Date) => rows.stockMoves.push({ id: soc.newId('mov'), societyId: soc.id, itemId: id, delta, reason, byUserId: anil.userId, note, createdAt })
     if (before + spare) move(before + spare, 'corrected', 'Opening count', clock.at(-100, '12:00'))
     if (bought) move(bought, 'bought', 'Monthly purchase', boughtOn)
   }

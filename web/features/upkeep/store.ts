@@ -1,5 +1,5 @@
 import { Broom, Cube, Drop, Factory, Hammer, Lightning, PaintRoller, Pipe, Plant, type Icon } from '@phosphor-icons/react'
-import type { Out } from '@/lib/api'
+import type { In, Out } from '@/lib/api'
 
 export type Item = Out['stock']['items']['items'][number]
 export type Move = Out['stock']['history']['items'][number]
@@ -33,7 +33,7 @@ export const byNeed = (a: Item, b: Item): number => {
 /** Enough to fill the shelf again. */
 export const toBuy = (x: Pick<Item, 'qty' | 'reorderAt'>): number => Math.max(1, x.reorderAt * 3 - x.qty)
 
-/** Why something leaves the store when it is not for a complaint. The English goes on record. */
+/** Why something is given out when it is not for a complaint. The English goes on record. */
 export const OUT_REASONS: readonly Phrase[] = [
   ['Daily use', 'रोज़ के काम के लिए'],
   ['Repair in a common area', 'कॉमन एरिया की मरम्मत'],
@@ -45,19 +45,33 @@ export const WHY_COUNTED: readonly Phrase[] = [
   ['Broken or spoilt', 'टूटा या खराब'],
   ['Could not be found', 'नहीं मिला'],
 ]
-export const GIVEN = 'Given out: '
 /** The reason that goes on record when a move is taken back. */
 export const MISTAKE = 'Entered by mistake'
+/**
+ * What takes a move back: as many the other way. It never sets a total, because somebody else may be at the counter in the same
+ * moment, and what they took has to stay counted.
+ */
+export const undoOf = (delta: number): Pick<In['stock']['move'], 'reason' | 'qty' | 'note'> => ({ reason: delta < 0 ? 'returned' : 'given', qty: Math.abs(delta), note: MISTAKE })
 /** A slip of the thumb is noticed within minutes, by whoever made it. Later than that it is a correction, and asks for its reason. */
 export const canTakeBack = (m: Pick<Move, 'reason' | 'note' | 'by' | 'createdAt'>, me: string, now: number): boolean =>
   m.reason !== 'used' && m.note !== MISTAKE && m.by === me && now - m.createdAt.getTime() < 15 * 60_000
 
+/** Newest first, without the slips: a move that was taken back, and the one that took it back, are nothing that happened to the shelf. */
+function withoutSlips<M extends Pick<Move, 'delta' | 'note'>>(moves: readonly M[]): M[] {
+  const undone: number[] = []
+  return moves.filter((m) => {
+    if (m.note === MISTAKE) return void undone.push(-m.delta)
+    const i = undone.indexOf(m.delta)
+    if (i >= 0) undone.splice(i, 1)
+    return i < 0
+  })
+}
 /**
  * How long the shelf lasts at the pace of the last weeks, in days. Null when too little has gone out to say, because a guess here
  * would be believed.
  */
 export function lastsFor(qty: number, moves: readonly Pick<Move, 'delta' | 'reason' | 'note' | 'createdAt'>[], now: number): number | null {
-  const gone = moves.filter((m) => m.delta < 0 && (m.reason === 'used' || m.note.startsWith(GIVEN)))
+  const gone = withoutSlips(moves).filter((m) => m.reason === 'used' || m.reason === 'given')
   const oldest = gone.at(-1)
   if (gone.length < 3 || !oldest) return null
   const days = (now - oldest.createdAt.getTime()) / 86_400_000

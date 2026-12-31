@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { AGE_BUCKETS } from '@shared/billing'
 import { fmtPhone } from '@shared/format'
-import { plural, rupees, rupeesShort } from '@shared/money'
+import { plural, rupees } from '@shared/money'
 import { fmtDate, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
@@ -60,10 +60,12 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
   const go = useGo()
   const base = useBase()
   const [asked, setBucket] = useParam('age')
-  const bucket = asked !== null && AGE_BUCKETS[Number(asked)] ? Number(asked) : null
   const { text, setText, query } = useSearchBox()
   const [remind, setRemind] = useState<readonly Owing[] | null>(null)
-  const ages = useMemo(() => AGE_BUCKETS.map((label, i) => { const here = items.filter((u) => u.bucket === i); return { label, i, count: here.length, paise: here.reduce((n, u) => n + u.outstandingPaise, 0) } }), [items])
+  const ages = useMemo(() => AGE_BUCKETS.map((label, i) => ({ label, i, count: items.filter((u) => u.bucket === i).length })), [items])
+  // The overview sorts money by the age of each bill, this page flats by their oldest one. It may ask for an age that no flat stands
+  // under, and then the whole list, oldest first, is a better answer than none.
+  const bucket = asked !== null && ages[Number(asked)]?.count ? Number(asked) : null
   const s = query.toUpperCase().replace(/[\s-]/g, '')
   const shown = items.filter((u) => (bucket === null || u.bucket === bucket) && (!s || u.unit.toUpperCase().replace('-', '').includes(s) || (u.billedTo ?? '').toUpperCase().includes(query.toUpperCase())))
   const overdue = shown.filter((u) => u.overduePaise > 0)
@@ -93,8 +95,8 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
       </div>
       <aside className="hidden pt-1 min-[1340px]:sticky min-[1340px]:top-[calc(5rem+var(--strip,0px))] min-[1340px]:block">
         <h2 className="t-heading">How late each flat is</h2>
-        <p className="mb-4 mt-1 t-small text-ink-2">All that a flat owes stands under its oldest bill.</p>
-        <Bars data={ages.map((a) => ({ key: a.label, label: <span className={cx(bucket === a.i && 'font-[720] text-enamel-text')}>{a.label}</span>, value: a.paise, text: a.count ? rupeesShort(a.paise) : 'None', tone: tones[a.i], onClick: a.count ? () => pick(a.i) : undefined }))} />
+        <p className="mb-4 mt-1 t-small text-ink-2">By its oldest unpaid bill. Choose an age to see only those flats.</p>
+        <Bars data={ages.map((a) => ({ key: a.label, label: <span className={cx(bucket === a.i && 'font-[720] text-enamel-text')}>{a.label}</span>, value: a.count, text: a.count ? plural(a.count, 'flat') : 'None', tone: tones[a.i], onClick: a.count ? () => pick(a.i) : undefined }))} />
         {bucket !== null && <Button tone="ghost" size="s" className="-ml-3 mt-4" onClick={() => setBucket(null)}>Show every age</Button>}
       </aside>
       <RemindSheet flats={remind} everyone={remind !== null && remind.length === items.filter((u) => u.overduePaise > 0).length && remind.length > 1} onClose={() => setRemind(null)} />

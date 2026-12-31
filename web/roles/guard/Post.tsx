@@ -1,15 +1,17 @@
-import { ArrowsClockwise, Check, HandPalm, Hash, MapPin, PhoneCall, QrCode, ShieldWarning, SignIn, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, Check, HandPalm, Hash, MapPin, Package, PhoneCall, QrCode, ShieldWarning, SignIn, X } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
-import { fmtTime, MINUTE } from '@shared/time'
+import { fmtTime, HOUR, MINUTE } from '@shared/time'
 import { GateScene } from '@/art/GateScene'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { placeHi } from '@/features/gate/placeWords'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow, useStored, useWide } from '@/lib/hooks'
@@ -87,7 +89,7 @@ function PostHeader({ board }: { board?: Board }) {
       <div className="flex items-start justify-between px-5 pt-4">
         <button type="button" disabled={society.gates.length < 2} onClick={() => setChoose(true)} className="text-left">
           <span className="flex items-center gap-1.5 t-label text-white/80"><MapPin size={16} weight="fill" aria-hidden />{society.name}</span>
-          <span className="mt-0.5 block text-2xl font-[780] leading-tight [font-stretch:110%]">{gate}</span>
+          <span className="mt-0.5 block text-2xl font-[780] leading-tight [font-stretch:110%]">{t(gate, placeHi(gate))}</span>
         </button>
         <div className="flex items-center gap-1 [&_button]:text-white [&_button:hover]:bg-white/15">
           <p className="mr-1 text-right leading-none"><span className="text-[1.75rem] font-[780] t-num">{h}</span> <span className="t-label">{ap}</span></p>
@@ -101,7 +103,7 @@ function PostHeader({ board }: { board?: Board }) {
       </div>
       <div className="stripes h-2.5" />
       <Sheet open={choose} onClose={() => setChoose(false)} title={t('Which gate are you at?', 'आप किस गेट पर हैं?')}>
-        <Rows>{society.gates.map((g) => <Row key={g} title={g} end={g === gate ? <Check size={22} weight="bold" /> : undefined} onClick={() => { setGate(g); setChoose(false) }} />)}</Rows>
+        <Rows>{society.gates.map((g) => <Row key={g} title={t(g, placeHi(g))} end={g === gate ? <Check size={22} weight="bold" /> : undefined} onClick={() => { setGate(g); setChoose(false) }} />)}</Rows>
       </Sheet>
     </header>
   )
@@ -180,9 +182,21 @@ function Queue({ board }: { board: Board }) {
   )
 }
 
-const dismissed = new Set<string>()
+const DEALT_WITH = 'gate-dealt-with'
+/**
+ * Refusals and parcels the guard has dealt with, and when. Kept on this phone for the shift: the board lists them for hours, and a
+ * phone that is short of memory loads the page again in between.
+ */
+const dismissed = new Map<string, number>(
+  (() => {
+    try {
+      return Object.entries(JSON.parse(localStorage.getItem(DEALT_WITH) ?? '{}') as Record<string, number>).filter(([, at]) => at > clock() - 12 * HOUR)
+    } catch {
+      return []
+    }
+  })(),
+)
 const dismissListeners = new Set<() => void>()
-/** Refusals and parcels the guard has dealt with. Kept for this shift only. */
 function useDismissed() {
   const [, bump] = useState(0)
   useEffect(() => {
@@ -190,7 +204,16 @@ function useDismissed() {
     dismissListeners.add(l)
     return () => void dismissListeners.delete(l)
   }, [])
-  return [[...dismissed], (id: string) => { dismissed.add(id); dismissListeners.forEach((l) => l()) }] as const
+  const add = (id: string) => {
+    dismissed.set(id, clock())
+    try {
+      localStorage.setItem(DEALT_WITH, JSON.stringify(Object.fromEntries(dismissed)))
+    } catch {
+      /* storage blocked */
+    }
+    dismissListeners.forEach((l) => l())
+  }
+  return [[...dismissed.keys()], add] as const
 }
 
 function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => void }) {
@@ -206,6 +229,8 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
   const ringing = v.status === 'waiting' && v.ringUntil && v.ringUntil.getTime() > now
   const status = v.status === 'waiting' && !ringing ? 'no_reply' : v.status
   const longRing = ringing && v.askedAt && now - v.askedAt.getTime() > 25_000
+  // Whoever is told to phone the flat has its answer before the ring in the app has run out.
+  const phones = Boolean(v.homePhone) && (status === 'no_reply' || longRing || (ringing && v.callFirst))
   return (
     <article className={cx('overflow-hidden rounded-card bg-card', status === 'approved' ? 'shadow-[inset_0_0_0_3px_var(--go)]' : status === 'denied' ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : status === 'leave_at_gate' ? 'shadow-[inset_0_0_0_3px_var(--enamel)]' : 'shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
       <div className="flex items-center gap-3.5 p-4">
@@ -216,7 +241,7 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
           </div>
           <p className="mt-2 text-xl font-[720] leading-tight [overflow-wrap:anywhere]">{visitorName(v)}</p>
           <p className="mt-1 flex items-center gap-1.5 t-label text-ink-2" aria-live="polite">
-            {status === 'waiting' && (v.seenBy ? <><Check size={16} weight="bold" className="text-go-text" />{t(`${v.seenBy.split(' ')[0]} is looking at it`, `${v.seenBy.split(' ')[0]} ने देख लिया`)}</> : <><Lamp tone="bay" live />{t('Ringing the flat', 'घंटी बज रही है')}</>)}
+            {status === 'waiting' && (v.callFirst && !v.seenBy ? <><Lamp tone="bay" live />{t('This flat wants a phone call', 'इस फ्लैट से फ़ोन पर पूछें')}</> : v.seenBy ? <><Check size={16} weight="bold" className="text-go-text" />{t(`${v.seenBy.split(' ')[0]} is looking at it`, `${v.seenBy.split(' ')[0]} ने देख लिया`)}</> : <><Lamp tone="bay" live />{t('Ringing the flat', 'घंटी बज रही है')}</>)}
             {status === 'no_reply' && <><Lamp tone="bay" />{v.rings > 1 ? t(`No answer after ${v.rings} rings`, `${v.rings} घंटी के बाद भी जवाब नहीं`) : t('No answer yet', 'अभी जवाब नहीं मिला')}</>}
             {status === 'approved' && <span className="font-[700] text-go-text">{v.decidedBy ? t(`${v.decidedBy.split(' ')[0]} says yes`, `${v.decidedBy.split(' ')[0]} ने हां कहा`) : t('Allowed', 'अनुमति है')}</span>}
             {status === 'denied' && <span className="font-[700] text-stop-text">{v.decidedBy ? t(`${v.decidedBy.split(' ')[0]} says no`, `${v.decidedBy.split(' ')[0]} ने मना किया`) : t('Not allowed', 'मना है')}</span>}
@@ -229,18 +254,14 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
         {status === 'approved' && <Button tone="go" size="l" icon={SignIn} busy={letIn.busy} onClick={() => void letIn.run({ visitId: v.id })}>{v.kind === 'child_exit' ? t('Let out', 'बाहर जाने दें') : t('Let in', 'अंदर आने दें')}</Button>}
         {status === 'denied' && <Button tone="stop" size="l" icon={HandPalm} onClick={onDismiss}>{t('Sent back', 'वापस भेज दिया')}</Button>}
         {status === 'leave_at_gate' && <Button size="l" onClick={() => setParcel(true)}>{t('Keep the parcel', 'पार्सल रखें')}</Button>}
-        {(status === 'no_reply' || longRing || (ringing && v.callFirst)) && v.homePhone && (
+        {phones && (
           <a href={`tel:${v.homePhone}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-enamel px-3 font-[640] text-white enamelled active:translate-y-px"><PhoneCall size={20} weight="bold" aria-hidden />{t('Call', 'फ़ोन करें')}</a>
         )}
-        {status === 'no_reply' && (
-          <>
-            <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id })}>{t('Ring again', 'फिर घंटी')}</Button>
-            <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>
-            <Button tone="slab" icon={X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{t('Gone', 'चले गए')}</Button>
-          </>
-        )}
+        {status === 'no_reply' && <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id })}>{t('Ring again', 'फिर घंटी')}</Button>}
+        {(status === 'no_reply' || phones) && <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>}
+        {status === 'no_reply' && <Button tone="slab" icon={X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{t('Gone', 'चले गए')}</Button>}
       </div>
-      <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} />
+      <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} onKeep={() => setParcel(true)} />
       <KeepParcel open={parcel} onClose={() => setParcel(false)} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
     </article>
   )
@@ -254,17 +275,18 @@ const reasons: [string, string][] = [
 ]
 
 /** The app got no answer but a person did. Record what was said, or let them in with a reason that a supervisor reads. */
-function AnsweredSheet({ open, onClose, visit }: { open: boolean; onClose: () => void; visit: Waiting }) {
+function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClose: () => void; visit: Waiting; onKeep: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const [why, setWhy] = useState('')
-  const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: onClose })
+  const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
   const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The supervisor will see this.', 'लिख लिया। सुपरवाइज़र देखेंगे।'), onDone: onClose })
   return (
     <Sheet open={open} onClose={onClose} title={t(`What did ${visit.unit} say?`, `${visit.unit} ने क्या कहा?`)}>
       <div className="grid grid-cols-2 gap-3">
         <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'deny' })}>{t('No', 'नहीं')}</Button>
         <Button tone="go" size="xl" icon={Check} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'approve' })}>{t('Yes', 'हां')}</Button>
+        {visit.kind === 'delivery' && <Button tone="line" size="l" icon={Package} busy={call.busy} className="col-span-2" onClick={() => void call.run({ visitId: visit.id, answer: 'leave_at_gate' })}>{t('Keep it at the gate', 'गेट पर रख लें')}</Button>}
       </div>
       <div className="mt-7">
         <Field label={t('Nobody answered, but let them in because', 'जवाब नहीं मिला, फिर भी आने दें क्योंकि')}>
@@ -285,18 +307,25 @@ function Verdicts({ board }: { board?: Board }) {
   const before = useRef<Map<string, string> | null>(null)
   const [queue, setQueue] = useState<Waiting[]>([])
   const [, dismiss] = useDismissed()
+  /** A delivery the flat wants kept, whose parcel is being written down. It stays while the panel slides away. */
+  const [parcel, setParcel] = useState<{ visit: Waiting; open: boolean } | null>(null)
   useEffect(() => {
     if (!board) return
     const now = new Map(board.waiting.map((v) => [v.id, v.status]))
     if (before.current) {
-      const fresh = board.waiting.filter((v) => ['approved', 'denied'].includes(v.status) && ['waiting', 'no_reply'].includes(before.current!.get(v.id) ?? '') && v.decidedVia === 'app')
+      const fresh = board.waiting.filter((v) => ['approved', 'denied', 'leave_at_gate'].includes(v.status) && ['waiting', 'no_reply'].includes(before.current!.get(v.id) ?? '') && v.decidedVia === 'app')
       if (fresh.length) setQueue((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))])
     }
     before.current = now
   }, [board])
   const v = queue[0]
   const next = () => setQueue((q) => q.slice(1))
-  return createPortal(<AnimatePresence>{v && <Verdict key={v.id} visit={v} onDone={() => { if (v.status === 'denied') dismiss(v.id); next() }} />}</AnimatePresence>, document.body)
+  return (
+    <>
+      {createPortal(<AnimatePresence>{v && <Verdict key={v.id} visit={v} onDone={() => { if (v.status === 'denied') dismiss(v.id); if (v.status === 'leave_at_gate') setParcel({ visit: v, open: true }); next() }} />}</AnimatePresence>, document.body)}
+      {parcel && <KeepParcel key={parcel.visit.id} open={parcel.open} onClose={() => setParcel({ ...parcel, open: false })} flat={{ id: parcel.visit.unitId, label: parcel.visit.unit }} courier={parcel.visit.company || parcel.visit.name} onKept={() => dismiss(parcel.visit.id)} />}
+    </>
+  )
 }
 
 function Verdict({ visit: v, onDone }: { visit: Waiting; onDone: () => void }) {
@@ -304,20 +333,21 @@ function Verdict({ visit: v, onDone }: { visit: Waiting; onDone: () => void }) {
   const { t, lang } = useWords()
   const ref = useRef<HTMLDialogElement>(null)
   const yes = v.status === 'approved'
+  const keep = v.status === 'leave_at_gate'
   const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone })
   const [lifted, setLifted] = useState(false)
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
-    if (yes) sound.yes()
+    if (yes || keep) sound.yes()
     else sound.no()
-    haptic(yes ? 'yes' : 'no')
-  }, [yes])
-  const big = useMemo(() => (yes ? (v.kind === 'child_exit' ? ['Let out', 'जाने दें'] : ['Let in', 'आने दें']) : ['Do not let in', 'अंदर न आने दें']) as [string, string], [yes, v.kind])
+    haptic(yes || keep ? 'yes' : 'no')
+  }, [yes, keep])
+  const big = useMemo(() => (yes ? (v.kind === 'child_exit' ? ['Let out', 'जाने दें'] : ['Let in', 'आने दें']) : keep ? ['Keep it here', 'यहीं रख लें'] : ['Do not let in', 'अंदर न आने दें']) as [string, string], [yes, keep, v.kind])
   return (
     <dialog ref={ref} onCancel={(e) => e.preventDefault()} aria-label={t(...big)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div initial={{ clipPath: 'circle(0% at 50% 42%)' }} animate={{ clipPath: 'circle(142% at 50% 42%)' }} exit={{ opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.38, ease: [0.2, 0, 0, 1] }} className={cx('flex h-full flex-col text-white', yes ? 'bg-[#12613a]' : 'bg-[#a92414]')}>
+      <motion.div initial={{ clipPath: 'circle(0% at 50% 42%)' }} animate={{ clipPath: 'circle(142% at 50% 42%)' }} exit={{ opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.38, ease: [0.2, 0, 0, 1] }} className={cx('flex h-full flex-col text-white', yes ? 'bg-[#12613a]' : keep ? 'bg-[#1d3ba8]' : 'bg-[#a92414]')}>
         <div className="relative min-h-0 flex-1">
-          <GateScene kind={v.kind} company={v.company} state={yes ? (lifted ? 'allowed' : 'waiting') : 'refused'} className="absolute inset-0 size-full [mask-image:linear-gradient(#000_72%,transparent)]" />
+          <GateScene kind={v.kind} company={v.company} state={yes ? (lifted ? 'allowed' : 'waiting') : keep ? 'kept' : 'refused'} className="absolute inset-0 size-full [mask-image:linear-gradient(#000_72%,transparent)]" />
         </div>
         <div className="px-6 pb-[calc(1.5rem+var(--safe-bottom))] text-center" role="alert">
           <div className="flex justify-center"><Plate label={v.unit} size="l" /></div>
@@ -329,8 +359,8 @@ function Verdict({ visit: v, onDone }: { visit: Waiting; onDone: () => void }) {
               <SignIn size={32} weight="bold" aria-hidden />{t('Open the gate', 'गेट खोलें')}
             </button>
           ) : (
-            <button type="button" onClick={onDone} className="mt-6 flex min-h-[4.75rem] w-full items-center justify-center gap-3 rounded-[1.25rem] bg-white text-2xl font-[740] text-[#a92414] active:scale-[0.985]">
-              <HandPalm size={32} weight="bold" aria-hidden />{t('I have sent them back', 'वापस भेज दिया')}
+            <button type="button" onClick={onDone} className={cx('mt-6 flex min-h-[4.75rem] w-full items-center justify-center gap-3 rounded-[1.25rem] bg-white text-2xl font-[740] active:scale-[0.985]', keep ? 'text-[#1d3ba8]' : 'text-[#a92414]')}>
+              {keep ? <Package size={32} weight="bold" aria-hidden /> : <HandPalm size={32} weight="bold" aria-hidden />}{keep ? t('Keep the parcel', 'पार्सल रखें') : t('I have sent them back', 'वापस भेज दिया')}
             </button>
           )}
         </div>

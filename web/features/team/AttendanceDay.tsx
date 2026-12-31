@@ -95,9 +95,16 @@ function Book({ book }: { book: DayView }) {
   const groups = [[askTitle, ask, true] as const, ...lists.map(([title, people]) => [title, people, false] as const)].filter(([, people]) => people.length)
   const count = (people: readonly DayRow[], asks: boolean) => (asks ? people.filter((r) => needs(r) && !marks.held[r.userId]).length : people.length)
   if (!rows.length) return <Empty title={t('Nobody was on the team that day', 'उस दिन टीम में कोई नहीं था')} />
+  // The overview sends people here because somebody has not come. The page has to say the same, also once that has been written down.
+  const absent = isToday ? rows.filter((r) => r.state === 'absent').map((r) => r.name) : []
+  const settledWords = !isToday
+    ? t('Every shift of this day is written down.', 'इस दिन की हर शिफ्ट दर्ज है।')
+    : absent.length
+      ? t(`${named(absent, 'and', 'more')} ${absent.length === 1 ? 'is' : 'are'} absent today. Nobody else is missing.`, `आज ${named(absent, 'और', 'लोग')} गैरहाज़िर हैं। बाकी सबका पता है।`)
+      : t('Nobody is missing right now.', 'अभी कोई बाकी नहीं है।')
   return (
     <div className="space-y-6">
-      {!ask.length && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" aria-hidden />{isToday ? t('Nobody is missing right now.', 'अभी कोई बाकी नहीं है।') : t('Every shift of this day is written down.', 'इस दिन की हर शिफ्ट दर्ज है।')}</p>}
+      {!ask.length && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
       {wide ? (
         // One page of the register: the same columns from top to bottom, with a line where the kind of person changes.
         <div className="card overflow-clip pb-1">
@@ -116,6 +123,10 @@ function Book({ book }: { book: DayView }) {
     </div>
   )
 }
+
+/** `Sunita Sharma`, `Sunita Sharma and Raju Solanki`, `Sunita Sharma, Raju Solanki and 3 more` */
+const named = (list: readonly string[], and: string, more: string): string =>
+  list.length > 3 ? `${list.slice(0, 2).join(', ')} ${and} ${list.length - 2} ${more}` : [list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(` ${and} `)
 
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_8rem_5.5rem_5.5rem_21rem_2.75rem] items-center gap-3'
 

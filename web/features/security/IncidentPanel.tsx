@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { INCIDENT_KINDS } from '@shared/security'
 import { useMe } from '@/app/me'
+import { placeHi } from '@/features/gate/placeWords'
 import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
@@ -60,7 +61,7 @@ function Body({ incident: i }: { incident: Incident }) {
       <Facts
         items={[
           [t('What', 'क्या'), saidTwice(i) ? null : pick(INCIDENT_KINDS[i.kind])],
-          [t('Where', 'कहां'), i.place],
+          [t('Where', 'कहां'), t(i.place, placeHi(i.place))],
           [t('Reported by', 'किसने बताया'), i.reportedById === me.user.id ? t('You', 'आपने') : i.reportedBy],
           [t('When', 'कब'), `${day(i.createdAt)}, ${time(i.createdAt)}`],
         ]}

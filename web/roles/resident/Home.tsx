@@ -1,4 +1,4 @@
-import { BellRinging, BellSlash, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, Hourglass, House, Megaphone, Package, Plus, Siren, Star, Sun, Wrench, type Icon } from '@phosphor-icons/react'
+import { BellRinging, BellSlash, CalendarCheck, CaretRight, CheckCircle, CurrencyInr, HandHeart, House, Megaphone, Package, Plus, Siren, Star, Sun, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -6,14 +6,20 @@ import type { TreeId } from '@shared/catalog'
 import { rupees } from '@shared/money'
 import { dayPart, fmtClock, fmtDate, greeting, HOUR, istDay, minutesOf } from '@shared/time'
 import { isOpen, saysIfFixed } from '@shared/tickets'
-import { helperLabels } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
 import { lights } from '@/art/light'
 import { useMe, useSociety } from '@/app/me'
 import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
+import { toVisits, useSpan, whole } from '@/features/community/words'
+import { placeHi } from '@/features/gate/placeWords'
 import { visitorName } from '@/features/gate/words'
 import { toPayBy, type Part } from '@/features/money/toPay'
+import { helperWords } from '@/features/people/words'
+import { Asking } from '@/features/tickets/Asking'
+import { categoryIcon } from '@/features/tickets/face'
+import { TimeLeft } from '@/features/tickets/TimeLeft'
+import { saysNow, titleOf } from '@/features/tickets/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -24,10 +30,10 @@ import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
-import { Empty, SkeletonRows } from '@/ui/Feedback'
+import { Empty, SkeletonRows, Trouble } from '@/ui/Feedback'
 import { Lamp } from '@/ui/Lamp'
+import { Plate } from '@/ui/Plate'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
-import { SlaClock } from '@/ui/Time'
 import { InviteSheet } from './PassSheet'
 import { useRinging } from './Ring'
 
@@ -59,17 +65,24 @@ function Today() {
   const api = useApi()
   const me = useMe()
   const society = useSociety()
-  const { t } = useWords()
+  const { t, day } = useWords()
+  const span = useSpan()
   const wide = useWide()
   const now = useNow(60_000)
   const { list: ringing, open: openRing } = useRinging()
   const [invite, setInvite] = useState(false)
-  const home = me.homes.find((h) => h.status === 'active') ?? me.homes[0]!
+  const flats = me.homes.filter((h) => h.status === 'active')
   // An owner who has let the flat keeps the bills; its gate belongs to the tenants.
-  const lives = me.homes.some((h) => h.livesHere && h.status === 'active')
+  const lived = flats.find((h) => h.livesHere)
+  const lives = Boolean(lived)
+  const home = lived ?? flats[0] ?? me.homes[0]!
 
   const tickets = useQuery(api.tickets.mine.queryOptions({}))
-  const bills = useQuery(api.billing.myBills.queryOptions({}))
+  const own = useQuery(api.billing.myBills.queryOptions({}))
+  // Somebody with several flats is told about the one that owes, which is also where the bills page opens.
+  const other = own.data?.outstandingPaise === 0 ? own.data.flats.find((f) => f.outstandingPaise > 0)?.unitId : undefined
+  const theirs = useQuery(api.billing.myBills.queryOptions({ unitId: other }, { enabled: Boolean(other) }))
+  const bills = other ? theirs : own
   const parcels = useQuery(api.gate.parcels.queryOptions({ status: 'held' }))
   const history = useQuery(api.gate.history.queryOptions({}))
   const passes = useQuery(api.gate.passes.queryOptions())
@@ -90,7 +103,11 @@ function Today() {
   const urgent = notices.data?.items.filter((n) => (n.needsAck ? !n.ackAt : n.kind === 'urgent' && !n.readAt)) ?? []
   const fresh = notices.data?.items.filter((n) => !urgent.includes(n)).slice(0, 3) ?? []
   const guests = passes.data?.filter((p) => p.live && istDay(p.validFrom) <= istDay(now)) ?? []
-  const next = bookings.data?.upcoming.filter((b) => b.startsAt.getTime() - now < 36 * HOUR).slice(0, 2) ?? []
+  const next = toVisits(bookings.data?.upcoming ?? []).filter((v) => v.startsAt.getTime() - now < 36 * HOUR).slice(0, 2)
+  // A family that has just moved in has no bill yet, and the gate knows only the one whose name the office wrote down.
+  const settling = useQuery(api.people.myHome.queryOptions(undefined, { enabled: lives && own.data?.bills.length === 0 })).data?.find((f) => f.livesHere && f.people.length < 2 && !f.vehicles.length)
+  // What could not be fetched must not look as if it were not there.
+  const missing = [tickets, bills, parcels, notices, passes].filter((q) => q.isError && q.data === undefined)
 
   const actors: Actor[] = [
     ...ringing.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
@@ -107,28 +124,28 @@ function Today() {
     ...ringing.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('Tap to answer', 'जवाब देने के लिए दबाएं')} onClick={() => openRing(v.id)} />),
     checkIn.data?.on && !checkIn.data.done && <CheckInCard key="well" />,
     ...urgent.map((n) => <NowCard key={n.id} icon={Megaphone} tone="stop" title={n.title} sub={n.needsAck ? t('Please confirm you have read this', 'कृपया पढ़कर पुष्टि करें') : t('Urgent notice', 'ज़रूरी सूचना')} to={`/resident/society/notices/${n.id}`} />),
-    ...toConfirm.map((x) => <ConfirmCard key={x.id} ticket={x} />),
+    ...toConfirm.map((x) => <Asking key={x.id} ticket={x} />),
     ...moving.map((x) => <MovingCard key={x.id} ticket={x} />),
     ...(parcels.data ?? []).slice(0, 2).map((p) => (
       <NowCard key={p.id} icon={Package} tone="bay" title={t(`${p.courier} parcel at the gate`, `गेट पर ${p.courier} का पार्सल`)} sub={t('Show this code to collect it', 'लेने के लिए यह कोड दिखाएं')} to="/resident/gate?tab=parcels" end={<span className="text-2xl font-[780] [font-stretch:92%] t-num">{p.code}</span>} />
     )),
-    first && bills.data!.checkingPaise === 0 && <BillCard key="bill" total={bills.data!.toPayPaise} first={first} more={later.length > 0} />,
-
+    first && <BillCard key="bill" bill={bills.data!} first={first} more={later.length > 0} many={flats.length > 1} />,
+    settling && <NowCard key="settling" icon={UsersThree} tone="enamel" title={t(`Who else lives in ${settling.label}?`, `${settling.label} में और कौन रहता है?`)} sub={t('Add your family and vehicles, and the gate knows them', 'परिवार और गाड़ियां जोड़ें, गेट उन्हें पहचानेगा')} to="/resident/home" />,
     lives && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
-    ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={x.status === 'on_hold' ? Hourglass : Wrench} title={x.title} sub={x.assignee ? t(`${x.assignee.name.split(' ')[0]} has it`, `${x.assignee.name.split(' ')[0]} के पास है`) : t('Being assigned', 'किसी को सौंपा जा रहा है')} end={<SlaClock ticket={x} />} to={`/resident/complaints/${x.id}`} />),
+    ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={categoryIcon(x.category)} title={titleOf(x, t)} sub={saysNow(x, t)} end={<TimeLeft ticket={x} />} to={`/resident/complaints/${x.id}`} />),
     pulse.data?.due && !ringing.length && <NowCard key="pulse" icon={Star} title={t('How is life here?', 'यहां रहना कैसा लग रहा है?')} sub={t('One question, once every three months', 'तीन महीने में एक सवाल')} to="/resident/society/pulse" />,
   ].filter(Boolean)
 
   const today = (
     <div className="space-y-6">
       {(guests.length > 0 || next.length > 0 || (helpers.data?.items.length ?? 0) > 0) && (
-        <Section title={next.some((b) => istDay(b.startsAt) !== istDay(now)) ? t('Today and tomorrow', 'आज और कल') : t('Today', 'आज')}>
+        <Section title={next.some((v) => istDay(v.startsAt) !== istDay(now)) ? t('Today and tomorrow', 'आज और कल') : t('Today', 'आज')}>
           <Rows>
             {guests.slice(0, 3).map((p) => (
               <Row key={p.id} lead={<Tile icon={HandHeart} tone="enamel" />} title={p.name} sub={t('Expected. The pass is with the gate.', 'आने वाले हैं। गेट पर पास है।')} end={<span className="font-[720] [font-stretch:90%] t-num">{p.code.slice(0, 3)} {p.code.slice(3)}</span>} to="/resident/gate?tab=passes" chevron={false} />
             ))}
-            {next.map((b) => (
-              <Row key={b.id} lead={<Tile icon={CalendarCheck} tone="go" />} title={b.amenity} sub={b.when} end={b.status === 'pending' ? <span className="t-small text-bay-text">{t('Waiting for the office', 'ऑफिस से मंज़ूरी बाकी')}</span> : undefined} to="/resident/society/bookings" />
+            {next.map((v) => (
+              <Row key={v.key} lead={<Tile icon={CalendarCheck} tone="go" />} title={t(v.first.amenity, placeHi(v.first.amenity))} sub={whole(`${day(v.startsAt)}, ${span(v)}`)} end={v.first.status === 'pending' ? <span className="t-small text-bay-text">{t('Waiting for the office', 'ऑफिस से मंज़ूरी बाकी')}</span> : undefined} to={`/resident/society/bookings?id=${v.first.id}`} />
             ))}
             {helpers.data?.items.slice(0, 4).map((h) => <HelperRow key={h.linkId} helper={h} />)}
           </Rows>
@@ -153,7 +170,7 @@ function Today() {
         <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white' : 'text-[#14201a]')}>
           <div className="min-w-0 pl-1">
             <p className="t-label opacity-85">{hello},</p>
-            <h1 className="text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%]">{me.user.name.split(' ')[0]}</h1>
+            <h1 className="line-clamp-2 text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%] [overflow-wrap:anywhere]">{me.user.name.split(' ')[0]}</h1>
           </div>
           <div className={cx('flex items-center gap-1.5', light.dark ? '[&>button:first-child]:text-white [&>button:first-child:hover]:bg-white/15' : '[&>button:first-child]:text-[#14201a]')}>
             <TopActions />
@@ -164,7 +181,7 @@ function Today() {
       <div className={cx('relative space-y-6 px-4 pb-8 md:px-6', wide ? 'mt-6 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 space-y-0' : '-mt-5')}>
         <div className="space-y-6">
           <QuickActions onInvite={() => setInvite(true)} canInvite={lives} />
-          <Section title={cards.length ? t('Right now', 'अभी') : undefined}>
+          <Section title={cards.length || missing.length ? t('Right now', 'अभी') : undefined}>
             {loading ? (
               <SkeletonRows rows={2} />
             ) : (
@@ -176,7 +193,12 @@ function Today() {
                     </motion.li>
                   ))}
                 </AnimatePresence>
-                {!cards.length && (
+                {missing.length > 0 && (
+                  <li className="card">
+                    <Trouble compact error={missing[0]!.error} retry={() => missing.forEach((q) => void q.refetch())} />
+                  </li>
+                )}
+                {!cards.length && !missing.length && (
                   <li className="card flex items-center gap-4 p-5">
                     <CheckCircle size={38} weight="duotone" className="shrink-0 text-go-text" aria-hidden />
                     <div>
@@ -197,14 +219,14 @@ function Today() {
   )
 }
 
-/** The five things people open the app for, always in the same place. */
+/** The four things people open the app for, always in the same place. Whoever has let the flat has bills and tenants instead of guests. */
 function QuickActions({ onInvite, canInvite }: { onInvite: () => void; canInvite: boolean }) {
   const go = useGo()
   const { t } = useWords()
   const items: { icon: Icon; label: string; run: () => void; sos?: boolean }[] = [
-    { icon: Plus, label: t('Invite', 'बुलाएं'), run: canInvite ? onInvite : () => go('/resident/gate') },
+    canInvite ? { icon: Plus, label: t('Invite', 'बुलाएं'), run: onInvite } : { icon: CurrencyInr, label: t('Bills', 'बिल'), run: () => go('/resident/bills', 'tab') },
     { icon: Wrench, label: t('Complain', 'शिकायत'), run: () => go('/resident/complaints/new') },
-    { icon: CalendarCheck, label: t('Book', 'बुकिंग'), run: () => go('/resident/society/bookings') },
+    canInvite ? { icon: CalendarCheck, label: t('Book', 'बुकिंग'), run: () => go('/resident/society/bookings') } : { icon: House, label: t('My flat', 'मेरा फ्लैट'), run: () => go('/resident/home') },
     { icon: Siren, label: 'SOS', run: () => go('/resident/sos'), sos: true },
   ]
   return (
@@ -284,7 +306,6 @@ function AlertsCard({ alerts }: { alerts: ReturnType<typeof useAlertsCard> }) {
 function MovingCard({ ticket: x }: { ticket: Ticket }) {
   const go = useGo()
   const { t } = useWords()
-  const first = x.assignee?.name.split(' ')[0] ?? ''
   return (
     <button type="button" onClick={() => go(`/resident/complaints/${x.id}`)} className="flex w-full items-center gap-3.5 rounded-card bg-card p-4 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-transform duration-100 active:scale-[0.985]">
       <span className="relative">
@@ -292,47 +313,38 @@ function MovingCard({ ticket: x }: { ticket: Ticket }) {
         <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full bg-card"><Lamp tone={x.status === 'on_the_way' ? 'bay' : 'enamel'} live size={11} /></span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-[680] leading-snug">{x.status === 'on_the_way' ? t(`${first} is on the way`, `${first} रास्ते में हैं`) : t(`${first} is working on it`, `${first} काम कर रहे हैं`)}</span>
-        <span className="mt-0.5 block t-label text-ink-2 [overflow-wrap:anywhere]">{x.title}</span>
+        <span className="block font-[680] leading-snug">{saysNow(x, t)}</span>
+        <span className="mt-0.5 block t-label text-ink-2 [overflow-wrap:anywhere]">{titleOf(x, t)}</span>
       </span>
-      <SlaClock ticket={x} />
+      <TimeLeft ticket={x} />
     </button>
   )
 }
 
-/** Work the crew says is done. Only the resident can agree. */
-function ConfirmCard({ ticket: x }: { ticket: Ticket }) {
-  const api = useApi()
-  const go = useGo()
+/** What is wanted first and by when, with the way to pay it. */
+function BillCard({ bill: d, first, more, many }: { bill: Out['billing']['myBills']; first: Part; more: boolean; many: boolean }) {
   const { t } = useWords()
-  const close = useAct(api.tickets.act.mutationOptions(), { touch: ['tickets'], feel: 'yes', done: t('Closed. Thank you for checking.', 'बंद हो गई। जांचने के लिए धन्यवाद।') })
+  const [sum, last] = [rupees(first.paise), t(fmtDate(first.dueOn), dateHi(fmtDate(first.dueOn)))]
+  const late = first.daysLate
+  const when = late > 0
+    ? more ? t(`${sum} of it is ${late} ${late === 1 ? 'day' : 'days'} late`, `इसमें से ${sum} की तारीख ${late} दिन पहले निकल गई`) : t(`${late} ${late === 1 ? 'day' : 'days'} past the due date`, `अंतिम तारीख ${late} दिन पहले थी`)
+    : first.dueOn === istDay()
+      ? more ? t(`${sum} of it is due today`, `इसमें से ${sum} की आज आखिरी तारीख है`) : t('Due today', 'आज आखिरी दिन है')
+      : more ? t(`${sum} of it by ${last}`, `इसमें से ${sum}, ${last} तक`) : t(`Due ${last}`, `अंतिम तारीख ${last}`)
+  const others = d.flats.filter((f) => f.unitId !== d.unitId && f.outstandingPaise > 0)
   return (
-    <div className="rounded-card bg-card p-4 shadow-[inset_0_0_0_2.5px_var(--go)]">
-      <button type="button" onClick={() => go(`/resident/complaints/${x.id}`)} className="flex w-full items-center gap-3.5 text-left">
-        <Tile icon={CheckCircle} tone="go" size={46} />
-        <span className="min-w-0 flex-1">
-          <span className="block font-[680] leading-snug">{t('Is this fixed?', 'क्या यह ठीक हो गया?')}</span>
-          <span className="mt-0.5 block t-label text-ink-2 [overflow-wrap:anywhere]">{x.title}{x.assignee && `, ${x.assignee.name.split(' ')[0]}`}</span>
-        </span>
-      </button>
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-        <Button tone="slab" onClick={() => go(`/resident/complaints/${x.id}?not-fixed=1`)}>{t('Not yet', 'अभी नहीं')}</Button>
-        <Button tone="go" busy={close.busy} onClick={() => void close.run({ ticketId: x.id, action: 'close' }).then((ok) => ok && go(`/resident/complaints/${x.id}?rate=1`))}>{t('Yes, fixed', 'हां, ठीक है')}</Button>
-      </div>
-    </div>
+    <NowCard
+      icon={CurrencyInr}
+      tone={late > 0 ? 'stop' : 'enamel'}
+      title={<>{t(`${rupees(d.toPayPaise)} to pay`, `${rupees(d.toPayPaise)} बाकी`)}{many && <Plate label={d.unit} size="s" className="ml-2 align-[0.1em]" />}</>}
+      sub={<>{when}{others.map((f) => <span key={f.unitId} className="block">{t(`${rupees(f.outstandingPaise)} for ${f.unit} too`, `${f.unit} के ${rupees(f.outstandingPaise)} भी`)}</span>)}</>}
+      to={`/resident/bills?${many ? `flat=${d.unitId}&` : ''}pay=pay`}
+      end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>}
+    />
   )
 }
 
 /** The daily "I am fine" for senior residents. If it is not tapped by mid-morning, somebody calls. */
-function BillCard({ total, first, more }: { total: number; first: Part; more: boolean }) {
-  const { t } = useWords()
-  const [sum, last] = [rupees(first.paise), t(fmtDate(first.dueOn), dateHi(fmtDate(first.dueOn)))]
-  const when = first.daysLate > 0
-    ? t(more ? `${sum} of it is ${first.daysLate} days late` : `${first.daysLate} days past the due date`, more ? `इसमें से ${sum} की तारीख ${first.daysLate} दिन पहले निकल गई` : `अंतिम तारीख ${first.daysLate} दिन पहले थी`)
-    : t(more ? `${sum} of it by ${last}` : `Due ${last}`, more ? `इसमें से ${sum}, ${last} तक` : `अंतिम तारीख ${last}`)
-  return <NowCard icon={CurrencyInr} tone={first.daysLate > 0 ? 'stop' : 'enamel'} title={t(`${rupees(total)} to pay`, `${rupees(total)} बाकी`)} sub={when} to="/resident/bills" end={<span className="rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Pay', 'भुगतान')}</span>} />
-}
-
 function CheckInCard() {
   const api = useApi()
   const { t } = useWords()
@@ -348,5 +360,5 @@ function CheckInCard() {
 function HelperRow({ helper: h }: { helper: Out['helpers']['mine']['items'][number] }) {
   const { t, time } = useWords()
   const words = h.state === 'inside' ? t(`In since ${time(h.inAt)}`, `${time(h.inAt)} से अंदर`) : h.state === 'left' ? t(`Left at ${time(h.outAt)}`, `${time(h.outAt)} पर गए`) : h.usualAt ? t(`Usually ${fmtClock(minutesOf(h.usualAt))}`, `आमतौर पर ${fmtClock(minutesOf(h.usualAt))}`) : t('Not in yet', 'अभी नहीं आए')
-  return <Row lead={<Avatar name={h.name} photoId={h.photoId} />} title={h.name} sub={helperLabels[h.kind]} end={<span className="flex items-center gap-1.5 t-label text-ink-2"><Lamp tone={h.state === 'inside' ? 'go' : 'off'} />{words}</span>} to="/resident/helpers" chevron={false} />
+  return <Row lead={<Avatar name={h.name} photoId={h.photoId} />} title={h.name} sub={t(helperWords[h.kind].en, helperWords[h.kind].hi)} end={<span className="flex items-center gap-1.5 t-label text-ink-2"><Lamp tone={h.state === 'inside' ? 'go' : 'off'} />{words}</span>} to="/resident/helpers" chevron={false} />
 }

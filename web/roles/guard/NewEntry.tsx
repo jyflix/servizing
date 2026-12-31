@@ -55,7 +55,7 @@ function EntryForm({ kind }: { kind: VisitKind }) {
       </header>
       <div className="space-y-6 px-4 pt-5">
         {companies ? (
-          <Chips label={t('Company', 'कंपनी')} value={f.v.company} onChange={(c) => f.set('company', f.v.company === c ? '' : c)} options={companies.map((c) => ({ value: c as string, label: c }))} />
+          <Chips label={t('Company', 'कंपनी')} value={f.v.company} onChange={(c) => f.set('company', f.v.company === c ? '' : c)} options={companies.map((c) => ({ value: c as string, label: c === 'Other' ? t('Other', 'अन्य') : c }))} />
         ) : (
           <Field label={child ? t("Child's first name", 'बच्चे का नाम') : t('Name', 'नाम')}>
             <Input {...f.bind('name')} autoComplete="off" autoCapitalize="words" className="text-lg font-[600]" />
