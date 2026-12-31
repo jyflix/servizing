@@ -467,14 +467,25 @@ describe('documents', () => {
 })
 
 describe('the quarterly pulse', () => {
+  beforeEach(async () => {
+    await w.db.update(residents).set({ createdAt: atTime('2026-10-01', '10:00') })
+  })
+  it('lets people settle in for a month before it asks', async () => {
+    await w.db.update(residents).set({ createdAt: atTime('2026-12-10', '10:00') }).where(eq(residents.userId, meera.userId))
+    w.clock = atTime('2027-01-09', '09:59')
+    expect(await meera.api.community.pulse()).toEqual({ quarter: '2027-Q1', due: false, asksFrom: '2027-01-09', answer: null })
+    expect((await arun.api.community.pulse()).due).toBe(true)
+    w.clock = atTime('2027-01-09', '10:00')
+    expect(await meera.api.community.pulse()).toEqual({ quarter: '2027-Q1', due: true, asksFrom: null, answer: null })
+  })
   it('asks each resident once a quarter', async () => {
-    expect(await meera.api.community.pulse()).toEqual({ quarter: '2026-Q4', due: true, answer: null })
+    expect(await meera.api.community.pulse()).toEqual({ quarter: '2026-Q4', due: true, asksFrom: null, answer: null })
     await meera.api.community.answerPulse({ score: 9, comment: 'Lovely lawns' })
-    expect(await meera.api.community.pulse()).toEqual({ quarter: '2026-Q4', due: false, answer: { score: 9, comment: 'Lovely lawns', at: w.clock } })
+    expect(await meera.api.community.pulse()).toEqual({ quarter: '2026-Q4', due: false, asksFrom: null, answer: { score: 9, comment: 'Lovely lawns', at: w.clock } })
     expect(await message(meera.api.community.answerPulse({ score: 1 }))).toBe('You have already answered this quarter. Thank you.')
     expect((await arun.api.community.pulse()).due).toBe(true)
     w.clock = atTime('2027-01-01', '00:01')
-    expect(await meera.api.community.pulse()).toEqual({ quarter: '2027-Q1', due: true, answer: null })
+    expect(await meera.api.community.pulse()).toEqual({ quarter: '2027-Q1', due: true, asksFrom: null, answer: null })
     const tries = await Promise.allSettled([7, 8, 9].map((score) => meera.api.community.answerPulse({ score })))
     expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1)
     expect(await w.db.select().from(pulses).where(eq(pulses.userId, meera.userId))).toHaveLength(2)

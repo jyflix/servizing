@@ -124,8 +124,9 @@ export function Crash() {
   const stale = error instanceof Error && /dynamically imported module|Importing a module script failed|Failed to fetch/.test(error.message)
   useEffect(() => {
     if (!isRouteErrorResponse(error)) console.error(error)
-    // A new version was published while this page was open: its old pieces are gone, so load the new one.
-    if (stale && Date.now() - Number(sessionStorage.getItem('reloaded') ?? 0) > 60_000) {
+    // A new version was published while this page was open: its old pieces are gone, so load the new one. Without a connection the
+    // browser would only show its own error in place of this page.
+    if (stale && navigator.onLine && Date.now() - Number(sessionStorage.getItem('reloaded') ?? 0) > 60_000) {
       sessionStorage.setItem('reloaded', String(Date.now()))
       window.location.reload()
     }

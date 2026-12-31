@@ -45,6 +45,11 @@ export function PulsePage() {
                     {p.answer.comment && <p className="mx-auto mt-3 max-w-[34ch] text-white/80">“{ownWords(p.answer.comment, t)}”</p>}
                     <p className="mt-6 text-white/75">{t(`We ask once every three months. Next time is in ${nextAsk(p.quarter, t)}.`, `हम तीन महीने में एक बार पूछते हैं। अगली बार ${nextAsk(p.quarter, t)} में।`)}</p>
                   </>
+                ) : p.asksFrom ? (
+                  <>
+                    <p className="text-xl font-[640]">{t('Settle in first', 'पहले आराम से बस जाइए')}</p>
+                    <p className="mx-auto mt-3 max-w-[34ch] text-white/80">{t(`We ask how life is here once you have lived in the society for a month. For you that is ${onDay(day(p.asksFrom))}.`, `एक महीना यहां रहने के बाद हम पूछते हैं कि यहां रहना कैसा लग रहा है। आपसे ${onDayHi(day(p.asksFrom))} पूछेंगे।`)}</p>
+                  </>
                 ) : (
                   <p className="text-xl font-[640]">{t('This question is for the people who live here.', 'यह सवाल यहां रहने वालों के लिए है।')}</p>
                 )}

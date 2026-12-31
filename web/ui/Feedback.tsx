@@ -1,7 +1,8 @@
 import { ArrowClockwise, CheckCircle, WarningCircle, WifiSlash, type Icon } from '@phosphor-icons/react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { cx } from '@/lib/cx'
 import { sayError } from '@/lib/api'
 import { useSlow } from '@/lib/hooks'
@@ -79,18 +80,30 @@ export function Await<T>({ query, children, skeleton, empty, isEmpty }: { query:
   return slow ? <div aria-busy="true">{skeleton ?? <SkeletonRows />}</div> : null
 }
 
+/** The panel in front, unless it is on its way out. Nothing outside it can be tapped or is read aloud while it is open. */
+const inFront = (): Element => [...document.querySelectorAll('dialog[open]:not([data-leaving])')].at(-1) ?? document.body
+
 export function Toaster() {
   const items = useToasts()
   const ref = useRef<HTMLDivElement>(null)
   const newest = items[items.length - 1]?.id
+  const [host, setHost] = useState<Element>(document.body)
+  useLayoutEffect(() => {
+    if (!newest) return
+    const now = inFront()
+    const move = () => setHost(inFront())
+    setHost(now)
+    now.addEventListener('close', move)
+    return () => now.removeEventListener('close', move)
+  }, [newest])
   // Shown again for each new message, so it always sits above whatever sheet is open.
   useEffect(() => {
     const el = ref.current
     if (!el?.showPopover) return
     if (el.matches(':popover-open')) el.hidePopover()
     if (newest) el.showPopover()
-  }, [newest])
-  return (
+  }, [newest, host])
+  return createPortal(
     <div ref={ref} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-auto top-[calc(0.75rem+var(--safe-top))] m-0 flex h-auto w-full flex-col items-center gap-2 overflow-visible border-0 bg-transparent px-4 text-inherit">
       <AnimatePresence initial={false}>
         {items.map((x) => (
@@ -118,7 +131,8 @@ export function Toaster() {
           </motion.div>
         ))}
       </AnimatePresence>
-    </div>
+    </div>,
+    host,
   )
 }
 

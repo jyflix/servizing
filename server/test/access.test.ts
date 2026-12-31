@@ -264,6 +264,8 @@ describe('the live stream', () => {
     for (const who of ['landlord', 'before', 'neighbour', 'accountant'] as const) expect(JSON.stringify(heard.get(who)), who).not.toContain(THEIRS)
     // Somebody the office has not confirmed is a stranger, and strangers do not listen in.
     expect(heard.get('waiting')).toEqual([])
+    // Who else was told is not said to anybody.
+    for (const [who, events] of heard) expect(events.filter((e) => 'to' in e), who).toEqual([])
   })
 })
 

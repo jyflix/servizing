@@ -137,9 +137,10 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .groupBy(visits.societyId)
 
   const confirmed = and(inArray(payments.societyId, societyIds), eq(payments.status, 'confirmed'))
-  // What came in for a bill after the day being compared with, taken off it bill by bill: some of it was interest. Looked up for each
-  // bill and not joined: early in a month the database still thinks it has hardly any bills, and joins them one payment at a time.
-  const later = sql`(select coalesce(sum(a.amount_paise), 0) from allocations a join payments p on p.id = a.payment_id where a.invoice_id = invoices.id and p.status = 'confirmed' and p.paid_on > ${sameDay})`
+  // What came in for a bill after the day being compared with, taken off it bill by bill: some of it was interest. Written so that the
+  // database can only go from a bill to its own payments. Given a join it starts from all payments whenever it misjudges how many bills
+  // there are, as it does early in every month, and that takes seconds.
+  const later = sql`(select coalesce(sum(a.amount_paise), 0) from allocations a where a.invoice_id = invoices.id and (select p.status = 'confirmed' and p.paid_on > ${sameDay} from payments p where p.id = a.payment_id))`
   const outBySameDay = and(eq(invoices.period, lastMonth), lte(invoices.issuedOn, sameDay))
   const bills = db
     .select({

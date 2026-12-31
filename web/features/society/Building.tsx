@@ -181,7 +181,8 @@ function TowerSlides({ width, above, towers, now, picture }: { width: number; ab
   const lit = (t: TowerData) => picture.data.towers.find((x) => x.id === t.id)?.flats.filter((f) => f.level > 0).length ?? 0
   return (
     <div className="relative" style={{ height }}>
-      <Backdrop width={width} height={height} above={above} ground={ground} light={picture.light} minutes={istMinutes(now)} seed={seedOf(picture.seed)} />
+      {/* Between the edge and the numbers of the floors. */}
+      <Backdrop width={width} height={height} above={above} ground={ground} light={picture.light} minutes={istMinutes(now)} seed={seedOf(picture.seed)} beside={Math.min(...slides.map(([s]) => s!.left)) - 26} />
       <div ref={track} onScroll={(e) => { const i = Math.round(e.currentTarget.scrollLeft / width); if (i !== on) turn(i) }} className="scroll-x absolute inset-0 flex snap-x snap-mandatory">
         {slides.map((spots, i) => (
           <div key={spots[0]!.tower.id} className="relative shrink-0 snap-center snap-always" style={{ width, height }} aria-hidden={i !== on} inert={i !== on}>

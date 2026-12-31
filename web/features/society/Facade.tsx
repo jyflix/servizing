@@ -26,18 +26,20 @@ const nightGlass = () => '#101a3c'
  * Sky, sun or moon and far houses: everything that stays when the towers change. Clouds and stars stand still here. This page
  * is open all day in an office, and only the light in the windows has a reason to move.
  */
-export const Backdrop = memo(function Backdrop({ width, height, above, ground, light, minutes, seed }: { width: number; height: number; above: number; ground: number; light: Light; minutes: number; seed: number }) {
+export const Backdrop = memo(function Backdrop({ width, height, above, ground, light, minutes, seed, beside }: { width: number; height: number; above: number; ground: number; light: Light; minutes: number; seed: number; /** How much sky is free at the left of a tower that fills the middle. */ beside?: number }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
+  const roomy = beside !== undefined && beside >= 40
   return (
     <svg width={width} height={height} className="absolute inset-0 [&_*]:[animation-play-state:paused]!" aria-hidden>
       <Sky id={`f${id}`} light={light} width={width} height={ground + 4} />
       {light.dark && <Stars width={width} height={ground * 0.8} />}
       {/* Under the words, so that nothing drifts behind them. */}
       <g transform={`translate(0 ${above * 0.72})`}>
-        <SkyLight minutes={minutes} width={width} height={(ground - above) * 0.8} light={light} />
+        {!roomy && <SkyLight minutes={minutes} width={width} height={(ground - above) * 0.8} light={light} />}
         <Cloud y={above * 0.28} scale={1.2} seconds={190} delay={60} light={light} width={Math.ceil(width / 200) * 200} />
         <Cloud y={above * 0.28 + 44} scale={0.8} seconds={150} delay={20} light={light} width={Math.ceil(width / 200) * 200} />
       </g>
+      {roomy && <g transform={`translate(0 ${above})`}><SkyLight minutes={minutes} width={width} height={(ground - above) * 0.8} light={light} between={[18, beside! - 16]} /></g>}
       <FarCity width={width} base={ground} light={light} seed={seed} />
       <rect y={ground - 3} width={width} height={height - ground + 3} fill={light.ground} />
       <rect y={ground - 3} width={width} height={3} fill={light.groundEdge} />

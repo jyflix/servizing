@@ -239,6 +239,14 @@ describe.skipIf(!TEST_DATABASE_URL)('at the same moment, on a real Postgres', ()
     expect((await anil!.api.tickets.get({ ticketId })).events.filter((e) => e.kind === 'closed')).toHaveLength(1)
   })
 
+  it('one number is sent six codes in an hour, however many are asked for together', async () => {
+    w.platform.revealCodes = true
+    const anyone = await w.as(null)
+    const { ok, refused } = await together(Array.from({ length: 25 }, () => anyone.auth.requestCode({ phone: '9811300009' })))
+    expect([ok, new Set(refused).size]).toEqual([6, 1])
+    expect(await w.db.select().from(schema.loginCodes).where(eq(schema.loginCodes.phone, '9811300009'))).toHaveLength(6)
+  })
+
   it('a code is judged five times at most, and a code or a joining link opens the door once', async () => {
     w.platform.revealCodes = true
     const anyone = await w.as(null)

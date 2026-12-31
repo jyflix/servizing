@@ -78,7 +78,7 @@ function Head({ id, flat, line, all }: { id: string; flat?: Flat; line?: FlatLin
   const say = useCallback((x: FlatLine) => (x.primary?.livesHere ? x.primary.name : occupancyWords[x.occupancy]), [])
   if (!f) return <Skeleton className="h-80 rounded-card min-[900px]:h-60" />
   const floors = tower?.[0]?.floors ?? 10
-  const cell = Math.min(17, 206 / (floors + 2.5))
+  const cell = Math.min(22, 206 / (floors + 2.5))
   const main = flat?.people.find((p) => p.primary) ?? line?.primary
   const since = flat?.people.filter((p) => p.livesHere && p.movedInOn).map((p) => p.movedInOn!).sort()[0]
   // Nobody lives there: say whose it is, not "vacant" a second time.
@@ -98,7 +98,7 @@ function Head({ id, flat, line, all }: { id: string; flat?: Flat; line?: FlatLin
       </div>
       {tower && wide && (
         <div className="relative w-[21rem] border-l border-line" style={{ minHeight: Math.max(240, facadeHeight(tower, cell)) }}>
-          <Facade towers={tower} paint={paint} say={say} cell={cell} ring={id} onPick={(x) => go(`${base}/people/${x.id}`, 'tab', { replace: true })} className="!absolute inset-0 [&>div]:absolute [&>div]:bottom-0" />
+          <Facade towers={tower} paint={paint} say={say} cell={cell} ring={id} onPick={(x) => go(`${base}/people/${x.id}`, 'tab', { replace: true })} fill className="!absolute inset-0" />
         </div>
       )}
     </header>

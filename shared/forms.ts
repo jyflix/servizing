@@ -2,12 +2,17 @@ import { z } from 'zod'
 import { addDays } from './time'
 
 /**
- * Signs nobody can see: control characters, blanks of no width, and the ones that turn the text after them around. With them a
- * name can look empty, or like somebody else's. The two joiners that Hindi needs are left alone.
+ * Signs nobody can see: control characters, fillers and blanks of no width, and the ones that turn the text after them around.
+ * With them a name can look empty, or like somebody else's. The two joiners that Hindi needs are left alone, and so is the sign
+ * that gives an emoji its colour.
  */
-const UNSEEN = /[\p{Cc}\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu
-/** The same text with only what can be seen, and its line breaks. */
-export const visible = (s: string): string => s.replace(UNSEEN, (c) => (c === '\n' || c === '\t' ? c : ''))
+const UNSEEN = /(?!\u200C|\u200D|\uFE0F)[\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]/gu
+const ONLY_JOINERS = /^(?:\s|\u200C|\u200D|\uFE0F)*$/
+/** The same text with only what can be seen, and its line breaks. Joiners with nothing to join are nothing. */
+export const visible = (s: string): string => {
+  const seen = s.replace(UNSEEN, (c) => (c === '\n' || c === '\t' ? c : ''))
+  return ONLY_JOINERS.test(seen) ? '' : seen
+}
 const text = () => z.string().overwrite(visible).trim()
 
 /** Field rules shared by server and client, with messages people can act on. */

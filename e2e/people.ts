@@ -119,12 +119,13 @@ export async function slide(page: Page, name: string | RegExp): Promise<void> {
 const OFFICE: Who[] = ['helpdesk', 'accountant', 'admin', 'hq']
 
 export const test = base.extend<{
-  /** Signs in as one of the people of the sample society, on the kind of screen they use. */
-  as: (who: Who, size?: Size) => Promise<Person>
+  /** Signs in as one of the people of the sample society, on the kind of screen they use. In English, because that is what the tests look for. */
+  as: (who: Who, size?: Size, lang?: 'en' | 'hi') => Promise<Person>
   /** Somebody the app has never seen. */
   stranger: (size?: Size) => Promise<Person>
   everyone: Person[]
 }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads from this pattern that nothing else is needed first
   everyone: async ({}, use) => {
     const people: Person[] = []
     await use(people)
@@ -133,12 +134,11 @@ export const test = base.extend<{
     expect(trouble, 'errors in the browser').toEqual([])
   },
   as: async ({ browser, baseURL, everyone }, use) => {
-    await use(async (who, size = OFFICE.includes(who) ? 'desk' : 'phone') => {
+    await use(async (who, size = OFFICE.includes(who) ? 'desk' : 'phone', lang = 'en') => {
       const person = await arrive(browser, baseURL!, who, size)
       everyone.push(person)
       await person.call('auth.demoLogin', { persona: who })
-      // The guard and the crew start in Hindi. The words these tests look for are English.
-      await person.call('me.update', { lang: 'en' })
+      await person.call('me.update', { lang })
       return person
     })
   },

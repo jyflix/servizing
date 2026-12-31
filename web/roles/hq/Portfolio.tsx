@@ -85,7 +85,8 @@ function Overlook({ p }: { p: Data }) {
       setPicked((last = null))
       return
     }
-    if (id === now.chosen && now.picked) return
+    // It stands forward already, so there is no trip to make.
+    if (id === now.chosen) return setPicked((last = id))
     const at = street.current?.querySelector(`[data-building="${CSS.escape(id)}"]`)?.getBoundingClientRect()
     setFrom(at ? { left: at.left, top: at.top, width: at.width } : null)
     setPicked((last = id))

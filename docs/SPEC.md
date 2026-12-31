@@ -132,7 +132,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `notices` (member): for me, by audience and tower, pinned first, with read, ack and RSVP state. `readNotice`, `ackNotice`, `rsvp`. `publish` (notice.publish), `noticeStats` (who has read, acknowledged, is coming), `removeNotice`.
 - `polls` (member) with my flat's vote, and results when allowed; `vote` (one per flat, can be changed until it closes, owners only when set), `createPoll`, `closePoll`.
 - `documents`, `addDocument`, `removeDocument`.
-- `pulse` (member): whether this quarter's question is due. `answerPulse` {score, comment}: 6 or less notifies admin. `pulseResults` (society.dashboard): NPS by quarter, comments, follow-ups. `followUp`.
+- `pulse` (member): whether this quarter's question is due. Somebody new is asked once they have lived there for 30 days. `answerPulse` {score, comment}: 6 or less notifies admin. `pulseResults` (society.dashboard): NPS by quarter, comments, follow-ups. `followUp`.
 
 ### amenities
 `list` (member), `slots` {amenityId, day}: each slot with places left, mine, and why it is closed. `book`: checks opening hours, past times, advance days, weekly limit per flat, capacity (under a lock), and the bookings hold for long-overdue dues. Paid bookings create a `charges` row when confirmed. `cancel` (own, up to the start; removes the unbilled charge). `mine`. Staff: `calendar`, `decide`, `bookFor`, `save`, `setStatus`.

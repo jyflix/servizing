@@ -92,7 +92,8 @@ export function useAdminNav(base: string): NavItem[] {
     { to: at('rates'), icon: Scales, label: 'Rates', group: 'Money' },
     { to: at('upkeep'), icon: ListChecks, label: 'Upkeep', group: 'The place' },
     { to: at('equipment'), icon: Wrench, label: 'Equipment', group: 'The place' },
-    { to: at('stock'), icon: Package, label: 'Store room', group: 'The place' },
+    // Head office looks after the society from outside, and nobody takes a bulb from there.
+    ...(me.can('stock.use') ? [{ to: at('stock'), icon: Package, label: 'Store room', group: 'The place' }] : []),
     { to: at('vendors'), icon: Storefront, label: 'Vendors', group: 'The place' },
     { to: at('licences'), icon: Certificate, label: 'Licences', group: 'The place' },
     { to: at('log-book'), icon: Gauge, label: 'Plant log', group: 'The place' },

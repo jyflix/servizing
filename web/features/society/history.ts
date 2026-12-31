@@ -27,8 +27,8 @@ export function pageOf({ entity, entityId: id, action }: Entry): string | null {
   if (action.endsWith('.remove') && entity !== 'unit') return null
   const pages: Record<string, string> = {
     ticket: `/complaints/${id}`, expense: `/expenses?id=${id}`, payment: `/payments?id=${id}`, invoice: `/bills/${id}`, visit: `/gate-log?visit=${id}`, unit: `/people/${id}`, membership: `/team/${id}`, leave: `/leaves?id=${id}`,
-    notice: `/notices/${id}`, poll: '/polls', document: '/documents', booking: `/bookings?booking=${id}`, amenity: '/bookings/setup', licence: `/licences?id=${id}`, vendor: `/vendors?id=${id}`, asset: `/equipment/${id}`, work_order: `/upkeep/${id}`,
-    helper: `/helpers?check=${id}`, permit: `/permits?id=${id}`, incident: `/incidents?id=${id}`, patrol: '/patrols', sos: '/sos-history', handover: '/handovers', stock: '/stock', user: '/attendance', roster: '/roster', reading: '/log-book', pulse: '/pulse', checkpoint: '/patrols',
+    notice: `/notices/${id}`, poll: '/polls', document: '/documents', booking: `/bookings?booking=${id}`, amenity: '/bookings/setup', licence: `/licences?id=${id}`, vendor: `/vendors?id=${id}`, asset: `/equipment/${id}`, work_order: `/upkeep/${id}`, upkeep_plan: `/upkeep?plan=${id}`,
+    helper: `/helpers?check=${id}`, permit: `/permits?id=${id}`, incident: `/incidents?id=${id}`, patrol: '/patrols', sos: '/sos-history', handover: '/handovers', stock: `/stock?item=${id}`, user: '/attendance', roster: '/roster', reading: '/log-book', pulse: '/pulse', checkpoint: '/patrols',
   }
   if (entity === 'society') return action === 'settings.save' || action === 'society.update' ? '/settings' : action === 'rates.change' ? '/rates' : action.startsWith('bill') ? '/bills' : action.startsWith('people') ? '/people' : null
   return id && pages[entity] ? pages[entity] : null

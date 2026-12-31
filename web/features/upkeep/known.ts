@@ -66,8 +66,5 @@ export function fetchReader(): void {
   void Promise.all([import('barcode-detector/ponyfill'), import('zxing-wasm/reader/zxing_reader.wasm?url').then((m) => fetch(m.default))]).catch(() => {})
 }
 
-/** Vendors, licences and the plant log are pages of the admin, and of head office inside a society. Others get the facts without the link. */
-export const useOffice = (): boolean => {
-  const { role } = useMe().active
-  return role === 'admin' || role === 'hq'
-}
+/** Vendors, licences and the plant log are pages of those who run the society. Others get the facts without the link. */
+export const useOffice = (): boolean => ['supervisor', 'admin', 'hq'].includes(useMe().active.role)

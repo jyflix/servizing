@@ -21,9 +21,9 @@ export default defineConfig({
     baseURL,
     browserName: 'chromium',
     trace: 'retain-on-failure',
-    // The guard's scanner and the punch-in ask for these.
+    // Everybody stands at the gate of the sample society: duty can only start near it.
     permissions: ['geolocation'],
-    geolocation: { latitude: 26.9124, longitude: 75.7873 },
+    geolocation: { latitude: 26.8236, longitude: 75.8648 },
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
     // As somebody who has asked their phone for less movement. Waiting for every sheet to land doubles the time; E2E_MOTION=1 does it all with movement.
     contextOptions: { reducedMotion: process.env.E2E_MOTION ? 'no-preference' : 'reduce' },

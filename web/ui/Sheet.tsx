@@ -1,5 +1,5 @@
 import { X } from '@phosphor-icons/react'
-import { AnimatePresence, motion, useDragControls } from 'motion/react'
+import { AnimatePresence, motion, useDragControls, useIsPresent } from 'motion/react'
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '@/lib/cx'
@@ -37,6 +37,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
   const drag = useDragControls()
   const id = useId()
   const side = wide && kind === 'side'
+  const leaving = !useIsPresent()
 
   useLayoutEffect(() => {
     const d = ref.current!
@@ -57,6 +58,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
     // `overflow-clip` and not `hidden`: giving the panel focus would scroll a hidden overflow and leave the sheet hanging too high.
     <dialog
       ref={ref}
+      data-leaving={leaving ? '' : undefined}
       aria-labelledby={title ? id : undefined}
       onCancel={(e) => {
         e.preventDefault()

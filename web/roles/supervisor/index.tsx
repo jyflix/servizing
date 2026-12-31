@@ -1,4 +1,4 @@
-import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Megaphone, Package, Siren, UserCheck, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { AirplaneTakeoff, CalendarBlank, CalendarCheck, Certificate, ChartBar, ClipboardText, Footprints, Gauge, IdentificationCard, Kanban, Megaphone, Package, Siren, Storefront, UserCheck, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
 import { BaseProvider } from '@/app/base'
@@ -27,6 +27,9 @@ const Equipment = page(() => import('@/features/upkeep/Equipment'), 'Equipment')
 const EquipmentPage = page(() => import('@/features/upkeep/EquipmentPage'), 'EquipmentPage')
 const Stock = page(() => import('@/features/upkeep/Stock'), 'Stock')
 const Upkeep = page(() => import('@/features/upkeep/Upkeep'), 'Upkeep')
+const Vendors = page(() => import('@/features/upkeep/Vendors'), 'Vendors')
+const Licences = page(() => import('@/features/upkeep/Licences'), 'Licences')
+const LogBook = page(() => import('@/features/upkeep/LogBook'), 'LogBook')
 const WorkOrderPage = page(() => import('@/features/upkeep/WorkOrderPage'), 'WorkOrderPage')
 
 const nav: NavItem[] = [
@@ -39,6 +42,9 @@ const nav: NavItem[] = [
   { to: '/supervisor/leaves', icon: AirplaneTakeoff, label: 'Leave', labelHi: 'छुट्टी' },
   { to: '/supervisor/equipment', icon: Wrench, label: 'Equipment', labelHi: 'मशीनें' },
   { to: '/supervisor/stock', icon: Package, label: 'Store room', labelHi: 'स्टोर' },
+  { to: '/supervisor/vendors', icon: Storefront, label: 'Vendors', labelHi: 'कंपनियां' },
+  { to: '/supervisor/licences', icon: Certificate, label: 'Licences', labelHi: 'लाइसेंस' },
+  { to: '/supervisor/log-book', icon: Gauge, label: 'Plant log', labelHi: 'प्लांट लॉग' },
   { to: '/supervisor/expenses', icon: Wallet, label: 'Spending', labelHi: 'खर्च' },
   { to: '/supervisor/gate-log', icon: IdentificationCard, label: 'Gate log', labelHi: 'गेट रजिस्टर' },
   { to: '/supervisor/incidents', icon: WarningDiamond, label: 'Incidents', labelHi: 'घटनाएं' },
@@ -71,6 +77,9 @@ export default function Supervisor() {
           <Route path="gate-log" element={<GateLog />} />
           <Route path="incidents" element={<Incidents />} />
           <Route path="expenses" element={<Expenses />} />
+          <Route path="vendors" element={<Vendors />} />
+          <Route path="licences" element={<Licences />} />
+          <Route path="log-book" element={<LogBook />} />
           <Route path="reports" element={<Reports />} />
           <Route path="duty" element={<MyDuty />} />
           <Route path="notices" element={<Notices />} />

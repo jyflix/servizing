@@ -26,7 +26,7 @@ const columnsFor = (before: string): Column<Row>[] => [
   {
     key: 'note', head: `Against ${before}`, sort: (r) => -r.odd.score,
     cell: (r) =>
-      !r.isNew ? <span className="text-go-text">Sent, {r.number}</span> : r.odd.score > 0 ? <span className="flex items-start gap-2 font-[600]"><WarningCircle size={18} weight="fill" className="mt-px shrink-0 text-bay" aria-label="Look at this" />{r.odd.words}</span> : r.odd.words ? <span>{r.odd.words}</span> : <span className="text-ink-3">{r.changePaise ? `${rupees(r.changePaise, { sign: true })}` : 'The same'}</span>,
+      !r.isNew ? <span className="text-go-text">Sent, {r.number}</span> : r.odd.score > 0 ? <span className="flex items-start gap-2 font-[600]"><WarningCircle size={18} weight="fill" className="mt-px shrink-0 text-bay" aria-label="Look at this" />{r.odd.words}</span> : r.odd.words ? <span>{r.odd.words}</span> : <span className="text-ink-3">{r.lastPaise === null ? 'First bill' : r.changePaise ? rupees(r.changePaise, { sign: true }) : 'The same'}</span>,
   },
   { key: 'area', head: 'Area', align: 'right', sort: (r) => r.areaSqft, cell: (r) => <span className="whitespace-nowrap">{r.areaSqft ? `${count(r.areaSqft)} sq ft` : 'None'}</span>, phone: 'hide' },
   { key: 'last', head: before, align: 'right', sort: (r) => r.lastPaise, cell: (r) => <span className="text-ink-2">{r.lastPaise === null ? 'None' : rupees(r.lastPaise)}</span>, phone: 'hide' },

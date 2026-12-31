@@ -71,15 +71,17 @@ interface Props<F extends FacadeFlat> {
   numbers?: boolean
   /** Where a flat's page is, so its plate can travel there. */
   to?: (flat: F) => string
+  /** Low towers under a sky as tall as the box they are given. */
+  fill?: boolean
   className?: string
 }
 
 /** The society's own towers. Every window is a flat, says who it is, and opens. */
-export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell, ring, start = null, numbers, to, className }: Props<F>) {
+export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell, ring, start = null, numbers, to, fill, className }: Props<F>) {
   const society = useSociety()
   const tree = society.tree as TreeId
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [{ width, room }, setSize] = useState({ width: 0, room: 0 })
   const [over, setOver] = useState<string | null>(start)
   const now = useNow(60_000)
   const id = useId().replace(/[^a-z0-9]/gi, '')
@@ -88,14 +90,14 @@ export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell,
 
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setWidth(el.clientWidth)
+    const measure = () => setSize({ width: el.clientWidth, room: el.clientHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
-  const height = facadeHeight(towers, cell)
+  const height = Math.max(facadeHeight(towers, cell), fill ? room : 0)
   const ground = height - STREET
   const need = spread(towers) * cell
   const full = Math.max(width, need)

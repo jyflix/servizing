@@ -203,7 +203,7 @@ function WhatIsNew({ plan }: { plan: Preview }) {
   const gst = plan.flats.reduce((sum, f) => sum + f.gstPaise, 0)
   const facts: [string, string][] = [
     ...(n.lastMonthPaise ? [[`Against ${before}`, change === 0 ? 'The same' : `${rupees(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`] as [string, string]] : []),
-    ['Upkeep rate', rate === 0 ? `${rupees(plan.perSqftPaise, { always2: true })} a sq ft, no change` : `${rupees(plan.lastPerSqftPaise, { always2: true })} becomes ${rupees(plan.perSqftPaise, { always2: true })} a sq ft`],
+    ['Upkeep rate', rate === 0 ? `${rupees(plan.perSqftPaise, { always2: true })} a sq ft${n.lastMonthPaise ? ', no change' : ''}` : `${rupees(plan.lastPerSqftPaise, { always2: true })} becomes ${rupees(plan.perSqftPaise, { always2: true })} a sq ft`],
     ...(plan.more ? [] : [['Extra charges', extra.length ? `${rupees(extra.reduce((sum, l) => sum + l.amountPaise, 0))} on ${plural(extra.length, 'line')}` : 'None'] as [string, string], ['GST in it', rupees(gst)] as [string, string]]),
   ]
   return (

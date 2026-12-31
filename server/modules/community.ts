@@ -21,6 +21,8 @@ const PEOPLE_MAX = 500
 const OFFICE = ['helpdesk', 'admin', 'hq'] as const
 /** At or under this a resident is unhappy, and someone should call. */
 const UNHAPPY = 6
+/** Nobody can say how life is here in their first weeks. */
+const SETTLES_IN_DAYS = 30
 
 type Audience = (typeof notices.$inferSelect)['audience']
 type Poll = typeof polls.$inferSelect
@@ -476,9 +478,11 @@ export const communityRouter = router({
   pulse: member.query(async ({ ctx }) => {
     const { db, society, me, platform } = ctx
     const quarter = quarterOf(platform.now())
-    if (!me.lives.length) return { quarter, due: false, answer: null }
+    if (!me.lives.length) return { quarter, due: false, asksFrom: null as string | null, answer: null }
     const [answer] = await db.select({ score: pulses.score, comment: pulses.comment, at: pulses.createdAt }).from(pulses).where(and(eq(pulses.societyId, society.id), eq(pulses.userId, me.userId), eq(pulses.quarter, quarter)))
-    return { quarter, due: !answer, answer: answer ?? null }
+    const asksAt = Math.min(...me.lives.map((h) => +h.since)) + SETTLES_IN_DAYS * 86_400_000
+    const settled = +platform.now() >= asksAt
+    return { quarter, due: !answer && settled, asksFrom: settled ? null : istDay(asksAt), answer: answer ?? null }
   }),
 
   answerPulse: member.input(z.object({ score: z.number().int().min(0, 'Choose a number from 0 to 10.').max(10, 'Choose a number from 0 to 10.'), comment: f.line(500).default('') })).mutation(async ({ ctx, input }) => {

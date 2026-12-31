@@ -23,7 +23,7 @@ test('next month\'s bills go out once, and a flat finds everything that was wait
   await office.getByRole('button', { name: 'Done' }).click()
   await expect(office.getByText('Every flat has its bill')).toBeVisible()
 
-  await phone.getByRole('link', { name: new RegExp(`Bill for ${fmtMonth(month)}`) }).click()
+  await phone.getByRole('link', { name: new RegExp(`Bill for ${fmtMonth(month)} Due`) }).click()
   await expect(phone.getByRole('heading', { name: fmtMonth(month) })).toBeVisible()
   await expect(phone.getByRole('row', { name: new RegExp(`^${extra}`) })).toContainText('₹150')
   await expect(phone.getByRole('link', { name: /^Pay ₹/ })).toBeVisible()

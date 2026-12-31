@@ -104,6 +104,10 @@ describe('what people type', () => {
     expect(f.personName.parse('  Kavya Rao ')).toBe('Kavya Rao')
     // Blanks of no width, and the sign that turns the text after it around: a name could look empty, or like somebody else's.
     expect(f.personName.safeParse('\u200B\u2060\uFEFF').success).toBe(false)
+    // So are the fillers of other scripts, a blank in braille, and joiners with nothing to join.
+    for (const blank of ['\u3164', '\uFFA0', '\u115F', '\u2800', '\u180E', '\u034F', '\uFE0F', '\u200D', '\u200C', '\u{E0041}', '\u00A0', '\u3000']) expect(f.personName.safeParse(blank.repeat(3)).success, blank.codePointAt(0)!.toString(16)).toBe(false)
+    expect(f.personName.parse('Raju\u3164 Kumar')).toBe('Raju Kumar')
+    expect(f.line(20).parse('With love \u2764\uFE0F')).toBe('With love \u2764\uFE0F')
     expect(f.personName.parse('Raju\u202E Kumar\u200B')).toBe('Raju Kumar')
     // Hindi needs its joiner to write some letters.
     expect(f.personName.parse('क्\u200Dषमा')).toBe('क्\u200Dषमा')

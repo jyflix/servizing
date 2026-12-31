@@ -304,10 +304,10 @@ export function Boxes({ n }: { n: number }) {
 }
 
 /** Sun by day, moon by night, crossing left to right. `minutes` is minutes since midnight. */
-export function SkyLight({ minutes, width, height, light }: { minutes: number; width: number; height: number; light: Light }) {
+export function SkyLight({ minutes, width, height, light, between = [0.08 * width, 0.92 * width] }: { minutes: number; width: number; height: number; light: Light; /** Where it may stand, from its rising to its setting. */ between?: readonly [number, number] }) {
   const night = minutes < 330 || minutes >= 1170
   const span = night ? ((minutes + 1440 - 1170) % 1440) / 600 : (minutes - 330) / 840
-  const x = width * (0.08 + 0.84 * span)
+  const x = between[0] + (between[1] - between[0]) * span
   const y = height * (0.42 - 0.3 * Math.sin(Math.PI * span))
   return night ? (
     <g transform={`translate(${x} ${y})`}>
