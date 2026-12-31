@@ -22,6 +22,8 @@ export interface Start {
   place?: Place
   day: string
   at?: Date
+  /** Whose page the office came from. */
+  flat?: Flat
 }
 interface Flat {
   id: string
@@ -33,11 +35,12 @@ interface Flat {
 export function BookForFlat({ start, places, onClose, onBooked }: { start: Start | null; places: Place[]; onClose: () => void; onBooked: (day: string) => void }) {
   const [kept, setKept] = useState(start)
   const [n, setN] = useState(0)
-  // Whose booking it is stays until it is made. The place and the hour are where the calendar was tapped.
+  // Whose booking it is stays while the office looks for another hour on the calendar. The button above it is for whoever calls next.
   const [caller, setCaller] = useState<Caller>(nobody)
   if (start && start !== kept) {
     setKept(start)
     setN(n + 1)
+    if (!start.place) setCaller({ flat: start.flat ?? null, note: '' })
   }
   return <Sheet open={Boolean(start)} onClose={onClose} kind="side" width={620} title="Book for a flat">{kept && <Form key={n} start={kept} caller={caller} onCaller={(change) => setCaller((c) => ({ ...c, ...change }))} places={places.filter((a) => a.status === 'open')} onDone={(day) => { setCaller(nobody); onClose(); onBooked(day) }} />}</Sheet>
 }
@@ -51,7 +54,8 @@ const nobody: Caller = { flat: null, note: '' }
 function Form({ start, caller: { flat, note }, onCaller, places, onDone }: { start: Start; caller: Caller; onCaller: (change: Partial<Caller>) => void; places: Place[]; onDone: (day: string) => void }) {
   const api = useApi()
   const today = istDay()
-  const setFlat = (f: Flat | null) => onCaller({ flat: f })
+  // The note is that family's as well.
+  const setFlat = (f: Flat | null) => onCaller({ flat: f, note: '' })
   const [placeId, setPlaceId] = useState(start.place?.id ?? places[0]?.id ?? '')
   const place = places.find((a) => a.id === placeId)
   // A place whose last time of today has begun is looked at from tomorrow.

@@ -13,6 +13,7 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, mustBeGrown, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatLike } from '../db/flatLike'
 import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
 import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
 import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, isPaidBefore, letterhead, linesFor, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
@@ -317,7 +318,7 @@ export const billingRouter = router({
         input.unitId ? eq(invoices.unitId, input.unitId) : undefined,
         input.status === 'open' || input.status === 'overdue' ? inArray(invoices.status, OPEN_BILL) : input.status === 'all' ? undefined : eq(invoices.status, input.status),
         input.status === 'overdue' ? lt(invoices.dueOn, today) : undefined,
-        input.search ? or(ilike(units.label, q), ilike(invoices.number, q)) : undefined,
+        input.search ? or(flatLike(input.search), ilike(invoices.number, q)) : undefined,
       )
       // Newest first, and each batch in the order of the building.
       const page = await selectBills(db).where(where).orderBy(desc(invoices.issuedOn), asc(invoices.number)).limit(PAGE + 1).offset(input.offset)
@@ -351,7 +352,7 @@ export const billingRouter = router({
         input.method ? eq(payments.method, input.method) : undefined,
         input.month ? like(payments.paidOn, `${input.month}-%`) : undefined,
         input.unitId ? eq(payments.unitId, input.unitId) : undefined,
-        words ? or(ilike(units.label, `%${words}%`), ilike(payments.receiptNo, `%${words}%`), ilike(payments.reference, `%${words.replace(/[^a-zA-Z0-9]/g, '') || words}%`)) : undefined,
+        words ? or(flatLike(words), ilike(payments.receiptNo, `%${words}%`), ilike(payments.reference, `%${words.replace(/[^a-zA-Z0-9]/g, '') || words}%`)) : undefined,
       )
       // Whoever has waited longest is checked first.
       const order = input.status === 'submitted' ? [asc(payments.createdAt), asc(payments.id)] : [desc(payments.createdAt), desc(payments.id)]

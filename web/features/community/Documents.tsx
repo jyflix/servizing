@@ -59,7 +59,7 @@ export function Documents() {
         {() => (
           <div className={wide ? 'grid grid-cols-[18rem_minmax(0,1fr)] items-start gap-7 min-[1280px]:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]' : undefined}>
             <div className="space-y-4">
-              {items.length > 8 && <SearchInput value={search} onChange={setSearch} placeholder={t('Find a paper', 'कागज़ खोजें')} />}
+              {(items.length > 8 || search) && <SearchInput value={search} onChange={setSearch} placeholder={t('Find a paper', 'कागज़ खोजें')} />}
               {filled.length ? (
                 <div className="card overflow-clip">
                   {filled.map((s, i) => {

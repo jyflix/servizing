@@ -171,7 +171,7 @@ function DetailsForm({ flat, onDone }: { flat: Flat; onDone: () => void }) {
         <Field label="Area, sq ft"><Input {...f.bind('area')} inputMode="numeric" disabled={!area} className="t-num" /></Field>
       </div>
       <p className="-mt-3 t-small text-ink-3">{area ? (resized ? `The next bill is worked out on ${f.v.area} sq ft. Earlier bills stay as they are.` : 'Bills are worked out from the area.') : 'Bills are worked out from the area, so only the society admin can change it.'}</p>
-      <Field label="Phone at home" optional hint="A landline, or the number of someone without the app."><PhoneInput {...f.bind('homePhone')} autoComplete="off" /></Field>
+      <Field label="Phone at home" optional hint="The mobile of somebody there who does not use the app."><PhoneInput {...f.bind('homePhone')} autoComplete="off" /></Field>
       <div className="card px-4 py-1"><Switch checked={first} onChange={setFirst} label="The guard phones instead of the app" sub="For homes where nobody watches the app" /></div>
       {save.error && <p role="alert" className="rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}
       <Button type="submit" size="l" full busy={save.busy} disabled={!Number(f.v.area) || !f.v.layout.trim()}>Save</Button>

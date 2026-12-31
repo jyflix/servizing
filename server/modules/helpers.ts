@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, gte, ilike, inArray, like, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { PERMISSIONS } from '@shared/roles'
@@ -12,6 +11,7 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatLike } from '../db/flatLike'
 import { lockSociety } from './billing.books'
 import { freshGateCode } from './gate'
 
@@ -113,12 +113,6 @@ export function phonePattern(text: string, seesPhones: boolean): string | null {
   const digits = text.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '')
   if (digits.length === 10) return digits
   return seesPhones && digits.length >= 4 ? `%${digits}%` : null
-}
-
-/** Flats whose label contains what was typed. Matches nothing when nothing useful was. */
-export function flatLike(text: string): SQL {
-  const plain = plainLabel(text)
-  return plain ? sql`regexp_replace(upper(${units.label}), '[^A-Z0-9]', '', 'g') like ${`%${plain}%`}` : sql`false`
 }
 
 export const sameName = (a: string, b: string): boolean => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()

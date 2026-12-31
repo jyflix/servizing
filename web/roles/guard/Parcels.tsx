@@ -36,7 +36,7 @@ export function Parcels() {
           const shown = s ? list.filter((p) => p.unit.toUpperCase().replace('-', '').includes(s) || p.courier.toUpperCase().includes(s)) : list
           return (
             <div className="space-y-4">
-              {list.length > 5 && <SearchInput value={search} onChange={setSearch} placeholder={t('Flat or company', 'फ्लैट या कंपनी')} />}
+              {(list.length > 5 || search) && <SearchInput value={search} onChange={setSearch} placeholder={t('Flat or company', 'फ्लैट या कंपनी')} />}
               {shown.length ? (
                 <Rows>
                   <AnimatePresence initial={false}>

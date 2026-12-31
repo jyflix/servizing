@@ -279,6 +279,10 @@ describe('lists', () => {
     expect(await find({ search: 'raju' })).toEqual([1])
     expect(await find({ search: '#3' })).toEqual([3])
     expect(await find({ search: '100%' })).toEqual([])
+    // However the flat is written. A number with a # in front is that one complaint.
+    expect(await find({ search: 'a101' })).toEqual(await find({ search: 'A-101' }))
+    expect((await find({ search: 'a101' })).length).toBeGreaterThan(0)
+    expect(await find({ search: '#101' })).toEqual([])
     // Sorted before it is cut into pages. What has no value stands last, both ways.
     expect(await find({ sort: 'raised', down: false })).toEqual([1, 2, 3])
     expect(await find({ sort: 'title', down: false })).toEqual(await find({ sort: 'title', down: true }).then((x) => x.toReversed()))

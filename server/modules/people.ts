@@ -14,9 +14,10 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatLike } from '../db/flatLike'
 import { cancelBookings } from './amenities'
 import { advances, flatsOwing, groupBy, lockSociety } from './billing.books'
-import { flatLike, helpersIn, phonePattern, sameName } from './helpers'
+import { helpersIn, phonePattern, sameName } from './helpers'
 import { present, selectItems } from './tickets.view'
 
 const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, invites, bookings } = schema

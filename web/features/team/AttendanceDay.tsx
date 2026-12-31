@@ -19,7 +19,7 @@ import { useMarks, type DayRow, type DayView, type Marks } from './marks'
 import { MarkSheet, mayMark, type OneDay } from './MarkSheet'
 import { shiftOver } from './ShiftRibbon'
 import { UNDO_MS } from './useHeld'
-import { jobTitle, markFace, startsAt, useDays } from './words'
+import { jobTitle, markFace, startsAt, useBoss, useDays } from './words'
 
 const QUICK: readonly DayStatus[] = ['present', 'late', 'leave', 'absent']
 /** Room for a whole line of the register beside the menu: a name, two times and four answers. */
@@ -44,11 +44,16 @@ export function AttendanceDay({ day, onDay }: { day: string; onDay: (day: string
 }
 
 function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) {
+  const api = useApi()
   const { t } = useDays()
   const wide = useSheet()
   const me = useMe()
   const now = useNow(60_000)
   const isToday = book.day === istDay()
+  // Until the morning shift begins, whoever works the night stands in the book of the day before. Not every society has somebody there.
+  const early = isToday && istMinutes(now) < minutesOf(SHIFTS.A.from)
+  const before = useQuery(api.team.attendance.queryOptions({ day: addDays(book.day, -1) }, { enabled: early }))
+  const night = early && before.data?.view === 'day' && before.data.people.some((r) => r.shift === 'C' || r.state === 'on_duty')
   const marks = useMarks(book.day, book.people)
   const [open, setOpen] = useState<OneDay | null>(null)
   const rows = useMemo(() => [...book.people].sort((a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || a.name.localeCompare(b.name)), [book.people])
@@ -97,8 +102,6 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
   const groups = [[askTitle, ask, true] as const, ...lists.map(([title, people]) => [title, people, false] as const)].filter(([, people]) => people.length)
   const count = (people: readonly DayRow[], asks: boolean) => (asks ? people.filter((r) => needs(r) && !marks.held[r.userId]).length : people.length)
   if (!rows.length) return <Empty title={t('Nobody was on the team that day', 'उस दिन टीम में कोई नहीं था')} />
-  // Until the morning shift begins, whoever is on duty stands in the book of the day before.
-  const night = isToday && istMinutes(now) < minutesOf(SHIFTS.A.from)
   // The overview sends people here because somebody has not come. The page has to say the same, also once that has been written down.
   const absent = isToday ? rows.filter((r) => r.state === 'absent').map((r) => r.name) : []
   const settledWords = !isToday
@@ -115,7 +118,7 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
           <Button size="s" tone="line" onClick={() => onDay(addDays(book.day, -1))}>{t('Open yesterday', 'कल का पन्ना खोलें')}</Button>
         </p>
       )}
-      {!ask.length && !night && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
+      {!ask.length && !night && !(early && before.isPending) && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
       {wide ? (
         // One page of the register: the same columns from top to bottom, with a line where the kind of person changes.
         <div className="card @container overflow-clip pb-1">
@@ -151,6 +154,7 @@ function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; 
   const held = marks.held[r.userId]
   const status = held?.value ?? (r.marked ? r.status : null)
   const mine = !mayMark(me, r.userId)
+  const boss = useBoss()
   // A tap that would wipe out the time somebody came in opens the full entry instead.
   const tap = (s: DayStatus) => (r.inAt && (s === 'leave' || s === 'absent') ? onOpen() : marks.mark(r.userId, s))
   const plan = r.shift === 'OFF' ? t('Day off', 'छुट्टी का दिन') : shift(r.shift)
@@ -180,7 +184,7 @@ function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; 
         <span className="t-label text-ink-2">{plan}{starts && <span className="block t-small text-ink-3">{t(`from ${starts}`, `${starts} से`)}</span>}</span>
         <span className="t-label t-num">{r.inAt && time(r.inAt)}{r.lateBy > 0 && <span className="block t-small text-bay-text">+{mins(r.lateBy)}</span>}{r.outAt && <span className={cx('block text-ink-3', UNDER)}>{time(r.outAt)}</span>}</span>
         <span className={cx('t-label t-num', BESIDE)}>{r.outAt && time(r.outAt)}</span>
-        {said || (mine ? <span className="t-small text-ink-3">{t('The admin keeps yours', 'आपकी एडमिन लिखते हैं')}</span> : <Quick value={status} onPick={tap} name={r.name} quiet={!needs} />)}
+        {said || (mine ? <span className="t-small text-ink-3">{t(`${boss} keeps yours`, `आपकी ${boss} लिखते हैं`)}</span> : <Quick value={status} onPick={tap} name={r.name} quiet={!needs} />)}
         {!mine && <IconButton icon={PencilSimple} label={t(`Times and note for ${r.name}`, `${r.name} का समय और नोट`)} onClick={onOpen} className="text-ink-3 hover:text-ink" />}
         {burn}
       </div>

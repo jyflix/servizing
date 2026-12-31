@@ -56,7 +56,7 @@ function All({ runs, onGone }: { runs: boolean; onGone: () => void }) {
         {() => (
           <>
             <Headline items={items} />
-            {items.length > 7 && <SearchInput value={text} onChange={setText} placeholder={t('Company, work or machine', 'कंपनी, काम या मशीन')} className="min-[900px]:max-w-96" />}
+            {(items.length > 7 || text) && <SearchInput value={text} onChange={setText} placeholder={t('Company, work or machine', 'कंपनी, काम या मशीन')} className="min-[900px]:max-w-96" />}
             {!list.length && <div className="card"><Empty compact icon={MagnifyingGlass} title={t('Nobody matches', 'कोई नहीं मिला')}>{t('Try what they do, such as lift or water.', 'काम लिखकर देखें, जैसे लिफ्ट या पानी।')}</Empty></div>}
             {bound.length > 0 && (
               <Section title={wide ? undefined : t('Under contract', 'कॉन्ट्रैक्ट वाली')}>

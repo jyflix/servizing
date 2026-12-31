@@ -1,6 +1,6 @@
 import { CheckCircle, CurrencyInr, MagnifyingGlass } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { paymentLabels, type PaymentMethod } from '@shared/billing'
 import { plural, rupees } from '@shared/money'
 import { fmtDate, fmtMonth, istMonth } from '@shared/time'
@@ -47,20 +47,31 @@ export function Payments() {
   const waiting = claims.data?.items ?? []
   const [row, setRow] = useState<OfficePayment | null>(null)
   const isClaim = waiting.some((c) => c.id === id)
+  const desk = useRef<HTMLDivElement>(null)
   return (
     <Page title="Payments" wide actions={<>{me.can('payment.record') && <HeadAction quiet to={`${base}/take-payment`} icon={CurrencyInr} label="Take a payment" />}<TopActions /></>}>
       <Await query={claims} skeleton={<Skeleton className="h-80 rounded-card" />}>
         {(d) =>
           d.items.length ? (
-            <Section title="To check with the bank" count={d.count}>
-              <CheckDesk claims={d.items} selected={isClaim ? id : null} onSelect={setId} mayDecide={me.can('bill.manage')} />
-            </Section>
+            <div ref={desk} className="scroll-mt-20">
+              <Section title="To check with the bank" count={d.count}>
+                <CheckDesk claims={d.items} selected={isClaim ? id : null} onSelect={setId} mayDecide={me.can('bill.manage')} />
+              </Section>
+            </div>
           ) : (
             <p className="flex items-center gap-2.5 px-1 text-ink-2"><CheckCircle size={22} weight="duotone" className="shrink-0 text-go-text" aria-hidden />Nothing to check. When somebody says they have paid, it waits here.</p>
           )
         }
       </Await>
-      <All onOpen={(p) => { setRow(p); setId(p.id) }} selected={id} />
+      <All
+        onOpen={(p) => {
+          setRow(p)
+          setId(p.id)
+          // One that is still being checked opens up there, which is out of sight from down here.
+          if (waiting.some((c) => c.id === p.id)) desk.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        }}
+        selected={id}
+      />
       {/* A claim opens in the desk above. The sheet waits until we know which it is. */}
       <Opened id={claims.isPending || isClaim ? null : id} row={row} onClose={() => setId(null)} />
     </Page>

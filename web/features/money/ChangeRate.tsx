@@ -47,7 +47,7 @@ function Change({ open, onClose, rates: r, flats }: ChangeProps) {
   const after = /^\d+(\.\d{0,2})?$/.test(text) ? Math.round(Number(text) * 100) : null
   const from = `${month}-01`
   const rise = after ? riseOver(r, after, from) : null
-  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: () => { clear(d); onClose() } })
+  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: () => { clear(d); setSure(false); onClose() } })
   const same = after === newest
   const ready = Boolean(after) && !same && reason.trim().length > 0 && (!rise?.needsConsent || consent.trim().length > 0)
   const yearAgo = riseOver(r, newest, from).yearAgo

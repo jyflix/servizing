@@ -55,7 +55,7 @@ export function whoIsTold(draft: Draft, me: string): Set<string> {
 }
 
 /**
- * The week before, painted over this one. Days that somebody has already planned or painted stay as they are, and so do days
+ * The week before as it stands now, painted over this one. Days that somebody has already planned or painted stay as they are, and so do days
  * that have passed. Nothing is saved, so it can be looked at and undone like any other stroke.
  */
 export function copyWeek(draft: Draft, from: Week, to: Week, today: string): { draft: Draft; copied: number; kept: number } {
@@ -66,7 +66,7 @@ export function copyWeek(draft: Draft, from: Week, to: Week, today: string): { d
     const before = from.people.find((p) => p.userId === m.userId)
     if (!before) continue
     m.cells.forEach((c, i) => {
-      const source = before.cells[i]!
+      const source = cellNow(draft, before, before.cells[i]!)
       if (!source.rostered || locked(c, today)) return
       if (c.rostered || next.has(keyOf(m.userId, c.day))) return void kept++
       next = paint(next, m, c, { shift: source.shift, post: source.post })

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
-import { useWide } from '@/lib/hooks'
+import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { Menu } from '@/ui/Menu'
@@ -34,7 +34,8 @@ function OfficePage({ id }: { id: string }) {
   const me = useMe()
   const go = useGo()
   const here = useHere()
-  const wide = useWide()
+  // Beside the notice there has to be room for names and numbers.
+  const wide = useMedia('(min-width: 1180px)')
   const [tab, setTab] = useState<'who' | 'words'>('who')
   const [ask, setAsk] = useState(false)
   const n = useNotice(id).data

@@ -34,6 +34,13 @@ describe('raising', () => {
     const guard = await w.person('guard', soc.id)
     expect(await message(raise({}, guard))).toContain('For a flat, ask the helpdesk')
     expect(await raiseCommon({}, guard)).toMatchObject({ source: 'guard', unit: null, place: 'Tower A lobby' })
+    // Every resident reads what is raised for a place. A flat written there is somebody's home.
+    const helpdesk = await w.person('helpdesk', soc.id)
+    for (const place of ['A-101', 'a101', 'Flat no. 101, Tower A']) {
+      expect(await message(raiseCommon({ place }, helpdesk))).toBe('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.')
+      expect(await message(raiseCommon({ place }, guard))).toBe('That is a flat. For a flat, ask the helpdesk.')
+    }
+    for (const place of ['Gate 2', 'Lift 1, Tower A', 'Basement 1', 'Outside A-101']) expect(await raiseCommon({ place }, guard)).toMatchObject({ place })
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
     expect(await message(raiseCommon({}, newcomer))).toBe('The office has to confirm your flat first.')
     const accounts = await w.person('accountant', soc.id)

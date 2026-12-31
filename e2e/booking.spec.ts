@@ -36,6 +36,6 @@ test('the hall is asked for, confirmed by the office and put on the next bill, a
   await sure.getByRole('button', { name: 'Cancel it' }).click()
   await expect(ticket).toBeHidden()
   await phone.getByRole('link', { name: 'Bills' }).click()
-  await expect(phone.getByRole('heading', { name: 'Coming on the next bill' })).toBeVisible()
+  await expect(phone.getByRole('heading', { name: 'Passbook' })).toBeVisible()
   await expect(charge).toBeHidden()
 })

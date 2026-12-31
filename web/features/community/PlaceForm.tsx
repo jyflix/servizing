@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Plus, X } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { rupees } from '@shared/money'
 import { Plan } from '@/art/Plans'
 import { useAct, useApi } from '@/lib/api'
@@ -28,14 +28,17 @@ const english = (en: string) => en
 export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place | null; nextSort: number; onSaved: (id: string) => void; onCancel: () => void }) {
   const api = useApi()
   const first: Values = place ? { name: place.name, kind: place.kind, place: place.place, capacity: place.capacity, shared: place.shared, slotMinutes: place.slotMinutes, opensAt: place.opensAt, closesAt: place.closesAt, pricePaise: place.pricePaise, weeklyLimit: place.weeklyLimit, advanceDays: place.advanceDays, needsApproval: place.needsApproval, rules: place.rules } : blank
-  const [saved, setSaved] = useState(first)
-  const [{ v, rule, paid }, keep, clear] = useDraft(`place ${place?.id ?? 'new'}`, { v: first, rule: '', paid: first.pricePaise > 0 })
-  const set = (change: Partial<Values>) => keep({ v: { ...v, ...change } })
+  // Only what was touched is held here. What a colleague saves meanwhile shows up at once, and is not put back to what it was.
+  const [{ touched, rule, paid: asked }, keep, clear] = useDraft(`place ${place?.id ?? 'new'}`, { touched: {} as Partial<Values>, rule: '', paid: null as boolean | null })
+  const v: Values = { ...first, ...touched }
+  const paid = asked ?? first.pricePaise > 0
+  const cache = useQueryClient()
+  const set = (change: Partial<Values>) => keep({ touched: { ...touched, ...change } })
   const setRule = (text: string) => keep({ rule: text })
   const wide = useWide()
   const save = useAct(api.amenities.save.mutationOptions(), { touch: ['amenities'], feel: 'yes', done: place ? 'Saved. New bookings follow these terms.' : `${v.name} can be booked now.` })
   const wrong = wrongWith(v) ?? (paid && !v.pricePaise ? 'Set the price' : null)
-  const changed = JSON.stringify(v) !== JSON.stringify(saved) || paid !== saved.pricePaise > 0
+  const changed = JSON.stringify(v) !== JSON.stringify(first) || paid !== first.pricePaise > 0
   const pickKind = (kind: Kind) => set(place ? { kind } : { ...blank, ...usual[kind], kind, name: v.name && v.name !== placeKinds[v.kind] ? v.name : placeKinds[kind], place: v.place, pricePaise: v.pricePaise, rules: v.rules })
   const addRule = () => {
     if (!rule.trim() || v.rules.length >= 12) return
@@ -54,8 +57,9 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
     // The order in the list is kept: leaving it out would send this place to the top.
     const out = await save.run({ ...v, rules, id: place?.id, sort: nextSort })
     if (!out) return
-    clear({ v: { ...v, rules }, rule: '', paid })
-    setSaved({ ...v, rules })
+    // It stays as typed until the list has come back, so nothing flickers to the old terms in between.
+    await cache.invalidateQueries({ queryKey: [['amenities']] })
+    clear()
     onSaved(out.id)
   }
 
@@ -101,8 +105,8 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
       </Field>
       <Field label="Price for one booking" hint={v.pricePaise ? 'Goes on the flat’s next bill. GST is added there if the society charges it.' : undefined}>
         <div className="flex flex-wrap items-center gap-3">
-          <Chips label="Price" value={paid ? 'paid' : 'free'} onChange={(x) => keep({ paid: x === 'paid', ...(x === 'free' && { v: { ...v, pricePaise: 0 } }) })} options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
-          {paid && <div className="w-40"><MoneyInput aria-label="Price in rupees" value={v.pricePaise || null} autoFocus={!v.pricePaise} onChange={(paise) => set({ pricePaise: Math.min(1_00_000_00, Math.round((paise ?? 0) / 100) * 100) })} /></div>}
+          <Chips label="Price" value={paid ? 'paid' : 'free'} onChange={(x) => keep({ paid: x === 'paid', ...(x === 'free' && { touched: { ...touched, pricePaise: 0 } }) })} options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
+          {paid && <div className="w-40"><MoneyInput aria-label="Price in rupees" value={v.pricePaise || null} autoFocus={!v.pricePaise} onChange={(paise) => set({ pricePaise: Math.min(1_00_000_00, paise ?? 0) })} /></div>}
         </div>
       </Field>
       <div className="card divide-y divide-line px-4">
@@ -134,7 +138,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
       {(!place || changed || rule.trim()) && (
         <ActionBar className="min-[900px]:!sticky min-[900px]:!bottom-0 min-[900px]:!bg-paper min-[900px]:!py-4">
           <div className="flex gap-3">
-            <Button tone="slab" onClick={() => { clear({ v: saved, rule: '', paid: saved.pricePaise > 0 }); if (!place) onCancel() }}>{place ? 'Undo' : 'Cancel'}</Button>
+            <Button tone="slab" onClick={() => { clear(); if (!place) onCancel() }}>{place ? 'Undo' : 'Cancel'}</Button>
             <Button type="submit" className="flex-1 min-[900px]:max-w-sm" tone={wrong ? 'slab' : 'enamel'} disabled={Boolean(wrong)} busy={save.busy}>{wrong ?? (place ? 'Save the changes' : 'Open it for booking')}</Button>
           </div>
         </ActionBar>

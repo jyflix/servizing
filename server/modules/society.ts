@@ -201,6 +201,10 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
   return out
 }
 
+/** A quarter counts from its fifth answer. Until then a society stands where the last one left it, by itself and in the sum of all of them. */
+export const pulseThatCounts = (t: Tally): Tally =>
+  t.scores >= PULSE_COUNTS_FROM || !t.scores1 ? t : { ...t, scores: t.scores1, happy: t.happy1, unhappy: t.unhappy1, scores1: t.scores2, happy1: t.happy2, unhappy1: t.unhappy2 }
+
 /** The counts as people read them, with a month earlier beside each. Complaints and gate look back thirty days; bills compare this month with last. */
 export function figures(t: Tally, now: Date) {
   const nps = (happy: number, unhappy: number, scores: number) => (scores ? Math.round(((happy - unhappy) / scores) * 100) : null)
@@ -530,7 +534,7 @@ export async function auditTrail(db: Db, scope: SQL | undefined, input: z.output
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.actorId))
     .leftJoin(societies, eq(societies.id, auditLog.societyId))
-    .where(and(scope, input.search ? or(ilike(auditLog.summary, q), ilike(users.name, q)) : undefined, input.before ? lt(auditLog.createdAt, input.before) : undefined))
+    .where(and(scope, input.search ? or(ilike(auditLog.summary, q), ilike(sql`replace(${auditLog.summary}, '-', '')`, q), ilike(users.name, q)) : undefined, input.before ? lt(auditLog.createdAt, input.before) : undefined))
     .orderBy(desc(auditLog.createdAt))
     .limit(60)
   return { items: items.map((i) => ({ ...i, who: i.who ?? 'The app', role: i.role === 'system' ? 'Automatic' : roleInfo[i.role].label })), more: items.length === 60 }

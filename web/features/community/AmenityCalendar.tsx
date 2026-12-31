@@ -1,6 +1,6 @@
 import { ArrowCounterClockwise, CalendarBlank, GearSix, Plus, Wrench } from '@phosphor-icons/react'
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { plural } from '@shared/money'
 import { addDays, fmtDayName, fmtTime, istDay, MINUTE, present, startOfDay } from '@shared/time'
 import { useMe } from '@/app/me'
@@ -42,10 +42,20 @@ export function AmenityCalendar() {
   const open = byBooking ?? byId
   const close = () => (byBooking ? setByBooking(null) : setById(null))
   const [start, setStart] = useState<Start | null>(null)
+  // "Book a place" on a flat's own page.
+  const [flatId, setFlatId] = useParam('flat')
+  const flat = useQuery(api.people.flat.queryOptions({ unitId: flatId ?? '' }, { enabled: runs && flatId !== null })).data
   const [closing, setClosing] = useState<Place | null>(null)
   const [there, setThere] = useState<{ place: Place; list: Booking[]; from: Date } | null>(null)
   const places = useQuery(api.amenities.list.queryOptions())
   const cal = useQuery(api.amenities.calendar.queryOptions({ from: day, to: day }, { enabled: runs, placeholderData: keepPreviousData }))
+  const ready = places.isSuccess
+  useEffect(() => {
+    if (!flat || !ready || flat.id !== flatId) return
+    const who = flat.people.find((p) => p.primary && p.livesHere) ?? flat.people.find((p) => p.livesHere && !p.child)
+    setStart({ day: day < today ? today : day, flat: { id: flat.id, label: flat.label, who: who?.name ?? '' } })
+    setFlatId(null)
+  }, [flat, ready]) // eslint-disable-line react/exhaustive-deps
   const reopen = useAct(api.amenities.setStatus.mutationOptions(), { touch: ['amenities'], done: 'Open again. Residents can book it now.' })
   const bookings = cal.data?.from === day ? cal.data.bookings : []
   const waiting = cal.data?.waiting ?? []

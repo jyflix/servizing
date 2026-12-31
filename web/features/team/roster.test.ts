@@ -58,6 +58,15 @@ describe('copying a week', () => {
     expect(draft.get(`a ${addDays(next, 2)}`)?.shift).toBe('C')
     expect(draft.has(`a ${next}`)).toBe(false)
   })
+  it('takes what has just been painted in the week before, and not what stood there', () => {
+    const next = addDays(MONDAY, 7)
+    for (const planned of [true, false]) {
+      const a = member('a', 'B', { planned })
+      const nights = paint(paint(noStrokes, a, a.cells[5]!, { shift: 'C', post: null }), a, a.cells[6]!, { shift: 'C', post: null })
+      const { draft } = copyWeek(nights, week([a]), week([member('a', 'B', { from: next, planned: false })], next), MONDAY)
+      expect([5, 6].map((d) => draft.get(`a ${addDays(next, d)}`)?.shift)).toEqual(['C', 'C'])
+    }
+  })
 })
 
 describe('warnings', () => {

@@ -19,7 +19,7 @@ import { Facts, Rows, Section } from '@/ui/Surface'
 import { leaveFace, reasonIn } from './AskLeave'
 import type { LeaveItem } from './AwayChart'
 import { SheetFoot } from './SheetFoot'
-import { first, jobTitle, useDays } from './words'
+import { first, jobTitle, useBoss, useDays } from './words'
 
 /** One request, with what is needed to answer it and nothing else to look up. */
 export function LeaveSheet({ leave, all, onClose }: { leave: LeaveItem | null; all: LeaveItem[]; onClose: () => void }) {
@@ -43,6 +43,7 @@ const noes: [string, string][] = [
 function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem[]; onDone: () => void }) {
   const api = useApi()
   const me = useMe()
+  const boss = useBoss('leave')
   const { t, span, lang, ago, date } = useDays()
   const [note, setNote, sent] = useDraft(`leave ${l.id}`, '')
   const [asked, setAsked] = useState(false)
@@ -108,7 +109,7 @@ function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem
             </SheetFoot>
           </form>
         ) : (
-          <p className="rounded-control bg-slab p-3.5 text-ink-2">{l.userId === me.user.id ? t('This one is yours, so the admin answers it.', 'यह आपकी अर्ज़ी है, इसलिए एडमिन जवाब देंगे।') : t('The admin answers this one.', 'इसका जवाब एडमिन देंगे।')}</p>
+          <p className="rounded-control bg-slab p-3.5 text-ink-2">{l.userId === me.user.id ? t(`This one is yours. ${boss} will answer it.`, `यह आपकी अर्ज़ी है। जवाब ${boss} देंगे।`) : l.role === 'admin' ? t('Another admin or head office answers this one.', 'इसका जवाब दूसरे एडमिन या मुख्यालय देंगे।') : t('The admin answers this one.', 'इसका जवाब एडमिन देंगे।')}</p>
         ))}
     </div>
   )

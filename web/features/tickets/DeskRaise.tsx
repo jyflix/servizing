@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { flatFinder } from '@shared/flats'
 import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
@@ -28,6 +29,8 @@ import { titleFrom, useMadePage, useRaise, type Problem } from './raise'
 import { blankDraft, canPickTime, slotFor, VisitTime, type Draft } from './RaiseDetails'
 
 type Source = 'phone' | 'walkin'
+/** A supervisor is shown only the ends of a number. That is for reading: written down here it would be refused. The server knows the whole one. */
+const whole = (phone: string | null | undefined): string => (phone && /^[5-9]\d{9}$/.test(phone) ? phone : '')
 
 /**
  * For somebody with a phone at one ear. Everything is on one page and can be typed: the flat or the name, then the problem in the
@@ -54,7 +57,7 @@ export function DeskRaise() {
   const [, setParams] = useSearchParams()
   const choose = (c: Caller | null, who?: { name: string; phone: string | null }) => {
     setCaller(c)
-    setDraft((d) => ({ ...d, name: who?.name ?? '', phone: who?.phone ?? '' }))
+    setDraft((d) => ({ ...d, name: who?.name ?? '', phone: whole(who?.phone) }))
     setParams(c ? (c.unitId ? { unit: c.unitId } : { place: c.place }) : {}, { replace: true, preventScrollReset: true })
   }
   const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
@@ -96,7 +99,7 @@ export function DeskRaise() {
             <FindProblem home={Boolean(caller.unitId)} value={problem} onPick={(p) => { setProblem(p); setWorse(null) }} />
             {problem && (
               <div className="space-y-6">
-                <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'}>
+                <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'} hint={caller.unitId ? undefined : t('A shared area: every resident can read this.', 'साझा जगह की बात है: इसे हर निवासी पढ़ सकता है।')}>
                   <Textarea value={draft.words} onChange={(e) => setDraft((d) => ({ ...d, words: e.target.value }))} maxLength={1000} rows={2} autoFocus={wide || problem.sub.id === 'other'} />
                 </Field>
                 <Field label={t('How urgent', 'कितना ज़रूरी')} hint={t('You can raise it, not lower it.', 'बढ़ा सकते हैं, घटा नहीं सकते।')}>
@@ -135,20 +138,23 @@ function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAc
   const [params] = useSearchParams()
   // Only what the page was opened with. Later on the address follows what is chosen here.
   const [{ unitId, place, words }] = useState({ unitId: params.get('unit') ?? params.get('unitId'), place: params.get('place'), words: params.get('words') })
-  const flat = useQuery(api.people.flat.queryOptions({ unitId: unitId ?? '' }, { enabled: Boolean(unitId) }))
+  // Who reports an incident writes "the place or the flat". What is raised for a flat stays between that family and the staff; what is raised for a place, every resident can read.
+  const numbered = !unitId && /\d/.test(place ?? '')
+  const flats = useQuery(api.gate.flats.queryOptions(undefined, { enabled: numbered, staleTime: 5 * 60_000 }))
+  const at = numbered && flats.data ? flatFinder(flats.data.flatMap((tower) => tower.flats))(place!) : []
+  const home = unitId ?? (at.length === 1 ? at[0]!.id : null)
+  const flat = useQuery(api.people.flat.queryOptions({ unitId: home ?? '' }, { enabled: Boolean(home) }))
   const [used, setUsed] = useState(false)
   useEffect(() => {
     if (used) return
-    if (place) {
-      setCaller({ place })
-      if (words) setDraft((d) => (d.words ? d : { ...d, words: words.slice(0, 1000) }))
-    }
-    else if (flat.data) {
+    if (flat.data) {
       const main = flat.data.people.find((p) => p.primary && p.livesHere) ?? flat.data.people.find((p) => p.livesHere && !p.child)
-      setCaller({ unitId: flat.data.id, unit: flat.data.label, place: '' })
-      const home = flat.data.homePhone
-      setDraft((d) => (d.name || d.phone ? d : { ...d, name: main?.name ?? '', phone: main?.phone ?? home }))
-    } else return
+      const { id, label, homePhone } = flat.data
+      setCaller({ unitId: id, unit: label, place: '' })
+      setDraft((d) => (d.name || d.phone ? d : { ...d, name: main?.name ?? '', phone: whole(main?.phone ?? homePhone) }))
+    } else if (place && !home && !(numbered && flats.isPending)) setCaller({ place })
+    else return
+    if (words) setDraft((d) => (d.words ? d : { ...d, words: words.slice(0, 1000) }))
     setUsed(true)
-  }, [used, place, words, flat.data, setCaller, setDraft])
+  }, [used, place, words, home, numbered, flats.isPending, flat.data, setCaller, setDraft])
 }

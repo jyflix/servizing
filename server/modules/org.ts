@@ -8,6 +8,7 @@ import { plural, rupeesShort, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
 import { say } from '@shared/say'
 import { defaultSettings, type SocietySettings } from '@shared/settings'
+import { quarterOf } from '@shared/sla'
 import { lateInterestCap, STATES } from '@shared/states'
 import { addDays, DAY, daysBetween, endOfDay, fmtDate, fmtDuration, fmtMonth, istDay, istMonth } from '@shared/time'
 import { audit } from '../core/audit'
@@ -15,8 +16,9 @@ import type { Me } from '../core/context'
 import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, notAllowed, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatLike } from '../db/flatLike'
 import { settleLate } from './billing.books'
-import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, tally } from './society'
+import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, pulseThatCounts, realDay, tally } from './society'
 
 const { societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
 
@@ -373,7 +375,7 @@ export const orgRouter = router({
     return {
       now,
       month: istMonth(now),
-      totals: { societies: rows.length, live: rows.filter((r) => r.status === 'live').length, flats, occupied, occupiedPct: share(occupied, flats), licencesDue: rows.reduce((sum, r) => sum + r.licencesDue, 0), ...figures(addUp(tallies.values()), now) },
+      totals: { societies: rows.length, live: rows.filter((r) => r.status === 'live').length, flats, occupied, occupiedPct: share(occupied, flats), licencesDue: rows.reduce((sum, r) => sum + r.licencesDue, 0), ...figures(addUp([...tallies.values()].map(pulseThatCounts)), now), npsQuarter: rows.flatMap((r) => (r.npsAnswers ? [r.npsQuarter] : [])).sort()[0] ?? quarterOf(now) },
       societies: rows,
       attention: attention.slice(0, ATTENTION_SIZE).map(({ weight: _weight, ...a }) => a),
       attentionMore: Math.max(0, attention.length - ATTENTION_SIZE),
@@ -546,14 +548,14 @@ export const orgRouter = router({
 
   /** Flats on their way to their owners, soonest first. */
   handovers: handoverOffice
-    .input(z.object({ societyId: f.id.optional(), show: z.enum(['open', 'done', 'all']).default('open'), search: f.line(60).default(''), offset: z.number().int().min(0).default(0) }))
+    .input(z.object({ id: f.id.optional(), societyId: f.id.optional(), show: z.enum(['open', 'done', 'all']).default('open'), search: f.line(60).default(''), offset: z.number().int().min(0).default(0) }))
     .query(async ({ ctx, input }) => {
       const today = istDay(ctx.platform.now())
       const q = `%${input.search.replace(/[%_\\]/g, '')}%`
       const here = and(inReach(ctx), input.societyId ? eq(societies.id, input.societyId) : undefined)
       const open = isNull(handovers.completedOn)
       const rows = await selectHandovers(ctx.db)
-        .where(and(here, input.show === 'open' ? open : input.show === 'done' ? isNotNull(handovers.completedOn) : undefined, input.search ? or(ilike(units.label, q), ilike(handovers.ownerName, q)) : undefined))
+        .where(and(here, input.id ? eq(handovers.id, input.id) : undefined, input.show === 'open' ? open : input.show === 'done' ? isNotNull(handovers.completedOn) : undefined, input.search ? or(flatLike(input.search), ilike(handovers.ownerName, q)) : undefined))
         .orderBy(input.show === 'open' ? asc(handovers.possessionOn) : desc(handovers.possessionOn), asc(units.label))
         .limit(HANDOVERS_SHOWN + 1)
         .offset(input.offset)

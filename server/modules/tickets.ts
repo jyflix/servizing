@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, 
 import { z } from 'zod'
 import { CATEGORIES } from '@shared/catalog'
 import * as f from '@shared/forms'
+import { flatFinder } from '@shared/flats'
 import { newId } from '@shared/ids'
 import { share } from '@shared/money'
 import type { Role } from '@shared/roles'
@@ -12,6 +13,7 @@ import { touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
 import { allow, conflict, forbid, member, mustBeGrown, notFound, refuse, router } from '../core/trpc'
 import { schema } from '../db/client'
+import { flatLike } from '../db/flatLike'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
 import { createTicket, rankCrew, refreshScreens, whereOf } from './tickets.create'
 import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
@@ -53,8 +55,17 @@ async function after(ctx: InSociety, ticketId: string, change: Promise<void>) {
   return ticketDetail(ctx, ticketId)
 }
 
-/** Who the crew should call when nobody was named: the person raising it, unless it is about a flat somebody else lives in. */
-async function contactFor(ctx: InSociety, unitId: string | null) {
+/** Whether this is the way somebody would write one of the flats, and not a place such as "Tower A lobby" or "Gate 2". */
+async function namesOneFlat({ db, society }: InSociety, place: string): Promise<boolean> {
+  if (!/\d/.test(place)) return false
+  return flatFinder(await db.select({ label: units.label }).from(units).where(eq(units.societyId, society.id)))(place).length === 1
+}
+
+/**
+ * Who the crew should call: the person raising it, unless it is about a flat somebody else lives in. `named` is whom the desk has chosen
+ * there: a supervisor sees only the ends of their number, so it is looked up here.
+ */
+async function contactFor(ctx: InSociety, unitId: string | null, named = '') {
   const { me, user, db } = ctx
   if (!unitId || me.lives.some((home) => home.unitId === unitId)) return { name: me.name, phone: user.phone }
   const [home] = await db
@@ -62,7 +73,7 @@ async function contactFor(ctx: InSociety, unitId: string | null) {
     .from(units)
     .leftJoin(residents, and(eq(residents.unitId, units.id), eq(residents.status, 'active'), eq(residents.child, false)))
     .where(eq(units.id, unitId))
-    .orderBy(desc(residents.livesHere), desc(residents.primary), asc(residents.createdAt))
+    .orderBy(desc(sql`${residents.name} = ${named}`), desc(residents.livesHere), desc(residents.primary), asc(residents.createdAt))
     .limit(1)
   return { name: home?.name ?? '', phone: home?.phone || home?.homePhone || '' }
 }
@@ -158,7 +169,7 @@ export const ticketsRouter = router({
         input.lateOnly ? and(live, isNull(tickets.heldAt), sql`${dueAt} < ${now.toISOString()}::timestamptz`) : undefined,
         input.search
           ? or(
-              ilike(tickets.title, q), ilike(tickets.place, q), ilike(units.label, q), ilike(assigneeUser.name, q), number ? eq(tickets.number, Number(number)) : undefined,
+              ilike(tickets.title, q), ilike(tickets.place, q), input.search.startsWith('#') ? undefined : flatLike(input.search), ilike(assigneeUser.name, q), number ? eq(tickets.number, Number(number)) : undefined,
               // Committee members look over complaints, not their neighbours' names and numbers.
               ...(me.role === 'resident' ? [] : [ilike(tickets.contactName, q), ilike(tickets.contactPhone, q)]),
             )
@@ -248,12 +259,17 @@ export const ticketsRouter = router({
       if (unit && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`, `"${category.hi}" साझा जगह की शिकायत है। फ्लैट न चुनें, जगह बताएं।`)
       if (!unit && category.where === 'home') throw refuse('Choose the flat.', 'फ्लैट चुनें।')
       if (!unit && !input.place) throw refuse('Say where it is, such as "Tower A lobby".', 'बताएं कि कहां है, जैसे "टावर A की लॉबी"।')
+      // What is raised for a place can be read by every resident. A flat written there instead would open somebody's home to all of them.
+      if (!unit && (await namesOneFlat(ctx, input.place)))
+        throw forOthers || me.role === 'resident'
+          ? refuse('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.', 'यह एक फ्लैट है। इसे फ्लैट के तौर पर चुनें, ताकि सिर्फ़ वहां रहने वाले और स्टाफ़ इसे पढ़ सकें।')
+          : forbid('That is a flat. For a flat, ask the helpdesk.', 'यह एक फ्लैट है। फ्लैट के लिए हेल्पडेस्क से कहें।')
       const now = platform.now()
       const { slot } = input
       if (slot && slot.to <= slot.from) throw refuse('The end of the visit time must be after its start.', 'खत्म होने का समय शुरू होने के बाद का चुनें।')
       if (slot && slot.to <= now) throw refuse('That visit time has already passed.', 'आने का वह समय निकल चुका है।')
       if (slot && slot.from.getTime() > now.getTime() + 30 * DAY) throw refuse('Choose a visit time in the next 30 days.', 'आने का समय अगले 30 दिनों में से चुनें।')
-      const usual = await contactFor(ctx, unit?.id ?? null)
+      const usual = await contactFor(ctx, unit?.id ?? null, input.contact?.name)
       const { id } = await createTicket(ctx, {
         society, raisedBy: me.userId, role: me.role, unit: unit ?? null, place: input.place, category: category.id, sub: sub.id, title: input.title || sub.en, detail: input.detail, slot,
         // The catalogue knows what cannot wait. A person may say it is worse, never better.

@@ -4,9 +4,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useRef, useState } from 'react'
 import { plural } from '@shared/money'
 import { addDays, atTime, endOfDay, fmtWhen, istDay, present } from '@shared/time'
+import { useAsLeft } from '@/app/asLeft'
 import { useMe, useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
-import { useStored, useWide } from '@/lib/hooks'
+import { useMedia, useStored } from '@/lib/hooks'
 import { useGo, useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -48,11 +49,13 @@ export function PublishNotice({ from }: { from: string }) {
   const { id } = useSociety()
   const [kept, keep] = useStored<Draft>(`notice-draft-${active.id}-${id}`, blank)
   const again = from.startsWith('ntc_')
+  // An old one used again is kept for this visit only. The place above belongs to the one that is half written.
+  const [reused, keepReused] = useAsLeft<Draft | null>(`notice ${from}`, null)
   const old = useQuery(api.community.notice.queryOptions({ noticeId: from }, { enabled: again }))
   if (!again) return <Composer initial={{ ...blank, ...kept }} onKeep={keep} />
   return (
     <Await query={old}>
-      {(n) => <Composer key={from} initial={{ ...blank, kind: n.kind, title: n.title, body: n.body, audience: n.audience, towerId: n.towerId ?? '', pinned: n.pinned, needsAck: n.needsAck, dated: Boolean(n.startsAt), venue: n.venue, rsvp: n.asksRsvp }} onKeep={keep} />}
+      {(n) => <Composer key={from} initial={reused ?? { ...blank, kind: n.kind, title: n.title, body: n.body, audience: n.audience, towerId: n.towerId ?? '', pinned: n.pinned, needsAck: n.needsAck, dated: Boolean(n.startsAt), venue: n.venue, rsvp: n.asksRsvp }} onKeep={keepReused} />}
     </Await>
   )
 }
@@ -62,7 +65,8 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
   const me = useMe()
   const go = useGo()
   const here = useHere()
-  const wide = useWide()
+  // The phone beside it keeps its width, so the form needs a wide desk. With less, the phone waits behind its button.
+  const wide = useMedia('(min-width: 1180px)')
   const { id: societyId } = useSociety()
   const [, setNew] = useParam('new')
   const [d, setD] = useState(initial)
@@ -151,7 +155,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
         <AnimatePresence initial={false}>
           {dated && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.calm} className="overflow-hidden">
-              <div className="grid grid-cols-2 gap-3 px-0.5 pb-3 pt-2 min-[640px]:grid-cols-[1fr_1fr_1.6fr]">
+              <div className="grid grid-cols-2 gap-3 px-0.5 pb-3 pt-2 min-[640px]:grid-cols-[minmax(9.5rem,1fr)_minmax(8.5rem,1fr)_minmax(0,1.6fr)]">
                 <Field label="Day"><Input type="date" min={istDay()} value={d.day} onChange={(e) => set({ day: e.target.value })} /></Field>
                 <Field label="Starts at"><Input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></Field>
                 <Field label="Where" optional className="max-[639px]:col-span-2"><Input value={d.venue} maxLength={120} onChange={(e) => set({ venue: e.target.value })} placeholder="Clubhouse lawn" /></Field>

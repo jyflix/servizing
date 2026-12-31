@@ -48,6 +48,7 @@ export function GateLog() {
     setOnly(null)
   }
   const lookUp = (words: string) => {
+    clear()
     setVisit(null)
     setText(words)
   }

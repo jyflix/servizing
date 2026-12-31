@@ -687,7 +687,7 @@ describe('the office', () => {
     await issue('2027-01')
     await cash(5005)
     const find = async (q: Parameters<typeof vikram.api.billing.invoices>[0]) => (await vikram.api.billing.invoices(q)).items.map((i) => `${i.unit} ${i.month} ${i.status}`)
-    expect(await find({ search: 'a-101' })).toEqual(['A-101 2027-01 due', 'A-101 2026-11 paid'])
+    for (const written of ['a-101', 'A101', 'a 101']) expect(await find({ search: written })).toEqual(['A-101 2027-01 due', 'A-101 2026-11 paid'])
     expect(await find({ search: '00002' })).toEqual(['A-102 2026-11 due'])
     expect(await find({ status: 'paid' })).toEqual(['A-101 2026-11 paid'])
     expect(await find({ status: 'overdue', unitId: flat(2) })).toEqual(['A-201 2026-11 due'])

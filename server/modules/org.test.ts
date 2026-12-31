@@ -57,6 +57,21 @@ async function bill(soc: Soc, unit: number, period: string, dueOn: string, over:
 const sentences = async () => (await hq.api.org.portfolio()).attention.map((a) => a.text)
 
 describe('every society side by side', () => {
+  it('adds up the resident scores of the quarter each society stands on, and not the first few answers of a new one', async () => {
+    const answers = async (soc: Soc, quarter: string, scores: number[]) => {
+      for (const score of scores) await w.db.insert(schema.pulses).values({ id: newId('pul'), societyId: soc.id, userId: (await w.person('resident', soc.id)).userId, quarter, score })
+    }
+    const [a, b] = [await named('AAA', 'Amaltas Park'), await named('BBB', 'Banyan Court')]
+    await answers(a, '2026-Q3', [10, 10, 10, 10, 9, 5])
+    await answers(b, '2026-Q3', [10, 10, 9, 9, 7, 7])
+    // Three have answered in each: too few to count for either, and still too few when they are put together.
+    await answers(a, '2026-Q4', [0, 0, 0])
+    await answers(b, '2026-Q4', [0, 0, 0])
+    const { societies, totals } = await hq.api.org.portfolio()
+    expect(societies.map((s) => [s.nps, s.npsQuarter])).toEqual([[67, '2026-Q3'], [67, '2026-Q3']])
+    expect(totals).toMatchObject({ nps: 67, npsAnswers: 12, npsQuarter: '2026-Q3' })
+  })
+
   it('writes what needs attention in full sentences, worst first, with a place to go', async () => {
     const palash = await named('PAL', 'Palash Enclave')
     const neem = await named('NEE', 'Neem Heights')
@@ -503,6 +518,9 @@ describe('handing over flats', () => {
     expect((await hq.api.org.handovers({})).items.map((x) => [x.society, x.ownerName])).toEqual([['NEE Greens', 'Dev Shah'], ['GUL Greens', 'Kavya Rao']])
     expect((await hq.api.org.handovers({ societyId: soc.id })).items).toHaveLength(1)
     expect((await hq.api.org.handovers({ search: 'dev' })).items).toHaveLength(1)
+    // A link names one, whether it is finished or far down the list, and never one of another builder.
+    const [one] = (await hq.api.org.handovers({ search: 'kavya' })).items
+    expect((await hq.api.org.handovers({ id: one!.id, show: 'all' })).items.map((x) => x.ownerName)).toEqual(['Kavya Rao'])
     expect((await (await w.as(hq.token, soc.id)).org.handovers({})).items).toHaveLength(1)
     expect((await theirs.api.org.handovers({ show: 'all' })).items.map((x) => x.ownerName)).toEqual(['Dev Shah'])
     expect((await theirs.api.org.handovers({ societyId: soc.id })).items).toHaveLength(0)

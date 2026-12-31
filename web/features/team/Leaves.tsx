@@ -31,6 +31,7 @@ export function Leaves() {
 
 function Desk() {
   const api = useApi()
+  const me = useMe()
   const { t } = useDays()
   const [id, setId] = useParam('id')
   const [many, setMany] = useState(12)
@@ -76,7 +77,7 @@ function Desk() {
                     {!mine.length && <p className="card flex items-center gap-3.5 p-4 font-[620]"><CheckCircle size={28} weight="duotone" className="shrink-0 text-go-text" aria-hidden />{others.length ? t('Nothing waits for you.', 'आपके जवाब का कुछ बाकी नहीं।') : t('Every request has its answer.', 'हर अर्ज़ी का जवाब दे दिया है।')}</p>}
                   </Section>
                   {/* A supervisor's own, and those of the office. */}
-                  {others.length > 0 && <Section title={t('Waiting for the admin', 'एडमिन के जवाब का इंतज़ार')} count={others.length}>{cards(others)}</Section>}
+                  {others.length > 0 && <Section title={me.active.role === 'admin' ? t('Your own, waiting for an answer', 'आपकी अपनी अर्ज़ी, जवाब बाकी') : t('Waiting for the admin', 'एडमिन के जवाब का इंतज़ार')} count={others.length}>{cards(others)}</Section>}
                 </div>
                 {done.length > 0 && (
                   <Section title={t('Answered', 'जवाब दिए गए')}>

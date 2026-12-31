@@ -55,6 +55,12 @@ export function PulseResults() {
     if (back) setAsked(back)
   }, [back]) // eslint-disable-line react/exhaustive-deps
 
+  // Which quarter the page opens on depends on whether it was sent to one answer. Once somebody opens or closes one here, it stays where it is.
+  const show = (answer: string | null) => {
+    if (!asked && d) setAsked(d.quarter)
+    setId(answer)
+  }
+
   const which = d && d.quarters.length > 1 && (
     <Select aria-label="Which quarter" value={d.quarter} onChange={(e) => { setId(null); setAsked(e.target.value) }} className={wide ? '!h-11 min-w-64' : ''}>
       {d.quarters.toReversed().map((x) => <option key={x.quarter} value={x.quarter}>{quarterWords(x.quarter, english)}</option>)}
@@ -88,15 +94,15 @@ export function PulseResults() {
                     <Lines labels={past.map((x) => quarterEnd(x.quarter))} fullLabels={past.map((x) => quarterWords(x.quarter, english))} lines={[{ name: 'Score', values: past.map((x) => x.nps) }]} format={signed} />
                   </ChartCard>
                 )}
-                {!wide && <ToCall list={calls} named={me.can('people.manage')} onOpen={setId} />}
-                <Said key={r.quarter} answers={r.answers} more={r.more} onOpen={setId} picked={id} />
+                {!wide && <ToCall list={calls} named={me.can('people.manage')} onOpen={show} />}
+                <Said key={r.quarter} answers={r.answers} more={r.more} onOpen={show} picked={id} />
               </div>
-              {wide && <div className="sticky top-[calc(5rem+var(--strip,0px))] max-h-[calc(100dvh-6rem)] overflow-y-auto pb-2"><ToCall list={calls} named={me.can('people.manage')} onOpen={setId} /></div>}
+              {wide && <div className="sticky top-[calc(5rem+var(--strip,0px))] max-h-[calc(100dvh-6rem)] overflow-y-auto pb-2"><ToCall list={calls} named={me.can('people.manage')} onOpen={show} /></div>}
             </div>
           )
         }}
       </Await>
-      <AnswerSheet answer={found} onClose={() => setId(null)} />
+      <AnswerSheet answer={found} onClose={() => show(null)} />
     </Page>
   )
 }

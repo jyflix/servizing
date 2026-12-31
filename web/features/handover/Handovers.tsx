@@ -42,6 +42,7 @@ function Across() {
 }
 
 function Office({ societies }: { societies: Place[] | null }) {
+  const api = useApi()
   const wide = useWide()
   const [id, setId] = useQuiet('id')
   const [society, setSociety] = useQuiet('society')
@@ -52,7 +53,9 @@ function Office({ societies }: { societies: Place[] | null }) {
   const [view, setView] = useStored<'board' | 'table'>('handover-view', 'board')
   const [editing, setEditing] = useState<Handover | null>(null)
   const { query, items, counts } = useHandovers({ societyId: societies ? (society ?? undefined) : undefined, show, search })
-  const open = items.find((h) => h.id === id) ?? null
+  // A link names a flat and does not say where it stands: it may be finished by now, or further down than the first hundred.
+  const one = useQuery(api.org.handovers.queryOptions({ id: id ?? '', show: 'all' }, { enabled: id !== null })).data?.items[0]
+  const open = items.find((h) => h.id === id) ?? (one?.id === id ? one : null)
   const many = societies !== null && new Set(items.map((h) => h.societyId)).size > 1
   const looking = Boolean(search || society)
 

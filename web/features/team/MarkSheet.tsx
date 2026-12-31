@@ -14,7 +14,7 @@ import { Field, Input, useFields } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import { AbsentStrike, LateNotch, markClass } from './Days'
-import { MARKS, markFace, useDays } from './words'
+import { MARKS, markFace, useBoss, useDays } from './words'
 
 /** One person's one day, as far as the caller knows it. The month grid knows less than the day list. */
 export interface OneDay {
@@ -72,8 +72,9 @@ function MarkForm({ entry: e, onDone }: { entry: OneDay; onDone: () => void }) {
   const ahead = e.day > istDay()
   const known = e.inAt !== undefined
   const own = !mayMark(me, e.userId)
+  const boss = useBoss()
   const facts = <Facts items={[[t('Planned', 'तय'), `${shiftLong(e.shift)}${e.shift === 'OFF' ? '' : `, ${hours(e.shift)}`}`], [t('Post', 'जगह'), e.post], [t('Came in from', 'कितनी दूर से'), e.metres !== null && e.metres !== undefined ? t(`${fmtMetres(e.metres)} from the gate`, `गेट से ${fmtMetres(e.metres)}`) : null], [t('Written by', 'किसने लिखा'), e.markedBy], ...(own ? ([[t('Note', 'नोट'), e.note]] as [string, string | undefined][]) : [])]} />
-  if (own) return <div className="space-y-4 pb-2">{facts}<p className="rounded-control bg-slab p-3.5 t-label text-ink-2">{t('Your own attendance is kept by the admin.', 'आपकी हाज़िरी एडमिन लिखते हैं।')}</p></div>
+  if (own) return <div className="space-y-4 pb-2">{facts}<p className="rounded-control bg-slab p-3.5 t-label text-ink-2">{t(`${boss} keeps your attendance.`, `आपकी हाज़िरी ${boss} लिखते हैं।`)}</p></div>
   // From the month nothing is known about times, so they are only sent when somebody types them.
   const time = (v: string) => (v ? v : known ? null : undefined)
   return (

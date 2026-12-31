@@ -13,6 +13,7 @@ import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, member, notAllowed, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatLike } from '../db/flatLike'
 
 const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits } = schema
 const seenByUser = alias(users, 'seen_by_user')
@@ -527,7 +528,7 @@ export const gateRouter = router({
             eq(visits.societyId, ctx.society.id),
             input.day ? and(gte(visits.createdAt, startOfDay(input.day)), lt(visits.createdAt, new Date(startOfDay(input.day).getTime() + DAY))) : undefined,
             input.kind ? eq(visits.kind, input.kind) : undefined,
-            input.search ? or(ilike(visits.name, q), ilike(units.label, q), ilike(visits.company, q), ilike(visits.vehicleNo, q.replace(/\s/g, ''))) : undefined,
+            input.search ? or(ilike(visits.name, q), flatLike(input.search), ilike(visits.company, q), ilike(visits.vehicleNo, q.replace(/\s/g, ''))) : undefined,
             input.only === 'overrides' ? eq(visits.decidedVia, 'override') : input.only === 'flagged' ? isNotNull(visits.flaggedAt) : input.only === 'inside' ? eq(visits.status, 'inside') : undefined,
             input.before ? lt(visits.createdAt, input.before) : undefined,
           ),
