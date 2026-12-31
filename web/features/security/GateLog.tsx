@@ -121,7 +121,7 @@ function InOut({ visit: v }: { visit: Visit }) {
 
 type Words = ReturnType<typeof useWords>
 const columnsIn = ({ t, pick, day, time }: Words): Column<Visit>[] => [
-  { key: 'when', head: t('When', 'कब'), width: '6rem', cell: (v) => <span className="whitespace-nowrap t-num"><span className="font-[640]">{time(v.createdAt)}</span><span className="block t-small text-ink-3">{day(v.createdAt)}</span></span> },
+  { key: 'when', head: t('When', 'कब'), width: '6rem', cell: (v) => <span className="t-num"><span className="whitespace-nowrap font-[640]">{time(v.createdAt)}</span><span className="block t-small text-ink-3 @min-[46rem]:whitespace-nowrap">{day(v.createdAt)}</span></span> },
   { key: 'flat', head: t('Flat', 'फ्लैट'), width: '5rem', cell: (v) => <Plate label={v.unit} size="s" /> },
   { key: 'who', head: t('Who', 'कौन'), width: '32%', cell: (v) => <><span className="block min-w-32 font-[640] [overflow-wrap:anywhere]">{visitorName(v)}</span><span className="block t-small text-ink-3">{pick(kindFace[v.kind])}{v.people > 1 && t(`, ${v.people} people`, `, ${v.people} लोग`)}{v.vehicleNo && `, ${fmtVehicle(v.vehicleNo)}`}</span></> },
   { key: 'answer', head: t('Who answered, and how', 'किसने जवाब दिया, कैसे'), cell: (v) => <Answer visit={v} /> },
@@ -148,7 +148,7 @@ function Answer({ visit: v }: { visit: Visit }) {
   }[v.decidedVia ?? 'none']!
   return (
     <>
-      <span className={cx('[overflow-wrap:anywhere]', v.decidedVia && 'font-[560]', v.decidedVia === 'override' && 'text-bay-text', no && 'text-stop-text')}>{who}</span>
+      <span className={cx('block min-w-28 [overflow-wrap:anywhere]', v.decidedVia && 'font-[560]', v.decidedVia === 'override' && 'text-bay-text', no && 'text-stop-text')}>{who}</span>
       <span className="block t-small text-ink-3 [overflow-wrap:anywhere]">{v.flaggedAt ? <span className="text-stop-text">{t('The flat says this was not theirs', 'फ्लैट ने कहा उनके नहीं थे')}</span> : how}</span>
     </>
   )

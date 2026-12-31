@@ -60,15 +60,15 @@ const billsSince = (db: Db, since: Date | null) =>
       )
     : undefined
 /** What the flat still has to pay from the time of the household before, as one sum. What they did is not told. */
-const fromBefore = (ctx: InSociety, old: readonly { amountPaise: Paise; createdAt: Date }[]) => ({
-  label: ctx.t('From before you moved in', 'आपके आने से पहले का'), amountPaise: sumOf(old, (c) => c.amountPaise), basis: `Added on ${[...new Set(old.map((c) => fmtDate(c.createdAt)))].join(', ')}`,
+const fromBefore = (old: readonly { amountPaise: Paise; createdAt: Date }[]) => ({
+  label: 'From before you moved in', amountPaise: sumOf(old, (c) => c.amountPaise), basis: `Added on ${[...new Set(old.map((c) => fmtDate(c.createdAt)))].join(', ')}`,
 })
 /** The lines of a bill as this household may read them. */
-export async function linesFor(ctx: InSociety, invoiceId: string, lines: InvoiceLine[], since: Date | null): Promise<InvoiceLine[]> {
+export async function linesFor(db: Db, invoiceId: string, lines: InvoiceLine[], since: Date | null): Promise<InvoiceLine[]> {
   if (!since) return lines
-  const old = await ctx.db.select({ id: charges.id, createdAt: charges.createdAt }).from(charges).where(and(eq(charges.invoiceId, invoiceId), lt(charges.createdAt, since)))
+  const old = await db.select({ id: charges.id, createdAt: charges.createdAt }).from(charges).where(and(eq(charges.invoiceId, invoiceId), lt(charges.createdAt, since)))
   const theirs = lines.flatMap((l) => old.filter((c) => c.id === l.key).map((c) => ({ ...l, createdAt: c.createdAt })))
-  return theirs.length ? [...lines.filter((l) => !theirs.some((t) => t.key === l.key)), { key: 'before', taxable: theirs.every((t) => t.taxable), ...fromBefore(ctx, theirs) }] : lines
+  return theirs.length ? [...lines.filter((l) => !theirs.some((t) => t.key === l.key)), { key: 'before', taxable: theirs.every((t) => t.taxable), ...fromBefore(theirs) }] : lines
 }
 
 export async function findPayment(ctx: InSociety, id: string): Promise<PaymentRow> {
@@ -162,7 +162,7 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     /** Whether tax comes on top of what follows. */
     gst: society.settings.billing.gst,
     /** One-off amounts that will be on the next bill. */
-    nextBill: [...(old.length ? [{ ...old[0]!, source: 'other' as const, sourceId: null, ...fromBefore(ctx, old) }] : []), ...waiting.filter((c) => !old.includes(c)).map((c) => ({ ...c, basis: chargeBasis(c) }))],
+    nextBill: [...(old.length ? [{ ...old[0]!, source: 'other' as const, sourceId: null, ...fromBefore(old) }] : []), ...waiting.filter((c) => !old.includes(c)).map((c) => ({ ...c, basis: chargeBasis(c) }))],
     upi: payBy(society, toPayPaise, flat.unit, unpaid.map((b) => b.number)),
     /** For a transfer from the bank. The name has to be there, or people cannot tell whom they pay. */
     bank: society.settings.billing.bank && society.settings.billing.payee ? { ...society.settings.billing.bank, payee: society.settings.billing.payee } : null,

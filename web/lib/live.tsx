@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LiveEvent } from '@shared/live'
 import { useScope } from './api'
+import { useWords } from './i18n'
 import { refresh } from './refresh'
 import { session } from './session'
 import { canShare, SharedStream } from './sharedStream'
@@ -41,11 +42,19 @@ export function LiveProvider({ who, children }: { who: string; children: ReactNo
   )
 }
 
-/** Refetches the areas an event names. Put one inside every ApiProvider. */
+/** Refetches the areas an event names, and everything when the language changes. Put one inside every ApiProvider. */
 export function LiveRefresh() {
   const live = use(LiveContext)
   const queryClient = useQueryClient()
   const scope = useScope()
+  const { lang } = useWords()
+  const before = useRef(lang)
+  // Some of what is here came with words of the server's own, in the language it was asked in.
+  useEffect(() => {
+    if (before.current === lang) return
+    before.current = lang
+    refresh(queryClient)
+  }, [lang, queryClient])
   useEffect(() => {
     if (!live) return
     const offs = [

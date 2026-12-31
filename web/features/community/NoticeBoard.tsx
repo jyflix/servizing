@@ -43,7 +43,7 @@ export function NoticeBoard() {
         empty={<Empty icon={Megaphone} title={t('Nothing on the board', 'अभी कोई सूचना नहीं')}>{t('Water cuts, meetings and festivals are put up here, and you get an alert.', 'पानी बंद होने, बैठक और त्योहार की सूचना यहां लगेगी, और आपको अलर्ट मिलेगा।')}</Empty>}
       >
         {() => (
-          <div className={wide ? 'grid grid-cols-[minmax(20rem,26rem)_minmax(0,44rem)] items-start gap-7' : undefined}>
+          <div className={wide ? 'grid grid-cols-[18rem_minmax(0,1fr)] items-start gap-7 min-[1280px]:grid-cols-[minmax(20rem,26rem)_minmax(0,44rem)]' : undefined}>
             <div className="space-y-6">
               {top.length > 0 && (
                 <Section title={t('Read these first', 'पहले ये पढ़ें')}>

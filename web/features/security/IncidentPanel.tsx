@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { INCIDENT_KINDS } from '@shared/security'
 import { useMe } from '@/app/me'
 import { placeHi } from '@/features/gate/placeWords'
+import { MakeComplaint } from '@/features/tickets/MakeComplaint'
 import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
@@ -66,6 +67,7 @@ function Body({ incident: i }: { incident: Incident }) {
           [t('When', 'कब'), `${day(i.createdAt)}, ${time(i.createdAt)}`],
         ]}
       />
+      {i.status === 'open' && i.place && <MakeComplaint place={i.place} words={i.detail || i.title} since={i.createdAt} />}
       {i.status === 'closed' && (
         <div className="rounded-control bg-go-soft px-4 py-3.5">
           <p className="flex items-center gap-2 t-label text-go-text">

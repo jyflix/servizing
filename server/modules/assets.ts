@@ -128,8 +128,12 @@ const failedIn = (w: Pick<WorkRow, 'checklist' | 'results'>) => checksOf(w).filt
 const skillOf = (w: WorkRow) => (w.skill ?? 'multi_skill') as Skill
 /** A supervisor may do any of it. The crew may do what is given to them by name, what needs their trade, and what they could not do before. */
 const mayDo = (ctx: InSociety, w: WorkRow) => ctx.me.can('upkeep.work') && (ctx.me.role !== 'technician' || w.assigneeId === ctx.me.userId || w.handedBackBy === ctx.me.userId || ctx.member.skills.includes(skillOf(w)))
-/** The same rule as a filter. People who only look on see all of it. */
-const forMe = (ctx: InSociety) => (ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), eq(workOrders.handedBackBy, ctx.me.userId), inArray(upkeepPlans.skill, ctx.member.skills)) : undefined)
+/**
+ * What belongs on somebody's list. One that is with a person by name is asked of nobody else, until that person has begun it: then the
+ * trade sees it, because the next shift may have to finish it. People who only look on see all of it.
+ */
+const forMe = (ctx: InSociety) =>
+  ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), eq(workOrders.handedBackBy, ctx.me.userId), and(inArray(upkeepPlans.skill, ctx.member.skills), or(isNull(workOrders.assigneeId), ne(workOrders.status, 'due')))) : undefined
 
 /** For lists: everything but the checklist itself. `back` says that somebody could not do it, and that the supervisor has to decide. */
 function brief(ctx: InSociety, w: WorkRow) {

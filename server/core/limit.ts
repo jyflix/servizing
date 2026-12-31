@@ -5,7 +5,7 @@ export const TOO_MANY: Pair = ['Too many tries. Please wait a few minutes.', 'рд
 const buckets = new Map<string, { count: number; resetAt: number }>()
 
 /** A small fixed-window limiter, per instance. Sign-in codes are also counted in the database. */
-export function limit(key: string, max: number, windowSeconds: number, en: string = TOO_MANY[0], hi: string = en === TOO_MANY[0] ? TOO_MANY[1] : en): void {
+export function limit(key: string, max: number, windowSeconds: number, en: string, hi: string): void {
   const now = Date.now()
   const b = buckets.get(key)
   if (!b || b.resetAt < now) {

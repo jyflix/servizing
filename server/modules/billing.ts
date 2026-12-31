@@ -177,7 +177,7 @@ export const billingRouter = router({
       ...bill,
       flat,
       billedTo: billed?.name ?? null,
-      lines: await linesFor(ctx, row.id, lines, since),
+      lines: await linesFor(db, row.id, lines, since),
       subtotalPaise,
       gstPaise,
       gstBasis: gstPaise ? `${GST_PCT}% of ${rupees(sumOf(lines, (l) => (l.taxable ? l.amountPaise : 0)))}` : gst === 'above_7500' ? 'None: the month is within ₹7,500' : '',

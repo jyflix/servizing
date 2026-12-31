@@ -10,6 +10,7 @@ import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 import { easeOut, spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
+import { Seen } from '@/ui/Moments'
 import { ActionBar } from '@/ui/Page'
 import { MARGIN, PAPER } from './Register'
 import type { LogEntry } from './words'
@@ -69,7 +70,7 @@ export function SignOff({ notes, children }: { notes: LogEntry[]; children: Reac
             <div className="grid items-end pb-5 pt-9" style={{ gridTemplateColumns: `${MARGIN} minmax(0,1fr)` }}>
               <p className="pl-4 t-label text-ink-2">{t('Read by', 'पढ़ा')}</p>
               <div className="relative mx-4 h-12 border-b-2 border-ink-3">
-                {signed && <Signature name={me.user.name} />}
+                {signed && <Seen><Signature name={me.user.name} /></Seen>}
               </div>
             </div>
           </article>

@@ -6,7 +6,7 @@ import { daysBetween, fmtAgo, fmtDate, istDay } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useMedia, useNow } from '@/lib/hooks'
-import { toast } from '@/lib/toast'
+import { dismiss, toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
@@ -48,13 +48,16 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
     const next = claims[at + d]
     if (next) onSelect(next.id)
   }
+  // One message at a time. Two or three of them would lie over the name and the flat of whoever comes next.
+  const said = useRef(0)
   const done = async (decision: 'confirm' | 'reject', reason?: string, byKey?: boolean) => {
     // Whoever comes next takes this one's place, so the hand never leaves the keys.
     const next = claims[at + 1] ?? claims[at - 1]
     const out = await turn(() => decide.run({ paymentId: c.id, decision, reason }), byKey)
     if (!out) return
     onSelect(next?.id ?? null)
-    toast(out.receipt ? `${rupees(c.amountPaise)} from ${c.unit} is in. Receipt ${out.receipt.receiptNo}.` : `${c.unit} has been told: ${reason}.`, { tone: 'good' })
+    dismiss(said.current)
+    said.current = toast(out.receipt ? `${rupees(c.amountPaise)} from ${c.unit} is in. Receipt ${out.receipt.receiptNo}.` : `${c.unit} has been told: ${reason}.`, { tone: 'good' })
   }
   useKeys({
     ArrowDown: () => step(1), ArrowUp: () => step(-1),

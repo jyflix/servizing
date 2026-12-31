@@ -15,7 +15,7 @@ function wrongWith(issue: z.core.$ZodIssue): Pair {
   const hi = inHindi(issue.message)
   if (hi) return [issue.message, hi]
   if (issue.code === 'too_big' && issue.origin === 'string') return [`Keep this under ${issue.maximum} characters.`, `इसे ${issue.maximum} अक्षरों से छोटा रखें।`]
-  return [issue.message, 'आपने जो भरा है उसे देखकर फिर कोशिश करें।']
+  return ['Check what you entered and try again.', 'आपने जो भरा है उसे देखकर फिर कोशिश करें।']
 }
 
 const t = initTRPC.context<Ctx>().create({

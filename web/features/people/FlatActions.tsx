@@ -26,12 +26,12 @@ export function FlatActions({ flat, known, className, focusFirst }: { flat: Pick
   ]
   const shown = items.filter((i) => i.on)
   return (
-    <>
+    <div className={cx('@container', className)}>
       <div
         ref={row}
         role="toolbar"
         aria-label={`For ${flat.label}`}
-        className={cx('grid grid-cols-2 gap-2.5', shown.length > 2 && 'min-[620px]:grid-cols-4', className)}
+        className={cx('grid grid-cols-2 gap-2.5', shown.length > 2 && '@min-[25rem]:grid-cols-4')}
         onKeyDown={(e) => {
           const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
           if (!step) return
@@ -48,6 +48,6 @@ export function FlatActions({ flat, known, className, focusFirst }: { flat: Pick
         ))}
       </div>
       {known && <TellSheet open={tell} onClose={() => setTell(false)} flat={known} />}
-    </>
+    </div>
   )
 }

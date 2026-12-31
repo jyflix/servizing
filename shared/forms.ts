@@ -27,7 +27,7 @@ export const optionalPhone = z.union([z.literal('').transform(() => ''), phone])
 export const personName = text().min(2, say('Enter a name.', 'नाम लिखें।')).max(80, say('That name is too long.', 'यह नाम बहुत लंबा है।'))
 export const line = (max = 120) => text().max(max, say(`Keep this under ${max} characters.`, `इसे ${max} अक्षरों से छोटा रखें।`))
 /** `need('the reason', 'कारण लिखें।')`: the English goes after "Enter", the Hindi is the whole sentence. */
-export const need = (what: string, hi: string | number = 120, max = typeof hi === 'number' ? hi : 120) => line(max).min(1, typeof hi === 'number' ? `Enter ${what}.` : say(`Enter ${what}.`, hi))
+export const need = (what: string, hi: string, max = 120) => line(max).min(1, say(`Enter ${what}.`, hi))
 export const PICK_A_DATE = say('Pick a date.', 'तारीख चुनें।')
 /** A day that exists: the pattern alone would let the 30th of February through. */
 export const day = z

@@ -52,7 +52,7 @@ export function FlatPeople({ flat }: { flat: Flat }) {
           <ButtonLink to={`${base}/requests?id=${w.id}`} tone="bay" size="s">Answer</ButtonLink>
         </div>
       ))}
-      {here.length ? <ul className="card ruled">{here.map(line)}</ul> : (
+      {here.length ? <ul className="card @container ruled">{here.map(line)}</ul> : (
         <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
           <p className="min-w-0 flex-1 basis-60 text-ink-2">When a family moves in, add them here. They can answer the gate the same minute.</p>
           {manage && <Button icon={UserPlus} onClick={() => setEdit('new')}>Add someone</Button>}
@@ -61,7 +61,7 @@ export function FlatPeople({ flat }: { flat: Flat }) {
       {away.length > 0 && (
         <>
           <h3 className="mb-2 mt-5 px-1 t-label text-ink-2">Linked to the flat, living elsewhere</h3>
-          <ul className="card ruled">{away.map(line)}</ul>
+          <ul className="card @container ruled">{away.map(line)}</ul>
         </>
       )}
       {/* On a phone there is no room for this beside the heading. */}
@@ -96,7 +96,7 @@ function PersonLine({ person: p, flat, manage, onEdit, onLeave }: { person: Flat
           <span>{[p.child ? 'Child' : relationWords[p.relation].en, app].filter(Boolean).join('. ')}</span>
         </p>
       </div>
-      {manage && p.phone && !p.onApp && <Button size="s" tone="slab" icon={LinkIcon} busy={invite.busy} onClick={() => void invite.run({ residentId: p.id })} className="max-[620px]:hidden">Joining link</Button>}
+      {manage && p.phone && !p.onApp && <Button size="s" tone="slab" icon={LinkIcon} busy={invite.busy} onClick={() => void invite.run({ residentId: p.id })} className="@max-[30rem]:hidden">Joining link</Button>}
       <CallButton phone={p.phone} name={p.name} />
       {manage && (
         <Menu

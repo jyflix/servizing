@@ -1,5 +1,5 @@
 import { ArrowRight, Check } from '@phosphor-icons/react'
-import { animate, motion, useMotionValue, useTransform } from 'motion/react'
+import { animate, motion, PresenceContext, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -7,6 +7,12 @@ import { useCalm } from '@/lib/hooks'
 import { sound } from '@/lib/sound'
 import { easeOut, spring } from '@/motion/tokens'
 import { Spinner } from './Button'
+
+/**
+ * `AnimatePresence initial={false}` keeps still what was there first, and with it everything that appears inside it later. What has to
+ * be seen when it comes, a stamp that lands or a name being signed, goes in here.
+ */
+export const Seen = ({ children }: { children: ReactNode }) => <PresenceContext value={null}>{children}</PresenceContext>
 
 /** Digits that roll to their new value. Text stays readable to screen readers. */
 export function Ticker({ value, format = (n) => String(Math.round(n)), className }: { value: number; format?: (n: number) => string; className?: string }) {
@@ -46,7 +52,7 @@ export function Stamp({ children, tone = 'go', size = 'm', land = true, classNam
     return () => clearTimeout(t)
   }, [land, size])
   const s = { s: 'text-[0.75rem] px-2 py-0.5 border-[2px] rounded-md', m: 'text-lg px-3 py-1 border-[3px] rounded-lg', l: 'text-[2.6rem] px-6 py-2 border-[6px] rounded-2xl' }[size]
-  return (
+  const mark = (
     <motion.span
       initial={land ? { scale: 2.1, opacity: 0, rotate: -2 } : false}
       animate={{ scale: 1, opacity: 1, rotate: -7 }}
@@ -57,6 +63,7 @@ export function Stamp({ children, tone = 'go', size = 'm', land = true, classNam
       <span className="relative top-[0.07em]">{children}</span>
     </motion.span>
   )
+  return land ? <Seen>{mark}</Seen> : mark
 }
 
 /** A tick that draws itself. */

@@ -1,6 +1,7 @@
 import { ShieldWarning } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { MINUTE } from '@shared/time'
+import { MakeComplaint } from '@/features/tickets/MakeComplaint'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -51,6 +52,7 @@ function Body({ round: r, onPoints }: { round: Round; onPoints: () => void }) {
           <>
             {s.note && <span className={s.ok ? undefined : 'font-[600] text-stop-text'}>{sayAgain(s.note, t)}</span>}
             {s.photoId && <Photo id={s.photoId} alt={`${s.name}: ${s.note}`} className="mt-2 aspect-[4/3] w-44" />}
+            {!s.ok && <MakeComplaint place={s.name} words={s.note} since={s.at} className="mt-2" />}
           </>
         ) : undefined,
         end: (

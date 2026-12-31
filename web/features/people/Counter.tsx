@@ -70,7 +70,12 @@ export function Counter() {
     setAgain(null)
     if (asked) setAsked(null)
   }
+  /** The counter is at the top of the page. Whoever scrolled down for the last keys would not see who it is, or that they are in. */
+  const lookUp = () => {
+    if (!wide) window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const show = (p: CounterPerson) => {
+    lookUp()
     setSaid(null)
     setWrong(null)
     setAgain(null)
@@ -149,7 +154,7 @@ export function Counter() {
           <AnimatePresence mode="wait" initial={false}>
             {person && !blocked ? (
               <motion.div key={person.id} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>
-                <AtCounter person={person} gate={gate} onBack={clear} onChanged={setPerson} onDone={(s) => { clear(); setSaid(s) }} />
+                <AtCounter person={person} gate={gate} onBack={clear} onChanged={setPerson} onDone={(s) => { clear(); setSaid(s); lookUp() }} />
               </motion.div>
             ) : (
               <motion.div key="pad" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={{ duration: 0.08 }} className="space-y-4">

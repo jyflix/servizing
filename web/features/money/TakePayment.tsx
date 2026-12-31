@@ -157,13 +157,15 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   }, [wide])
   useKeys({ Escape: onChange })
   const ready = Boolean(amount) && !referenceProblem(method, reference, en)
+  // Somebody is waiting at the counter: the button says what it is waiting for.
+  const missing = !amount ? 'Enter the amount' : ready ? null : { cash: '', cheque: 'Enter the cheque number', upi: 'Enter the UPI reference', bank: 'Enter the bank reference', card: 'Enter the approval code' }[method]
   const how = { cash: 'in cash', cheque: 'by cheque', upi: 'by UPI', bank: 'by transfer', card: 'by card' }[method]
   // Cash has no number to stand beside.
   const atNumber = no?.number && method !== 'cash'
   const submit = (
     <div className="space-y-2.5">
       {no && !atNumber && <Refused words={no.words} />}
-      <Button type="submit" size="xl" full busy={record.busy} disabled={!ready}>{amount ? `Take ${rupees(amount)} ${how}` : 'Enter the amount'}</Button>
+      <Button type="submit" size="xl" full busy={record.busy} disabled={!ready}>{missing ?? `Take ${rupees(amount!)} ${how}`}</Button>
     </div>
   )
   return (

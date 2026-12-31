@@ -61,6 +61,7 @@ function Post() {
 
 function Desk() {
   const api = useApi()
+  const me = useMe()
   const client = useApiClient()
   const { t } = useWords()
   const wide = useWide()
@@ -77,7 +78,8 @@ function Desk() {
       title={t('Incidents', 'घटनाएं')}
       actions={
         <>
-          <Button size={wide ? 'm' : 's'} icon={Plus} onClick={() => setAsk(true)}>{t('Report', 'बताएं')}</Button>
+          {/* Head office reads and closes them. Whoever is there writes them down. */}
+          {me.can('incident.report') && <Button size={wide ? 'm' : 's'} icon={Plus} onClick={() => setAsk(true)}>{t('Report', 'बताएं')}</Button>}
           <TopActions />
         </>
       }

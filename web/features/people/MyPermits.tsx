@@ -124,14 +124,14 @@ export function MyPermits() {
 
 /** The permit that changed from asked to approved while this page was open. Its stamp lands; the others were stamped before. */
 function useJustApproved(items: Permit[] | undefined): string | null {
-  const before = useRef<Map<string, string> | null>(null)
+  const [before, setBefore] = useState(items)
   const [fresh, setFresh] = useState<string | null>(null)
-  useEffect(() => {
-    if (!items) return
-    const found = items.find((p) => p.status === 'approved' && before.current?.get(p.id) === 'asked')
+  // Worked out while drawing and not after it: a stamp that is on the page already cannot land any more.
+  if (items !== before) {
+    setBefore(items)
+    const found = items?.find((p) => p.status === 'approved' && before?.find((x) => x.id === p.id)?.status === 'asked')
     if (found) setFresh(found.id)
-    before.current = new Map(items.map((p) => [p.id, p.status]))
-  }, [items])
+  }
   return fresh
 }
 

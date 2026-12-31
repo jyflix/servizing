@@ -97,7 +97,7 @@ function Head({ id, flat, line, all }: { id: string; flat?: Flat; line?: FlatLin
         <FlatActions flat={f} known={flat} className="mt-5" />
       </div>
       {tower && wide && (
-        <div className="relative w-[21rem] border-l border-line" style={{ minHeight: Math.max(240, facadeHeight(tower, cell)) }}>
+        <div className="relative w-[15rem] border-l border-line min-[1180px]:w-[21rem]" style={{ minHeight: Math.max(240, facadeHeight(tower, cell)) }}>
           <Facade towers={tower} paint={paint} say={say} cell={cell} ring={id} onPick={(x) => go(`${base}/people/${x.id}`, 'tab', { replace: true })} fill className="!absolute inset-0" />
         </div>
       )}

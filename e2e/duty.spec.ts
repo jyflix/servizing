@@ -8,7 +8,7 @@ function shiftNow(): Shift {
   return (['A', 'B'] as const).find((s) => soon >= minutesOf(SHIFTS[s].from) && soon < minutesOf(SHIFTS[s].to)) ?? 'C'
 }
 
-test('somebody new starts duty, is put on the roster, asks for leave and gets it', async ({ as, stranger }) => {
+test('somebody new starts duty at the gate and not before, is put on the roster, asks for leave and gets it', async ({ as, stranger }) => {
   const admin = await as('admin')
   const supervisor = await as('supervisor')
   const plumber = await stranger()

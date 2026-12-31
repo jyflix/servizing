@@ -3,9 +3,9 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, 
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
-import { say } from '@shared/say'
+import { inHindi, say } from '@shared/say'
 import { DAY, istDay, MINUTE, startOfDay } from '@shared/time'
-import { nextVisitStatus, PASS_KINDS, VISIT_KINDS, type VisitAction, type VisitStatus } from '@shared/visits'
+import { nextVisitStatus, PASS_KINDS, VISIT_KINDS, type VisitAction, type VisitKind, type VisitStatus } from '@shared/visits'
 import { audit } from '../core/audit'
 import type { InSociety } from '../core/trpc'
 import { limit } from '../core/limit'
@@ -37,6 +37,13 @@ const selectVisits = (db: Db) =>
     .leftJoin(guardUser, eq(guardUser.id, visits.guardId))
 export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
 
+/** Stands where a name would, when nobody gave one. */
+const NAMELESS: Record<VisitKind, string> = { guest: say('Guest', 'मेहमान'), delivery: say('Delivery', 'डिलीवरी'), cab: say('Cab driver', 'कैब ड्राइवर'), service: say('Service person', 'सर्विस वाले'), child_exit: '' }
+/** What is left of a name once it has been forgotten, see gate.jobs.ts. */
+say('Visitor', 'विज़िटर')
+/** For whoever reads it. On record, and in the alerts that go to others, it stays as it was written. */
+const named = <T extends { name: string }>(ctx: InSociety, v: T): T => ({ ...v, name: ctx.t(v.name, inHindi(v.name) ?? v.name) })
+
 /** That a visit was not theirs is what a flat tells the supervisor. It may be about the very guard who reads this. */
 const asToldTo = <T extends VisitRow>(ctx: InSociety, v: T): T => (ctx.me.role === 'guard' ? { ...v, flaggedAt: null, flagNote: '' } : v)
 
@@ -44,7 +51,8 @@ const asToldTo = <T extends VisitRow>(ctx: InSociety, v: T): T => (ctx.me.role =
  * A visit as the gate sees it. The guard types a visitor's number once and never needs to read it back. The flat's own phone is
  * there to be rung while the flat has not answered, and not to be looked up afterwards.
  */
-function atTheGate(ctx: InSociety, v: VisitRow): VisitRow {
+function atTheGate(ctx: InSociety, row: VisitRow): VisitRow {
+  const v = named(ctx, row)
   if (ctx.me.can('people.manage')) return v
   const asking = v.status === 'waiting' || v.status === 'no_reply'
   return { ...asToldTo(ctx, v), phone: v.phone && f.maskPhone(v.phone), homePhone: asking && ctx.me.can('gate.operate') ? v.homePhone : f.maskPhone(v.homePhone) }
@@ -150,7 +158,7 @@ const entryInput = z.object({
 /** The log is read afterwards, so even a flat that has not answered yet is not there to be rung from it. */
 function inTheLog(ctx: InSociety, v: VisitRow) {
   const hide = (phone: string) => (ctx.me.can('people.manage') ? phone : f.maskPhone(phone))
-  return { ...settle(asToldTo(ctx, v), ctx.platform.now()), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) }
+  return { ...settle(asToldTo(ctx, named(ctx, v)), ctx.platform.now()), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) }
 }
 
 export const gateRouter = router({
@@ -221,7 +229,7 @@ export const gateRouter = router({
     const now = platform.now()
     const chosen = await db.select().from(units).where(and(eq(units.societyId, society.id), inArray(units.id, input.unitIds)))
     if (chosen.length !== new Set(input.unitIds).size) throw notFound('flat')
-    const name = input.name || input.company || { guest: 'Guest', delivery: 'Delivery', cab: 'Cab driver', service: 'Service person', child_exit: '' }[input.kind]
+    const name = input.name || input.company || NAMELESS[input.kind]
     if (!name) throw refuse("Enter the child's first name.", 'बच्चे का नाम लिखें।')
     const seconds = society.settings.gate.ringSeconds
     const ids: string[] = []
@@ -353,7 +361,7 @@ export const gateRouter = router({
     const list = await selectVisits(ctx.db)
       .where(and(inArray(visits.unitId, myUnits(ctx)), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
       .orderBy(asc(visits.askedAt))
-    return list.map((v) => settle(v, now))
+    return list.map((v) => settle(named(ctx, v), now))
   }),
   /** Tells the guard the request has reached a phone. */
   seen: allow('gate.approve').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
@@ -375,7 +383,7 @@ export const gateRouter = router({
       .where(and(sinceIMovedIn(ctx, visits.unitId, visits.createdAt), input.before ? lt(visits.createdAt, input.before) : undefined))
       .orderBy(desc(visits.createdAt))
       .limit(40)
-    return { items: items.map((v) => settle(v, now)), more: items.length === 40 }
+    return { items: items.map((v) => settle(named(ctx, v), now)), more: items.length === 40 }
   }),
   /** "This was not mine." Goes to the supervisor. */
   flag: allow('gate.approve').input(z.object({ visitId: f.id, note: f.line(200).default('') })).mutation(async ({ ctx, input }) => {

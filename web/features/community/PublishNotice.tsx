@@ -188,7 +188,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
         <>{form}<div className="space-y-2 text-center">{send1}{clear}</div></>
       )}
       <Sheet open={look} onClose={() => setLook(false)} title="On their phone"><PhonePreview notice={notice} /></Sheet>
-      <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title="Publish it now?" yes="Publish" busy={publish.busy} onYes={() => void send()} body={`${to} get it at once${d.kind === 'urgent' ? ', even if they have muted notices' : ''}. An alert that has gone out cannot be called back.`}>
+      <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title="Publish it now?" yes="Publish" busy={publish.busy} onYes={() => void send()} body={`${to} ${/^(everyone|staff)/i.test(to) ? 'gets' : 'get'} it at once${d.kind === 'urgent' ? ', even if they have muted notices' : ''}. An alert that has gone out cannot be called back.`}>
         {startsAt && <p className="mt-4 flex items-center gap-2 font-[600]"><CalendarBlank size={20} weight="duotone" aria-hidden />{fmtWhen(startsAt)}{d.venue && `, ${d.venue}`}</p>}
       </Confirm>
     </Page>

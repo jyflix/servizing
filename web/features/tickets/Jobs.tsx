@@ -1,18 +1,15 @@
-import { CaretDown, CaretRight, CheckCircle, ClipboardText, UserCheck } from '@phosphor-icons/react'
+import { CaretDown, CheckCircle, ClipboardText } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
-import { SHIFTS } from '@shared/duty'
-import { fmtClock, minutesOf } from '@shared/time'
 import { useBase } from '@/app/base'
 import { TopActions } from '@/app/Shell'
+import { DutyFirst } from '@/features/team/DutyFirst'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { goto } from '@/lib/nav'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
 import { ButtonLink } from '@/ui/Button'
@@ -107,27 +104,6 @@ function useArrivals(open: Job[]): [string[], (id: string) => void] {
     known.current = new Set(open.map((x) => x.id))
   }, [open])
   return [arrived, (id) => setArrived((a) => a.filter((x) => x !== id))]
-}
-
-/** Pay follows the punch, so a forgotten one is worth the top of the page. */
-function DutyFirst() {
-  const api = useApi()
-  const base = useBase()
-  const { t } = useWords()
-  const { data } = useQuery(api.team.myDay.queryOptions())
-  if (!data?.canPunchIn || (data.today.state !== 'expected' && data.today.state !== 'missing')) return null
-  const late = data.today.state === 'missing'
-  const from = data.today.shift === 'OFF' ? null : fmtClock(minutesOf(SHIFTS[data.today.shift].from))
-  return (
-    <Link to={`${base}/duty`} viewTransition onClick={() => goto('push')} className={cx('flex min-h-20 items-center gap-4 rounded-card p-4 active:scale-[0.985]', late ? 'bg-bay text-bay-ink' : 'bg-bay-soft text-bay-text')}>
-      <UserCheck size={34} weight="fill" className="shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block text-lg font-[740] leading-tight">{t('Start your duty first', 'पहले ड्यूटी शुरू करें')}</span>
-        {from && <span className="mt-0.5 block t-label">{late ? t(`Your shift began at ${from}`, `शिफ्ट ${from} पर शुरू हो चुकी है`) : t(`Your shift begins at ${from}`, `शिफ्ट ${from} पर शुरू होगी`)}</span>}
-      </span>
-      <CaretRight size={22} weight="bold" className="shrink-0" aria-hidden />
-    </Link>
-  )
 }
 
 /** One quiet line, for the end of the day. */

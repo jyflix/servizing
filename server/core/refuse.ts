@@ -10,9 +10,9 @@ export class Refusal extends TRPCError {
   }
 }
 
-export const refuse = (en: string, hi = en): Refusal => new Refusal('BAD_REQUEST', en, hi)
-export const conflict = (en: string, hi = en): Refusal => new Refusal('CONFLICT', en, hi)
-export const forbid = (en = 'Your role does not allow this.', hi = en): Refusal => new Refusal('FORBIDDEN', en, hi)
+export const refuse = (en: string, hi: string): Refusal => new Refusal('BAD_REQUEST', en, hi)
+export const conflict = (en: string, hi: string): Refusal => new Refusal('CONFLICT', en, hi)
+export const forbid = (en: string, hi: string): Refusal => new Refusal('FORBIDDEN', en, hi)
 export const notAllowed = (): Refusal => forbid('Your role does not allow this.', 'आपको यह करने की अनुमति नहीं है।')
 export const tooMany = (en: string, hi: string): Refusal => new Refusal('TOO_MANY_REQUESTS', en, hi)
 
@@ -20,17 +20,17 @@ export const SIGNED_OUT: Pair = ['Please sign in again.', 'कृपया फ�
 export const UNCONFIRMED: Pair = ['The office has to confirm your flat first.', 'पहले ऑफिस को आपका फ्लैट मंज़ूर करना होगा।']
 export const BROKEN: Pair = ['Something went wrong on our side. Please try again.', 'हमारी तरफ़ से कुछ गड़बड़ हुई। फिर कोशिश करें।']
 
-/** What somebody may ask for that is not there. The verb goes with its noun: a flat is `मिला`, a vehicle `मिली`. */
+/** What somebody may ask for that is not there, as it goes after `यह`. The verb goes with its noun: a flat is `मिला`, a vehicle `मिली`. */
 const NOT_THERE = {
   alert: 'अलर्ट नहीं मिला',
   answer: 'जवाब अब यहां नहीं है',
   bill: 'बिल नहीं मिला',
-  'bill photo': 'बिल की फ़ोटो नहीं मिली',
+  'bill photo': 'फ़ोटो नहीं मिली',
   booking: 'बुकिंग नहीं मिली',
   charge: 'रकम नहीं मिली',
   checkpoint: 'पॉइंट नहीं मिला',
   complaint: 'शिकायत नहीं मिली',
-  'crew member': 'टीम का सदस्य नहीं मिला',
+  'crew member': 'व्यक्ति टीम में नहीं है',
   document: 'दस्तावेज़ नहीं मिला',
   equipment: 'मशीन नहीं मिली',
   expense: 'खर्च नहीं मिला',
@@ -38,11 +38,11 @@ const NOT_THERE = {
   flat: 'फ्लैट नहीं मिला',
   handover: 'हैंडओवर नहीं मिला',
   'handover note': 'नोट नहीं मिला',
-  helper: 'सहायक नहीं मिला',
+  helper: 'सहायक सूची में नहीं है',
   incident: 'घटना नहीं मिली',
   item: 'सामान नहीं मिला',
-  'joining link': 'जुड़ने का लिंक नहीं मिला',
-  'leave request': 'छुट्टी की अर्ज़ी नहीं मिली',
+  'joining link': 'लिंक नहीं मिला',
+  'leave request': 'अर्ज़ी नहीं मिली',
   licence: 'लाइसेंस नहीं मिला',
   notice: 'सूचना नहीं मिली',
   parcel: 'पार्सल नहीं मिला',
@@ -54,10 +54,10 @@ const NOT_THERE = {
   place: 'जगह नहीं मिली',
   poll: 'वोटिंग नहीं मिली',
   'request. Someone may have answered it already': 'अर्ज़ी नहीं मिली। शायद कोई पहले ही जवाब दे चुका है',
-  resident: 'निवासी नहीं मिला',
+  resident: 'निवासी सूची में नहीं है',
   society: 'सोसाइटी नहीं मिली',
   tower: 'टावर नहीं मिला',
-  'upkeep plan': 'जांच का प्लान नहीं मिला',
+  'upkeep plan': 'प्लान नहीं मिला',
   vehicle: 'गाड़ी नहीं मिली',
   vendor: 'कंपनी नहीं मिली',
   visit: 'एंट्री नहीं मिली',

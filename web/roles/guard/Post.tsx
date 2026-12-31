@@ -10,6 +10,7 @@ import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { placeHi } from '@/features/gate/placeWords'
 import { kindFace, visitorName } from '@/features/gate/words'
+import { DutyFirst } from '@/features/team/DutyFirst'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
@@ -46,10 +47,12 @@ export function Post() {
     <div className="mx-auto w-full max-w-6xl">
       <PostHeader board={q.data} />
       <div className={cx('px-4 pt-4 md:px-6', wide && 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-start gap-6')}>
+        {!wide && <div className="mb-4 empty:hidden"><DutyFirst /></div>}
         <Await query={q} skeleton={<span />}>
           {(b) => <Queue board={b} />}
         </Await>
         <div className={cx('space-y-4', wide ? 'row-start-1' : 'mt-4')}>
+          {wide && <DutyFirst />}
           <Pad />
           <div className="grid grid-cols-[1fr_auto] gap-3">
             <Button size="xl" tone="line" icon={Hash} onClick={() => setCode('keys')}>

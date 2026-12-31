@@ -217,17 +217,17 @@ function Sent({ alert: a }: { alert: Alert }) {
   const face = sosFace[a.kind]
   const seen = a.status === 'acknowledged'
   return (
-    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between px-6 pb-8 pt-4 text-center">
+    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-6 pt-2 text-center">
       <div className="flex flex-col items-center" role="status" aria-live="assertive">
-        <span className="relative grid size-32 place-items-center">
+        <span className="relative grid size-[min(8rem,15dvh)] place-items-center">
           {!seen && <span className="absolute inset-0 rounded-full bg-white/40 animate-ripple" aria-hidden />}
-          <motion.span key={a.status} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('relative grid size-28 place-items-center rounded-full', seen ? 'bg-[#1c7d48]' : 'bg-white text-[#a92414]')}>
-            {seen ? <Check size={60} weight="bold" /> : <face.icon size={60} weight="fill" />}
+          <motion.span key={a.status} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('relative grid size-[88%] place-items-center rounded-full [&>svg]:size-[54%]', seen ? 'bg-[#1c7d48]' : 'bg-white text-[#a92414]')}>
+            {seen ? <Check weight="bold" /> : <face.icon weight="fill" />}
           </motion.span>
         </span>
-        <h1 className="mt-6 t-display">{seen ? t(`${a.ackBy?.split(' ')[0]} is coming`, `${a.ackBy?.split(' ')[0]} आ रहे हैं`) : t('Help has been called', 'मदद बुला ली गई है')}</h1>
-        <p className="mt-3 max-w-[30ch] text-lg text-white/85">{seen ? t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।') : t('Everyone on duty is being alerted. Waiting for the first person to answer.', 'ड्यूटी पर सभी को खबर दी जा रही है।')}</p>
-        <p className="mt-4 text-3xl font-[760] t-num">{clock(now - a.createdAt.getTime())}</p>
+        <h1 className="mt-[min(1.5rem,2.5dvh)] t-display">{seen ? t(`${a.ackBy?.split(' ')[0]} is coming`, `${a.ackBy?.split(' ')[0]} आ रहे हैं`) : t('Help has been called', 'मदद बुला ली गई है')}</h1>
+        <p className="mt-3 max-w-[30ch] text-lg text-white/85">{seen ? t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।') : t('Everyone on duty is being alerted. Waiting for the first person to answer.', 'ड्यूटी पर सभी को खबर दी जा रही है। पहले जवाब का इंतज़ार है।')}</p>
+        <p className="mt-[min(1rem,1.5dvh)] text-3xl font-[760] t-num">{clock(now - a.createdAt.getTime())}</p>
         {a.drill && <p className="mt-3 rounded-full bg-white/20 px-4 py-1 font-[650]">{t('This is a drill', 'यह अभ्यास है')}</p>}
       </div>
       <div className="w-full max-w-md space-y-3">

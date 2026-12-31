@@ -79,13 +79,14 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - Jobs: every minute escalate by `ESCALATION` (respond missed or 75% of the time used tells the supervisor; deadline missed tells admin; one and a half times the time allowed tells hq), once per level, as an `escalated` event. For normal and low priority all of this is counted in working hours, 8 am to 8 pm. Hourly auto-close with a system event.
 
 ### stock
-`items`, `save`, `move` (bought, returned, corrected), `history`, `low` (at or under the reorder level), `archive` (an empty shelf only; its history stays).
+`items`, `save`, `move` (bought, returned, given, corrected), `history`, `low` (at or under the reorder level), `archive` (an empty shelf only; its history stays). What is given out is a number taken off the count at that very moment, never a new total, and more than there is gets refused with what is left.
 
 ### assets (equipment, upkeep, vendors, licences, log book)
-- `list`, `get` (with history: work orders, tickets, next service), `byCode` (QR), `save`, `setStatus`.
-- `plans`, `savePlan`, `work` (work orders by day range), `myWork` (assigned to me or matching my skills, due today or overdue), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date.
-- `skipWork` {reason} for a check that cannot be done this time, `workOrder` for one in full.
-- `vendors`, `saveVendor`, `licences`, `saveLicence` (with days left), `readings` (last 30 days by kind), `logReading`.
+- `list`, `get` (with history: work orders with the numbers that were read, tickets, next service), `byCode` (QR), `save`, `setStatus`.
+- `plans`, `savePlan`, `work` (work orders by day range), `myWork` (due today or overdue: assigned to me, or matching my skills and nobody's by name, or begun by a colleague), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date. An answer that is not right may carry its own `photoId`, and the ticket gets a copy of every picture.
+- `skipWork` {reason} for a check that is left out this time, `workOrder` for one in full, with the ticket it raised.
+- `handBack` {reason} is for whoever stands before a locked door: the check stays open, marked with who, when and why, and the supervisor and the society admin get one message. They leave it out, or use `putBack` {assigneeId?} to give it to somebody for this once or back to whoever the plan names. Starting it clears the mark.
+- `vendors`, `saveVendor`, `licences`, `saveLicence` (with days left), `readings` (last 30 days by kind), `logReading`. What is normal is worked out from those days; for the water in the tanks and its chlorine it is fixed in `READING_KINDS`.
 - `archive` takes a machine, vendor or licence off the lists and stops its checks and warnings. Its history stays, and it can come back.
 - Jobs: daily, create the work orders due in the next 7 days; daily, warn at 60, 30, 7 and 0 days before a licence or vendor contract ends.
 

@@ -40,7 +40,7 @@ export function ReferenceInput({ method, value, onChange, error, autoFocus, brie
   const digits = value.replace(/\D/g, '').length
   return (
     <div>
-      <Field label={referenceName(method, t)} hint={brief ? undefined : t(...(where[method] ?? ['', '']))} error={error ?? wrong}>
+      <Field label={referenceName(method, t)} hint={brief ? (value && !upi && problem) || undefined : t(...(where[method] ?? ['', '']))} error={error ?? wrong}>
         <Input
           value={value}
           onChange={(e) => onChange(upi && /^[\d\s-]*$/.test(e.target.value) ? e.target.value.replace(/\D/g, '') : e.target.value.toUpperCase())}

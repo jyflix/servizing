@@ -24,6 +24,19 @@ export interface CounterPerson extends Where, Pick<Listed, 'id' | 'name' | 'kind
   usualAt?: string
 }
 
+/** The flats they work in. A milkman has twenty of them, and the button underneath has to stay in sight. */
+function Doors({ flats }: { flats: readonly string[] }) {
+  const { t } = useWords()
+  const [all, setAll] = useState(false)
+  const shown = all || flats.length <= 8 ? flats : flats.slice(0, 7)
+  return (
+    <>
+      {shown.map((f) => <Plate key={f} label={f} size="l" className="!text-[1.375rem]" />)}
+      {flats.length > shown.length && <button type="button" onClick={() => setAll(true)} className="-my-1 min-h-11 rounded-xl px-2 text-lg font-[680] text-enamel-text active:bg-slab">{t(`and ${flats.length - shown.length} more`, `और ${flats.length - shown.length}`)}</button>}
+    </>
+  )
+}
+
 /** One person at the counter: the face to check against, where they are going, and the one thing to do. */
 export function AtCounter({ person: p, gate, onBack, onDone, onChanged }: { person: CounterPerson; gate: string; onBack: () => void; onDone: (s: { name: string; photoId: string | null; out: boolean; at: Date; flats: string[] }) => void; onChanged: (p: CounterPerson) => void }) {
   const api = useApi()
@@ -54,7 +67,7 @@ export function AtCounter({ person: p, gate, onBack, onDone, onChanged }: { pers
         </div>
       </div>
       <div className="flex flex-wrap gap-2 px-4 pt-4">
-        {p.flats.length ? p.flats.map((f) => <Plate key={f} label={f} size="l" className="!text-[1.375rem]" />) : <p className="t-label text-ink-2">{t('Not linked to any flat yet', 'अभी किसी फ्लैट से नहीं जुड़े')}</p>}
+        {p.flats.length ? <Doors flats={p.flats} /> : <p className="t-label text-ink-2">{t('Not linked to any flat yet', 'अभी किसी फ्लैट से नहीं जुड़े')}</p>}
       </div>
       <div className="px-4 pt-3.5 t-label"><PoliceCheck on={p.verifiedOn} /></div>
       <div className="space-y-2.5 p-4">

@@ -214,7 +214,7 @@ async function returnJobs(db: Db, p: { userId: string; name: string; societyId: 
     await db.update(tickets).set(heldFor(heldAfterResume({ ...t, heldAt: t.heldAt }, now), t.resolveBy)).where(eq(tickets.id, t.id))
   }
   // `offHold` marks where a wait ended, for whoever adds up how long the job really stood still.
-  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, data: { offHold: t.heldAt !== null, hi: `${p.name} अभी नहीं आ सकते, इसलिए यह काम किसी और को मिलेगा।` }, createdAt: now })))
+  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, data: { offHold: t.heldAt !== null, hi: `${p.name} उपलब्ध नहीं हैं, इसलिए यह काम किसी और को मिलेगा।` }, createdAt: now })))
   return theirs
 }
 
@@ -368,7 +368,7 @@ export const teamRouter = router({
   reinvite: allow('staff.manage').input(z.object({ id: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findStaff(ctx, input.id)
     if (p.status === 'suspended') throw refuse(`${p.name} is suspended. Restore them first.`, `${p.name} निलंबित हैं। पहले उन्हें वापस लाएं।`)
-    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number.`, `${p.name} कहीं और भी काम करते हैं, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें।`)
+    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number.`, `${p.name} की भूमिका कहीं और भी है, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें।`)
     const link = await ctx.db.transaction((tx) => makeLink(tx, ctx, p.userId, p.id))
     await audit(ctx.db, ctx.me, 'staff.reinvite', 'membership', p.id, `${ctx.me.name} made a new joining link for ${p.name}`)
     return { name: p.name, phone: p.phone, ...link }
@@ -400,7 +400,7 @@ export const teamRouter = router({
         if (taken) throw conflict(`${p.name} already has that role here.`, `${p.name} के पास यहां यह भूमिका पहले से है।`)
       }
       if (to.name !== p.name || to.phone !== p.phone) {
-        if (!isMe && (await hasOtherRoles(db, ctx, p.userId))) throw refuse(`${p.name} also has a role elsewhere, so only they can change their name or number.`, `${p.name} कहीं और भी काम करते हैं, इसलिए अपना नाम या नंबर वे खुद ही बदल सकते हैं।`)
+        if (!isMe && (await hasOtherRoles(db, ctx, p.userId))) throw refuse(`${p.name} also has a role elsewhere, so only they can change their name or number.`, `${p.name} की भूमिका कहीं और भी है, इसलिए उनका नाम या नंबर सिर्फ़ उनके अपने अकाउंट से बदल सकता है।`)
         const [other] = await db.select({ id: users.id }).from(users).where(eq(users.phone, to.phone))
         if (other && other.id !== p.userId) throw conflict('That number already belongs to someone else.', 'यह नंबर पहले से किसी और का है।')
       }

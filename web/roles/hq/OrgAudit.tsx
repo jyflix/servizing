@@ -75,7 +75,7 @@ export function OrgAudit() {
                   {fmtDayName(d.day)}
                   {/^(Today|Yesterday)$/.test(fmtDayName(d.day)) && <span className="ml-2 font-[500] text-ink-3 min-[900px]:ml-0 min-[900px]:block t-label">{fmtDate(d.day, { weekday: true })}</span>}
                 </h2>
-                <ol className="card ruled overflow-clip">{d.lines.map((l) => <Line key={l.key} line={l} tree={l.entry.societyId ? trees.get(l.entry.societyId) : undefined} onSociety={societyId ? undefined : (id) => only({ society: id })} onWho={who ? undefined : (name) => only({ who: name })} />)}</ol>
+                <ol className="card @container ruled overflow-clip">{d.lines.map((l) => <Line key={l.key} line={l} tree={l.entry.societyId ? trees.get(l.entry.societyId) : undefined} onSociety={societyId ? undefined : (id) => only({ society: id })} onWho={who ? undefined : (name) => only({ who: name })} />)}</ol>
               </section>
             ))}
             {more && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>Show older</Button>}
@@ -102,7 +102,7 @@ function Line({ line: l, tree, onSociety, onWho }: { line: Told; tree?: string; 
       <div className={cx('relative flex gap-3 px-4 py-3', (to || many) && 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab')}>
         <span className="w-[4.25rem] shrink-0 pt-px t-label text-ink-3 t-num">{till}</span>
         <Sort icon={iconOf(e)} />
-        <div className="min-w-0 flex-1 min-[900px]:flex min-[900px]:items-start min-[900px]:gap-6">
+        <div className="min-w-0 flex-1 @min-[46rem]:flex @min-[46rem]:items-start @min-[46rem]:gap-6">
           <div className="min-w-0 flex-1">
             <p className="leading-snug [overflow-wrap:anywhere]">
               {named && (onWho && e.role !== 'Automatic' ? <button type="button" title={`Show only ${e.who}`} onClick={() => onWho(e.who)} className="relative z-[1] rounded font-[660] underline-offset-[3px] hover:text-enamel-text hover:underline">{e.who}</button> : <span className="font-[660]">{e.who}</span>)}
@@ -112,7 +112,7 @@ function Line({ line: l, tree, onSociety, onWho }: { line: Told; tree?: string; 
           </div>
           {/* With one society chosen, every line would only repeat its name. */}
           {onSociety && (
-            <p className="mt-1 flex min-w-0 shrink-0 t-small text-ink-2 min-[900px]:mt-0.5 min-[900px]:w-44">
+            <p className="mt-1 flex min-w-0 shrink-0 t-small text-ink-2 @min-[46rem]:mt-0.5 @min-[46rem]:w-44">
               {e.societyId && e.society ? <button type="button" title={`Show only ${e.society}`} onClick={() => onSociety(e.societyId!)} className="relative z-[1] flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline">{tree && <TreeDot tree={tree} className="!size-2" />}<span className="truncate">{e.society}</span></button> : 'Head office'}
             </p>
           )}

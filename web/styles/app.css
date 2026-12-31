@@ -561,6 +561,10 @@
 }
 
 /* ── Scenes ───────────────────────────────────────────────────────── */
+/* Nobody sees a tree sway behind a panel, and the phone that rings has better things to do. */
+#root:has(~ dialog[open]) svg * {
+  animation-play-state: paused !important;
+}
 @keyframes stride {
   from {
     transform: rotate(-19deg);

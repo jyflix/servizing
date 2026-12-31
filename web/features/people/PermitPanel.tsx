@@ -4,14 +4,14 @@ import { useState } from 'react'
 import { fmtSpan } from '@shared/duty'
 import { fmtPhone, fmtVehicle } from '@shared/format'
 import { rupees } from '@shared/money'
-import { fmtWhen, istDay } from '@shared/time'
+import { fmtDate, fmtWhen, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useAct, useApi } from '@/lib/api'
 import { Button, ButtonLink } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Empty } from '@/ui/Feedback'
 import { Chips, Field, Textarea } from '@/ui/Form'
-import { Sheet } from '@/ui/Sheet'
+import { Confirm, Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import type { Flat } from './FlatPage'
 import { PermitSlip } from './PermitSlip'
@@ -53,6 +53,7 @@ function Body({ permit: p, all }: { permit: Permit; all: Permit[] }) {
   const base = useBase()
   const [no, setNo] = useState(false)
   const [undo, setUndo] = useState(false)
+  const [over, setOver] = useState(false)
   const [note, setNote] = useState('')
   const flat = useQuery(api.people.flat.queryOptions({ unitId: p.unitId }))
   const yes = useAct(api.security.decidePermit.mutationOptions(), { touch: ['security'], feel: 'yes', done: `Approved. ${p.unit} has the code.` })
@@ -85,13 +86,24 @@ function Body({ permit: p, all }: { permit: Permit; all: Permit[] }) {
         </div>
       )}
       <div className="space-y-2.5">
-        {p.canFinish && <Button tone="slab" full icon={CheckCircle} busy={finish.busy} onClick={() => void finish.run({ permitId: p.id })}>{p.kind === 'renovation' ? 'The work is finished' : 'It is done'}</Button>}
+        {p.canFinish && <Button tone="slab" full icon={CheckCircle} onClick={() => setOver(true)}>{p.kind === 'renovation' ? 'The work is finished' : 'It is done'}</Button>}
         <ButtonLink to={`${base}/people/${p.unitId}`} tone="slab" full icon={HouseLine}>{`Open ${p.unit}`}</ButtonLink>
         {p.status === 'approved' && p.canCancel && <Button tone="ghost" full icon={Prohibit} className="text-stop-text" onClick={() => setUndo(true)}>Take the approval back</Button>}
       </div>
       {flat.data && p.kind === 'move_in' && <p className="t-small text-ink-3">{whoIsThere(flat.data, p)}</p>}
       <RefuseSheet permit={no ? p : null} onClose={() => setNo(false)} />
       <RefuseSheet permit={undo ? p : null} undo onClose={() => setUndo(false)} />
+      {/* The guard is asked the same: there is no way back, and the workers are at the gate tomorrow morning. */}
+      <Confirm
+        open={over}
+        onClose={() => setOver(false)}
+        tone="enamel"
+        title={`Has ${p.unit} finished?`}
+        body={p.toDay > istDay() ? `They have permission until ${fmtDate(p.toDay, { weekday: true })}. Say yes only if all the work is over, not just for today. Their code stops working.` : 'Their code stops working after this.'}
+        yes="Yes, finished"
+        busy={finish.busy}
+        onYes={() => void finish.run({ permitId: p.id }).then(() => setOver(false))}
+      />
     </div>
   )
 }

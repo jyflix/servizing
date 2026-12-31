@@ -1,7 +1,7 @@
 import { ArrowClockwise, Compass, WarningOctagon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
 import { roleInfo } from '@shared/roles'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
@@ -71,10 +71,10 @@ function Gatekeeper() {
     return <Navigate to={status.data.setupNeeded ? '/setup' : status.data.demo ? '/demo' : '/login'} replace />
   }
   // Only when nothing is known yet. If the answer from before is still here, a dropped line is no reason to take away what somebody is doing.
-  if (!me.data && me.isError && !signedOut)
+  if (!me.data && me.errorUpdateCount > 0 && !signedOut)
     return (
       <LangProvider lang={door.lang}>
-        <Unreachable why={sayError(me.error)} busy={me.isFetching} retry={me.refetch} />
+        <Unreachable why={me.error && sayError(me.error)} busy={me.isFetching} retry={me.refetch} />
       </LangProvider>
     )
   if (!me.data) return <Splash />
@@ -102,8 +102,11 @@ function Gatekeeper() {
   )
 }
 
-function Unreachable({ why, busy, retry }: { why: string; busy: boolean; retry: () => unknown }) {
+function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; retry: () => unknown }) {
   const { t } = useWords()
+  // There is no error while it asks again, and what was said about the last one stays.
+  const [said, setSaid] = useState(why)
+  if (why && why !== said) setSaid(why)
   // It goes on asking by itself: a tablet at the gate that was switched on before the router has nobody standing by to tap.
   useEffect(() => {
     const timer = busy ? undefined : setTimeout(retry, 6000)
@@ -111,7 +114,7 @@ function Unreachable({ why, busy, retry }: { why: string; busy: boolean; retry: 
   }, [busy, retry])
   return (
     <Splash>
-      <p className="max-w-[34ch] font-[600]" role="alert">{why}</p>
+      <p className="max-w-[34ch] font-[600]" role="alert">{said}</p>
       <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
     </Splash>
   )

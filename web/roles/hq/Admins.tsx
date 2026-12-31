@@ -65,17 +65,17 @@ export function Admins() {
               </section>
             )}
             {run.length > 0 && (
-              <ul className="card ruled overflow-clip">
+              <ul className="card @container ruled overflow-clip">
                 {run.map((s) => (
-                  <li key={s.societyId} className="gap-x-6 px-4 py-3.5 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] min-[900px]:items-start min-[900px]:px-5">
+                  <li key={s.societyId} className="gap-x-6 px-4 py-3.5 @min-[50rem]:grid @min-[50rem]:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] @min-[50rem]:items-start @min-[50rem]:px-5">
                     <div className="flex items-center gap-2">
-                      <Name place={s} className="flex-1 min-[900px]:min-h-12" />
-                      {!wide && <IconButton icon={UserPlus} label={`Invite another admin for ${s.society}`} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="-mr-1 text-enamel-text" />}
+                      <Name place={s} className="flex-1 @min-[50rem]:min-h-12" />
+                      <IconButton icon={UserPlus} label={`Invite another admin for ${s.society}`} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="-mr-1 text-enamel-text @min-[50rem]:hidden" />
                     </div>
-                    <ul className="mt-2.5 space-y-3.5 min-[900px]:mt-0">
+                    <ul className="mt-2.5 space-y-3.5 @min-[50rem]:mt-0">
                       {s.admins.map((a) => <Admin key={a.membershipId} person={a} society={{ id: s.societyId, name: s.society }} onLink={(seat) => setLink({ seat, society: s.society })} />)}
                     </ul>
-                    {wide && <Button size="s" tone="ghost" icon={UserPlus} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="mt-1">Invite another</Button>}
+                    <Button size="s" tone="ghost" icon={UserPlus} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="mt-1 @max-[50rem]:hidden">Invite another</Button>
                   </li>
                 ))}
               </ul>

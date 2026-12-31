@@ -69,11 +69,12 @@ const rangeOf = (m: Measure, list: readonly Society[]): number =>
 
 /** Best is underlined with a solid line and furthest behind with a broken one, so neither needs its colour. */
 const mark = { best: 'font-[760] underline decoration-solid decoration-[2.5px] underline-offset-[5px] decoration-go', worst: 'font-[760] underline decoration-dashed decoration-[2.5px] underline-offset-[5px] decoration-stop' }
-const Legend = () => (
+/** `className` is for the words about the line, which is not drawn where the figures need its room. */
+const Legend = ({ className }: { className?: string }) => (
   <p className="flex flex-wrap items-center gap-x-4 gap-y-1 t-small text-ink-2">
     <span className={mark.best}>Best</span>
     <span className={mark.worst}>Furthest behind</span>
-    <span>The line runs from last month to now.</span>
+    <span className={className}>The line runs from last month to now.</span>
   </p>
 )
 
@@ -102,7 +103,7 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
   const head = (key: Key, label: string) => {
     const on = sort.key === key
     return (
-      <th key={key} scope="col" aria-sort={on ? (sort.dir === 1 ? 'descending' : 'ascending') : undefined} className={cx('whitespace-nowrap px-2.5 py-3 t-small font-[600] first:pl-5 last:pr-5', key === 'name' ? 'text-left' : 'text-right', on ? 'text-ink' : 'text-ink-3')}>
+      <th key={key} scope="col" aria-sort={on ? (sort.dir === 1 ? 'descending' : 'ascending') : undefined} className={cx('px-2 py-3 align-bottom t-small font-[600] first:pl-4 last:pr-4 @min-[66rem]:whitespace-nowrap @min-[66rem]:px-2.5 @min-[66rem]:first:pl-5 @min-[66rem]:last:pr-5', key === 'name' ? 'text-left' : 'text-right', on ? 'text-ink' : 'text-ink-3')}>
         <button type="button" onClick={() => setSort(on ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: key === 'name' ? 1 : -1 })} title={key === 'name' ? 'Sort by name' : on && sort.dir === -1 ? 'Best first' : 'Furthest behind first'} className="inline-flex min-h-8 items-center gap-1 rounded-md hover:text-ink">
           {on && key !== 'name' && (sort.dir === 1 ? <ArrowUp size={12} weight="bold" aria-hidden /> : <ArrowDown size={12} weight="bold" aria-hidden />)}
           {label}
@@ -111,10 +112,10 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
     )
   }
   return (
-    <section>
+    <section className="@container">
       <header className="mb-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1">
         <h2 className="t-heading">Side by side</h2>
-        <Legend />
+        <Legend className="@max-[66rem]:hidden" />
       </header>
       {/* `relative`, so that the words only a screen reader hears are held in here too and do not widen the page. */}
       <div className="card relative overflow-x-auto">
@@ -129,7 +130,7 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
           <tbody>
             {rows.map((s) => (
               <tr key={s.id} onPointerEnter={() => onOver(s.id)} onPointerLeave={() => onOver(null)} className={cx('border-t border-line', picked === s.id ? 'bg-enamel-soft' : 'hover:bg-slab/45')}>
-                <th scope="row" className="py-2 pl-5 pr-2.5 text-left font-[450]">
+                <th scope="row" className="py-2 pl-4 pr-2 text-left font-[450] @min-[66rem]:pl-5 @min-[66rem]:pr-2.5">
                   <button type="button" aria-pressed={picked === s.id} onClick={() => onPick(s.id)} title="Bring it forward" className="flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
                     <TreeDot tree={s.tree} />
                     <span className="min-w-0 leading-tight">
@@ -144,12 +145,13 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
                   const { best, worst, range } = marks.get(m.id)!
                   const place = best.includes(s.id) ? 'best' : worst.includes(s.id) ? 'worst' : null
                   return (
-                    <td key={m.id} className="px-2.5 py-2 text-right t-num">
+                    <td key={m.id} className="px-2 py-2 text-right t-num @min-[66rem]:px-2.5">
                       {n === null ? (
                         <span className="t-small text-ink-3">{m.none}</span>
                       ) : (
                         <Link to={`/hq/society/${s.id}/${m.page}`} viewTransition onClick={() => goto('push')} title={was === null ? undefined : `${m.say(was)} ${m.id === 'score' ? 'the quarter before' : 'a month ago'}`} className="inline-flex min-h-9 items-center gap-2 rounded-md hover:text-enamel-text">
-                          <Slope was={was} now={n} range={range} />
+                          {/* The figures have to fit first. */}
+                          <span className="contents @max-[66rem]:hidden"><Slope was={was} now={n} range={range} /></span>
                           <span className={place ? mark[place] : undefined}>{m.say(n)}</span>
                           {place && <span className="sr-only">, {place === 'best' ? 'the best' : 'furthest behind'}</span>}
                         </Link>
@@ -157,7 +159,7 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
                     </td>
                   )
                 })}
-                <td className="py-2 pl-2.5 pr-5 text-right t-num">
+                <td className="py-2 pl-2 pr-4 text-right t-num @min-[66rem]:pl-2.5 @min-[66rem]:pr-5">
                   <Link to={`/hq/society/${s.id}/licences`} viewTransition onClick={() => goto('push')} className="inline-flex min-h-9 items-center rounded-md hover:text-enamel-text">{licence(s)}</Link>
                 </td>
               </tr>
@@ -166,10 +168,10 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
           {rows.length > 1 && (
             <tfoot>
               <tr className="border-t-2 border-slab-2 font-[660]">
-                <th scope="row" className="py-3.5 pl-5 pr-2.5 text-left font-[660]">All together</th>
+                <th scope="row" className="py-3.5 pl-4 pr-2 text-left font-[660] @min-[66rem]:pl-5 @min-[66rem]:pr-2.5">All together</th>
                 {compared.map((m) => {
                   const n = m.of(p.totals)
-                  return <td key={m.id} className="px-2.5 py-3.5 text-right t-num">{n === null ? '' : m.say(n)}</td>
+                  return <td key={m.id} className="px-2 py-3.5 text-right t-num @min-[66rem]:px-2.5">{n === null ? '' : m.say(n)}</td>
                 })}
                 <td className="py-3.5 pl-2.5 pr-5 text-right t-num">{p.totals.licencesDue} due</td>
               </tr>

@@ -1,8 +1,9 @@
 import { defineConfig } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 8797)
-/** Point E2E_URL at a server that is already running (with DEMO=1) to skip starting one. */
+/** Point E2E_URL at a server that is already running (with DEMO=1) to skip starting one, or E2E_SERVER at another build than the one in dist/. */
 const baseURL = process.env.E2E_URL ?? `http://localhost:${port}`
+const server = process.env.E2E_SERVER ?? 'dist/server/index.mjs'
 
 /**
  * These walk through the built app as each kind of person, on one server with the sample societies.
@@ -31,7 +32,7 @@ export default defineConfig({
   webServer: process.env.E2E_URL
     ? undefined
     : {
-        command: 'node --enable-source-maps dist/server/index.mjs',
+        command: `node --enable-source-maps ${server}`,
         url: `${baseURL}/api/health`,
         timeout: 90_000,
         env: { PORT: String(port), DEMO: '1', DATA_DIR: 'memory:', APP_URL: baseURL, ...(process.env.E2E_DATABASE_URL ? { DATABASE_URL: process.env.E2E_DATABASE_URL } : {}) },

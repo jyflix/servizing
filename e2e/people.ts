@@ -23,8 +23,8 @@ export interface Person {
   /** Reads something through the API as this person. */
   read: <T = unknown>(name: string, input?: unknown) => Promise<T>
   open: (path: string) => Promise<void>
-  /** The server said no, and was meant to. Browsers note every refusal as an error, so this takes that one off the list of trouble. */
-  refused: () => Promise<void>
+  /** The server said no, and was meant to. Browsers note every refusal as an error, so this takes that one off the list of trouble, or all of them. */
+  refused: (which?: 'one' | 'all') => Promise<void>
 }
 
 /** Things a browser reports that are not faults of ours. */
@@ -57,10 +57,11 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
     await page.goto(path)
     await settled(page)
   }
-  const refused = async () => {
+  const refused = async (which: 'one' | 'all' = 'one') => {
     const no = () => trouble.findIndex((t) => /Failed to load resource: the server responded with a status of 4\d\d/.test(t))
-    await expect.poll(no, { message: 'nothing was refused' }).toBeGreaterThanOrEqual(0)
-    trouble.splice(no(), 1)
+    if (which === 'one') await expect.poll(no, { message: 'nothing was refused' }).toBeGreaterThanOrEqual(0)
+    do if (no() >= 0) trouble.splice(no(), 1)
+    while (which === 'all' && no() >= 0)
   }
   return { who, page, context, trouble, call, read, open, refused }
 }

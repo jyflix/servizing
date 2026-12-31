@@ -74,7 +74,8 @@ export function useAdminNav(base: string): NavItem[] {
     { to: at('people'), icon: Buildings, label: 'Flats', group: 'People' },
     { to: at('requests'), icon: UserPlus, label: 'Join requests', badge: waiting, group: 'People' },
     ...(status === 'onboarding' ? [{ to: at('handovers'), icon: Key, label: 'Handovers', group: 'People' }] : []),
-    { to: at('helpers'), icon: Broom, label: 'House help', group: 'People' },
+    // The register is kept at the gate and at the desk. From head office, who works in a flat is on the page of the flat.
+    ...(me.can('helper.manage') ? [{ to: at('helpers'), icon: Broom, label: 'House help', group: 'People' }] : []),
     { to: at('permits'), icon: Truck, label: 'Moving and works', group: 'People' },
     { to: at('team'), icon: UsersThree, label: 'Team', group: 'Staff' },
     // Head office looks at the team, and the society keeps its book.

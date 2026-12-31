@@ -251,6 +251,19 @@ describe('doing the work', () => {
     await raju.api.assets.startWork({ workId: last.id })
     expect(await titles(raju)).toEqual(['Lift, today', 'Lift, late', 'Garden, for Raju'])
   })
+  it('asks nobody else for what is with one person by name, until that person has begun it', async () => {
+    const asha = await w.person('technician', soc.id, { name: 'Asha', skills: ['lift'] })
+    const { workId } = await liftDue({ assigneeId: raju.userId })
+    const mine = async (p: Person) => (await p.api.assets.myWork()).items.map((x) => [x.assignee, x.status, x.mine])
+    expect([await mine(raju), await mine(asha), (await asha.api.assets.work({ status: 'open' })).items]).toEqual([[['Raju', 'due', true]], [], []])
+    // Left half done at the end of a shift: whoever comes next finds it, and may still finish it.
+    await raju.api.assets.startWork({ workId })
+    expect(await mine(asha)).toEqual([['Raju', 'in_progress', false]])
+    // Handed back and given to Asha for this once, it is no longer asked of Raju.
+    await raju.api.assets.handBack({ workId, reason: 'The room is locked' })
+    await anil.api.assets.putBack({ workId, assigneeId: asha.userId })
+    expect([await mine(raju), await mine(asha)]).toEqual([[], [['Asha', 'due', true]]])
+  })
   it('lists work by day, and never hides what is overdue', async () => {
     await plan({ title: 'Late' })
     w.later(2 * DAY)

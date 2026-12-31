@@ -51,7 +51,7 @@ const myRunning = (ctx: InSociety) => and(eq(patrols.societyId, ctx.society.id),
 /** The caller's running round, held still so that it cannot end while a point is being ticked. */
 async function holdRound(tx: Db, ctx: InSociety) {
   const [round] = await tx.select({ id: patrols.id, startedAt: patrols.startedAt }).from(patrols).where(myRunning(ctx)).for('update')
-  if (!round) throw refuse('You have no round going. Start one first.', 'आपकी कोई गश्त चालू नहीं है। पहले शुरू करें।')
+  if (!round) throw refuse('You have no round going. Start one first.', 'कोई गश्त चालू नहीं है। पहले शुरू करें।')
   return round
 }
 
@@ -261,13 +261,13 @@ export const securityRouter = router({
         const round = await holdRound(tx, ctx)
         const [point] = await tx.select().from(checkpoints).where(and(eq(checkpoints.societyId, society.id), eq(checkpoints.code, input.code.toUpperCase())))
         if (!point) throw refuse('This is not one of our checkpoints. Check the sticker and scan it again.', 'यह हमारा पॉइंट नहीं है। स्टिकर देखकर फिर स्कैन करें।')
-        if (!point.active) throw refuse(`${point.name} is no longer on the round. Carry on with the next one.`, `${point.name} अब गश्त में नहीं है। अगले पर जाएं।`)
+        if (!point.active) throw refuse(`${point.name} is no longer on the round. Carry on with the next one.`, 'यह पॉइंट अब गश्त में नहीं है। अगले पर जाएं।')
         const [ticked] = await tx
           .insert(patrolScans)
           .values({ id: newId('scn'), patrolId: round.id, checkpointId: point.id, ok: input.ok, note: input.note, photoId: input.photoId ?? null, at: platform.now() })
           .onConflictDoNothing()
           .returning({ id: patrolScans.id })
-        if (!ticked) throw conflict(`You have already checked ${point.name} on this round.`, `${point.name} इस गश्त में देख लिया है।`)
+        if (!ticked) throw conflict(`You have already checked ${point.name} on this round.`, 'यह पॉइंट इस गश्त में देख लिया है।')
         return { round, point }
       })
       if (!input.ok)

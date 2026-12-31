@@ -108,7 +108,7 @@ async function standing(ctx: InSociety, db: Db, a: Amenity, day: string, flat: F
   }
   if (flat && a.weeklyLimit > 0 && used >= a.weeklyLimit) {
     const next = addDays(mondayOf(day), 7)
-    return { used, problem: [`${flat.label} has used its ${plural(a.weeklyLimit, 'booking')} here for that week. Cancel one, or choose a day from ${dayName(next)}.`, `${flat.label} उस हफ़्ते यहां ${a.weeklyLimit} बुकिंग कर चुका है। एक रद्द करें, या ${dayNameHi(next)} से आगे का दिन चुनें।`] }
+    return { used, problem: [`${flat.label} has used its ${plural(a.weeklyLimit, 'booking')} here for that week. Cancel one, or choose a day from ${dayName(next)}.`, `${flat.label} उस हफ़्ते यहां ${a.weeklyLimit} बुकिंग कर चुका है। एक रद्द करें, या ${dayNameHi(next)} या उसके बाद का दिन चुनें।`] }
   }
   return { used, problem: null }
 }

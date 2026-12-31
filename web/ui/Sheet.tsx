@@ -75,6 +75,8 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
       aria-labelledby={title ? id : undefined}
       aria-label={title ? undefined : label}
       onCancel={(e) => {
+        // A question asked inside a panel hands its Escape on to the panel, through React's tree. It is only meant for the question.
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (!firm) onClose()
       }}
@@ -115,7 +117,7 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
             </div>
             {!firm && <span ref={cross} className={cx('shrink-0', wide ? '-mr-1 -mt-1' : 'mt-3.5')}><IconButton icon={X} label={t('Close', 'बंद करें')} tone="slab" size={40} onClick={onClose} /></span>}
           </header>
-          <div onChange={(e) => (e.target as HTMLInputElement).type !== 'search' && (typed.current = true)} className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
+          <div onChange={(e) => e.currentTarget.contains(e.target as Node) && (e.target as HTMLInputElement).type !== 'search' && (typed.current = true)} className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
           {footer && <footer className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</footer>}
         </motion.div>
       </div>

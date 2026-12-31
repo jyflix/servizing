@@ -24,6 +24,13 @@ import { midWhen, quarterEnd, quarterWords } from './words'
 
 type Results = Out['community']['pulseResults']
 type Answer = Results['answers'][number]
+type Quarter = Results['quarters'][number]
+/**
+ * A new quarter counts from its fifth answer, so that one early answer does not swing the score. Head office's page goes by the same
+ * number, and this one opens on the quarter that head office is reading.
+ */
+const COUNTS = 5
+const justBegun = (quarters: Quarter[]): Quarter | null => (quarters.length > 1 && quarters.at(-1)!.answers < COUNTS ? quarters.at(-1)! : null)
 type Group = 'all' | 'happy' | 'between' | 'unhappy'
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace('-', '−'))
 const groupOf = (score: number): Exclude<Group, 'all'> => (score >= 9 ? 'happy' : score <= 6 ? 'unhappy' : 'between')
@@ -38,7 +45,10 @@ export function PulseResults() {
   const wide = useWide()
   const [id, setId] = useParam('id')
   const [asked, setAsked] = useParam('quarter')
-  const q = useQuery(api.community.pulseResults.queryOptions({ quarter: asked ?? undefined }, { placeholderData: keepPreviousData }))
+  const latest = useQuery(api.community.pulseResults.queryOptions({}))
+  const opens = latest.data && justBegun(latest.data.quarters) && !id ? latest.data.quarters.at(-2)!.quarter : undefined
+  const chosen = useQuery(api.community.pulseResults.queryOptions({ quarter: asked ?? opens }, { placeholderData: asked ? keepPreviousData : undefined, enabled: Boolean(asked) || latest.isSuccess }))
+  const q = latest.isError ? latest : chosen
   const d = q.data
   const found = d?.answers.find((a) => a.id === id) ?? null
   // A message can point at an answer from an earlier quarter, so look back until it turns up.
@@ -64,13 +74,21 @@ export function PulseResults() {
       >
         {(r) => {
           const calls = r.answers.filter((a) => a.toCall)
+          const early = justBegun(r.quarters)
+          const past = r.quarters.filter((x) => x !== early)
           return (
             <div className={wide ? 'grid grid-cols-[minmax(0,1.35fr)_minmax(20rem,1fr)] items-start gap-7' : 'space-y-7'}>
               <div className="space-y-6">
-                <Score results={r} />
-                {r.quarters.length > 1 && (
-                  <ChartCard title="Quarter by quarter" sub="From −100, when everyone would warn a friend off, to +100" table={{ head: ['Quarter', 'Score', 'Answers'], rows: r.quarters.map((x) => [quarterWords(x.quarter, english), x.nps === null ? 'none' : signed(x.nps), x.answers]) }}>
-                    <Lines labels={r.quarters.map((x) => quarterEnd(x.quarter))} fullLabels={r.quarters.map((x) => quarterWords(x.quarter, english))} lines={[{ name: 'Score', values: r.quarters.map((x) => x.nps) }]} format={signed} />
+                {early && early.quarter !== r.quarter && (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card bg-slab px-4 py-3">
+                    <span className="min-w-0 flex-1 basis-56"><b className="font-[660]">{quarterWords(early.quarter, english)} has just begun:</b> {plural(early.answers, 'answer')} so far{early.toCall > 0 && `, ${early.toCall} to call back`}.</span>
+                    <Button size="s" tone="line" onClick={() => { setId(null); setAsked(early.quarter) }}>See {early.answers === 1 ? 'it' : 'them'}</Button>
+                  </p>
+                )}
+                <Score results={r} early={early?.quarter === r.quarter} />
+                {past.length > 1 && (
+                  <ChartCard title="Quarter by quarter" sub="From −100, when everyone would warn a friend off, to +100" table={{ head: ['Quarter', 'Score', 'Answers'], rows: past.map((x) => [quarterWords(x.quarter, english), x.nps === null ? 'none' : signed(x.nps), x.answers]) }}>
+                    <Lines labels={past.map((x) => quarterEnd(x.quarter))} fullLabels={past.map((x) => quarterWords(x.quarter, english))} lines={[{ name: 'Score', values: past.map((x) => x.nps) }]} format={signed} />
                   </ChartCard>
                 )}
                 {!wide && <ToCall list={calls} named={me.can('people.manage')} onOpen={setId} />}
@@ -86,19 +104,20 @@ export function PulseResults() {
   )
 }
 
-function Score({ results: r }: { results: Results }) {
+function Score({ results: r, early }: { results: Results; early: boolean }) {
   const at = r.quarters.findIndex((x) => x.quarter === r.quarter)
   const now = r.quarters[at]
   const before = r.quarters[at - 1]
   if (!now || now.nps === null) return <div className="card"><Empty compact icon={Heartbeat} title="No answers in this quarter yet" /></div>
   const change = before && before.nps !== null ? now.nps - before.nps : null
+  const against = early ? `The score counts from the fifth answer. ${quarterWords(before!.quarter, english)} ended at ${before!.nps === null ? 'none' : signed(before!.nps)}.` : change === null ? 'The first quarter with answers.' : change === 0 ? `The same as ${quarterWords(before!.quarter, english)}.` : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} from ${quarterWords(before!.quarter, english)}.`
   return (
     <section className="card p-5 min-[900px]:p-6">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <p className="text-[4.5rem] font-[800] leading-[0.85] t-num [font-stretch:112%]">{signed(now.nps)}</p>
         <p className="min-w-0 flex-1 basis-64 leading-snug">
           <span className="block font-[680]">{now.happy} of {now.answers} would tell a friend to move in. {now.unhappy ? `${now.unhappy} would not.` : 'Nobody would warn one off.'}</span>
-          <span className="mt-0.5 block text-ink-2 t-label">{change === null ? 'The first quarter with answers.' : change === 0 ? `The same as ${quarterWords(before!.quarter, english)}.` : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} from ${quarterWords(before!.quarter, english)}.`}</span>
+          <span className="mt-0.5 block text-ink-2 t-label">{against}</span>
         </p>
       </div>
       <div className="mt-7"><Spread spread={now.spread} /></div>

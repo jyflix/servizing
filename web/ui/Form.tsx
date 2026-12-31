@@ -33,7 +33,8 @@ export function Field({ label, hint, error, optional, children, className, end }
   )
 }
 
-const box = 'w-full min-w-0 rounded-control bg-card px-4 text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2)] outline-none transition-shadow duration-100 placeholder:text-ink-3 focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)] disabled:opacity-60 aria-[invalid=true]:shadow-[inset_0_0_0_2.5px_var(--stop)]'
+/** The margins are for scrolling: with the keyboard up, the browser moves the field into view, and it must not end up behind the title or the tabs. */
+const box = 'scroll-mb-[calc(var(--tabbar)+0.75rem)] scroll-mt-20 w-full min-w-0 rounded-control bg-card px-4 text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2)] outline-none transition-shadow duration-100 placeholder:text-ink-3 focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)] disabled:opacity-60 aria-[invalid=true]:shadow-[inset_0_0_0_2.5px_var(--stop)]'
 const useField = () => {
   const f = use(FieldContext)
   return f ? { id: f.id, 'aria-describedby': f.describedBy, 'aria-invalid': f.bad || undefined } : {}

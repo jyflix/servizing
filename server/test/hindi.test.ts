@@ -4,8 +4,9 @@ import { parseAst } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import { inHindi } from '@shared/say'
-import { HOUR } from '@shared/time'
+import { HOUR, istDay } from '@shared/time'
 import { createApp } from '../app'
+import { schema } from '../db/client'
 import { appRouter } from '../router'
 import { World } from './harness'
 
@@ -151,16 +152,17 @@ describe('what is wrong with a field', () => {
 // ── The answers ──────────────────────────────────────────────────────
 type Someone = { token: string }
 
-describe('somebody who is told no', () => {
+describe('somebody who reads Hindi', () => {
   let w: World
   let app: ReturnType<typeof createApp>
+  let soc: Awaited<ReturnType<World['society']>>
   let guard: Someone
   let resident: Someone
   let home: string
   beforeAll(async () => {
     w = await World.create()
     app = createApp(w.services)
-    const soc = await w.society()
+    soc = await w.society()
     home = soc.units[0]!.id
     guard = await w.person('guard', soc.id)
     resident = await w.person('resident', soc.id, { unitIds: [home] })
@@ -172,7 +174,7 @@ describe('somebody who is told no', () => {
   /** What the page gets to show. */
   const ask = async (...call: Parameters<typeof post>): Promise<string> => (await post<{ error: { json: { message: string } } }>(...call)).error.json.message
 
-  it('hears it in the language of the page', async () => {
+  it('is refused in the language of the page', async () => {
     const both = async (...call: [who: Someone | null, procedure: string, input: unknown]) => [await ask(...call), await ask(...call, 'hi')]
     // A refusal, a noun that is not there, a rule for a field, a role that may not, and nobody at all.
     expect(await both(guard, 'gate.checkCode', { code: '999999' })).toEqual(['No pass has this code. Check the digits, or ring the flat.', 'यह कोड किसी पास का नहीं है। अंक फिर से देखें, या फ्लैट की घंटी बजाएं।'])
@@ -191,23 +193,52 @@ describe('somebody who is told no', () => {
     // These rules have no words of their own.
     expect(await ask(guard, 'gate.askFlat', { ...long, gate: 'Main gate', people: 31 })).toBe('Check what you entered and try again.')
     expect(await ask(guard, 'gate.askFlat', { ...long, gate: 'Main gate', kind: 'ghost' }, 'hi')).toBe('आपने जो भरा है उसे देखकर फिर कोशिश करें।')
-    expect(await ask(guard, 'auth.findSociety', { query: 'g'.repeat(61) })).toBe('Keep this under 60 characters.')
+    expect(await ask(guard, 'gate.letIn', { visitId: 'v'.repeat(61) })).toBe('Keep this under 60 characters.')
+    expect(await ask(guard, 'gate.letIn', { visitId: 'v'.repeat(61) }, 'hi')).toBe('इसे 60 अक्षरों से छोटा रखें।')
     // A page from before an update asks for something that has gone since.
     expect(await ask(guard, 'gate.openSesame', {})).toBe('We could not read that. Please reload the page and try again.')
     expect(await ask(guard, 'gate.openSesame', {}, 'hi')).toBe('यह ठीक से नहीं पहुंचा। पेज दोबारा खोलकर फिर कोशिश करें।')
   })
 
-  it('hears it in Hindi even when the database is gone', async () => {
+  it('is told in Hindi even that the database is gone', async () => {
     const down = createApp({ ...w.services, db: new Proxy(w.db, { get: () => () => { throw new Error('the database went away') } }) })
     expect(await ask(guard, 'me.testAlert', undefined, undefined, down)).toBe('Something went wrong on our side. Please try again.')
     expect(await ask(guard, 'me.testAlert', undefined, 'hi', down)).toBe('हमारी तरफ़ से कुछ गड़बड़ हुई। फिर कोशिश करें।')
   })
 
-  it('hears why a pass is no good, and why a photo is not taken, in the same language', async () => {
+  it('is told why a pass is no good, and why a photo is not taken', async () => {
     const { code } = await (await w.as(resident.token)).gate.createPass({ unitId: home, kind: 'guest', name: 'Rohit', validFrom: new Date(+w.clock + 5 * HOUR), validTo: new Date(+w.clock + 9 * HOUR) })
     const look = async (lang: string) => (await post<{ result: { data: { json: { problem: string } } } }>(guard, 'gate.checkCode', { code }, lang)).result.data.json.problem
     expect([await look('en'), await look('hi')]).toEqual(['This pass is for later.', 'यह पास बाद के लिए है।'])
     const send = async (lang: string) => ((await (await app.request('http://test/api/files?kind=avatar', { method: 'POST', headers: headersOf(guard, lang), body: 'not a picture' })).json()) as { message: string }).message
     expect([await send('en'), await send('hi')]).toEqual(['Please use a JPG, PNG or WebP photo, or a PDF.', 'JPG, PNG या WebP फ़ोटो चुनें, या PDF।'])
+  })
+
+  it('reads what the app has written by itself, which stays in English on record', async () => {
+    const both = async <T>(who: Someone, procedure: string, input: unknown, pick: (out: T) => unknown) => {
+      const read = async (lang: string) => {
+        const res = await app.request(`http://test/api/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`, { headers: headersOf(who, lang) })
+        return pick(((await res.json()) as { result: { data: { json: T } } }).result.data.json)
+      }
+      return [await read('en'), await read('hi')]
+    }
+    const { admin, ramesh, supervisor } = { admin: await w.person('admin', soc.id), ramesh: await w.person('technician', soc.id, { name: 'Ramesh Kumar', skills: ['plumber'] }), supervisor: await w.person('supervisor', soc.id) }
+
+    // A guest who gave no name.
+    await post(guard, 'gate.askFlat', { unitIds: [home], kind: 'guest' })
+    expect(await both<{ name: string }[]>(resident, 'gate.ringing', null, (list) => list.map((v) => v.name))).toEqual([['Guest'], ['मेहमान']])
+    expect((await w.db.select({ name: schema.visits.name }).from(schema.visits)).map((v) => v.name)).toEqual(['Guest'])
+
+    // A job that lost the person who had it.
+    const { id: ticketId } = await (await w.as(resident.token)).tickets.raise({ category: 'plumbing', sub: 'leak', unitId: home })
+    await supervisor.api.tickets.assign({ ticketId, userId: ramesh.userId })
+    await admin.api.team.suspend({ id: ramesh.membershipId })
+    expect(await both<{ events: { note: string }[] }>(supervisor, 'tickets.get', { ticketId }, (t) => t.events.at(-1)!.note)).toEqual(['Ramesh Kumar is not available, so this job is waiting for someone else.', 'Ramesh Kumar उपलब्ध नहीं हैं, इसलिए यह काम किसी और को मिलेगा।'])
+
+    // A check that went away with its machine.
+    const { id: assetId } = await admin.api.assets.save({ name: 'Borewell pump', kind: 'pump' })
+    await admin.api.assets.savePlan({ assetId, title: 'Weekly check', everyDays: 7, checklist: [{ label: 'Oil', kind: 'tick' }], nextOn: istDay(w.clock) })
+    await admin.api.assets.archive({ what: 'asset', id: assetId })
+    expect(await both<{ items: { note: string }[] }>(admin, 'assets.work', { status: 'closed' }, (work) => work.items.map((x) => x.note))).toEqual([['The equipment was taken out of use.'], ['मशीन काम से हटा दी गई।']])
   })
 })

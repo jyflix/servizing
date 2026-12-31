@@ -17,8 +17,9 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
       {(title || back || actions) && (
         <header className="sticky top-[var(--strip,0px)] z-20 flex min-h-16 items-center gap-2 bg-paper px-4 pt-[var(--safe-top)] md:px-6">
           {back !== undefined && <BackButton to={back} />}
-          <div className="min-w-0 flex-1 py-2.5">
-            {title && <h1 className="t-title [overflow-wrap:anywhere]">{title}</h1>}
+          <div className="@container min-w-0 flex-1 py-2.5">
+            {/* Beside three or four buttons on a small phone a long word gets smaller rather than broken in two. */}
+            {title && <h1 className="t-title [overflow-wrap:anywhere] !text-[min(1.625rem,17cqi)]">{title}</h1>}
             {sub && <p className="mt-0.5 t-label text-ink-2">{sub}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
