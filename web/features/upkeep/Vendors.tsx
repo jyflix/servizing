@@ -133,7 +133,7 @@ function Bound({ vendor: v, span, wide, onOpen }: { vendor: Vendor; span: Span; 
   return (
     <li className="relative flex items-center pr-5">
       <button type="button" onClick={onOpen} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem] items-center gap-6 py-1.5 pl-5 text-left hover:bg-slab/45">
-        <span className="min-w-0"><span className="block truncate font-[660]">{v.name}</span><span className="block truncate text-ink-2 t-small">{v.service}</span></span>
+        <span className="min-w-0"><span className="line-clamp-2 font-[660] leading-snug">{v.name}</span><span className="block truncate text-ink-2 t-small">{v.service}</span></span>
         <ContractBand vendor={v} span={span} />
         <span className="leading-tight"><span className={cx('block font-[700]', ink)}>{left}</span><span className="block text-ink-3 t-small">{dated(v.contractTo!)}</span></span>
         <span className="text-right text-ink-2 t-num">{v.yearlyPaise ? rupees(v.yearlyPaise) : ''}</span>

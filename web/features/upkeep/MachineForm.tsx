@@ -8,6 +8,7 @@ import { arrowKeys, tabStop } from '@/lib/keys'
 import { Button } from '@/ui/Button'
 import { Field, Input, Select, Textarea, useFields } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
+import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
@@ -37,9 +38,9 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
   const places = useId()
   const [kind, setKind] = useState<AssetKind | null>(m?.kind ?? null)
   const f = useFields({ name: m?.name ?? '', place: m?.place ?? '', make: m?.make ?? '', model: m?.model ?? '', serial: m?.serial ?? '', installedOn: m?.installedOn ?? '', warrantyTill: m?.warrantyTill ?? '', vendorId: m?.vendorId ?? '', code: m?.code ?? '', note: m?.note ?? '' })
-  const list = useQuery(api.assets.list.queryOptions({}))
+  const { machines } = useRegister()
   const vendors = useQuery(api.assets.vendors.queryOptions())
-  const known = useMemo(() => [...new Set((list.data?.items ?? []).map((x) => x.place).filter(Boolean))].sort(), [list.data])
+  const known = useMemo(() => [...new Set(machines.map((x) => x.place).filter(Boolean))].sort(), [machines])
   const save = useOnce(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
   const { v } = f
   const missing = !kind ? t('Choose what it is', 'क्या है, चुनें') : !v.name.trim() ? t('Give it a name', 'नाम लिखें') : null

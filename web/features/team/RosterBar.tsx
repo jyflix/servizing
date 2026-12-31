@@ -120,7 +120,7 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
   const line = (w: Warning, sheet?: boolean) => {
     const I = face[w.kind]
     return (
-      <button key={`${w.kind}${w.day}${w.userId ?? w.shift ?? ''}`} type="button" title={say(w)} onClick={() => { setAll(false); onGo(w) }} className={cx('flex min-w-0 items-center gap-2 rounded-[0.7rem] px-2.5 text-left t-label font-[640] hover:bg-bay/25 active:bg-bay/30', sheet ? 'min-h-13 w-full' : 'h-9 flex-[0_1_auto]')}>
+      <button key={`${w.kind}${w.day}${w.userId ?? w.shift ?? ''}`} type="button" title={say(w)} onClick={() => { setAll(false); onGo(w) }} className={cx('flex min-w-0 items-center gap-2 rounded-[0.7rem] px-2.5 text-left t-label font-[640] hover:bg-bay/25 active:bg-bay/30', sheet ? 'min-h-13 w-full' : wide ? 'h-9 flex-[0_1_auto]' : 'h-11 flex-1')}>
         <I size={18} weight="fill" className="shrink-0" aria-hidden /><span className={sheet ? 'min-w-0 flex-1' : 'truncate'}>{say(w)}</span>{sheet && <CaretRight size={14} weight="bold" className="shrink-0 opacity-60" aria-hidden />}
       </button>
     )
@@ -131,7 +131,7 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
     <section aria-label={t('Worth a look', 'ध्यान दें')} className="flex h-12 items-center gap-1 rounded-control bg-bay-soft px-1.5 text-bay-text">
       {shown.map((w) => line(w))}
       {more > 0 && (
-        <button type="button" onClick={() => setAll(true)} className={cx('flex h-9 min-w-0 items-center gap-2 rounded-[0.7rem] px-2.5 t-label font-[720] hover:bg-bay/25 active:bg-bay/30', wide ? 'ml-auto shrink-0' : 'flex-1')}>
+        <button type="button" onClick={() => setAll(true)} className={cx('flex min-w-0 items-center gap-2 rounded-[0.7rem] px-2.5 t-label font-[720] hover:bg-bay/25 active:bg-bay/30', wide ? 'ml-auto h-9 shrink-0' : 'h-11 flex-1')}>
           {!wide && <WarningCircle size={19} weight="fill" className="shrink-0" aria-hidden />}
           <span className="truncate">{wide ? t(`${more} more`, `${more} और`) : t(`${more === 1 ? 'One thing' : `${more} things`} to look at`, more === 1 ? '1 बात पर ध्यान दें' : `${more} बातों पर ध्यान दें`)}</span>
           <CaretRight size={14} weight="bold" className={cx('shrink-0 opacity-60', !wide && 'ml-auto')} aria-hidden />

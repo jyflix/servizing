@@ -16,6 +16,7 @@ import { Confirm, Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { BandMonths, ContractBand, spanOf } from './ContractBand'
 import { PilotLamp } from './fittings'
+import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { useOnce } from './once'
 import { RingButton } from './RingButton'
@@ -40,7 +41,7 @@ function Body({ vendor: v, onClose }: { vendor: Vendor; onClose: () => void }) {
   const base = useBase()
   const { t, name, place, dated } = useUpkeepWords()
   const today = istDay()
-  const machines = useQuery(api.assets.list.queryOptions({}, { enabled: v.assets.length > 0 })).data?.items ?? []
+  const { machines } = useRegister({ enabled: v.assets.length > 0 })
   const [edit, setEdit] = useState<'edit' | 'renew' | null>(null)
   const [off, setOff] = useState(false)
   const remove = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'expenses'], done: t('Taken off the list', 'सूची से हटा दी'), onDone: () => { setOff(false); onClose() } })

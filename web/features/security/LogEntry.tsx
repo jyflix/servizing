@@ -9,6 +9,7 @@ import { Button } from '@/ui/Button'
 import { Chips, Field, Input, Textarea } from '@/ui/Form'
 import { Segmented } from '@/ui/Segmented'
 import { Sheet } from '@/ui/Sheet'
+import { useDraft } from './draft'
 import { useOnce } from './once'
 
 type Log = Out['security']['log']
@@ -38,9 +39,10 @@ function EntryForm({ kind: start, log, gate, onDone }: { kind: EntryKind; log: L
   const { t, pick } = useWords()
   const [kind, setKind] = useState<LogKind>(start)
   const [detail, setDetail] = useState<Detail>({})
-  const [note, setNote] = useState('')
+  // A tanker is typed again in a moment. What the next shift has to know is not.
+  const [note, setNote, sent] = useDraft(LOG_KINDS[start].fields.length ? null : `log ${start}`, '')
   const [more, setMore] = useState(false)
-  const save = useOnce(api.security.addLog.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('Written down', 'लिख लिया'), onDone })
+  const save = useOnce(api.security.addLog.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('Written down', 'लिख लिया'), onDone: () => { sent(); onDone() } })
   const { fields, required } = LOG_KINDS[kind]
   const isKey = kind === 'key_out' || kind === 'key_in'
   const words = !fields.length

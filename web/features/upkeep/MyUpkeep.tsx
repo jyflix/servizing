@@ -7,7 +7,7 @@ import { addDays, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useApi, useApiClient, type Out } from '@/lib/api'
+import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow, useWide } from '@/lib/hooks'
@@ -130,7 +130,6 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
   const { t, say, due } = words
   const base = useBase()
   const go = useGo()
-  const client = useApiClient()
   const machine = useMachine(x.assetId)
   const to = `${base}/upkeep/${x.id}`
   const morph = useMorph(to)
@@ -138,7 +137,6 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
   const start = () => {
     haptic('light')
     sound.unlock()
-    if (!begun) void client.assets.startWork.mutate({ workId: x.id }).catch(() => {})
     go(`${to}?start=1`)
   }
   return (

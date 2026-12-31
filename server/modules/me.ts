@@ -51,7 +51,8 @@ export const meRouter = router({
       society: society
         ? {
             id: society.id, name: society.name, code: society.code, city: society.city, kind: society.kind, tree: society.tree, status: society.status,
-            helpdesk: { phone: society.settings.helpdesk.phone, hours: society.settings.helpdesk.hours },
+            // With the society's own deadlines, so that what a form promises before it is sent is what the server will promise.
+            helpdesk: { phone: society.settings.helpdesk.phone, hours: society.settings.helpdesk.hours, sla: society.settings.helpdesk.sla },
             gatePhone: society.settings.gate.phone, gates: society.settings.gate.gates, emergency: society.settings.emergency, features: society.settings.features, site: society.settings.site,
           }
         : null,

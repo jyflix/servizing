@@ -7,7 +7,7 @@ import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useSettled } from '@/lib/hooks'
+import { useSettled, useWide } from '@/lib/hooks'
 import { goto, useGo, useMorph, useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -19,6 +19,7 @@ import { Section } from '@/ui/Surface'
 import { Table, type Column } from '@/ui/Table'
 import { PilotLamp, RatingPlate } from './fittings'
 import { HeadAction } from './HeadAction'
+import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { MachineForm } from './MachineForm'
 import { useOnce } from './once'
@@ -38,6 +39,7 @@ export function Equipment() {
   const me = useMe()
   const go = useGo()
   const base = useBase()
+  const wide = useWide()
   const words = useUpkeepWords()
   const { t } = words
   const [by, setBy] = useParam('by')
@@ -47,7 +49,7 @@ export function Equipment() {
   const [add, setAdd] = useState(false)
   const [pick, setPick] = useState(false)
   const [plates, setPlates] = useState<Machine[] | null>(null)
-  const q = useQuery(api.assets.list.queryOptions({}))
+  const { query: q, machines, more } = useRegister()
   const view: By = by === 'kind' || by === 'list' ? by : 'place'
   const only: State | null = asked === 'down' || asked === 'attention' || asked === 'running' ? asked : null
   // Messages and head office's list open this page with only what is wrong.
@@ -64,23 +66,23 @@ export function Equipment() {
       >
         {(d) => (
           <>
-            <Headline counts={d.counts} items={d.items} />
+            <Headline counts={d.counts} items={machines} />
             {wrong ? (
-              <Asked list={d.items.filter((m) => m.status === only)} state={only} onAll={() => setAsked(null)} />
+              <Asked list={machines.filter((m) => m.status === only)} state={only} onAll={() => setAsked(null)} />
             ) : (
               <>
-                {!only && !text && <Trouble list={d.items.filter((m) => m.status !== 'running').slice(0, 6)} />}
+                {!only && !text && <Trouble list={machines.filter((m) => m.status !== 'running')} most={wide ? 6 : 3} />}
                 <div className="flex flex-wrap items-center gap-3">
                   <SearchInput value={text} onChange={setText} placeholder={t('Name, code or place', 'नाम, कोड या जगह')} className="min-w-0 flex-1 basis-56 min-[900px]:max-w-80" />
                   <Segmented<By> label={t('Show by', 'कैसे दिखाएं')} className="grow min-[900px]:w-80 min-[900px]:grow-0" value={view} onChange={(v) => setBy(v === 'place' ? null : v)} options={[{ value: 'place', label: t('Places', 'जगह') }, { value: 'kind', label: t('Kinds', 'तरह') }, { value: 'list', label: t('List', 'सूची') }]} />
                   {only && <Button size="s" tone="slab" icon={X} onClick={() => setAsked(null)}>{t(`Only: ${stateFace[only].en.toLowerCase()}`, `केवल: ${stateFace[only].hi}`)}</Button>}
                 </div>
-                <Machines items={d.items} text={text} only={only} by={view} words={words} />
+                <Machines items={machines} text={text} only={only} by={view} words={words} />
               </>
             )}
-            {d.more && <p className="text-ink-2">{t('Only the first 200 are shown. Search to find another.', 'पहली 200 दिख रही हैं। बाकी खोजकर देखें।')}</p>}
+            {more && !wrong && <p className="text-ink-2">{t(`There are more than these ${machines.length}. A machine that is missing here opens with its code, on the scan page.`, `इन ${machines.length} से भी ज़्यादा मशीनें हैं। जो यहां न दिखे, उसे कोड से खोलें।`)}</p>}
             {runs && !wrong && <Button tone="ghost" size="s" icon={Archive} onClick={() => setGone('1')}>{t('Taken out of use', 'काम से हटाई गईं')}</Button>}
-            <PlatesPicker open={pick} machines={d.items} onClose={() => setPick(false)} onPick={(list) => { setPick(false); setPlates(list) }} />
+            <PlatesPicker open={pick} machines={machines} onClose={() => setPick(false)} onPick={(list) => { setPick(false); setPlates(list) }} />
           </>
         )}
       </Await>
@@ -110,9 +112,17 @@ function Headline({ counts: c, items }: { counts: Record<State, number>; items: 
 }
 
 /** What is wrong, since when it is known, and who can put it right. */
-function Trouble({ list }: { list: Machine[] }) {
+function Trouble({ list, most = 60 }: { list: Machine[]; most?: number }) {
+  const { t } = useUpkeepWords()
+  const [all, setAll] = useState(false)
   if (!list.length) return null
-  return <ul className="grid gap-3 min-[900px]:grid-cols-2">{list.map((m) => <li key={m.id} className="min-w-0"><OneTrouble machine={m} /></li>)}</ul>
+  const shown = list.slice(0, all ? 60 : most)
+  return (
+    <div>
+      <ul className="grid gap-3 min-[900px]:grid-cols-2">{shown.map((m) => <li key={m.id} className="min-w-0"><OneTrouble machine={m} /></li>)}</ul>
+      {!all && list.length > most && <Button tone="ghost" size="s" className="mt-1.5" onClick={() => setAll(true)}>{t(`Show ${Math.min(60, list.length) - most} more`, `${Math.min(60, list.length) - most} और दिखाएं`)}</Button>}
+    </div>
+  )
 }
 /** What a message pointed at. By the time it is opened, somebody may have put it right. */
 function Asked({ list, state, onAll }: { list: Machine[]; state: State; onAll: () => void }) {
@@ -155,7 +165,7 @@ function Machines({ items, text, only, by, words }: { items: Machine[]; text: st
     return places.map((p) => ({ key: p || '-', title: p ? place(p) : t('No place given', 'जगह नहीं लिखी'), list: list.filter((m) => m.place === p).sort(byName) })).sort((a, b) => b.list.length - a.list.length)
   }, [list, by, kind, place, t])
   if (!list.length) return <div className="card"><Empty compact icon={MagnifyingGlass} title={t('No machine matches', 'ऐसी कोई मशीन नहीं')}>{t('Try a part of the name, its code or its place.', 'नाम का हिस्सा, कोड या जगह लिखकर देखें।')}</Empty></div>
-  if (by !== 'list') return <Rooms groups={groups} by={by} />
+  if (by !== 'list') return <Rooms groups={groups} by={by} apart={!only && !text} />
   const columns: Column<Machine>[] = [
     { key: 'name', head: t('Machine', 'मशीन'), phone: 'title', sort: (m) => m.name.toLowerCase(), cell: (m) => <span className="flex items-center gap-3"><MachinePicture kind={m.kind} height={30} className="shrink-0" /><span className="font-[640]">{name(m.name)}</span></span> },
     { key: 'code', head: t('Code', 'कोड'), sort: (m) => m.code, cell: (m) => <RatingPlate code={m.code} /> },

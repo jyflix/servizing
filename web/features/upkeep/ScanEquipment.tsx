@@ -15,7 +15,7 @@ import { SearchInput } from '@/ui/Form'
 import { Page } from '@/ui/Page'
 import { Scan } from '@/ui/Scan'
 import { PilotLamp, RatingPlate } from './fittings'
-import { fetchReader } from './known'
+import { fetchReader, useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { KINDS, stateFace, useUpkeepWords, type Machine } from './words'
 
@@ -30,7 +30,7 @@ export function ScanEquipment() {
   const wide = useWide()
   const words = useUpkeepWords()
   const { t, kind: kindWord } = words
-  const { data } = useQuery(api.assets.list.queryOptions({}, { staleTime: 5 * 60_000 }))
+  const { machines } = useRegister({ staleTime: 5 * 60_000 })
   const [text, setText] = useState('')
   const [kind, setKind] = useState<AssetKind | null>(null)
   const [error, setError] = useState<{ why: string; typed: boolean } | null>(null)
@@ -47,7 +47,7 @@ export function ScanEquipment() {
     const code = (raw.trim().split(/[/?#=]/).filter(Boolean).pop() ?? '').toUpperCase()
     if (code.startsWith('CP-')) return refuse(t('This is a patrol sticker. A machine has a metal plate with a code such as PUMP-2.', 'यह गश्त का स्टिकर है। मशीन पर PUMP-2 जैसा कोड होता है।'))
     if (/^\d{4,8}$/.test(code) || code.length > 24) return refuse(t('This is not the plate of a machine.', 'यह मशीन की प्लेट नहीं है।'))
-    const known = data?.items.find((m) => m.code === code)
+    const known = machines.find((m) => m.code === code)
     if (known) return land(known.id)
     try {
       // Not on the list of what is in use: it may have been taken out of use, and its history is still there.
@@ -59,7 +59,6 @@ export function ScanEquipment() {
     }
   }
 
-  const machines = data?.items ?? []
   const q = plain(text)
   const matches = q ? machines.filter((m) => [m.code, m.name, words.name(m.name), m.place, words.place(m.place), kindWord(m.kind)].some((s) => plain(s).includes(q))) : kind ? machines.filter((m) => m.kind === kind) : null
   const kinds = KINDS.map((k) => ({ kind: k, n: machines.filter((m) => m.kind === k).length })).filter((k) => k.n > 0)

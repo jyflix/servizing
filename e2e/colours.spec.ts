@@ -15,10 +15,11 @@ for (const [page_, inside, ink, card] of [
     const seen = await page.evaluate((scheme) => {
       const box = document.createElement('div')
       box.className = scheme
-      box.innerHTML = '<p class="card text-ink">Words</p>'
+      // The last one is how lib/dayNight.ts writes a pair of colours in code.
+      box.innerHTML = '<p class="card text-ink">Words</p><i style="color: var(--day, rgb(20, 32, 26)) var(--night, rgb(232, 239, 234))"></i>'
       document.body.append(box)
-      const p = getComputedStyle(box.firstElementChild!)
-      return { ink: p.color, card: p.backgroundColor }
+      const [p, i] = [...box.children].map((e) => getComputedStyle(e))
+      return { ink: p!.color, card: p!.backgroundColor, inCode: i!.color }
     }, inside)
-    expect(seen).toEqual({ ink, card })
+    expect(seen).toEqual({ ink, card, inCode: ink })
   })

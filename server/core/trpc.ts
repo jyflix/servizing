@@ -32,15 +32,17 @@ const DEEPEST = 12
 
 /**
  * What no column can hold and nobody means: a null character, half of an emoji, a day in another millennium. Says what is
- * wrong, or null when all is well.
+ * wrong, or null when all is well. `seen` is what has been looked at already: one part of an input can hang in many places at
+ * once, those places in many others, and walking every way to it would keep the server busy for hours over a few lines of text.
  */
-function unfit(value: unknown, depth = 0): string | null {
+function unfit(value: unknown, seen = new Set<object>(), depth = 0): string | null {
   if (typeof value === 'string') return value.includes('\0') || /\p{Cs}/u.test(value) ? 'There is a sign in that text that we cannot keep. Please type it again.' : null
   if (value instanceof Date) return value.getTime() >= EARLIEST && value.getTime() < LATEST ? null : 'Check the date.'
-  if (typeof value !== 'object' || value === null) return null
+  if (typeof value !== 'object' || value === null || seen.has(value)) return null
   if (depth === DEEPEST) return 'We could not read that. Please reload the page and try again.'
+  seen.add(value)
   for (const part of Object.values(value)) {
-    const wrong = unfit(part, depth + 1)
+    const wrong = unfit(part, seen, depth + 1)
     if (wrong) return wrong
   }
   return null

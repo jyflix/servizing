@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
 import { plural } from '@shared/money'
 import { addDays, addMonths, daysBetween, istDay } from '@shared/time'
+import { useDraft } from '@/features/security/draft'
 import { useOnce } from '@/features/security/once'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -98,10 +99,9 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
   /** True after the first tap, while the last day is still to be picked. */
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(from.slice(0, 7))
-  const [why, setWhy] = useState('')
-  const [text, setText] = useState('')
+  const [{ why, text }, setReason, sent] = useDraft('leave', { why: '', text: '' })
   const own = useRef<HTMLDivElement>(null)
-  const send = useOnce(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), onDone })
+  const send = useOnce(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), onDone: () => { sent(); onDone() } })
   const taken = (d: string) => leaves.some((l) => l.status !== 'rejected' && l.fromDay <= d && d <= l.toDay)
   const days = daysBetween(from, to) + 1
   const clash = Array.from({ length: Math.min(days, 90) }, (_, i) => addDays(from, i)).some(taken)
@@ -152,7 +152,7 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
           {[...reasons, { id: 'other', icon: NotePencil, en: 'Something else', hi: 'कुछ और' }].map((r, i) => {
             const on = why === r.id
             return (
-              <button key={r.id} type="button" role="radio" aria-checked={on} tabIndex={tabStop(on, i, why !== '')} onClick={() => { haptic('tap'); setWhy(r.id) }} className={cx('flex min-h-14 items-center gap-2.5 rounded-control px-3.5 py-2 text-left font-[620] leading-tight transition-[transform,background-color] duration-100 last:col-span-2 active:scale-[0.98]', on ? 'bg-enamel-soft text-enamel-text shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
+              <button key={r.id} type="button" role="radio" aria-checked={on} tabIndex={tabStop(on, i, why !== '')} onClick={() => { haptic('tap'); setReason({ why: r.id, text }) }} className={cx('flex min-h-14 items-center gap-2.5 rounded-control px-3.5 py-2 text-left font-[620] leading-tight transition-[transform,background-color] duration-100 last:col-span-2 active:scale-[0.98]', on ? 'bg-enamel-soft text-enamel-text shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
                 <r.icon size={22} weight={on ? 'fill' : 'duotone'} className="shrink-0" aria-hidden />{t(r.en, r.hi)}
               </button>
             )
@@ -162,7 +162,7 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
           {other && (
             // It opens under the button at the foot, so it is brought up to where it can be seen.
             <motion.div ref={own} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.quick} onAnimationComplete={(to) => (to as { height?: unknown }).height === 'auto' && own.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })} className="overflow-hidden">
-              <Field label={t('Write it in a few words', 'कुछ शब्दों में लिखें')} className="px-0.5 pb-0.5 pt-3"><Input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} autoFocus /></Field>
+              <Field label={t('Write it in a few words', 'कुछ शब्दों में लिखें')} className="px-0.5 pb-0.5 pt-3"><Input value={text} onChange={(e) => setReason({ why, text: e.target.value })} maxLength={200} autoFocus /></Field>
             </motion.div>
           )}
         </AnimatePresence>

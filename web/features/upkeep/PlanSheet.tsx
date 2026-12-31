@@ -14,6 +14,7 @@ import { Skeleton } from '@/ui/Feedback'
 import { Field, Input, Select } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { asLines, ChecklistEditor, type LineDraft } from './ChecklistEditor'
+import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
 import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
@@ -29,10 +30,10 @@ export function PlanSheet({ ask, onClose }: { ask: PlanAsk | null; onClose: () =
   const api = useApi()
   const [kept, setKept] = useState<{ ask: PlanAsk; n: number } | null>(null)
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
-  const machines = useQuery(api.assets.list.queryOptions({}, { enabled: Boolean(ask) }))
+  const { query, machines } = useRegister({ enabled: Boolean(ask) })
   return (
     <Sheet open={Boolean(ask)} onClose={onClose} kind="side" width={600} title={kept?.ask.plan ? t('Change the plan', 'प्लान बदलें') : t('Plan a check', 'जांच का प्लान')}>
-      {kept && (machines.data ? <Form key={kept.n} ask={kept.ask} machines={machines.data.items} onDone={onClose} /> : <div className="space-y-4"><Skeleton className="h-14" /><Skeleton className="h-40" /></div>)}
+      {kept && (query.data ? <Form key={kept.n} ask={kept.ask} machines={machines} onDone={onClose} /> : <div className="space-y-4"><Skeleton className="h-14" /><Skeleton className="h-40" /></div>)}
     </Sheet>
   )
 }

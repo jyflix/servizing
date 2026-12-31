@@ -43,6 +43,8 @@ describe('IST time', () => {
     expect(fmtAgo(new Date(now.getTime() - 4 * 60_000), now)).toBe('4 min ago')
     expect(fmtDuration(200 * 60_000)).toBe('3 h 20 min')
     expect(fmtDuration(52 * 3_600_000)).toBe('2 days 4 h')
+    expect([59_400, 59_600, 59.4 * 60_000, 59.6 * 60_000].map((ms) => fmtDuration(ms))).toEqual(['59 sec', '1 min', '59 min', '1 h'])
+    expect([59.4, 59.6].map((m) => fmtAgo(new Date(now.getTime() - m * 60_000), now))).toEqual(['59 min ago', '1 h ago'])
   })
   it('knows the Indian financial year', () => {
     expect(financialYear('2026-12-31')).toBe('26-27')
@@ -69,6 +71,7 @@ describe('money', () => {
     expect(rupeesShort(9_950_00)).toBe('₹9,950')
     expect(rupeesShort(20_00_000_00)).toBe('₹20 L')
     expect(rupeesShort(10_000_00)).toBe('₹10K')
+    expect([99_949, 99_950, 99_94_999, 99_95_000].map((r) => rupeesShort(r * 100))).toEqual(['₹99.9K', '₹1 L', '₹99.9 L', '₹1 Cr'])
   })
   it('says 100% and 0% only when they are exactly true', () => {
     expect([share(0, 0), share(2, 3), share(299, 300), share(1, 300), share(3, 3), share(0, 3)]).toEqual([null, 67, 99, 1, 100, 0])

@@ -24,6 +24,8 @@ Use the token classes only: `bg-paper`, `bg-card`, `bg-slab`, `text-ink`, `text-
 signal families `enamel` (interactive), `go` (good), `bay` (needs attention), `stop` (wrong or refused), each with `-soft`
 background and `-text` ink. Never raw greys or Tailwind palette colours. Day and night both come from the tokens, so there is
 nothing to do for dark mode except use them. Never let colour carry meaning alone: add a word, an icon or a shape.
+A drawing may need a pair of its own: `light-dark()` in a class, `dayNight()` from `web/lib/dayNight.ts` in code. `scheme-dark` on any element turns
+everything inside it to night. Look at the built app as well: the build rewrites these colours for older phones.
 Charts use `series[0..4]` from `web/ui/charts.tsx`, in order; status colours are not series colours.
 
 ## Type
@@ -59,7 +61,7 @@ Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `livel
 - **Often used means barely animated.** Guard and crew screens: state changes only. Tables, filters and keyboard actions: none.
 - **Rare moments may be rich:** a gate opening, a bill paid, a complaint closed, the first look at the façade.
 - Lists: `AnimatePresence initial={false} mode="popLayout"` with `layout` on rows, so arrivals push in and finished items slide away.
-- Pages: use `<Row to>`, `<ButtonLink>` or `useGo()`; they set the direction and the browser animates the change. `useMorph(to)` on a list row and the detail header makes one travel into the other.
+- Pages: use `<Row to>`, `<ButtonLink>` or `useGo()`; they set the direction and the browser animates the change. `useMorph(to)` on something in a list and on the header of its page makes one travel into the other; use `useMorphRow(to)` for a whole row, which brings its own paper so that it does not blur into the rows it crosses.
 - Numbers that change while you watch use `<Ticker>`.
 - Only `transform` and `opacity`. No animated blur, shadow, height of long lists, or infinite loops except `Lamp live` and the scenes.
 - Reduced motion is handled globally (`MotionConfig` and CSS). Do not work around it.

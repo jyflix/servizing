@@ -77,6 +77,8 @@ function Book({ data: d }: { data: MyBillsData }) {
   const wide = useWide()
   const [receipt, setReceipt] = useParam('payment')
   const [asked, setAsked] = useParam('pay')
+  /** The bill whose page they pressed Pay on. */
+  const [settle, setSettle] = useParam('for')
   const news = useArrival(d.payments)
   const pay = asked === 'tell' || asked === 'pay' ? (asked as PayStep) : null
   const open = d.bills.filter((b) => b.outstandingPaise > 0)
@@ -111,7 +113,7 @@ function Book({ data: d }: { data: MyBillsData }) {
         {ledger}
         {wide && <Whereabouts />}
       </div>
-      <PaySheet data={d} start={pay} onClose={() => setAsked(null)} onAway={() => setAsked('tell')} />
+      <PaySheet data={d} start={pay} settle={settle} onClose={() => { setAsked(null); setSettle(null) }} onAway={() => setAsked('tell')} />
       <ReceiptSheet id={receipt} known={[...d.claims, ...d.payments]} onClose={() => setReceipt(null)} onTellAgain={() => setAsked('tell')} />
       <span className="sr-only" aria-live="polite">{news && t(`Payment of ${rupees(news.amountPaise)} received, ${date(news.paidOn)}`, `${rupees(news.amountPaise)} का भुगतान मिल गया`)}</span>
     </div>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { haptic } from '@/lib/haptics'
 import { useCalm } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
+import { dayNight } from '@/lib/dayNight'
 import { fade, spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { saveToCalendar } from './calendarFile'
@@ -30,7 +31,7 @@ export function TornTicket({ torn, onDone }: { torn: Torn | null; onDone: () => 
 /** How much of the strip stays behind on the page. */
 const STUB = 24
 /** The page behind is dark, so at night the paper is a shade lighter than cards are, or the tear could not be seen. */
-const PAPER = { '--card': 'light-dark(#fff, #2c3a33)' } as CSSProperties
+const PAPER = { '--card': dayNight('#fff', '#2c3a33') } as CSSProperties
 
 function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone: () => void }) {
   const { t } = useWords()

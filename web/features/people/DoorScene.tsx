@@ -4,6 +4,7 @@ import { TREES, type TreeId } from '@shared/catalog'
 import { shade } from '@/art/light'
 import { useSociety } from '@/app/me'
 import { useWords } from '@/lib/i18n'
+import { dayNight } from '@/lib/dayNight'
 import { spring } from '@/motion/tokens'
 import { Plate } from '@/ui/Plate'
 import { mix } from './Facade'
@@ -20,7 +21,7 @@ const FLOOR = 150
 /** The same cloth each person wears as an avatar, so their shoes are theirs. */
 const DYE = ['#1D3BA8', '#B36A00', '#12613A', '#8A2C66', '#0F6076', '#9A2C18', '#573690', '#55601A'] as const
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
-const day = (light: string, dark: string) => ({ fill: `light-dark(${light}, ${dark})` })
+const day = (light: string, dark: string) => ({ fill: dayNight(light, dark) })
 
 /** The front door as you come home to it: the plate, who lives here on the brass, and everybody's shoes outside. */
 export function DoorScene({ label, floor, people, className }: { label: string; floor: number; people: AtDoor[]; className?: string }) {
@@ -58,7 +59,7 @@ export function DoorScene({ label, floor, people, className }: { label: string; 
         {/* Kota stone, with a dark skirting. */}
         <rect y={FLOOR - 5} width={width} height={6} style={day('#39443d', '#101613')} />
         <rect y={FLOOR} width={width} height={H - FLOOR} style={day('#a3b09f', '#3d4a43')} />
-        <g style={{ stroke: 'light-dark(#8b9988, #2f3a34)' }} strokeWidth={1.2} fill="none">
+        <g style={{ stroke: dayNight('#8b9988', '#2f3a34') }} strokeWidth={1.2} fill="none">
           <path d={`M0 ${FLOOR + 17}H${width}`} />
           {Array.from({ length: Math.ceil(width / 62) + 2 }, (_, i) => <path key={i} d={`M${i * 62 - 20} ${FLOOR}l${(i * 62 - width / 2) * 0.05} 17M${i * 62 + 12} ${FLOOR + 17}l${(i * 62 - width / 2) * 0.09} ${H - FLOOR}`} />)}
         </g>

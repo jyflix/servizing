@@ -10,21 +10,44 @@ import { Facts } from '@/ui/Surface'
 import { useMachine } from './known'
 import { RangeBar } from './RangeBar'
 import { Room } from './Room'
-import { first, nameOf, useUpkeepWords, whereOf, withUnit, type Order } from './words'
+import { first, nameOf, useUpkeepWords, whereOf, withUnit, type Order, type Work } from './words'
 
-/** A check that is over: what every question was answered with, by whom and when. */
-export function Record({ order: w, here, passed }: { order: Order; here: string; /** What this person had found wrong when somebody else ended the check, and null when that did not happen. */ passed: string[] | null }) {
+/** How it ended and which machine it was. The list it was opened from knows that much already. */
+export function RecordHead({ work: w, here }: { work: Pick<Work, 'status' | 'problems' | 'kind' | 'asset' | 'assetId' | 'title' | 'place'>; here: string }) {
   const words = useUpkeepWords()
-  const { t, say, range, date, time, length } = words
+  const { t } = words
   const base = useBase()
   const wide = useWide()
   const machine = useMachine(w.assetId)
   const morph = useMorph(here)
   const skipped = w.status === 'skipped'
-  const wrong = w.checks.filter((c) => c.ok === false)
+  const n = w.problems.length
+  return (
+    <div style={morph} className="card overflow-clip">
+      <Room kind={w.kind} height={wide ? 230 : 180} lamp={{ tone: skipped ? 'off' : n ? 'stop' : 'go' }} code={machine?.code} />
+      <div className="p-5">
+        <h2 className="t-title">{skipped ? t('Left out this time', 'इस बार छोड़ी गई') : n ? t(n === 1 ? 'One thing was not right' : `${n} things were not right`, n === 1 ? 'एक चीज़ ठीक नहीं थी' : `${n} चीज़ें ठीक नहीं थीं`) : t('All was well', 'सब ठीक था')}</h2>
+        {w.asset ? (
+          <Link to={`${base}/equipment/${w.assetId}`} viewTransition onClick={() => goto('push')} className="-mx-2 mt-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-lg text-ink-2 hover:bg-slab/60">
+            <span className="min-w-0">{nameOf(w, words)}, {whereOf(w, words)}</span>
+            <CaretRight size={16} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
+          </Link>
+        ) : (
+          <p className="mt-1 text-lg text-ink-2">{whereOf(w, words)}</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A check that is over: what every question was answered with, by whom and when. */
+export function Record({ order: w, here, passed }: { order: Order; here: string; /** What this person had found wrong when somebody else ended the check, and null when that did not happen. */ passed: string[] | null }) {
+  const words = useUpkeepWords()
+  const { t, say, range, date, time, length } = words
+  const wide = useWide()
+  const skipped = w.status === 'skipped'
   const late = w.doneAt ? daysBetween(w.dueOn, istDay(w.doneAt)) : 0
   const took = w.startedAt && w.doneAt ? w.doneAt.getTime() - w.startedAt.getTime() : 0
-  const headline = skipped ? t('Left out this time', 'इस बार छोड़ी गई') : wrong.length ? t(wrong.length === 1 ? 'One thing was not right' : `${wrong.length} things were not right`, wrong.length === 1 ? 'एक चीज़ ठीक नहीं थी' : `${wrong.length} चीज़ें ठीक नहीं थीं`) : t('All was well', 'सब ठीक था')
   return (
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-8' : 'space-y-5')}>
       <div className="space-y-5">
@@ -37,20 +60,7 @@ export function Record({ order: w, here, passed }: { order: Order; here: string;
             </div>
           </div>
         )}
-        <div style={morph} className="card overflow-clip">
-          <Room kind={w.kind} height={wide ? 230 : 180} lamp={{ tone: skipped ? 'off' : wrong.length ? 'stop' : 'go' }} code={machine?.code} />
-          <div className="p-5">
-            <h2 className="t-title">{headline}</h2>
-            {w.asset ? (
-              <Link to={`${base}/equipment/${w.assetId}`} viewTransition onClick={() => goto('push')} className="-mx-2 mt-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-lg text-ink-2 hover:bg-slab/60">
-                <span className="min-w-0">{nameOf(w, words)}, {whereOf(w, words)}</span>
-                <CaretRight size={16} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
-              </Link>
-            ) : (
-              <p className="mt-1 text-lg text-ink-2">{whereOf(w, words)}</p>
-            )}
-          </div>
-        </div>
+        <RecordHead work={w} here={here} />
         <Facts
           className="px-1"
           items={[

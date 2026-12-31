@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 import { fmtPhone } from '@shared/format'
-import { rupees } from '@shared/money'
+import { plural, rupees } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
@@ -21,6 +21,7 @@ import { Charges } from './Charges'
 import { ledgerOf, type LedgerRow } from './ledger'
 import { PaymentSheet } from './PaymentSheet'
 import { RemindSheet, type ToRemind } from './RemindSheet'
+import { toPayBy } from './toPay'
 import { Walk } from './Walk'
 import { dialable } from './words'
 
@@ -74,12 +75,16 @@ function Standing({ account: a }: { account: Account }) {
   const base = useBase()
   const api = useApi()
   const [remind, setRemind] = useState<readonly ToRemind[] | null>(null)
-  // The list of dues knows when they were last reminded; the account does not.
-  const due = useQuery(api.billing.dues.queryOptions({ search: a.unit }, { enabled: a.overduePaise > 0 && me.can('bill.manage') })).data?.items.find((u) => u.unitId === a.unitId)
+  // The list of dues knows when they were last reminded; the account does not. Only what is late can be reminded about.
+  const remindable = a.overduePaise > 0 && me.can('bill.manage')
+  const due = useQuery(api.billing.dues.queryOptions({ search: a.unit }, { enabled: remindable })).data?.items.find((u) => u.unitId === a.unitId)
+  const parts = toPayBy({ bills: a.bills, checkingPaise: 0, toPayPaise: a.outstandingPaise })
+  const charge = a.latePaise ? ` ${rupees(a.latePaise)} of it is late charge.` : ''
   const words =
     a.outstandingPaise === 0
       ? a.advancePaise > 0 ? 'in advance. It pays the next bill by itself.' : 'owed. Every bill is paid.'
-      : a.daysLate > 0 ? `owed, ${a.daysLate} ${a.daysLate === 1 ? 'day' : 'days'} late${a.latePaise ? `. ${rupees(a.latePaise)} of it is late charge` : ''}.` : `owed, to be paid by ${a.dueOn ? fmtDate(a.dueOn) : ''}.`
+      : parts.length > 1 ? `owed: ${parts.map((p) => (p.daysLate > 0 ? `${rupees(p.paise)} is ${plural(p.daysLate, 'day')} late` : `${rupees(p.paise)} by ${fmtDate(p.dueOn)}`)).join(', ')}.${charge}`
+      : a.daysLate > 0 ? `owed, ${plural(a.daysLate, 'day')} late.${charge}` : `owed, to be paid by ${a.dueOn ? fmtDate(a.dueOn) : ''}.`
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 px-1">
       <div>
@@ -87,7 +92,7 @@ function Standing({ account: a }: { account: Account }) {
         <p className="mt-2.5 text-ink-2">{words}</p>
       </div>
       <div className="flex flex-wrap gap-2.5">
-        {due && <Button tone="line" icon={BellRinging} onClick={() => setRemind([due])}>Remind</Button>}
+        {remindable && due && <Button tone="line" icon={BellRinging} onClick={() => setRemind([due])}>Remind</Button>}
         {me.can('payment.record') && <ButtonLink to={`${base}/take-payment?flat=${a.unitId}`} icon={CurrencyInr}>Take a payment</ButtonLink>}
       </div>
       <RemindSheet flats={remind} onClose={() => setRemind(null)} />

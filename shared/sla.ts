@@ -47,7 +47,7 @@ export function heldAfterResume(t: { priority: Priority; resolveBy: Date; heldMs
 }
 
 /** When somebody must respond, and when it must be fixed, for a complaint raised at `from`. */
-export function deadlines(from: Date, category: string, priority: Priority, settings?: SocietySettings): { respondBy: Date; resolveBy: Date } {
+export function deadlines(from: Date, category: string, priority: Priority, settings?: { helpdesk: Pick<SocietySettings['helpdesk'], 'sla'> }): { respondBy: Date; resolveBy: Date } {
   const base = SLA[priority]
   const custom = priority === 'normal' || priority === 'low' ? settings?.helpdesk.sla[category] : undefined
   const respond = custom?.respond ?? base.respond

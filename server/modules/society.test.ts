@@ -6,6 +6,7 @@ import { DAY, HOUR, MINUTE } from '@shared/time'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
 import { settingChanges } from './society'
+import { writeStory } from './tickets.testkit'
 
 type Soc = Awaited<ReturnType<World['society']>>
 type Person = Awaited<ReturnType<World['person']>>
@@ -29,7 +30,9 @@ const flat = (i: number, s = soc) => s.units[i]!.id
 async function ticket(over: Row<typeof schema.tickets> = {}) {
   const id = newId('tkt')
   const createdAt = over.createdAt ?? ago(HOUR)
-  await w.db.insert(schema.tickets).values({ id, societyId: soc.id, number: ++number, unitId: flat(0), category: 'plumbing', sub: 'leak', title: 'Leaking tap', raisedBy: admin.userId, respondBy: createdAt, resolveBy: new Date(w.clock.getTime() + 3 * DAY), closeCode: '1234', createdAt, updatedAt: createdAt, ...over })
+  const row = { id, societyId: soc.id, number: ++number, unitId: flat(0), category: 'plumbing', sub: 'leak', title: 'Leaking tap', raisedBy: admin.userId, respondBy: createdAt, resolveBy: new Date(w.clock.getTime() + 3 * DAY), closeCode: '1234', createdAt, updatedAt: createdAt, ...over }
+  await w.db.insert(schema.tickets).values(row)
+  await writeStory(w.db, row, w.clock)
   return id
 }
 const fixed = (resolvedAt: Date, over: Row<typeof schema.tickets> = {}) => ticket({ status: 'closed', createdAt: new Date(resolvedAt.getTime() - DAY), resolveBy: new Date(resolvedAt.getTime() + HOUR), resolvedAt, closedAt: resolvedAt, visits: 1, ...over })
@@ -126,13 +129,13 @@ describe('the dashboard', () => {
   it('works out what was overdue a month ago from what was paid since', async () => {
     // Overdue for 60 days, so half of today's interest was there 30 days ago. Nobody has written it down yet.
     await bill('2026-10', '2026-10-31')
-    // Overdue then, cleared last week.
-    const cleared = await bill('2026-10', '2026-10-31', { unitId: flat(1), totalPaise: 500_00, paidPaise: 500_00, status: 'paid' })
-    await pay(cleared, '2026-12-23', 500_00)
+    // Overdue then, with ₹8 of interest. Cleared last week, when it was ₹13.
+    const cleared = await bill('2026-10', '2026-10-31', { unitId: flat(1), totalPaise: 500_00, latePaise: 13_00, paidPaise: 513_00, status: 'paid' })
+    await pay(cleared, '2026-12-23', 513_00)
     // Not overdue until this month.
     await bill('2026-12', '2026-12-11')
     const { money } = await admin.api.society.overview()
-    expect(money).toMatchObject({ overduePaise: 1030_00 + 1010_00, flatsOverdue: 1, before: { overduePaise: 1515_00 } })
+    expect(money).toMatchObject({ overduePaise: 1030_00 + 1010_00, flatsOverdue: 1, before: { overduePaise: 1015_00 + 508_00 } })
   })
 
   it('counts the staff who should be here by now, and those who are', async () => {

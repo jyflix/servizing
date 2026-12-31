@@ -14,6 +14,7 @@ import { Photo } from '@/ui/Photo'
 import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import type { Incident } from './Incidents'
+import { useDraft } from './draft'
 import { useOnce } from './once'
 import { first, sayAgain, severityWords } from './words'
 
@@ -98,9 +99,9 @@ function CloseIt({ incident: i }: { incident: Incident }) {
   const api = useApi()
   const me = useMe()
   const { t } = useWords()
-  const [text, setText] = useState('')
+  const [text, setText, sent] = useDraft(`close ${i.id}`, '')
   const told = i.reportedById !== me.user.id
-  const close = useOnce(api.security.closeIncident.mutationOptions(), { touch: ['security', 'society'], feel: 'yes', done: told ? t(`Closed. ${first(i.reportedBy)} has been told.`, `बंद हो गई। ${first(i.reportedBy)} को बता दिया।`) : t('Closed', 'बंद हो गई') })
+  const close = useOnce(api.security.closeIncident.mutationOptions(), { touch: ['security', 'society'], feel: 'yes', done: told ? t(`Closed. ${first(i.reportedBy)} has been told.`, `बंद हो गई। ${first(i.reportedBy)} को बता दिया।`) : t('Closed', 'बंद हो गई'), onDone: sent })
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && !close.busy) void close.run({ incidentId: i.id, resolution: text.trim() }) }}>
       <Field label={t('What was done about it?', 'इस पर क्या किया गया?')} hint={told ? t(`${first(i.reportedBy)} will read this.`, `${first(i.reportedBy)} इसे पढ़ेंगे।`) : undefined}>

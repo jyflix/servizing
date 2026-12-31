@@ -51,6 +51,15 @@ describe('raising', () => {
     expect(await kinds(priya)).toEqual([])
   })
 
+  it('lets every app work out the promise before anything is sent, also where a society has its own', async () => {
+    const own = await w.society('AMA', (s) => (s.helpdesk.sla = { plumbing: { respond: 30, resolve: 180 } }))
+    const flat = own.units[0]!.id
+    for (const who of [await w.person('resident', own.id, { unitIds: [flat] }), await w.person('helpdesk', own.id)]) {
+      const { society } = await who.api.me.get()
+      expect(deadlines(w.clock, 'plumbing', 'normal', society!).resolveBy).toEqual(new Date(w.clock.getTime() + 3 * HOUR))
+      expect(await who.api.tickets.raise({ category: 'plumbing', sub: 'leak', unitId: flat })).toMatchObject(deadlines(w.clock, 'plumbing', 'normal', society!))
+    }
+  })
   it('moves the promise to the end of the visit the resident asked for', async () => {
     const from = atTime('2027-01-09', '10:00')
     const to = atTime('2027-01-09', '12:00')

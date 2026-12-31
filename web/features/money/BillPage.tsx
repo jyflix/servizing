@@ -47,7 +47,7 @@ function Document({ bill: b }: { bill: Invoice }) {
   const morph = useMorph(`${base}/bills/${b.id}`)
   const mine = me.active.role === 'resident' && me.homes.some((h) => h.unitId === b.unitId && h.status === 'active')
   const owes = b.outstandingPaise > 0 && b.status !== 'void'
-  const pay = owes && mine && <ButtonLink to={`${base}/bills?flat=${b.unitId}&pay=pay`} size="l" full>{t(`Pay ${rupees(b.outstandingPaise)}`, `${rupees(b.outstandingPaise)} का भुगतान करें`)}</ButtonLink>
+  const pay = owes && mine && <ButtonLink to={`${base}/bills?flat=${b.unitId}&pay=pay&for=${b.id}`} size="l" full>{t(`Pay ${rupees(b.outstandingPaise)}`, `${rupees(b.outstandingPaise)} का भुगतान करें`)}</ButtonLink>
   const take = owes && !mine && me.can('payment.record') && <ButtonLink to={`${base}/take-payment?flat=${b.unitId}`} size="l" icon={CurrencyInr} full>{t('Take a payment', 'भुगतान लें')}</ButtonLink>
   const side = (
     <div className="space-y-4">

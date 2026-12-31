@@ -5,6 +5,7 @@ import { newId } from '@shared/ids'
 import { DAY, HOUR, MINUTE } from '@shared/time'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
+import { writeStory } from './tickets.testkit'
 
 type Soc = Awaited<ReturnType<World['society']>>
 type Person = Awaited<ReturnType<World['person']>>
@@ -31,7 +32,9 @@ async function named(code: string, name: string): Promise<Soc> {
 }
 async function ticket(soc: Soc, over: Row<typeof schema.tickets> = {}) {
   const createdAt = over.createdAt ?? ago(HOUR)
-  await w.db.insert(schema.tickets).values({ id: newId('tkt'), societyId: soc.id, number: ++number, unitId: soc.units[0]!.id, category: 'plumbing', title: 'Leak', raisedBy: hq.userId, respondBy: createdAt, resolveBy: new Date(w.clock.getTime() + DAY), closeCode: '1234', createdAt, updatedAt: createdAt, ...over })
+  const row = { id: newId('tkt'), societyId: soc.id, number: ++number, unitId: soc.units[0]!.id, category: 'plumbing', title: 'Leak', raisedBy: hq.userId, respondBy: createdAt, resolveBy: new Date(w.clock.getTime() + DAY), closeCode: '1234', createdAt, updatedAt: createdAt, ...over }
+  await w.db.insert(schema.tickets).values(row)
+  await writeStory(w.db, row, w.clock)
 }
 const fixed = (soc: Soc, resolvedAt: Date, onTime = true) =>
   ticket(soc, { status: 'closed', createdAt: new Date(resolvedAt.getTime() - DAY), resolvedAt, closedAt: resolvedAt, visits: 1, resolveBy: new Date(resolvedAt.getTime() + (onTime ? HOUR : -HOUR)) })

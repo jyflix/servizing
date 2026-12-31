@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button'
 import { Lamp } from '@/ui/Lamp'
 import { Stamp } from '@/ui/Moments'
 import { BigAmount } from './Amount'
+import { toPayBy, type Part } from './toPay'
 import { firstName, paidBy, readable, useDates, type MyBillsData, type Payment } from './words'
 
 type Mood = 'due' | 'late' | 'checking' | 'clear'
@@ -25,7 +26,9 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
   const { t } = useWords()
   const { date } = useDates()
   const calm = useCalm()
-  const mood: Mood = allBeingChecked(d) ? 'checking' : d.toPayPaise === 0 ? 'clear' : d.daysLate > 0 ? 'late' : 'due'
+  const parts = toPayBy(d)
+  const now = parts[0]
+  const mood: Mood = allBeingChecked(d) ? 'checking' : d.toPayPaise === 0 ? 'clear' : now && now.daysLate > 0 ? 'late' : 'due'
   const figure = mood === 'checking' ? d.checkingPaise : d.toPayPaise
   const newest = d.bills.find((b) => b.status !== 'void')
   const paid = mood === 'clear' && newest?.status === 'paid'
@@ -33,21 +36,20 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
   const [stamp, setStamp] = useState<'still' | 'land' | null>(paid ? 'still' : null)
   const last = d.payments.find((p) => p.status === 'confirmed')
   const claim = d.claims[0]
-  const open = d.bills.filter((b) => b.outstandingPaise > 0).length
-  const left = d.dueOn ? daysBetween(d.today, d.dueOn) : 0
+  const open = now?.bills ?? 0
+  const left = now ? daysBetween(d.today, now.dueOn) : 0
+  const lateCharge = d.latePaise ? t(`${rupees(d.latePaise)} of it is the late charge, which stops the day you pay.`, `इसमें ${rupees(d.latePaise)} देरी का शुल्क है, जो भुगतान के दिन रुक जाएगा।`) : t('Pay soon to avoid a late charge.', 'देरी के शुल्क से बचने के लिए जल्दी भुगतान करें।')
 
   const label: Record<Mood, ReactNode> = {
-    due: d.dueOn && t(`To pay by ${date(d.dueOn)}`, `${date(d.dueOn)} तक भुगतान करें`),
-    late: <span className="text-stop-text">{t('To pay now', 'अभी भुगतान करें')}</span>,
+    due: now && (parts.length > 1 ? t('To pay', 'भुगतान बाकी') : t(`To pay by ${date(now.dueOn)}`, `${date(now.dueOn)} तक भुगतान करें`)),
+    late: parts.length > 1 ? t('To pay', 'भुगतान बाकी') : <span className="text-stop-text">{t('To pay now', 'अभी भुगतान करें')}</span>,
     checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{t('The office is checking your payment', 'ऑफ़िस आपका भुगतान जांच रहा है')}</span>,
     clear: t('Nothing to pay', 'कुछ बाकी नहीं'),
   }
+  const inParts = <Parts parts={parts} today={d.today} lateCharge={lateCharge} />
   const sub: Record<Mood, ReactNode> = {
-    due: [left === 0 ? t('That is today', 'आज आखिरी दिन है') : left === 1 ? t('That is tomorrow', 'कल आखिरी दिन है') : t(`${left} days left`, `${left} दिन बाकी`), open > 1 && t(`for ${open} bills`, `${open} बिल`)].filter(Boolean).join(', '),
-    late: t(
-      `${d.daysLate} ${d.daysLate === 1 ? 'day' : 'days'} late${open > 1 ? `, ${open} bills` : ''}. ${d.latePaise ? `${rupees(d.latePaise)} of it is the late charge, which stops the day you pay.` : 'Pay soon to avoid a late charge.'}`,
-      `${d.daysLate} दिन की देरी${open > 1 ? `, ${open} बिल` : ''}। ${d.latePaise ? `इसमें ${rupees(d.latePaise)} देरी का शुल्क है, जो भुगतान के दिन रुक जाएगा।` : 'देरी के शुल्क से बचने के लिए जल्दी भुगतान करें।'}`,
-    ),
+    due: parts.length > 1 ? inParts : [left === 0 ? t('That is today', 'आज आखिरी दिन है') : left === 1 ? t('That is tomorrow', 'कल आखिरी दिन है') : t(`${left} days left`, `${left} दिन बाकी`), open > 1 && t(`for ${open} bills`, `${open} बिल`)].filter(Boolean).join(', '),
+    late: parts.length > 1 ? inParts : t(`${now?.daysLate} ${now?.daysLate === 1 ? 'day' : 'days'} late${open > 1 ? `, ${open} bills` : ''}. ${lateCharge}`, `${now?.daysLate} दिन की देरी${open > 1 ? `, ${open} बिल` : ''}। ${lateCharge}`),
     checking: claim && (
       <>
         {t(`Paid ${paidBy(claim.method, t)} on ${date(claim.paidOn)}`, `${date(claim.paidOn)} को ${paidBy(claim.method, t)} भुगतान`)}
@@ -74,7 +76,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
           after={paid && stamp && <Stamp size="l" land={stamp === 'land'}>{t('Paid', 'चुकता')}</Stamp>}
         />
       </div>
-      <p className="mt-2.5 max-w-[46ch] leading-snug text-ink-2">{sub[mood]}</p>
+      <div className="mt-2.5 max-w-[46ch] leading-snug text-ink-2">{sub[mood]}</div>
       <AnimatePresence initial={false} mode="popLayout">
         {(mood === 'due' || mood === 'late') && (
           <motion.div key="pay" exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}>
@@ -89,5 +91,25 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
         )}
       </AnimatePresence>
     </section>
+  )
+}
+
+/** Two bills with a month between them: how much is wanted now, and how much can wait. */
+function Parts({ parts, today, lateCharge }: { parts: readonly Part[]; today: string; lateCharge: string }) {
+  const { t } = useWords()
+  const { date } = useDates()
+  return (
+    <ul className="space-y-1">
+      {parts.map((p) => {
+        const left = daysBetween(today, p.dueOn)
+        const soon = left === 0 ? t(', that is today', ', यानी आज') : left === 1 ? t(', that is tomorrow', ', यानी कल') : ''
+        return (
+          <li key={p.dueOn}>
+            <b className={cx('font-[700] t-num', p.daysLate > 0 ? 'text-stop-text' : 'text-ink')}>{rupees(p.paise)}</b>{' '}
+            {p.daysLate > 0 ? <>{t(`now, ${p.daysLate} ${p.daysLate === 1 ? 'day' : 'days'} late.`, `अभी, ${p.daysLate} दिन की देरी।`)} {lateCharge}</> : t(`by ${date(p.dueOn)}${soon}`, `${date(p.dueOn)} तक${soon}`)}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

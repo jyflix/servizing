@@ -37,8 +37,17 @@
  * The tokens are declared again wherever the scheme changes, and not on the root alone. For browsers without `light-dark()` the build
  * turns it into variables of its own, and those settle where they are declared: a night inside a day would keep the colours of day.
  */
+/* `--day` and `--night` are the same switch for colours written in code: see lib/dayNight.ts. */
 :root {
   color-scheme: light dark;
+  --day: initial;
+  --night: ;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --day: ;
+    --night: initial;
+  }
 }
 :root,
 .scheme-dark,
@@ -87,18 +96,20 @@
   --tabbar: calc(4.25rem + var(--safe-bottom));
   scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
 }
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
-}
-.scheme-dark {
-  color-scheme: dark;
-  color: var(--ink);
-}
+:root[data-theme='light'],
 .scheme-light {
   color-scheme: light;
+  --day: initial;
+  --night: ;
+}
+:root[data-theme='dark'],
+.scheme-dark {
+  color-scheme: dark;
+  --day: ;
+  --night: initial;
+}
+.scheme-light,
+.scheme-dark {
   color: var(--ink);
 }
 

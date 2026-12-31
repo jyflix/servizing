@@ -21,9 +21,12 @@ import { Sheet } from '@/ui/Sheet'
 import { useRound } from './hooks'
 import { refusalOf, Refused, type Refusal } from './Refusal'
 import { ReferenceInput, referenceProblem } from './Reference'
+import { toPayBy, type Part } from './toPay'
 import { useDates, whole, type MyBillsData } from './words'
 
 type Way = 'upi' | 'bank' | 'office'
+/** What is wanted first, everything, or a sum of their own. */
+type Much = 'first' | 'all' | 'other'
 export type PayStep = 'pay' | 'tell'
 
 /** What has been typed about a payment already made. It outlives the sheet, so closing it by accident costs nobody twelve digits. */
@@ -36,26 +39,31 @@ interface Telling {
 
 /**
  * Paying, in two steps that match what people really do: send the money from their own app, then tell the office the reference.
- * Opened again with `start="tell"` by anyone who has paid already. `onAway` says they have left for their payment app: a phone short
+ * Opened again with `start="tell"` by anyone who has paid already. `settle` is the bill they came to pay. `onAway` says they have left for their payment app: a phone short
  * of memory throws this page away meanwhile, and it must come back at the second step.
  */
-export function PaySheet({ data, start, onClose, onAway }: { data: MyBillsData; start: PayStep | null; onClose: () => void; onAway: () => void }) {
-  return <PayFlow key={useRound(start !== null)} open={start !== null} data={data} start={start ?? 'pay'} onClose={onClose} onAway={onAway} />
+export function PaySheet({ data, start, settle, onClose, onAway }: { data: MyBillsData; start: PayStep | null; settle: string | null; onClose: () => void; onAway: () => void }) {
+  return <PayFlow key={useRound(start !== null)} open={start !== null} data={data} start={start ?? 'pay'} settle={settle} onClose={onClose} onAway={onAway} />
 }
 
-function PayFlow({ open, data: d, start, onClose, onAway }: { open: boolean; data: MyBillsData; start: PayStep; onClose: () => void; onAway: () => void }) {
+function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: boolean; data: MyBillsData; start: PayStep; settle: string | null; onClose: () => void; onAway: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const [step, setStep] = useState<PayStep>(start)
   const due = d.toPayPaise
-  const [all, setAll] = useState(true)
+  // With two bills open, only the first may be wanted yet, and it is what most people come to pay.
+  const parts = toPayBy(d)
+  const first = parts.length > 1 ? parts[0]! : null
+  // A later bill is only settled together with the ones before it: money goes to the oldest first.
+  const later = first && (d.bills.find((b) => b.id === settle)?.dueOn ?? '') > first.dueOn
+  const [much, setMuch] = useState<Much>(first && !later ? 'first' : 'all')
   const [other, setOther] = useState<Paise | null>(null)
   const [way, setWay] = useState<Way>(d.upi ? 'upi' : 'bank')
   /** They have gone to their payment app and may be coming back. */
   const [away, setAway] = useState(false)
-  const amount = all && due > 0 ? due : (other ?? 0)
+  const amount = due === 0 || much === 'other' ? (other ?? 0) : much === 'first' && first ? first.paise : due
   /** What they say they paid. It starts as what they were about to pay, and stays put if the bill changes meanwhile. */
-  const [paid, setPaid] = useState<Paise | null>(start === 'tell' ? due || null : null)
+  const [paid, setPaid] = useState<Paise | null>(start === 'tell' ? amount || null : null)
   const [said, setSaid, clear] = useDraft<Telling>(`paid ${d.unitId}`, { method: d.upi ? 'upi' : 'bank', reference: '', on: istDay(), photo: [] })
   const [no, setNo] = useState<Refusal | null>(null)
   const claim = useAct(api.billing.claim.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, t)) }), {
@@ -117,7 +125,7 @@ function PayFlow({ open, data: d, start, onClose, onAway }: { open: boolean; dat
       <motion.div ref={box} key={step} initial={opening.current ? false : { opacity: 0, x: step === 'tell' ? 36 : -36 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring.calm, opacity: fade }}>
         {step === 'pay' ? (
           <div className="space-y-5 pb-1">
-            <HowMuch due={due} all={all && due > 0} onAll={setAll} other={other} onOther={setOther} />
+            <HowMuch due={due} first={first} bills={parts.reduce((n, p) => n + p.bills, 0)} much={due > 0 ? much : 'other'} onMuch={setMuch} other={other} onOther={setOther} />
             <Segmented<Way> label={t('How', 'कैसे')} value={way} onChange={setWay} options={[{ value: 'upi', label: 'UPI' }, { value: 'bank', label: t('Bank', 'बैंक') }, { value: 'office', label: t('At the office', 'ऑफ़िस में') }]} />
             {way === 'upi' ? <ByUpi data={d} amount={amount} onGone={() => { setAway(true); onAway() }} /> : <ByHand way={way} unit={d.unit} />}
           </div>
@@ -138,24 +146,28 @@ function PayFlow({ open, data: d, start, onClose, onAway }: { open: boolean; dat
   )
 }
 
-function HowMuch({ due, all, onAll, other, onOther }: { due: Paise; all: boolean; onAll: (v: boolean) => void; other: Paise | null; onOther: (v: Paise | null) => void }) {
+function HowMuch({ due, first, bills, much, onMuch, other, onOther }: { due: Paise; first: Part | null; bills: number; much: Much; onMuch: (v: Much) => void; other: Paise | null; onOther: (v: Paise | null) => void }) {
   const { t } = useWords()
+  const { date } = useDates()
   const left = due - (other ?? 0)
   const after = !other ? undefined : left > 0 ? t(`${rupees(left)} will still be left to pay.`, `इसके बाद ${rupees(left)} बाकी रहेंगे।`) : left < 0 ? t(`${rupees(-left)} stays as your advance and pays the next bill by itself.`, `${rupees(-left)} एडवांस में रहेंगे और अगले बिल में अपने आप लग जाएंगे।`) : undefined
+  const sum = (paise: Paise) => <span className="text-xl font-[760] t-num">{rupees(paise)}</span>
   return (
     <div className="space-y-3">
       {due > 0 && (
-        <Choice
+        <Choice<Much>
           label={t('How much', 'कितना')}
-          value={all ? 'all' : 'other'}
-          onChange={(v) => onAll(v === 'all')}
+          columns={first ? 1 : 2}
+          value={much}
+          onChange={onMuch}
           options={[
-            { value: 'all', label: <span className="text-xl font-[760] t-num">{rupees(due)}</span>, sub: t('Everything due', 'पूरा बकाया') },
+            ...(first ? [{ value: 'first' as const, label: sum(first.paise), sub: first.daysLate > 0 ? t('What is late', 'जिसमें देरी हो चुकी है') : t(`To pay by ${date(first.dueOn)}`, `${date(first.dueOn)} तक`) }] : []),
+            { value: 'all', label: sum(due), sub: !first ? t('Everything due', 'पूरा बकाया') : bills === 2 ? t('Both bills', 'दोनों बिल') : t(`All ${bills} bills`, `सभी ${bills} बिल`) },
             { value: 'other', label: t('Another amount', 'दूसरी रकम'), sub: t('Part of it, or more', 'थोड़ा कम या ज़्यादा') },
           ]}
         />
       )}
-      {!all && (
+      {much === 'other' && (
         <Field label={t('Amount', 'रकम')} hint={due > 0 ? after : t('It stays with the society and pays your next bills by itself.', 'यह सोसाइटी के पास रहेगा और अगले बिलों में अपने आप लग जाएगा।')}>
           <MoneyInput value={other} onChange={onOther} autoFocus />
         </Field>

@@ -17,8 +17,9 @@ export function rupeesShort(paise: Paise): string {
   const r = Math.abs(paise) / 100
   const sign = paise < 0 ? '−' : ''
   const trim = (n: number, d: number) => n.toFixed(d).replace(/\.?0+$/, '')
-  if (r >= 1e7) return `${sign}₹${trim(r / 1e7, 2)} Cr`
-  if (r >= 1e5) return `${sign}₹${trim(r / 1e5, 1)} L`
+  // What rounds up to a hundred of one unit is one of the next: ₹1 L, and never ₹100K.
+  if (r >= 99.95e5) return `${sign}₹${trim(r / 1e7, 2)} Cr`
+  if (r >= 99.95e3) return `${sign}₹${trim(r / 1e5, 1)} L`
   if (r >= 1e4) return `${sign}₹${trim(r / 1e3, 1)}K`
   return `${sign}₹${inr.format(Math.round(r))}`
 }

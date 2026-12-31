@@ -116,7 +116,7 @@ export function MonthBook({ month }: { month: Month }) {
     const early = day < begun
     const planned = day > today && x.rostered && x.shift !== 'OFF' && !x.status
     return (
-      <button type="button" onClick={() => setPicked(day === picked ? null : day)} aria-pressed={day === picked} disabled={early} aria-label={`${date(day)}: ${x.status ? pick(markFace[x.status]) : past ? t('not written down', 'दर्ज नहीं') : line(x)}`} className={cx('relative grid h-10 w-full place-items-center overflow-hidden rounded-[0.625rem] text-[0.9375rem] font-[620] t-num transition-transform duration-100 active:scale-90 min-[900px]:h-9', early ? 'text-ink-3 opacity-60' : markClass(x.status, past), day === today && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', day === picked && 'outline-2 outline-ink')}>
+      <button type="button" onClick={() => setPicked(day === picked ? null : day)} aria-pressed={day === picked} disabled={early} aria-label={`${date(day)}: ${x.status ? pick(markFace[x.status]) : past ? t('not written down', 'दर्ज नहीं') : line(x)}`} className={cx('relative grid h-11 w-full place-items-center overflow-hidden rounded-[0.625rem] text-[0.9375rem] font-[620] t-num transition-transform duration-100 active:scale-90 min-[900px]:h-9', early ? 'text-ink-3 opacity-60' : markClass(x.status, past), day === today && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', day === picked && 'outline-2 outline-ink')}>
         {x.status === 'late' && <LateNotch />}
         {x.status === 'absent' && <AbsentStrike />}
         <span className="relative">{Number(day.slice(8))}</span>

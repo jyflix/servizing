@@ -140,7 +140,7 @@ function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; 
   ) : null
   const burn = held && !held.sent && <motion.span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-enamel" initial={{ scaleX: 1 }} animate={{ scaleX: 0 }} transition={{ duration: UNDO_MS / 1000, ease: 'linear' }} />
   const who = (sub: string) => (
-    <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
+    <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
       <Avatar name={r.name} photoId={r.photoId} size={38} />
       <span className="min-w-0 flex-1">
         <span className="block font-[640] leading-snug [overflow-wrap:anywhere]">{r.name}</span>

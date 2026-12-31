@@ -4,11 +4,12 @@ import { fmtPhone } from '@shared/format'
 import { fmtDate } from '@shared/time'
 import { roleInfo } from '@shared/roles'
 import { useSociety } from '@/app/me'
+import { useDraft } from '@/features/security/draft'
 import { useOnce } from '@/features/security/once'
 import { useApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
-import { Field, Input, PhoneInput, useFields } from '@/ui/Form'
+import { Field, Input, PhoneInput } from '@/ui/Form'
 import { Qr } from '@/ui/Qr'
 import { Sheet } from '@/ui/Sheet'
 import { SheetFoot } from './SheetFoot'
@@ -42,19 +43,18 @@ export function InviteSheet({ open, onClose, staff }: { open: boolean; onClose: 
 function InviteForm({ staff, onMade }: { staff: Staff[]; onMade: (m: Made) => void }) {
   const api = useApi()
   const { t } = useDays()
-  const f = useFields({ name: '', phone: '' })
-  const [hat, setHat] = useState<Hat>({ role: 'guard', title: '', skills: [], shift: 'A', post: '' })
-  const invite = useOnce(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: onMade })
-  const digits = f.v.phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '')
+  const [{ name, phone, hat }, setWho, sent] = useDraft<{ name: string; phone: string; hat: Hat }>('invite', { name: '', phone: '', hat: { role: 'guard', title: '', skills: [], shift: 'A', post: '' } })
+  const invite = useOnce(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: (m) => { sent(); onMade(m) } })
+  const digits = phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '')
   const noSkill = hat.role === 'technician' && !hat.skills.length
-  const ready = f.v.name.trim().length > 1 && digits.length === 10 && !noSkill
+  const ready = name.trim().length > 1 && digits.length === 10 && !noSkill
   return (
-    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (ready) void invite.run({ ...hat, title: hat.title || (hat.role === 'technician' ? plainTitle(hat) : ''), name: f.v.name, phone: digits }) }}>
-      <Field label={t('Full name', 'पूरा नाम')}><Input {...f.bind('name')} autoComplete="off" autoCapitalize="words" autoFocus /></Field>
-      <Field label={t('Mobile number', 'मोबाइल नंबर')} hint={t('They sign in with this number.', 'वे इसी नंबर से साइन इन करेंगे।')}><PhoneInput {...f.bind('phone')} autoComplete="off" /></Field>
-      <HatFields value={hat} onChange={setHat} staff={staff} />
+    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (ready) void invite.run({ ...hat, title: hat.title || (hat.role === 'technician' ? plainTitle(hat) : ''), name, phone: digits }) }}>
+      <Field label={t('Full name', 'पूरा नाम')}><Input value={name} onChange={(e) => setWho({ name: e.target.value, phone, hat })} autoComplete="off" autoCapitalize="words" autoFocus /></Field>
+      <Field label={t('Mobile number', 'मोबाइल नंबर')} hint={t('They sign in with this number.', 'वे इसी नंबर से साइन इन करेंगे।')}><PhoneInput value={phone} onChange={(e) => setWho({ name, phone: e.target.value, hat })} autoComplete="off" /></Field>
+      <HatFields value={hat} onChange={(next) => setWho({ name, phone, hat: next })} staff={staff} />
       <SheetFoot>
-        <Button type="submit" size="l" full busy={invite.busy} disabled={!ready}>{noSkill && f.v.name && digits.length === 10 ? t('Choose at least one skill', 'कम से कम एक हुनर चुनें') : t('Add to the team', 'टीम में जोड़ें')}</Button>
+        <Button type="submit" size="l" full busy={invite.busy} disabled={!ready}>{noSkill && name && digits.length === 10 ? t('Choose at least one skill', 'कम से कम एक हुनर चुनें') : t('Add to the team', 'टीम में जोड़ें')}</Button>
       </SheetFoot>
     </form>
   )

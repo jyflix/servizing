@@ -6,6 +6,7 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TicketRow } from '@/features/tickets/face'
+import { useDraft } from '@/features/security/draft'
 import { useOnce } from '@/features/security/once'
 import { useApi } from '@/lib/api'
 import { Avatar } from '@/ui/Avatar'
@@ -43,12 +44,12 @@ function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem
   const api = useApi()
   const me = useMe()
   const { t, span, lang, ago, date } = useDays()
-  const [note, setNote] = useState('')
+  const [note, setNote, sent] = useDraft(`leave ${l.id}`, '')
   const [asked, setAsked] = useState(false)
   const word = useRef<HTMLDivElement>(null)
   const name = first(l.name)
   const decide = useOnce(api.team.decideLeave.mutationOptions(), {
-    touch: ['team', 'tickets'], feel: 'yes', onDone,
+    touch: ['team', 'tickets'], feel: 'yes', onDone: () => { sent(); onDone() },
     done: (r) =>
       r.status === 'approved'
         ? t(`Approved. ${name} has been told.${r.jobsReturned ? ` ${plural(r.jobsReturned, 'job')} went back to be assigned.` : ''}`, `मंज़ूर। ${name} को बता दिया।${r.jobsReturned ? ` ${r.jobsReturned} काम वापस गए।` : ''}`)

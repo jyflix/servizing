@@ -4,8 +4,9 @@ import type { PermitKind } from '@shared/security'
 import { shade } from '@/art/light'
 import { Walker } from '@/art/parts'
 import { useSociety } from '@/app/me'
+import { dayNight } from '@/lib/dayNight'
 
-const day = (light: string, dark: string) => ({ fill: `light-dark(${light}, ${dark})` })
+const day = (light: string, dark: string) => ({ fill: dayNight(light, dark) })
 
 /** What the day will look like: the truck coming in or going out, the ladder, the sofa on its way. */
 export const PermitArt = memo(function PermitArt({ kind, className }: { kind: PermitKind; className?: string }) {

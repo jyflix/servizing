@@ -14,6 +14,7 @@ import { Button } from '@/ui/Button'
 import { Chips, Choice, Field, Input, Textarea } from '@/ui/Form'
 import { PhotoPicker } from '@/ui/Photo'
 import { Sheet } from '@/ui/Sheet'
+import { useDraft } from './draft'
 import { useOnce } from './once'
 import { incidentFace, incidentKinds, severityWords, WHAT_HAPPENED, type Severity } from './words'
 
@@ -69,14 +70,14 @@ function Report({ kind, onDone }: { kind: IncidentKind; onDone: () => void }) {
   const { t } = useWords()
   const { gates } = useSociety()
   const [place, setPlace] = useState('')
-  const [photos, setPhotos] = useState<string[]>([])
-  const [words, setWords] = useState('')
+  const [photos, setPhotos, sentPhoto] = useDraft<string[]>(`photo ${kind}`, [])
+  const [words, setWords, sentWords] = useDraft(`incident ${kind}`, '')
   const [severity, setSeverity] = useState<Severity>(incidentFace[kind].usual)
   // The points of the round are the places a guard already has names for.
   const points = useQuery(api.security.checkpoints.queryOptions(undefined, { enabled: me.can('patrol.walk') || me.can('patrol.review'), staleTime: 5 * 60_000 }))
   const places = [...new Set([...gates, ...(points.data ?? []).filter((p) => p.active).map((p) => p.name)])].slice(0, 10)
   const tell = me.can('incident.manage') ? t('Reported', 'लिख लिया') : t('Sent. The supervisor has been told.', 'भेज दिया। सुपरवाइज़र को बता दिया।')
-  const send = useOnce(api.security.report.mutationOptions(), { touch: ['security'], feel: 'yes', done: tell, onDone })
+  const send = useOnce(api.security.report.mutationOptions(), { touch: ['security'], feel: 'yes', done: tell, onDone: () => { sentPhoto(); sentWords(); onDone() } })
   return (
     <form
       className="space-y-6 pb-2"

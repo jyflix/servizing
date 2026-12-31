@@ -24,6 +24,8 @@ import { byNeed, levelOf, shelfOf, type Item } from './store'
 import { useUpkeepWords } from './words'
 
 const PAGE = 60
+/** What runs out stands in front, but not so much of it that nothing else can be reached. */
+const FEW = 8
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '')
 
 /** The store room. What is running out stands in front, and everything can be given out or taken in from its own line. */
@@ -52,6 +54,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
   const [add, setAdd] = useState(false)
   const [buy, setBuy] = useState(false)
   const [shown, setShown] = useState(PAGE)
+  const [lows, setLows] = useState(FEW)
   const runs = me.can('stock.manage')
   const items = useMemo(() => [...(q.data?.items ?? [])].sort(byNeed), [q.data])
   const low = items.filter((x) => x.low)
@@ -76,7 +79,8 @@ function Shelves({ onGone }: { onGone: () => void }) {
             <Headline items={items} low={low} />
             {front.length > 0 && (
               <Section title={t('Running out', 'खत्म होने वाला')} count={front.length} action={runs && <Button size="s" tone="line" icon={ShoppingCart} onClick={() => setBuy(true)}>{t('Make the buying list', 'खरीद की सूची')}</Button>}>
-                <ShelfRows items={front} runs={runs} onOpen={setId} onMove={ask} />
+                <ShelfRows items={front.slice(0, lows)} runs={runs} onOpen={setId} onMove={ask} />
+                {front.length > lows && <Button tone="ghost" full className="mt-1" onClick={() => setLows(lows + PAGE)}>{t(front.length - lows > PAGE ? `Show ${PAGE} more of ${front.length}` : `Show all ${front.length}`, front.length - lows > PAGE ? `${front.length} में से ${PAGE} और दिखाएं` : `सभी ${front.length} दिखाएं`)}</Button>}
               </Section>
             )}
             <div className="space-y-3">
@@ -137,7 +141,7 @@ function ShelfRows({ items, runs, onOpen, onMove }: { items: Item[]; runs: boole
           <li key={x.id} className="flex items-center gap-3 pr-3 min-[900px]:gap-5 min-[900px]:pr-4">
             {wide ? (
               <button type="button" onClick={() => onOpen(x.id)} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(8rem,1fr)_6.5rem_5.5rem] items-center gap-6 px-5 py-2.5 text-left hover:bg-slab/45">
-                <span className="flex min-w-0 items-center gap-3.5"><s.icon size={23} weight="duotone" className="shrink-0 text-ink-3" aria-hidden /><span className="min-w-0"><span className="block truncate font-[650]">{x.name}</span><span className="block text-ink-3 t-small">{t(s.en, s.hi)}</span></span></span>
+                <span className="flex min-w-0 items-center gap-3.5"><s.icon size={23} weight="duotone" className="shrink-0 text-ink-3" aria-hidden /><span className="min-w-0"><span className="line-clamp-2 font-[650] leading-snug">{x.name}</span><span className="block text-ink-3 t-small">{t(s.en, s.hi)}</span></span></span>
                 <Level item={x} />
                 {count}
                 <span className="text-right text-ink-2 t-num">{x.pricePaise ? rupees(x.pricePaise) : ''}</span>

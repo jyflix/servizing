@@ -13,7 +13,7 @@ export function DayPick({ value, onChange }: { value: string | null; onChange: (
       {value && <span className="min-[481px]:hidden">{dated(fmtDate(value), t)}</span>}
       <input type="date" aria-label={t('Day', 'दिन')} value={value ?? ''} max={istDay()} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => onChange(e.target.value || null)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
       {value && (
-        <button type="button" aria-label={t('Any day', 'कोई भी दिन')} onClick={() => onChange(null)} className="relative -mr-2 grid size-8 place-items-center rounded-full hover:bg-slab">
+        <button type="button" aria-label={t('Any day', 'कोई भी दिन')} onClick={() => onChange(null)} className="relative -mr-2 grid size-8 place-items-center rounded-full after:absolute after:-inset-1.5 hover:bg-slab">
           <X size={15} weight="bold" aria-hidden />
         </button>
       )}

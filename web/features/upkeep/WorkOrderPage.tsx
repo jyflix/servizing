@@ -6,18 +6,20 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useGo, useParam } from '@/lib/nav'
+import { useWide } from '@/lib/hooks'
+import { useGo, useMorph, useParam } from '@/lib/nav'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
 import { Page } from '@/ui/Page'
 import { forgetOutcome, markOf, useAnswers, useOutbox, useOutcome, useSending } from './answers'
 import { Checking } from './Checking'
 import { Cover } from './Cover'
-import { useMachine } from './known'
-import { Record } from './Record'
+import { useListedWork, useMachine } from './known'
+import { Record, RecordHead } from './Record'
 import { Kept, Result } from './Result'
+import { Room } from './Room'
 import { SkipSheet } from './SkipSheet'
-import { nameOf, useUpkeepWords, withUnit, type Order } from './words'
+import { lampOf, nameOf, useUpkeepWords, whereOf, withUnit, type Order, type Work } from './words'
 
 /** One check of one machine, from the first question to the lamp turning green. Somebody who only looks sees what will be asked, or what was found. */
 export function WorkOrderPage() {
@@ -31,13 +33,15 @@ function OneCheck({ id }: { id: string }) {
   const words = useUpkeepWords()
   const queryClient = useQueryClient()
   // The list this was opened from already carries the questions, so a cellar without a signal is no reason to see nothing.
-  const listed = () => queryClient.getQueryState(api.assets.myWork.queryKey())
-  const q = useQuery(api.assets.workOrder.queryOptions({ workId: id }, { initialData: () => listed()?.data?.items.find((x) => x.id === id), initialDataUpdatedAt: () => listed()?.dataUpdatedAt }))
+  const inMyList = () => queryClient.getQueryState(api.assets.myWork.queryKey())
+  const q = useQuery(api.assets.workOrder.queryOptions({ workId: id }, { initialData: () => inMyList()?.data?.items.find((x) => x.id === id), initialDataUpdatedAt: () => inMyList()?.dataUpdatedAt }))
   const { answers, begun, clear } = useAnswers(id)
   const outcome = useOutcome(id)
   const sending = useSending(id)
   useOutbox()
   const w = q.data
+  const here = `${base}/upkeep/${id}`
+  const listed = useListedWork(id)
   // Somebody else has ended it while this person was still answering. What they had found is said once more before it goes.
   const [passed, setPassed] = useState<string[] | null>(null)
   if (w && !w.open && !w.mine && begun && !outcome && !sending && !answers.waiting && !passed) setPassed(w.checks.filter((c) => markOf(c, answers.given[c.id]) === 'wrong').map((c) => [words.say(c.label), c.kind === 'number' ? withUnit(answers.given[c.id]!.value!, c.unit) : null].filter(Boolean).join(' ')))
@@ -52,15 +56,17 @@ function OneCheck({ id }: { id: string }) {
   const full = checking || Boolean(outcome || answers.waiting)
   const list = `${base}/upkeep`
   return (
-    <Page bare title={w ? <span className={cx('t-heading', checking && 'line-clamp-1')}>{checking ? nameOf(w, words) : words.say(w.title)}</span> : ' '} back={list} className={full ? '!max-w-[46rem]' : '!max-w-[66rem]'} actions={w?.open && !outcome && <More order={w} list={list} checking={checking} />}>
+    <Page bare title={w || listed ? <span className={cx('t-heading', checking && 'line-clamp-1')}>{checking && w ? nameOf(w, words) : words.say((w ?? listed)!.title)}</span> : ' '} back={list} className={full ? '!max-w-[46rem]' : '!max-w-[66rem]'} actions={w?.open && !outcome && <More order={w} list={list} checking={checking} />}>
       <div className={cx('flex flex-col px-4 md:px-6', full ? 'min-h-[calc(100dvh-4rem-var(--tabbar)-0.5rem-var(--safe-top)-var(--strip,0px))] pb-2 min-[900px]:min-h-[40rem]' : 'pb-8 pt-2')}>
         {outcome ? (
           <Opened outcome={outcome} />
         ) : answers.waiting ? (
           <Leaving name={answers.waiting.name} list={list} />
+        ) : listed && q.isPending ? (
+          <Coming work={listed} here={here} />
         ) : (
           <Await query={q} skeleton={<Waiting />}>
-            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={`${base}/upkeep/${id}`} onStart={() => setStarted(true)} /> : <Record order={x} here={`${base}/upkeep/${id}`} passed={passed} />)}
+            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={here} onStart={() => setStarted(true)} /> : <Record order={x} here={here} passed={passed} />)}
           </Await>
         )}
       </div>
@@ -96,6 +102,27 @@ function More({ order: w, list, checking }: { order: Order; list: string; checki
       />
       {runs && <SkipSheet work={skip ? w : null} onClose={() => setSkip(false)} onDone={() => go(list, 'pop')} />}
     </>
+  )
+}
+
+/** What the list already said, while the questions and the answers are on their way. */
+function Coming({ work: w, here }: { work: Work; here: string }) {
+  const words = useUpkeepWords()
+  const wide = useWide()
+  const morph = useMorph(here)
+  const machine = useMachine(w.assetId)
+  return (
+    <div className={cx(wide ? 'grid grid-cols-2 items-start gap-8' : 'space-y-5')} aria-busy="true">
+      {w.open ? (
+        <div style={morph} className="card overflow-clip">
+          <Room kind={w.kind} height={wide ? 250 : 200} lamp={{ tone: lampOf(w.assetStatus) }} code={machine?.code} />
+          <div className="p-5"><h2 className="t-title">{nameOf(w, words)}</h2><p className="mt-1 text-lg text-ink-2">{w.asset ? `${words.say(w.title)}, ${whereOf(w, words)}` : whereOf(w, words)}</p></div>
+        </div>
+      ) : (
+        <RecordHead work={w} here={here} />
+      )}
+      <Skeleton className="h-56 rounded-card" />
+    </div>
   )
 }
 

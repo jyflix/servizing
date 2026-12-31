@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { expect } from 'vitest'
 import { newId } from '@shared/ids'
 import { istDay } from '@shared/time'
-import { schema } from '../db/client'
+import { schema, type Db } from '../db/client'
 import { message, World } from '../test/harness'
 
 /** People and shortcuts shared by the complaint tests. `setUp` makes a new society before each test, and everything here reads from it. */
@@ -26,6 +26,17 @@ export async function setUp(): Promise<void> {
   priya = await w.person('helpdesk', soc.id, { name: 'Priya Nair' })
   raju = await w.person('technician', soc.id, { name: 'Raju Kumar', skills: ['plumber'] })
   w.events.length = 0
+}
+
+/** What the app would have written down since about a complaint that a test puts into its table by hand: that it ran late, waited, was fixed or called off. */
+export async function writeStory(db: Db, t: typeof schema.tickets.$inferInsert, now: Date): Promise<void> {
+  const due = new Date(t.resolveBy.getTime() + (t.heldMs ?? 0))
+  const steps: Pick<typeof schema.ticketEvents.$inferInsert, 'kind' | 'data' | 'createdAt'>[] = []
+  if (due < (t.resolvedAt ?? t.heldAt ?? now)) steps.push({ kind: 'escalated', data: { level: 2 }, createdAt: due })
+  if (t.heldAt) steps.push({ kind: 'held', createdAt: t.heldAt })
+  if (t.resolvedAt) steps.push({ kind: 'resolved', createdAt: t.resolvedAt })
+  if (t.status === 'cancelled') steps.push({ kind: 'cancelled', createdAt: t.updatedAt })
+  if (steps.length) await db.insert(schema.ticketEvents).values(steps.map((s) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, ...s })))
 }
 
 /** Owns A-101 but has let it to Meera, so belongs to the flat without living there. */

@@ -109,7 +109,7 @@ export const fmtWhen = (at: Date | number): string => `${fmtDayName(at)}, ${fmtT
 export function fmtAgo(at: Date | number, now: Date | number = Date.now()): string {
   const ms = new Date(now).getTime() - new Date(at).getTime()
   if (ms < 45_000) return 'just now'
-  if (ms < HOUR) return `${Math.round(ms / MINUTE)} min ago`
+  if (ms < 59.5 * MINUTE) return `${Math.round(ms / MINUTE)} min ago`
   if (ms < 12 * HOUR) return `${Math.round(ms / HOUR)} h ago`
   const name = fmtDayName(at, now)
   return name === 'Today' || name === 'Yesterday' ? `${name}, ${fmtTime(at)}` : fmtDate(at)
@@ -118,7 +118,7 @@ export function fmtAgo(at: Date | number, now: Date | number = Date.now()): stri
 /** A compact length: `45 sec`, `12 min`, `3 h 20 min`, `2 days 4 h`. Always positive. */
 export function fmtDuration(ms: number): string {
   const abs = Math.abs(ms)
-  if (abs < MINUTE) return `${Math.max(1, Math.round(abs / 1000))} sec`
+  if (abs < 59_500) return `${Math.max(1, Math.round(abs / 1000))} sec`
   const mins = Math.round(abs / MINUTE)
   if (mins < 60) return `${mins} min`
   const h = Math.floor(mins / 60)

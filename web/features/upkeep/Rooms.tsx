@@ -20,7 +20,7 @@ export interface Group {
 const OUTSIDE = new Set<AssetKind>(['solar', 'transformer', 'gate', 'pool', 'stp', 'hvac'])
 const SLOT = 158
 const GAP = 14
-const MOST = 60
+const PAGE = 60
 
 /** The wall behind a machine and the floor under it, painted in one background so that sixty of them cost nothing. */
 function wall(list: Machine[], light: Light): CSSProperties {
@@ -33,10 +33,10 @@ function wall(list: Machine[], light: Light): CSSProperties {
  * The place as it is: its rooms side by side, the machines standing in them, and a lamp over every one. A room is as wide as what
  * stands in it, so the page fills by itself on any screen.
  */
-export function Rooms({ groups, by }: { groups: Group[]; by: 'place' | 'kind' }) {
+export function Rooms({ groups, by, apart }: { groups: Group[]; by: 'place' | 'kind'; /** What does not run also has a card of its own above, and that one travels to its page. Two of a name and nothing would move. */ apart: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(0)
-  const [all, setAll] = useState(false)
+  const [most, setMost] = useState(PAGE)
   const { t } = useUpkeepWords()
   const part = dayPart(useNow(300_000))
   useLayoutEffect(() => {
@@ -49,15 +49,15 @@ export function Rooms({ groups, by }: { groups: Group[]; by: 'place' | 'kind' })
   }, [])
   const total = groups.reduce((n, g) => n + g.list.length, 0)
   const shown = useMemo(() => {
-    if (all || total <= MOST) return groups
-    let left = MOST
+    if (total <= most) return groups
+    let left = most
     return groups.flatMap((g) => {
       if (left <= 0) return []
       const list = g.list.slice(0, left)
       left -= list.length
       return [{ ...g, list }]
     })
-  }, [groups, all, total])
+  }, [groups, most, total])
   return (
     <div ref={box}>
       {cols > 0 && (
@@ -69,7 +69,7 @@ export function Rooms({ groups, by }: { groups: Group[]; by: 'place' | 'kind' })
               <section key={g.key} aria-label={g.title} className="card flex flex-col overflow-clip" style={{ gridColumn: `span ${span}` }}>
                 <div className="relative grid flex-1 content-start" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
                   <h3 className={cx('pointer-events-none absolute inset-x-0 top-0 z-10 px-3.5 pt-2.5 font-[720]', span === 1 && g.title.length > 15 ? 'line-clamp-2 text-[0.875rem] leading-[1.1]' : 'truncate text-[1.0625rem] leading-tight')} style={{ color: look.color }}>{g.title}</h3>
-                  {g.list.map((m, i) => <Slot key={m.id} machine={m} look={look} by={by} under={i >= span} />)}
+                  {g.list.map((m, i) => <Slot key={m.id} machine={m} look={look} by={by} under={i >= span} still={apart && m.status !== 'running'} />)}
                   {/* The wall goes on where the last row has no more machines. */}
                   {g.list.length % span > 0 && <span className="h-[calc(10.5rem+1px)] border-t border-line" style={{ ...look, gridColumn: `span ${span - (g.list.length % span)}` }} aria-hidden />}
                 </div>
@@ -78,12 +78,12 @@ export function Rooms({ groups, by }: { groups: Group[]; by: 'place' | 'kind' })
           })}
         </div>
       )}
-      {!all && total > MOST && <Button tone="ghost" full className="mt-3" onClick={() => setAll(true)}>{t(`Show all ${total}`, `सभी ${total} दिखाएं`)}</Button>}
+      {total > most && <Button tone="ghost" full className="mt-3" onClick={() => setMost(most + PAGE)}>{t(`Show ${Math.min(PAGE, total - most)} more of ${total}`, `${total} में से ${Math.min(PAGE, total - most)} और दिखाएं`)}</Button>}
     </div>
   )
 }
 
-function Slot({ machine: m, look, by, under }: { machine: Machine; look: CSSProperties; by: 'place' | 'kind'; under: boolean }) {
+function Slot({ machine: m, look, by, under, still }: { machine: Machine; look: CSSProperties; by: 'place' | 'kind'; under: boolean; still: boolean }) {
   const { t, name, place, due } = useUpkeepWords()
   const to = `${useBase()}/equipment/${m.id}`
   const morph = useMorph(to)
@@ -93,7 +93,7 @@ function Slot({ machine: m, look, by, under }: { machine: Machine; look: CSSProp
     <Link to={to} viewTransition onClick={() => goto('push')} className={cx('group flex min-w-0 flex-col outline-offset-[-3px]', under && 'border-t border-line')}>
       <span className="relative flex h-[10.5rem] items-end justify-center overflow-hidden px-1.5 transition-[filter] duration-100 group-hover:brightness-[1.04]" style={look}>
         <PilotLamp tone={face.tone} size={bad ? 30 : 22} className={cx('!absolute left-1/2 -translate-x-1/2', bad ? 'top-[2.6rem]' : 'top-[2.75rem]')} />
-        <span style={morph} className="relative mb-[7px] block max-w-full"><MachinePicture kind={m.kind} height={84} className="max-w-full" /></span>
+        <span style={still ? undefined : morph} className="relative mb-[7px] block max-w-full"><MachinePicture kind={m.kind} height={84} className="max-w-full" /></span>
       </span>
       <span className="flex flex-1 flex-col gap-1.5 px-3 pb-3 pt-2.5">
         <span className="font-[660] leading-[1.18] [overflow-wrap:anywhere]">{name(m.name)}</span>
