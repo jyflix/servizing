@@ -1,6 +1,5 @@
 import { Archive, ArrowsClockwise, Certificate as Seal, PencilSimple } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtDate } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -30,7 +29,7 @@ export function LicencePanel({ licence, missing, onClose }: { licence: Licence |
 function Body({ licence: l, onClose }: { licence: Licence; onClose: () => void }) {
   const api = useApi()
   const me = useMe()
-  const { t } = useUpkeepWords()
+  const { t, dated, date } = useUpkeepWords()
   const left = useLeft()
   const [form, setForm] = useState<'edit' | 'renew' | null>(null)
   const [off, setOff] = useState(false)
@@ -40,11 +39,11 @@ function Body({ licence: l, onClose }: { licence: Licence; onClose: () => void }
   return (
     <div className="space-y-6 pb-3">
       <div className={cx('flex items-center gap-3 rounded-card p-5', l.state === 'expired' ? 'bg-stop text-white' : l.state === 'soon' ? 'bg-bay text-bay-ink' : 'bg-go-soft text-go-text')}>
-        <p className="min-w-0 flex-1"><span className="block text-[2rem] leading-[1.05] t-figure">{left(l)}</span><span className="mt-1.5 block font-[580] opacity-90">{l.state === 'expired' ? t(`It ended on ${fmtDate(l.expiresOn, { year: true })}`, `${fmtDate(l.expiresOn, { year: true })} को खत्म हुआ`) : t(`It ends on ${fmtDate(l.expiresOn, { weekday: true, year: true })}`, `${fmtDate(l.expiresOn, { year: true })} तक`)}</span></p>
+        <p className="min-w-0 flex-1"><span className="block text-[2rem] leading-[1.05] t-figure">{left(l)}</span><span className="mt-1.5 block font-[580] opacity-90">{l.state === 'expired' ? t(`It ended on ${dated(l.expiresOn)}`, `${dated(l.expiresOn)} को खत्म हुआ`) : t(`It ends on ${date(l.expiresOn)}`, `${dated(l.expiresOn)} तक`)}</span></p>
         {runs && <span className="shrink-0 [&>button]:text-inherit"><Menu items={[{ label: t('Change the details', 'जानकारी बदलें'), icon: PencilSimple, onClick: () => setForm('edit') }, { label: t('Take it down', 'हटाएं'), icon: Archive, tone: 'stop', onClick: () => setOff(true) }]} /></span>}
       </div>
       {runs && <Button size="l" full tone={l.state === 'ok' ? 'slab' : 'enamel'} icon={ArrowsClockwise} onClick={() => setForm('renew')}>{t('Add the new one', 'नया वाला जोड़ें')}</Button>}
-      <Facts items={[[t('Number', 'नंबर'), l.number && <span className="t-num">{l.number}</span>], [t('Given on', 'कब मिला'), l.issuedOn && fmtDate(l.issuedOn, { year: true })], [t('Given by', 'किसने दिया'), l.authority]]} />
+      <Facts items={[[t('Number', 'नंबर'), l.number && <span className="t-num">{l.number}</span>], [t('Given on', 'कब मिला'), l.issuedOn && dated(l.issuedOn)], [t('Given by', 'किसने दिया'), l.authority]]} />
       {l.note && <p className="border-l-[3px] border-slab-2 pl-3.5 [overflow-wrap:anywhere]">{l.note}</p>}
       {l.fileId ? (
         <ScanView id={l.fileId} title={l.title} />

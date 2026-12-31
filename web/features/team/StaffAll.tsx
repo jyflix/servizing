@@ -76,7 +76,7 @@ export function StaffAll({ staff }: { staff: Staff[] }) {
               phone={p.status === 'active' ? p.phone : undefined}
               faded={p.status === 'suspended'}
               title={<>{jobTitle(p, lang)}<span className="text-ink-3">{' · '}</span>{p.status === 'suspended' ? t('Suspended', 'निलंबित') : p.joined ? shift(p.shift) : t('Not joined yet', 'अभी जुड़े नहीं')}</>}
-              end={<RatingWord rating={p.rating} ratings={p.ratings} className="t-small" />}
+              end={p.rating !== null && <RatingWord rating={p.rating} ratings={p.ratings} className="t-small" />}
             />
           ))}
         </Rows>

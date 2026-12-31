@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { Skill } from '@shared/catalog'
-import { addDays, daysBetween, fmtDate, istDay } from '@shared/time'
+import { addDays, daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -38,7 +38,7 @@ export function Upkeep() {
   const go = useGo()
   const base = useBase()
   const words = useUpkeepWords()
-  const { t } = words
+  const { t, dated } = words
   const wide = useWide()
   const today = istDay(useNow(60_000))
   const [picked, setPicked] = useParam('plan')
@@ -93,7 +93,7 @@ export function Upkeep() {
               </div>
               <section>
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <h2 className="px-1 t-heading">{back === 0 ? t('Day by day', 'दिन के हिसाब से') : `${from.slice(0, 7) === until.slice(0, 7) ? Number(from.slice(8)) : fmtDate(from)} ${t('to', 'से')} ${fmtDate(until)}`}</h2>
+                  <h2 className="px-1 t-heading">{back === 0 ? t('Day by day', 'दिन के हिसाब से') : `${from.slice(0, 7) === until.slice(0, 7) ? Number(from.slice(8)) : dated(from, false)} ${t('to', 'से')} ${dated(until, false)}`}</h2>
                   <div className="flex items-center gap-1">
                     {back !== 0 && <Button size="s" tone="ghost" onClick={() => setBack(0)}>{t('Today', 'आज')}</Button>}
                     <IconButton icon={CaretLeft} label={t('Earlier', 'पहले')} disabled={back <= PAST} onClick={() => setBack(back - length)} />

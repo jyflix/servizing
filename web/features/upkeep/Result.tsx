@@ -50,7 +50,7 @@ export function Result({ outcome: o, code, onLeave }: { outcome: Outcome; code: 
   const still = clean && (o.assetStatus === 'attention' || o.assetStatus === 'down')
   return (
     <div className="flex flex-1 flex-col" role="status">
-      <Room kind={o.kind} height={clean ? 'clamp(15.5rem, 37dvh, 20rem)' : '13.5rem'} className="shrink-0 rounded-card" lamp={{ tone: !turned ? 'off' : clean ? 'go' : 'stop', flash: turned && !calm, large: clean }} code={clean ? null : code}>
+      <Room kind={o.kind} height={clean ? 'clamp(16.25rem, 38dvh, 20rem)' : '13.5rem'} className="shrink-0 rounded-card" lamp={{ tone: !turned ? 'off' : clean ? 'go' : 'stop', flash: turned && !calm, large: clean }} code={clean ? null : code}>
         {clean && turned && o.nextOn && <NextTag on={o.nextOn} />}
       </Room>
       <motion.div initial={{ opacity: 0, y: 12 }} animate={turned ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }} transition={spring.calm} className="flex flex-1 flex-col pt-5">

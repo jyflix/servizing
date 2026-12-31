@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addDays, daysBetween, fmtDate, istDay } from '@shared/time'
+import { addDays, daysBetween, istDay } from '@shared/time'
 import { useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { Field, Input, Textarea, useFields } from '@/ui/Form'
@@ -32,7 +32,7 @@ export function LicenceForm({ open, licence, renew, have = [], onClose, onSaved 
 
 function Form({ licence: x, renew, have, onDone }: { licence?: Licence; renew?: boolean; have: string[]; onDone: (id: string) => void }) {
   const api = useApi()
-  const { t, due } = useUpkeepWords()
+  const { t, due, dated } = useUpkeepWords()
   const today = istDay()
   const [scan, setScan] = useState<Scan | null>(x?.fileId && !renew ? { id: x.fileId, name: '' } : null)
   // Most run a year from the day the old one ends, or from today when that day has passed.
@@ -54,7 +54,7 @@ function Form({ licence: x, renew, have, onDone }: { licence?: Licence; renew?: 
           {ideas.map((u) => <button key={u} type="button" onClick={() => f.set('title', u)} className="min-h-10 rounded-full bg-card px-3.5 shadow-[inset_0_0_0_1.5px_var(--slab-2)] t-label hover:bg-slab">{u}</button>)}
         </div>
       )}
-      <Field label={t('Its last day', 'आखिरी तारीख')} hint={left === null ? undefined : left < 0 ? t(`It ended ${fmtDate(v.expiresOn, { year: true })}`, `${fmtDate(v.expiresOn, { year: true })} को खत्म हो चुका`) : t(`That is ${due(left)}`, `यानी ${due(left)}`)}><Input type="date" {...f.bind('expiresOn')} min={renew && x ? addDays(x.expiresOn, 1) : undefined} /></Field>
+      <Field label={t('Its last day', 'आखिरी तारीख')} hint={left === null ? undefined : left < 0 ? t(`It ended ${dated(v.expiresOn)}`, `${dated(v.expiresOn)} को खत्म हो चुका`) : t(`That is ${due(left)}`, `यानी ${due(left)}`)}><Input type="date" {...f.bind('expiresOn')} min={renew && x ? addDays(x.expiresOn, 1) : undefined} /></Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label={t('Given on', 'कब मिला')}><Input type="date" {...f.bind('issuedOn')} max={today} /></Field>
         <Field label={t('Number', 'नंबर')}><Input {...f.bind('number')} maxLength={60} autoComplete="off" className="t-num" /></Field>

@@ -1,11 +1,12 @@
 import { ArrowLeft, Copy, PhoneCall } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { upiLink, type PaymentMethod } from '@shared/billing'
 import { rupees, type Paise } from '@shared/money'
 import { addDays, istDay } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
+import { useDraft } from '@/lib/draft'
 import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
@@ -39,11 +40,10 @@ interface Telling {
  * of memory throws this page away meanwhile, and it must come back at the second step.
  */
 export function PaySheet({ data, start, onClose, onAway }: { data: MyBillsData; start: PayStep | null; onClose: () => void; onAway: () => void }) {
-  const draft = useRef<Telling | null>(null)
-  return <PayFlow key={useRound(start !== null)} open={start !== null} data={data} start={start ?? 'pay'} draft={draft} onClose={onClose} onAway={onAway} />
+  return <PayFlow key={useRound(start !== null)} open={start !== null} data={data} start={start ?? 'pay'} onClose={onClose} onAway={onAway} />
 }
 
-function PayFlow({ open, data: d, start, draft, onClose, onAway }: { open: boolean; data: MyBillsData; start: PayStep; draft: RefObject<Telling | null>; onClose: () => void; onAway: () => void }) {
+function PayFlow({ open, data: d, start, onClose, onAway }: { open: boolean; data: MyBillsData; start: PayStep; onClose: () => void; onAway: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const [step, setStep] = useState<PayStep>(start)
@@ -56,26 +56,23 @@ function PayFlow({ open, data: d, start, draft, onClose, onAway }: { open: boole
   const amount = all && due > 0 ? due : (other ?? 0)
   /** What they say they paid. It starts as what they were about to pay, and stays put if the bill changes meanwhile. */
   const [paid, setPaid] = useState<Paise | null>(start === 'tell' ? due || null : null)
-  const [said, setSaid] = useState<Telling>(() => draft.current ?? { method: d.upi ? 'upi' : 'bank', reference: '', on: istDay(), photo: [] })
-  useEffect(() => {
-    draft.current = said
-  }, [said, draft])
+  const [said, setSaid, clear] = useDraft<Telling>(`paid ${d.unitId}`, { method: d.upi ? 'upi' : 'bank', reference: '', on: istDay(), photo: [] })
   const [no, setNo] = useState<Refusal | null>(null)
   const claim = useAct(api.billing.claim.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, t)) }), {
     touch: ['billing'], feel: 'yes', quiet: true,
     done: t('Sent. We tell you when the office has found it.', 'भेज दिया। ऑफ़िस को मिलते ही बताएंगे।'),
     onDone: () => {
-      draft.current = null
+      clear(said)
       onClose()
     },
   })
   const say = (more: Partial<Telling>) => {
     setNo(null)
-    setSaid({ ...said, ...more })
+    setSaid(more)
   }
   const tell = () => {
     setPaid(amount || due || null)
-    if (!said.reference) setSaid({ ...said, method: way === 'office' ? 'cheque' : way })
+    if (!said.reference) setSaid({ method: way === 'office' ? 'cheque' : way })
     setStep('tell')
   }
 

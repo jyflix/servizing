@@ -5,7 +5,7 @@ import { AGE_BUCKETS, ageBucket, GST_PCT, paymentLabels, YEARLY_RISE_CAP_PCT, ty
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { plural, rupees, type Paise } from '@shared/money'
-import { addDays, addMonths, daysBetween, fmtDate, fmtMonth, istDay, startOfDay } from '@shared/time'
+import { addDays, addMonths, daysBetween, fmtDate, fmtMonth, istDay, MINUTE, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { liveSocieties, type Job } from '../core/jobs'
 import { limit } from '../core/limit'
@@ -16,7 +16,7 @@ import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLower
 import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
 import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, letterhead, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
-const { allocations, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
+const { allocations, appState, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
 const waiver = alias(users, 'waiver')
 const PAGE = 60
 
@@ -524,25 +524,34 @@ export const billingRouter = router({
   /** Reminds the flats named, or every flat that is overdue. Nobody hears twice in a day, or while we are still checking what they paid. */
   remind: allow('bill.manage').input(z.object({ unitIds: z.array(f.id).min(1, 'Choose a flat.').max(500).optional() })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
-    const today = istDay(platform.now())
-    const late = (await flatsOwing(db, society, today, input.unitIds)).filter((u) => u.overduePaise > 0)
-    const ids = late.map((u) => u.unitId)
-    const last = await lastReminded(db, society.id, ids)
-    const checking = await claimed(db, society.id, ids)
-    const result = { reminded: [] as string[], alreadyToday: [] as string[], checking: [] as string[], notReached: [] as string[] }
-    const due = late.filter((u) => {
-      const heardToday = (last.get(u.unitId)?.getTime() ?? 0) >= startOfDay(today).getTime()
-      if (checking.has(u.unitId)) result.checking.push(u.unit)
-      else if (heardToday) result.alreadyToday.push(u.unit)
-      return !checking.has(u.unitId) && !heardToday
-    })
-    for (const part of chunks(due, 20)) {
-      const reached = await Promise.all(part.map((u) => notify(ctx, { ...toFlat(ctx, u.unitId), kind: 'bill_reminder', params: { amount: u.overduePaise, unit: u.unit }, link: '/resident/bills', topic: 'bills' })))
-      for (const [i, u] of part.entries()) (reached[i] ? result.reminded : result.notReached).push(u.unit)
+    const now = platform.now()
+    const today = istDay(now)
+    // Who has heard today is read from the inbox, which is only full at the end. So one person sends at a time.
+    const sending = `remind:${society.id}`
+    const [mine] = await db.insert(appState).values({ key: sending, value: me.userId, updatedAt: now }).onConflictDoUpdate({ target: appState.key, set: { value: me.userId, updatedAt: now }, setWhere: lt(appState.updatedAt, new Date(now.getTime() - 2 * MINUTE)) }).returning({ key: appState.key })
+    if (!mine) throw conflict('Reminders are going out right now. Please look again in a moment.')
+    try {
+      const late = (await flatsOwing(db, society, today, input.unitIds)).filter((u) => u.overduePaise > 0)
+      const ids = late.map((u) => u.unitId)
+      const last = await lastReminded(db, society.id, ids)
+      const checking = await claimed(db, society.id, ids)
+      const result = { reminded: [] as string[], alreadyToday: [] as string[], checking: [] as string[], notReached: [] as string[] }
+      const due = late.filter((u) => {
+        const heardToday = (last.get(u.unitId)?.getTime() ?? 0) >= startOfDay(today).getTime()
+        if (checking.has(u.unitId)) result.checking.push(u.unit)
+        else if (heardToday) result.alreadyToday.push(u.unit)
+        return !checking.has(u.unitId) && !heardToday
+      })
+      for (const part of chunks(due, 20)) {
+        const reached = await Promise.all(part.map((u) => notify(ctx, { ...toFlat(ctx, u.unitId), kind: 'bill_reminder', params: { amount: u.overduePaise, unit: u.unit }, link: '/resident/bills', topic: 'bills' })))
+        for (const [i, u] of part.entries()) (reached[i] ? result.reminded : result.notReached).push(u.unit)
+      }
+      if (result.reminded.length) await audit(db, me, 'bill.remind', 'society', society.id, `${me.name} reminded ${plural(result.reminded.length, 'flat')} about overdue bills`, { flats: result.reminded })
+      touch(ctx, society.orgId, society.id, ['billing'], { roles: ['accountant', 'admin'] })
+      return result
+    } finally {
+      await db.delete(appState).where(eq(appState.key, sending))
     }
-    if (result.reminded.length) await audit(db, me, 'bill.remind', 'society', society.id, `${me.name} reminded ${plural(result.reminded.length, 'flat')} about overdue bills`, { flats: result.reminded })
-    touch(ctx, society.orgId, society.id, ['billing'], { roles: ['accountant', 'admin'] })
-    return result
   }),
 
   /** One-off amounts: waiting for a bill, already on one, or let go. */

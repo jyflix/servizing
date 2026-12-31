@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { useApi, useAct } from '@/lib/api'
 import { session } from '@/lib/session'
@@ -13,10 +14,19 @@ const key = (b64: string) => {
 }
 const encode = (b: ArrayBuffer | null) => (b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '')
 
+const facts = (sub: PushSubscription) => ({ endpoint: sub.endpoint, p256dh: encode(sub.getKey('p256dh')), auth: encode(sub.getKey('auth')) })
+/** Alerts are sealed with the server's own key. After a move to a new database that key is another one, and an old line stays silent. */
+const isOurs = (sub: PushSubscription, pushKey: string) => !sub.options.applicationServerKey || encode(sub.options.applicationServerKey) === pushKey.replace(/=+$/, '')
+/**
+ * Once in every visit the server hears which phone this is. It lets go of a phone when a second joining link is used or somebody's
+ * number changes, and without this the phone would say that alerts are on and never ring again.
+ */
+let told = false
+
 /** Whether this phone will ring for the gate, and how to make it. */
 export function usePush(pushKey: string | null | undefined) {
   const api = useApi()
-  const save = useAct(api.me.subscribePush.mutationOptions(), { touch: ['me'], feel: 'none' })
+  const save = useAct(api.me.subscribePush.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true })
   const drop = useAct(api.me.unsubscribePush.mutationOptions(), { touch: ['me'], feel: 'none' })
   const [state, setState] = useState<AlertState>('checking')
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(pushKey) && !session.transport.virtual && !session.framed
@@ -25,9 +35,18 @@ export function usePush(pushKey: string | null | undefined) {
     if (!supported) return setState(isIos() && !isInstalled() && pushKey && !session.transport.virtual ? 'needs-install' : 'unsupported')
     if (Notification.permission === 'denied') return setState('blocked')
     const reg = await navigator.serviceWorker.getRegistration()
-    const sub = await reg?.pushManager.getSubscription()
-    setState(sub && Notification.permission === 'granted' ? 'on' : 'off')
-  }, [supported, pushKey])
+    let sub = await reg?.pushManager.getSubscription()
+    if (!sub || Notification.permission !== 'granted') return setState('off')
+    setState('on')
+    if (told) return
+    told = true
+    if (!isOurs(sub, pushKey!)) {
+      await sub.unsubscribe()
+      sub = await reg!.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(pushKey!) }).catch(() => null)
+      if (!sub) return setState('off')
+    }
+    await save.run(facts(sub))
+  }, [supported, pushKey]) // eslint-disable-line react/exhaustive-deps
   useEffect(() => void look(), [look])
 
   const turnOn = async () => {
@@ -36,13 +55,15 @@ export function usePush(pushKey: string | null | undefined) {
       if (allowed !== 'granted') return void look()
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(pushKey!) })
-      await save.run({ endpoint: sub.endpoint, p256dh: encode(sub.getKey('p256dh')), auth: encode(sub.getKey('auth')) })
+      told = true
+      await save.run(facts(sub))
     } catch {
       toast('This browser would not turn alerts on. Check its notification settings.', { tone: 'bad' })
     }
     void look()
   }
   const turnOff = async () => {
+    if (!supported) return
     const reg = await navigator.serviceWorker.getRegistration()
     const sub = await reg?.pushManager.getSubscription()
     if (sub) {
@@ -52,4 +73,33 @@ export function usePush(pushKey: string | null | undefined) {
     void look()
   }
   return { state, turnOn, turnOff, busy: save.busy }
+}
+
+/** Stands in every role's frame, so that the phone is known again whatever page it opens on. */
+export function ThisPhone() {
+  const { data } = useQuery(useApi().auth.status.queryOptions(undefined, { staleTime: Infinity }))
+  usePush(data?.pushKey)
+  return null
+}
+
+/** Leaving silences the phone as well. Whoever signs in on it next must not hear about somebody else's flat. */
+export function useSignOut() {
+  const api = useApi()
+  const { data } = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
+  const push = usePush(data?.pushKey)
+  const [busy, setBusy] = useState(false)
+  const logout = useAct(api.auth.logout.mutationOptions(), {
+    feel: 'none',
+    onDone: () => {
+      session.keep(null)
+      window.location.assign('/login')
+    },
+  })
+  const run = async () => {
+    setBusy(true)
+    await push.turnOff().catch(() => {})
+    await logout.run()
+    setBusy(false)
+  }
+  return { run, busy }
 }

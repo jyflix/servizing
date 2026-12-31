@@ -4,13 +4,14 @@ import { useId, useState } from 'react'
 import { rupees, type Paise } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { useDraft } from '@/lib/draft'
 import { Button } from '@/ui/Button'
 import { Await, SkeletonRows } from '@/ui/Feedback'
 import { Choice, Field, Input, MoneyInput, Switch } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { AskReason } from './AskReason'
-import { useDraft, useKept } from './hooks'
+import { useKept, useRound } from './hooks'
 
 type Charge = Out['billing']['charges']['items'][number]
 
@@ -66,20 +67,28 @@ export function Charges({ unitId, unit, mayEdit }: { unitId: string; unit: strin
   )
 }
 
-function AddCharge({ onClose, ...props }: { open: boolean; onClose: () => void; unitId: string; unit: string }) {
-  const { key, sent } = useDraft(props.open)
-  return <AddForm key={key} {...props} onClose={onClose} onSent={() => { sent(); onClose() }} />
+interface AddProps {
+  open: boolean
+  onClose: () => void
+  unitId: string
+  unit: string
 }
-function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClose: () => void; onSent: () => void; unitId: string; unit: string }) {
+interface Draft {
+  source: 'other' | 'fine'
+  label: string
+  amount: Paise | null
+  taxable: boolean | null
+}
+const AddCharge = (props: AddProps) => <AddForm key={useRound(props.open)} {...props} />
+
+function AddForm({ open, onClose, unitId, unit }: AddProps) {
   const api = useApi()
   const id = useId()
-  const [source, setSource] = useState<'other' | 'fine'>('other')
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState<Paise | null>(null)
-  const [taxable, setTaxable] = useState<boolean | null>(null)
+  const [d, set, clear] = useDraft<Draft>(`charge ${unitId}`, { source: 'other', label: '', amount: null, taxable: null })
+  const { source, label, amount, taxable } = d
   // A fine is a penalty and not a service, so it starts without GST. Either can be changed.
   const taxed = taxable ?? source !== 'fine'
-  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: onSent })
+  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: () => { clear(d); onClose() } })
   const ready = Boolean(amount) && label.trim().length > 0
   return (
     <Sheet
@@ -97,10 +106,10 @@ function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClo
           if (ready && !add.busy) void add.run({ unitId, label: label.trim(), amountPaise: amount!, source, taxable: taxed })
         }}
       >
-        <Choice<'other' | 'fine'> label="What kind" value={source} onChange={setSource} options={[{ value: 'other', label: 'A service or repair', sub: 'Something they got' }, { value: 'fine', label: 'A fine', sub: 'Something against the rules' }]} />
-        <Field label="What it is for" hint="They read these words on the bill, so say it plainly."><Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={source === 'fine' ? 'Parking in slot B-112, 28 Dec' : 'New door lock, supplied and fitted'} autoFocus autoComplete="off" /></Field>
-        <Field label="Amount" hint={amount && taxed ? `With 18% GST it comes to ${rupees(Math.round((amount * 1.18) / 100) * 100)}, if the society charges GST.` : ' '}><MoneyInput value={amount} onChange={setAmount} /></Field>
-        <div className="card px-4"><Switch checked={taxed} onChange={setTaxable} label="Add GST" sub="Services carry it. Fines do not." /></div>
+        <Choice<'other' | 'fine'> label="What kind" value={source} onChange={(source) => set({ source })} options={[{ value: 'other', label: 'A service or repair', sub: 'Something they got' }, { value: 'fine', label: 'A fine', sub: 'Something against the rules' }]} />
+        <Field label="What it is for" hint="They read these words on the bill, so say it plainly."><Input value={label} onChange={(e) => set({ label: e.target.value })} maxLength={80} placeholder={source === 'fine' ? 'Parking in slot B-112, 28 Dec' : 'New door lock, supplied and fitted'} autoFocus autoComplete="off" /></Field>
+        <Field label="Amount" hint={amount && taxed ? `With 18% GST it comes to ${rupees(Math.round((amount * 1.18) / 100) * 100)}, if the society charges GST.` : ' '}><MoneyInput value={amount} onChange={(amount) => set({ amount })} /></Field>
+        <div className="card px-4"><Switch checked={taxed} onChange={(taxable) => set({ taxable })} label="Add GST" sub="Services carry it. Fines do not." /></div>
       </form>
     </Sheet>
   )

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { plural } from '@shared/money'
-import { fmtDate, istDay } from '@shared/time'
+import { istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
@@ -61,7 +61,7 @@ function Wall({ onGone }: { onGone: () => void }) {
 
 const inWords = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 function Headline({ items }: { items: Licence[] }) {
-  const { t } = useUpkeepWords()
+  const { t, dated } = useUpkeepWords()
   const over = items.filter((l) => l.state === 'expired')
   const soon = items.filter((l) => l.state === 'soon')
   const next = items.find((l) => l.state !== 'expired')
@@ -71,7 +71,7 @@ function Headline({ items }: { items: Licence[] }) {
     : over.length ? t(`${over.length} licences are over`, `${over.length} लाइसेंस खत्म हो गए`)
     : soon.length ? t(next!.daysLeft === 0 ? `The ${inWords(next!.title)} ends today` : `The ${inWords(next!.title)} ends in ${plural(next!.daysLeft, 'day')}`, next!.daysLeft === 0 ? `${next!.title} आज खत्म होगा` : `${next!.title} ${next!.daysLeft} दिन में खत्म होगा`)
     : t('Every licence is in order', 'सभी लाइसेंस ठीक हैं')
-  const then = over.length && next ? t(`Next is the ${inWords(next.title)}, on ${fmtDate(next.expiresOn, { year: true })}`, `अगला ${next.title}, ${fmtDate(next.expiresOn, { year: true })} को`) : soon.length > 1 ? t(`${plural(soon.length - 1, 'more ends', 'more end')} within sixty days`, `${soon.length - 1} और साठ दिन में`) : !over.length && !soon.length && next ? t(`The first to end is the ${inWords(next.title)}, on ${fmtDate(next.expiresOn, { year: true })}`, `सबसे पहले ${next.title}, ${fmtDate(next.expiresOn, { year: true })} को`) : t('The others have more than sixty days', 'बाकी साठ दिन से ज़्यादा चलेंगे')
+  const then = over.length && next ? t(`Next is the ${inWords(next.title)}, on ${dated(next.expiresOn)}`, `अगला ${next.title}, ${dated(next.expiresOn)} को`) : soon.length > 1 ? t(`${plural(soon.length - 1, 'more ends', 'more end')} within sixty days`, `${soon.length - 1} और साठ दिन में`) : !over.length && !soon.length && next ? t(`The first to end is the ${inWords(next.title)}, on ${dated(next.expiresOn)}`, `सबसे पहले ${next.title}, ${dated(next.expiresOn)} को`) : t('The others have more than sixty days', 'बाकी साठ दिन से ज़्यादा चलेंगे')
   return (
     <div>
       <h2 className="t-display text-[clamp(1.75rem,1.2rem+2vw,2.5rem)]">{say}</h2>
@@ -123,7 +123,7 @@ function Papers({ items, onOpen }: { items: Licence[]; onOpen: (id: string) => v
 function Gone({ onBack }: { onBack: () => void }) {
   const api = useApi()
   const me = useMe()
-  const { t } = useUpkeepWords()
+  const { t, dated } = useUpkeepWords()
   const q = useQuery(api.assets.licences.queryOptions({ archived: true }))
   const [going, setGoing] = useState<string | null>(null)
   const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back on the wall', 'फिर लगा दिया') })
@@ -134,7 +134,7 @@ function Gone({ onBack }: { onBack: () => void }) {
           <ul className="card ruled">
             {d.items.map((l) => (
               <li key={l.id} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
-                <span className="min-w-0 flex-1"><span className="block font-[640]">{l.title}</span><span className="block text-ink-2 t-label">{t(`Valid till ${fmtDate(l.expiresOn, { year: true })}`, `${fmtDate(l.expiresOn, { year: true })} तक`)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-[640]">{l.title}</span><span className="block text-ink-2 t-label">{t(`Valid till ${dated(l.expiresOn)}`, `${dated(l.expiresOn)} तक`)}</span></span>
                 {me.can('asset.manage') && <Button size="s" tone="slab" icon={ArrowCounterClockwise} busy={back.busy && going === l.id} onClick={() => { setGoing(l.id); void back.run({ what: 'licence', id: l.id, archived: false }) }}>{t('Put it back', 'वापस लगाएं')}</Button>}
               </li>
             ))}

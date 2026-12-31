@@ -273,6 +273,9 @@ const showLeave = (l: LeaveRow) => ({ ...l, days: daysBetween(l.fromDay, l.toDay
 
 /** A supervisor's own leave and attendance are for the admin to settle. */
 const mayDecideFor = (ctx: InSociety, userId: string) => userId !== ctx.me.userId || ctx.me.role === 'admin'
+/** Supervisors lead the crew and the guards. The leave of other supervisors and of the office is for the admin. */
+const LED: readonly Role[] = ['technician', 'guard']
+const mayDecideLeave = (ctx: InSociety, userId: string, role: Role | null | undefined) => mayDecideFor(ctx, userId) && (ctx.me.role !== 'supervisor' || (role != null && LED.includes(role)))
 
 export const teamRouter = router({
   // ── Who works here ─────────────────────────────────────────────────
@@ -663,7 +666,7 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: '/leaves' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ctx.me.role && LED.includes(ctx.me.role) ? ['supervisor', 'admin'] : ['admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: '/leaves' })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),
@@ -698,7 +701,7 @@ export const teamRouter = router({
           ...showLeave(l), role, title: people.get(l.userId)?.title ?? (everyone ? '' : ctx.member.title),
           alsoAway: pending ? [...new Set(agreed.filter((a) => a.userId !== l.userId && people.get(a.userId)?.role === role && a.fromDay <= l.toDay && a.toDay >= l.fromDay).map((a) => a.name))] : [],
           openJobs: pending ? work(l.userId).openJobs : 0,
-          canDecide: pending && mayDecideFor(ctx, l.userId),
+          canDecide: pending && mayDecideLeave(ctx, l.userId, role),
         }
       }),
       more: found.length === 100,
@@ -713,6 +716,8 @@ export const teamRouter = router({
     if (!leave) throw notFound('leave request')
     if (leave.status !== 'pending') throw conflict(`${leave.decidedBy ?? 'Someone'} has already decided this leave.`)
     if (!mayDecideFor(ctx, leave.userId)) throw refuse('You cannot decide your own leave. Ask the admin.')
+    const asker = once(await selectStaff(ctx, eq(memberships.userId, leave.userId)))[0]
+    if (!mayDecideLeave(ctx, leave.userId, asker?.role)) throw refuse('The admin decides on this leave.')
     if (!input.approve && !input.note) throw refuse('Say why, so they can plan around it.')
     const when = fmtSpan(leave.fromDay, leave.toDay)
     const startsNow = leave.fromDay <= today && today <= leave.toDay

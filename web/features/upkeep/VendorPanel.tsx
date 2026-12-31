@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { rupees } from '@shared/money'
-import { fmtDate, istDay } from '@shared/time'
+import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
@@ -38,7 +38,7 @@ function Body({ vendor: v, onClose }: { vendor: Vendor; onClose: () => void }) {
   const api = useApi()
   const me = useMe()
   const base = useBase()
-  const { t, name, place } = useUpkeepWords()
+  const { t, name, place, dated } = useUpkeepWords()
   const today = istDay()
   const machines = useQuery(api.assets.list.queryOptions({}, { enabled: v.assets.length > 0 })).data?.items ?? []
   const [edit, setEdit] = useState<'edit' | 'renew' | null>(null)
@@ -56,7 +56,7 @@ function Body({ vendor: v, onClose }: { vendor: Vendor; onClose: () => void }) {
       {v.contractTo && v.state ? (
         <section className={cx('rounded-card bg-card p-5', v.state === 'ok' ? 'shadow-[inset_0_0_0_1px_var(--line)]' : v.state === 'soon' ? 'shadow-[inset_0_0_0_2.5px_var(--bay)]' : 'shadow-[inset_0_0_0_2.5px_var(--stop)]')}>
           <p className={cx('text-[1.75rem] leading-tight t-figure', v.state === 'soon' && 'text-bay-text', v.state === 'expired' && 'text-stop-text')}>{v.daysLeft < 0 ? t(`Ended ${-v.daysLeft} ${v.daysLeft === -1 ? 'day' : 'days'} ago`, `${-v.daysLeft} दिन पहले खत्म`) : v.daysLeft === 0 ? t('Ends today', 'आज खत्म') : t(`${v.daysLeft} ${v.daysLeft === 1 ? 'day' : 'days'} left`, `${v.daysLeft} दिन बाकी`)}</p>
-          <p className="mt-1 text-ink-2">{v.contractFrom ? t(`Contract from ${fmtDate(v.contractFrom, { year: true })} to ${fmtDate(v.contractTo, { year: true })}`, `कॉन्ट्रैक्ट ${fmtDate(v.contractFrom, { year: true })} से ${fmtDate(v.contractTo, { year: true })}`) : t(`Contract till ${fmtDate(v.contractTo, { year: true })}`, `कॉन्ट्रैक्ट ${fmtDate(v.contractTo, { year: true })} तक`)}</p>
+          <p className="mt-1 text-ink-2">{v.contractFrom ? t(`Contract from ${dated(v.contractFrom)} to ${dated(v.contractTo)}`, `कॉन्ट्रैक्ट ${dated(v.contractFrom)} से ${dated(v.contractTo)}`) : t(`Contract till ${dated(v.contractTo)}`, `कॉन्ट्रैक्ट ${dated(v.contractTo)} तक`)}</p>
           <div className="mt-3"><BandMonths span={span} today={t('Today', 'आज')} /><ContractBand vendor={v} span={span} /></div>
           {Boolean(v.yearlyPaise) && <p className="mt-3 border-t border-line pt-3"><b className="font-[720] t-num">{rupees(v.yearlyPaise!)}</b> <span className="text-ink-2">{t(`a year, ${rupees(Math.round(v.yearlyPaise! / 1200) * 100)} a month`, `साल के, महीने के ${rupees(Math.round(v.yearlyPaise! / 1200) * 100)}`)}</span></p>}
           {runs && <Button full tone={v.state === 'ok' ? 'slab' : 'enamel'} icon={ArrowsClockwise} className="mt-4" onClick={() => setEdit('renew')}>{t('Renew the contract', 'कॉन्ट्रैक्ट आगे बढ़ाएं')}</Button>}

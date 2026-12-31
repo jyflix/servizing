@@ -34,7 +34,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 8. **No dead ends.** Every screen has content, an empty state that says what to do next, or an error with a retry.
 9. **A flat has to be confirmed.** Anyone can say which flat is theirs. Until the office agrees they can use SOS and their own account, and see nothing else.
 10. **The gate follows who lives there.** An owner who has let the flat keeps its bills and loses its gate, visitors and house help. A new family never sees what the last one did.
-11. **A joining link is not a key to everything.** Where codes can be texted, opening a link also needs a code from that person's own phone. Without a text service the session it gives stays in the one role it was made for.
+11. **A joining link is not a key to everything.** Where codes can be texted, opening a link also needs a code from that person's own phone. Without a text service the session it gives stays in the one role it was made for. A second link, or a new number for a staff member, shuts out whoever came in before: their session, their PIN and their phone alerts.
 12. **A bill keeps its word.** The interest that applied when a bill went out is the most it can ever charge. A later cut helps, a later rise does not reach back.
 
 ## Architecture
@@ -48,6 +48,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 ### Conventions for server modules
 
 - One file per area in `server/modules/`, exporting `<area>Router`. Keys match `AREAS`.
+- Every procedure has a line in `server/test/access.ts` that says who may call it. A new one fails the type check and the tests until it has.
 - Start every procedure with `allow('permission')`, `member`, `signedIn` or `allowOrg('permission')` from `server/core/trpc.ts`.
 - **Every query filters by `ctx.society.id`.** Look a record up by id *and* society, and throw `notFound('thing')` when it is not there. Residents are further limited to `ctx.me.unitIds`.
 - Time comes from `ctx.platform.now()`, never `new Date()`. IST days are `YYYY-MM-DD` strings from `istDay()`.
@@ -93,7 +94,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `myDay` (attendance.mark): today's attendance, shift and post, this week's roster, leave. `punchIn` {lat, lng}: metres from the site when both are known, late after 15 minutes past shift start. `punchOut`.
 - `attendance` (attendance.manage): a day or a month grid; `markFor`. `roster`, `setRoster` (a week, many cells at once), `copyWeek`.
 - `askLeave`, `cancelLeave`, `leaves`, `decideLeave` (a no needs a reason; a yes marks attendance, and hands the person's open jobs back when leave covers today).
-- Nobody decides their own leave or marks their own attendance. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
+- Nobody decides their own leave or marks their own attendance. A supervisor decides for the crew and the guards, the admin for everybody else. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
 - `kudos` (mine). Shifts: A 6 am to 2 pm, B 2 pm to 10 pm, C 10 pm to 6 am, G 9 am to 6 pm.
 
 ### people (flats, residents, vehicles)

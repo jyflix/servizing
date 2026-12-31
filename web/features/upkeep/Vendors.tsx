@@ -2,7 +2,7 @@ import { Archive, ArrowCounterClockwise, MagnifyingGlass, Plus, Storefront } fro
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { plural, rupees, rupeesShort } from '@shared/money'
-import { fmtDate, istDay } from '@shared/time'
+import { istDay } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
@@ -115,7 +115,7 @@ function Headline({ items }: { items: Vendor[] }) {
 }
 
 function Bound({ vendor: v, span, wide, onOpen }: { vendor: Vendor; span: Span; wide: boolean; onOpen: () => void }) {
-  const { t } = useUpkeepWords()
+  const { t, dated } = useUpkeepWords()
   const ink = v.state === 'expired' ? 'text-stop-text' : v.state === 'soon' ? 'text-bay-text' : 'text-ink-2'
   const left = v.daysLeft! < 0 ? t(`${-v.daysLeft!} ${v.daysLeft === -1 ? 'day' : 'days'} over`, `${-v.daysLeft!} दिन ऊपर`) : v.daysLeft === 0 ? t('today', 'आज') : t(plural(v.daysLeft!, 'day'), `${v.daysLeft} दिन`)
   if (!wide)
@@ -125,7 +125,7 @@ function Bound({ vendor: v, span, wide, onOpen }: { vendor: Vendor; span: Span; 
           <span className="block font-[660] leading-snug">{v.name}</span>
           <span className="block text-ink-2 t-label">{v.service}</span>
           <ContractBand vendor={v} span={span} className="mt-1" />
-          <span className={cx('block t-label', ink)}>{t(`${v.daysLeft! < 0 ? 'Ended' : 'Ends'} ${fmtDate(v.contractTo!, { year: true })}, ${left}`, `${fmtDate(v.contractTo!, { year: true })} तक, ${left}`)}</span>
+          <span className={cx('block t-label', ink)}>{t(`${v.daysLeft! < 0 ? 'Ended' : 'Ends'} ${dated(v.contractTo!)}, ${left}`, `${dated(v.contractTo!)} तक, ${left}`)}</span>
         </button>
         <RingButton phone={v.phone} name={v.contact ? `${v.contact}, ${v.name}` : v.name} />
       </li>
@@ -135,7 +135,7 @@ function Bound({ vendor: v, span, wide, onOpen }: { vendor: Vendor; span: Span; 
       <button type="button" onClick={onOpen} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem] items-center gap-6 py-1.5 pl-5 text-left hover:bg-slab/45">
         <span className="min-w-0"><span className="block truncate font-[660]">{v.name}</span><span className="block truncate text-ink-2 t-small">{v.service}</span></span>
         <ContractBand vendor={v} span={span} />
-        <span className="leading-tight"><span className={cx('block font-[700]', ink)}>{left}</span><span className="block text-ink-3 t-small">{fmtDate(v.contractTo!, { year: true })}</span></span>
+        <span className="leading-tight"><span className={cx('block font-[700]', ink)}>{left}</span><span className="block text-ink-3 t-small">{dated(v.contractTo!)}</span></span>
         <span className="text-right text-ink-2 t-num">{v.yearlyPaise ? rupees(v.yearlyPaise) : ''}</span>
       </button>
       <span className="ml-6 flex w-14 justify-end"><RingButton phone={v.phone} name={v.contact ? `${v.contact}, ${v.name}` : v.name} className="!size-11" /></span>

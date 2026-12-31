@@ -12,18 +12,11 @@ export function useKept<T>(value: T | null | undefined): T | null {
   return value ?? kept
 }
 
-/** Counts openings: a `key` that gives a sheet fresh fields each time it opens, without cutting its closing short. */
+/** Counts openings: a `key` that gives a sheet fresh fields each time it opens, without cutting its closing short. With `useDraft`, fresh means what was typed and not yet sent. */
 export function useRound(open: boolean): number {
   const [seen, setSeen] = useState({ open, n: 0 })
   if (open !== seen.open) setSeen({ open, n: seen.n + (open ? 1 : 0) })
   return seen.n
-}
-
-/** Like `useRound`, for a longer form: closing it keeps what was typed, and only the first opening after it was `sent` starts afresh. */
-export function useDraft(open: boolean): { key: number; sent: () => void } {
-  const [s, set] = useState({ open, key: 0, sent: false })
-  if (open !== s.open) set({ open, key: s.key + (open && s.sent ? 1 : 0), sent: !open && s.sent })
-  return { key: s.key, sent: () => set((now) => ({ ...now, sent: true })) }
 }
 
 /** Keeps the chosen one in view inside a row or list that scrolls, without moving the page. Put the ref on what scrolls. */

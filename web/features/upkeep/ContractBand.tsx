@@ -1,12 +1,12 @@
-import { addDays, addMonths, daysBetween, fmtMonth } from '@shared/time'
+import { addDays, addMonths, daysBetween } from '@shared/time'
 import { cx } from '@/lib/cx'
-import type { Vendor } from './words'
+import { useUpkeepWords, type Vendor } from './words'
 
 /** The stretch of time all contracts are drawn on: a little of the past, and as far ahead as the last of them runs, up to a year and a bit. */
 export interface Span {
   from: string
   to: string
-  months: { at: number; name: string }[]
+  months: { at: number; month: string }[]
   today: number
 }
 export function spanOf(ends: (string | null)[], today: string): Span {
@@ -16,7 +16,7 @@ export function spanOf(ends: (string | null)[], today: string): Span {
   const to = addDays(today, far)
   const whole = daysBetween(from, to)
   const months: Span['months'] = []
-  for (let m = addMonths(from.slice(0, 7), 1); `${m}-01` < to; m = addMonths(m, 1)) months.push({ at: (daysBetween(from, `${m}-01`) / whole) * 100, name: fmtMonth(m, false).slice(0, 3) })
+  for (let m = addMonths(from.slice(0, 7), 1); `${m}-01` < to; m = addMonths(m, 1)) months.push({ at: (daysBetween(from, `${m}-01`) / whole) * 100, month: m })
   return { from, to, months, today: (daysBetween(from, today) / whole) * 100 }
 }
 const place = (s: Span, day: string) => Math.min(100, Math.max(0, (daysBetween(s.from, day) / daysBetween(s.from, s.to)) * 100))
@@ -42,9 +42,10 @@ export function ContractBand({ vendor: v, span: s, className }: { vendor: Pick<V
 
 /** The months above the bands. */
 export function BandMonths({ span: s, today }: { span: Span; today: string }) {
+  const { month } = useUpkeepWords()
   return (
     <span className="relative block h-7 text-ink-3 t-small" aria-hidden>
-      {s.months.filter((_, i) => i % (s.months.length > 9 ? 2 : 1) === 0).map((m) => Math.abs(m.at - s.today) > 7 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{m.name}</span>)}
+      {s.months.filter((_, i) => i % (s.months.length > 9 ? 2 : 1) === 0).map((m) => Math.abs(m.at - s.today) > 7 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{month(m.month)}</span>)}
       <span className="absolute bottom-1 -translate-x-1/2 font-[720] text-ink" style={{ left: `${s.today}%` }}>{today}</span>
     </span>
   )

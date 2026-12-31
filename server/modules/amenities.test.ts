@@ -39,8 +39,11 @@ const slotAt = async (who: Person, amenityId: string, day: string, time: string,
   (await who.api.amenities.slots({ amenityId, day, unitId })).slots.find((s) => s.startsAt.getTime() === atTime(day, time).getTime())!
 const chargesOf = (bookingId: string) => w.db.select().from(charges).where(and(eq(charges.source, 'booking'), eq(charges.sourceId, bookingId)))
 const latest = async (who: Person) => (await who.api.me.notifications({})).items[0]
-const owes = (unitId: string, dueOn: string, status: 'due' | 'part_paid' | 'paid' | 'void' = 'due') =>
-  w.db.insert(invoices).values({ id: newId('inv'), societyId: soc.id, unitId, number: newId('no'), period: newId('per'), title: 'Bill', issuedOn: dueOn, dueOn, lines: [], subtotalPaise: 4000_00, totalPaise: 4000_00, status })
+const owes = async (unitId: string, dueOn: string, status: 'due' | 'part_paid' | 'paid' | 'void' = 'due') => {
+  const id = newId('inv')
+  await w.db.insert(invoices).values({ id, societyId: soc.id, unitId, number: newId('no'), period: newId('per'), title: 'Bill', issuedOn: dueOn, dueOn, lines: [], subtotalPaise: 4000_00, totalPaise: 4000_00, status })
+  return id
+}
 
 describe('times', () => {
   it('cuts the day into slots in Indian time and leaves out a part slot at the end', async () => {
@@ -443,16 +446,26 @@ describe('setting places up', () => {
     const a = await book(meera, id, '2026-12-31', '07:00')
     const b = await book(arun, id, '2027-01-02', '07:00')
     expect(await message(admin.api.amenities.setStatus({ amenityId: id, status: 'closed' }))).toBe('Say why it is closed and until when, so people can plan.')
-    expect(await admin.api.amenities.setStatus({ amenityId: id, status: 'closed', note: 'New floor, back on Monday' })).toEqual({ ok: true, upcoming: 2, cancelled: 0 })
+    expect(await admin.api.amenities.setStatus({ amenityId: id, status: 'closed', note: 'New floor, back on Monday' })).toEqual({ ok: true, upcoming: 2, cancelled: 0, onBills: [] })
     expect((await meera.api.amenities.list())[0]).toMatchObject({ status: 'closed', openNow: false, closedNote: 'New floor, back on Monday' })
     expect(await message(book(meera, id, '2027-01-04', '07:00'))).toBe('Badminton court is closed. New floor, back on Monday')
-    expect(await admin.api.amenities.setStatus({ amenityId: id, status: 'closed', note: 'Needs a month', cancelBookings: true })).toEqual({ ok: true, upcoming: 0, cancelled: 2 })
+    expect(await admin.api.amenities.setStatus({ amenityId: id, status: 'closed', note: 'Needs a month', cancelBookings: true })).toEqual({ ok: true, upcoming: 0, cancelled: 2, onBills: [] })
     expect((await latest(arun))!.body).toBe('Sat, 2 Jan, 7:00 am to 8:00 am. Needs a month')
     for (const x of [a, b]) expect(await chargesOf(x.id)).toHaveLength(0)
     await admin.api.amenities.setStatus({ amenityId: id, status: 'open' })
     expect((await book(meera, id, '2027-01-04', '07:00')).status).toBe('confirmed')
     const [entry] = await w.db.select().from(auditLog).where(eq(auditLog.entityId, id)).orderBy(desc(auditLog.id)).limit(1)
     expect(entry!.summary).toBe('Farah opened Badminton court again')
+  })
+  it('names the bills that already had the money for what was cancelled', async () => {
+    const id = await place({ pricePaise: 100_00 })
+    const billed = await book(meera, id, '2026-12-31', '07:00')
+    await book(arun, id, '2027-01-02', '07:00')
+    await w.db.update(charges).set({ invoiceId: await owes(soc.units[0]!.id, '2027-01-10') }).where(eq(charges.sourceId, billed.id))
+    const [bill] = await w.db.select().from(invoices).where(eq(invoices.unitId, soc.units[0]!.id))
+    expect(await admin.api.amenities.setStatus({ amenityId: id, status: 'closed', note: 'Needs a month', cancelBookings: true })).toEqual({ ok: true, upcoming: 0, cancelled: 2, onBills: [{ unit: 'A-101', number: bill!.number, amountPaise: 100_00 }] })
+    const [entry] = await w.db.select().from(auditLog).where(eq(auditLog.entityId, id)).orderBy(desc(auditLog.id)).limit(1)
+    expect(entry!.summary).toBe(`Farah closed Badminton court: Needs a month. 2 bookings cancelled. The ₹100 for A-101 is already on bill ${bill!.number}`)
   })
 })
 

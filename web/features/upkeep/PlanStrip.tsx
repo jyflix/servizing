@@ -27,11 +27,11 @@ function columnsOf(days: string[], today: string): string {
  * stretches to today, and grows until somebody goes there. A neglected machine is the one with a long red line.
  */
 export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLine[]; days: string[]; today: string; wide: boolean; onPlan: (l: PlanLine) => void }) {
-  const { t, lang } = useUpkeepWords()
+  const { t, lang, month } = useUpkeepWords()
   const [shown, setShown] = useState(PAGE)
   const columns = useMemo(() => columnsOf(days, today), [days, today])
   const grid = wide ? 'grid grid-cols-[minmax(13rem,18.5rem)_minmax(0,1fr)_6.5rem]' : ''
-  const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`)) }] : []))
+  const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: month(d) }] : []))
   return (
     <div role="table" aria-label={t('Checks by day', 'दिन के हिसाब से जांच')} className="card overflow-clip">
       {/* The dates stay in sight while the list goes by under them. */}

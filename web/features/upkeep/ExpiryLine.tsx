@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
-import { addDays, addMonths, daysBetween, fmtMonth } from '@shared/time'
+import { addDays, addMonths, daysBetween } from '@shared/time'
 import { spring } from '@/motion/tokens'
-import type { Licence } from './words'
+import { useUpkeepWords, type Licence } from './words'
 
 export interface Scale {
   from: string
@@ -21,11 +21,12 @@ const Y = 40
  * to its own day by a thread, so the shortest thread to the red is the one to renew.
  */
 export function ExpiryLine({ list, today, width, slots, height, todayWord }: { list: Licence[]; today: string; width: number; /** Where the papers hang, or none to show only the pins. */ slots: number[] | null; height: number; todayWord: string }) {
+  const { month } = useUpkeepWords()
   const s = scaleOf(list, today)
   const inset = 14
   const x = (days: number) => inset + (Math.min(s.days, Math.max(0, days + daysBetween(s.from, today))) / s.days) * (width - inset * 2)
   const months: { at: number; name: string }[] = []
-  for (let m = addMonths(s.from.slice(0, 7), 1); daysBetween(s.from, `${m}-01`) < s.days; m = addMonths(m, 1)) months.push({ at: x(daysBetween(today, `${m}-01`)), name: fmtMonth(m, false).slice(0, 3) })
+  for (let m = addMonths(s.from.slice(0, 7), 1); daysBetween(s.from, `${m}-01`) < s.days; m = addMonths(m, 1)) months.push({ at: x(daysBetween(today, `${m}-01`)), name: month(m) })
   const now = x(0)
   // On a phone a year of names does not fit side by side.
   const every = Math.max(1, Math.ceil(40 / ((width - inset * 2) / (s.days / 30.4))))

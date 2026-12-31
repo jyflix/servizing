@@ -17,7 +17,7 @@ const HINDI: Record<string, string> = {
 
 export function refusalOf(e: { message: string; data?: { code?: string } | null }, t: (en: string, hi: string) => string): Refusal {
   // Without data the server never answered. It may still have heard, so this asks to send it again and does not say that nothing was sent.
-  if (!e.data) return { number: false, words: t('That did not go through. Check the signal and press again. What you typed is kept.', 'यह नहीं जा सका। नेटवर्क देखकर फिर दबाएं। आपका लिखा हुआ रखा है।') }
+  if (!e.data) return { number: false, words: t('That did not go through. Check the signal and press again. What you typed is kept.', 'यह नहीं जा सका। नेटवर्क देखकर फिर दबाएं। आपका लिखा हुआ मिटेगा नहीं।') }
   return { number: e.data.code === 'CONFLICT', words: t(e.message, HINDI[e.message] ?? e.message) }
 }
 

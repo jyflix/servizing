@@ -1,10 +1,10 @@
 import { Barricade, Drop, Elevator, Engine, Fan, FireExtinguisher, Gauge, GearSix, Lightning, Recycle, SecurityCamera, SolarPanel, SwimmingPool, Waves, type Icon } from '@phosphor-icons/react'
 import { SKILLS, type Skill } from '@shared/catalog'
 import type { CheckItem } from '@shared/settings'
-import { fmtDate, istDay } from '@shared/time'
+import { fmtDate, fmtMonth, istDay } from '@shared/time'
 import { ASSET_KINDS, rangeText, type AssetKind } from '@shared/upkeep'
 import type { Out } from '@/lib/api'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
 import { nameHi, phraseHi, placeHi, problemHi } from './hindi'
 
@@ -55,13 +55,15 @@ export const often = (days: number, t: Say): string => {
 /** `Ramesh Kumar` to `Ramesh`, and `Md. Imran Khan` to `Md. Imran`. */
 export const first = (name: string): string => /^((md|mohd|dr|smt|shri|mr|mrs|ms)\.?\s+)?\S+/i.exec(name)?.[0] ?? name
 
-const WEEK_HI: Record<string, string> = { Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
+/** As short as they are printed on a calendar, for bands of months that stand close together. */
+const MONTH_HI = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्टू', 'नव', 'दिस']
 
 /** Everything about machines and checks in the reader's language, on top of the usual words. */
 export function useUpkeepWords() {
   const words = useWords()
   const { t, lang, day } = words
   const hi = lang === 'hi'
+  const inWords = (made: string) => (hi ? dateHi(made) : made)
   return {
     ...words,
     hi,
@@ -74,10 +76,11 @@ export function useUpkeepWords() {
     skill: (s: string) => SKILLS[(s in SKILLS ? s : 'multi_skill') as Skill][lang],
     range: (c: CheckItem) => rangeText(c, lang),
     /** `Sat, 7 Jan`, with the year when it is another one. Never "Tomorrow". */
-    date: (d: string) => {
-      const s = fmtDate(d, { weekday: true })
-      return hi ? s.replace(/^\w{3}/, (w) => WEEK_HI[w] ?? w) : s
-    },
+    date: (d: string) => inWords(fmtDate(d, { weekday: true })),
+    /** `7 Jan 2027`: for papers and contracts, where the year is half of it. */
+    dated: (d: string, year = true) => inWords(fmtDate(d, { year })),
+    /** `Jan`, of a day or a month. */
+    month: (d: string) => (hi ? MONTH_HI[Number(d.slice(5, 7)) - 1]! : fmtMonth(d.slice(0, 7), false).slice(0, 3)),
     /** `today`, `tomorrow`, `in 6 days`, `2 days late`. */
     due: (daysLeft: number) =>
       daysLeft < 0 ? t(`${-daysLeft} ${daysLeft === -1 ? 'day' : 'days'} late`, `${-daysLeft} दिन की देरी`) : daysLeft === 0 ? t('today', 'आज') : daysLeft === 1 ? t('tomorrow', 'कल') : t(`in ${daysLeft} days`, `${daysLeft} दिन में`),

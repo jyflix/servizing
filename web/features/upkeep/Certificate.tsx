@@ -1,7 +1,6 @@
 import { Bank, Certificate as Seal, Paperclip, ShieldCheck, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { createElement } from 'react'
-import { fmtDate } from '@shared/time'
 import type { AssetKind } from '@shared/upkeep'
 import { cx } from '@/lib/cx'
 import { spring } from '@/motion/tokens'
@@ -33,7 +32,7 @@ const foot: Record<Licence['state'], string> = { expired: 'bg-stop text-white', 
  * says how long it still holds. `tilt` hangs it a little off level, as paper on a wall is.
  */
 export function Certificate({ licence: l, tilt = 0, large, pinned, onOpen }: { licence: Licence; tilt?: number; large?: boolean; pinned?: boolean; onOpen: () => void }) {
-  const { t } = useUpkeepWords()
+  const { t, dated } = useUpkeepWords()
   const left = useLeft()
   const over = l.state === 'expired'
   return (
@@ -46,7 +45,7 @@ export function Certificate({ licence: l, tilt = 0, large, pinned, onOpen }: { l
         <span className={cx('mt-1.5 line-clamp-3 font-[780] leading-[1.14] [font-stretch:104%] [overflow-wrap:anywhere]', large ? 'text-[1.5rem]' : 'text-[1.0625rem]')}>{l.title}</span>
         {l.number && <span className="mt-1.5 max-w-full truncate text-ink-3 t-small t-num">{l.number}</span>}
         <span className="mt-auto flex w-full items-end justify-between gap-2 pt-4">
-          <span className="text-left leading-tight"><span className="block text-ink-3 t-small">{t('Valid till', 'कब तक')}</span><span className={cx('block font-[720]', 'whitespace-nowrap', large ? 'text-lg' : 'text-[0.875rem]')}>{fmtDate(l.expiresOn, { year: true })}</span></span>
+          <span className="text-left leading-tight"><span className="block text-ink-3 t-small">{t('Valid till', 'कब तक')}</span><span className={cx('block font-[720]', 'whitespace-nowrap', large ? 'text-lg' : 'text-[0.875rem]')}>{dated(l.expiresOn)}</span></span>
           <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[light-dark(#b23a2a,#8f3a2e)] text-[#ffe9d8] shadow-[0_0_0_3px_light-dark(#d9786a55,#5b2b24)]" aria-hidden>{createElement(sealOf(l.title), { size: 22, weight: 'duotone' })}</span>
         </span>
         {over && <span className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2', large ? 'top-[76%]' : 'top-[61%]')} aria-hidden><Stamp tone="stop" size="m" land={false} className={large ? '!text-[2rem]' : '!text-[1.375rem]'}>{t('Over', 'खत्म')}</Stamp></span>}

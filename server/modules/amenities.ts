@@ -455,19 +455,28 @@ export const amenitiesRouter = router({
       const { db, society, me, platform } = ctx
       const closing = input.status === 'closed'
       if (closing && !input.note) throw refuse('Say why it is closed and until when, so people can plan.')
-      const { a, gone, upcoming } = await db.transaction(async (tx) => {
+      const { a, gone, onBills, upcoming } = await db.transaction(async (tx) => {
         const [a] = await tx.update(amenities).set({ status: input.status, closedNote: closing ? input.note : '' }).where(and(eq(amenities.id, input.amenityId), eq(amenities.societyId, society.id))).returning()
         if (!a) throw notFound('place')
         const ahead = and(eq(bookings.amenityId, a.id), gt(bookings.startsAt, platform.now()))!
         const gone = closing && input.cancelBookings ? await cancelBookings(ctx, tx, ahead, { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.note}`) }) : []
         const [left] = await tx.select({ n: count() }).from(bookings).where(and(ahead, holdsPlace(platform.now())))
-        return { a, gone, upcoming: left!.n }
+        const onBills = await tx
+          .select({ unit: units.label, number: invoices.number, amountPaise: charges.amountPaise })
+          .from(charges)
+          .innerJoin(invoices, eq(invoices.id, charges.invoiceId))
+          .innerJoin(units, eq(units.id, charges.unitId))
+          .where(and(eq(charges.source, 'booking'), inArray(charges.sourceId, gone.map((b) => b.id))))
+          .orderBy(asc(invoices.number))
+        return { a, gone, onBills, upcoming: left!.n }
       })
-      await audit(db, me, 'amenity.status', 'amenity', a.id, closing ? `${me.name} closed ${a.name}: ${input.note}${gone.length ? `. ${plural(gone.length, 'booking')} cancelled` : ''}` : `${me.name} opened ${a.name} again`)
+      const billed = onBills.map((b) => `. The ${rupees(b.amountPaise)} for ${b.unit} is already on bill ${b.number}`).join('')
+      await audit(db, me, 'amenity.status', 'amenity', a.id, closing ? `${me.name} closed ${a.name}: ${input.note}${gone.length ? `. ${plural(gone.length, 'booking')} cancelled` : ''}${billed}` : `${me.name} opened ${a.name} again`)
       for (const b of gone) await tellFlat(ctx, b, a.name, 'cancelled', input.note)
       touch(ctx, society.orgId, society.id, ['amenities'])
       if (gone.some((b) => b.amountPaise)) touch(ctx, society.orgId, society.id, ['billing'], { unitIds: gone.map((b) => b.unitId), roles: ['accountant', 'admin'] })
-      // `upcoming` is how many bookings still stand, so the office knows there are people to tell.
-      return { ok: true, upcoming, cancelled: gone.length }
+      // `upcoming` is how many bookings still stand, so the office knows there are people to tell. `onBills` names the bills that already
+      // had the money for a cancelled one: Accounts has to cancel those and make them again.
+      return { ok: true, upcoming, cancelled: gone.length, onBills }
     }),
 })

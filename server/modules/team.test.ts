@@ -587,6 +587,12 @@ describe('leave', () => {
     expect((await anil.api.team.leaves({})).items.map((l) => l.name)).toEqual(['Anil'])
     expect(await message(anil.api.team.decideLeave({ leaveId: id, approve: true }))).toBe('You cannot decide your own leave. Ask the admin.')
     await admin.api.team.decideLeave({ leaveId: id, approve: true })
+    // The crew and the guards are a supervisor's own people. The office answers to the admin.
+    const pooja = await w.person('helpdesk', soc.id, { name: 'Pooja' })
+    const hers = await pooja.api.team.askLeave({ fromDay: THU, toDay: THU, reason: 'Wedding' })
+    expect((await anil.api.team.leaves({ only: 'pending' })).items).toMatchObject([{ id: hers.id, canDecide: false }])
+    expect(await message(anil.api.team.decideLeave({ leaveId: hers.id, approve: true }))).toBe('The admin decides on this leave.')
+    expect((await admin.api.team.leaves({ only: 'pending' })).items).toMatchObject([{ id: hers.id, canDecide: true }])
   })
 })
 

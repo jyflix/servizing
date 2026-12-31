@@ -19,7 +19,7 @@ import { Segmented } from '@/ui/Segmented'
 import { Sheet } from '@/ui/Sheet'
 import { Row, Rows, Tile } from '@/ui/Surface'
 import { useMe } from './me'
-import { usePush } from './push'
+import { usePush, useSignOut } from './push'
 import { useTheme, type Theme } from './theme'
 
 const topicWords: Record<MutableTopic, [string, string]> = {
@@ -53,13 +53,7 @@ function Account({ onClose }: { onClose: () => void }) {
   const push = usePush(status.data?.pushKey)
   const test = useAct(api.me.testAlert.mutationOptions(), { done: (r) => (r.reached ? t('Sent. It should ring in a few seconds.', 'भेज दिया। कुछ सेकंड में बजेगा।') : t('It did not get through. Turn alerts off and on again.', 'नहीं पहुंचा। अलर्ट बंद करके फिर चालू करें।')) })
   const switchTo = useAct(api.me.switchTo.mutationOptions(), { onDone: (r) => window.location.assign(session.framed || session.transport.virtual ? '#' : roleInfo[r.role].home) })
-  const logout = useAct(api.auth.logout.mutationOptions(), {
-    feel: 'none',
-    onDone: () => {
-      session.keep(null)
-      window.location.assign('/login')
-    },
-  })
+  const signOut = useSignOut()
 
   return (
     <div className="space-y-6 pb-4">
@@ -162,7 +156,7 @@ function Account({ onClose }: { onClose: () => void }) {
       </Block>
 
       {!session.framed && (
-        <Button tone="slab" icon={SignOut} full busy={logout.busy} onClick={() => void logout.run()}>
+        <Button tone="slab" icon={SignOut} full busy={signOut.busy} onClick={() => void signOut.run()}>
           {t('Sign out', 'साइन आउट')}
         </Button>
       )}

@@ -2,7 +2,6 @@ import { Archive, ArrowCounterClockwise, CheckCircle, Engine, MagnifyingGlass, P
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { fmtDate } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -144,7 +143,7 @@ function OneTrouble({ machine: m }: { machine: Machine }) {
 }
 
 function Machines({ items, text, only, by, words }: { items: Machine[]; text: string; only: State | null; by: By; words: UpkeepWords }) {
-  const { t, place, kind, name, due } = words
+  const { t, place, kind, name, due, dated } = words
   const go = useGo()
   const base = useBase()
   const q = plain(useSettled(text, 120))
@@ -164,7 +163,7 @@ function Machines({ items, text, only, by, words }: { items: Machine[]; text: st
     { key: 'state', head: t('State', 'हालत'), phone: 'end', sort: (m) => ['down', 'attention', 'running'].indexOf(m.status), cell: (m) => <Status bare tone={stateFace[m.status].tone}>{t(stateFace[m.status].en, stateFace[m.status].hi)}</Status> },
     { key: 'next', head: t('Next check', 'अगली जांच'), sort: (m) => m.nextOn, cell: (m) => (m.daysLeft === null ? <span className="text-ink-3">{t('None planned', 'तय नहीं')}</span> : <span className={cx(m.late && 'font-[660] text-stop-text')}>{due(m.daysLeft)}</span>) },
     { key: 'vendor', head: t('Looked after by', 'देखरेख'), sort: (m) => m.vendor ?? '', phone: 'hide', cell: (m) => <span className="text-ink-2">{m.vendor ?? t('Our own crew', 'हमारी टीम')}</span> },
-    { key: 'warranty', head: t('Warranty', 'वारंटी'), sort: (m) => m.warrantyTill, phone: 'hide', cell: (m) => <span className={cx('whitespace-nowrap', m.inWarranty ? '' : 'text-ink-3')}>{m.warrantyTill ? fmtDate(m.warrantyTill, { year: true }) : ''}</span> },
+    { key: 'warranty', head: t('Warranty', 'वारंटी'), sort: (m) => m.warrantyTill, phone: 'hide', cell: (m) => <span className={cx('whitespace-nowrap', m.inWarranty ? '' : 'text-ink-3')}>{m.warrantyTill ? dated(m.warrantyTill) : ''}</span> },
   ]
   return <Table rows={list} columns={columns} rowKey={(m) => m.id} onRow={(m) => go(`${base}/equipment/${m.id}`)} />
 }

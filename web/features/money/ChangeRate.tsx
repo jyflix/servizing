@@ -7,25 +7,30 @@ import { rupees, type Paise } from '@shared/money'
 import { addMonths, fmtMonth, istMonth } from '@shared/time'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useDraft } from '@/lib/draft'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Meter } from '@/ui/charts'
 import { Field, Input, Select, Textarea } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
-import { useDraft } from './hooks'
+import { useRound } from './hooks'
 import { PhoneNote } from './PhoneNote'
 import { monthlyFor, rateAt, riseOver, type RatesData } from './rates'
 
 type Flat = Out['people']['flats'][number]
 const perFoot = (p: Paise) => rupees(p, { always2: true })
 
-/** A new upkeep rate. How far it may go, what each size of flat will pay and what every resident will read are all here before it is sent. */
-export function ChangeRate({ onClose, ...props }: { open: boolean; onClose: () => void; rates: RatesData; flats: readonly Flat[] }) {
-  const { key, sent } = useDraft(props.open)
-  return <Change key={key} {...props} onClose={onClose} onSent={() => { sent(); onClose() }} />
+interface ChangeProps {
+  open: boolean
+  onClose: () => void
+  rates: RatesData
+  flats: readonly Flat[]
 }
 
-function Change({ open, onClose, onSent, rates: r, flats }: { open: boolean; onClose: () => void; onSent: () => void; rates: RatesData; flats: readonly Flat[] }) {
+/** A new upkeep rate. How far it may go, what each size of flat will pay and what every resident will read are all here before it is sent. */
+export const ChangeRate = (props: ChangeProps) => <Change key={useRound(props.open)} {...props} />
+
+function Change({ open, onClose, rates: r, flats }: ChangeProps) {
   const api = useApi()
   const now = istMonth()
   const newest = r.next?.perSqftPaise ?? r.perSqftPaise
@@ -34,16 +39,14 @@ function Change({ open, onClose, onSent, rates: r, flats }: { open: boolean; onC
   const sentNext = useQuery(api.billing.invoices.queryOptions({ month: addMonths(now, 1) }, { enabled: open }))
   const last = r.next?.effectiveOn.slice(0, 7) ?? ''
   const months = Array.from({ length: 13 }, (_, i) => addMonths(now, i)).filter((m) => m >= last && !(m === now && sentNow.data?.count) && !(m === addMonths(now, 1) && sentNext.data?.count))
-  const [text, setText] = useState('')
-  const [picked, setPicked] = useState<string | null>(null)
-  const month = picked && months.includes(picked) ? picked : (months.find((m) => m > now) ?? months[0]!)
-  const [reason, setReason] = useState('')
-  const [consent, setConsent] = useState('')
+  const [d, set, clear] = useDraft('rate', { text: '', picked: '', reason: '', consent: '' })
+  const { text, picked, reason, consent } = d
+  const month = months.includes(picked) ? picked : (months.find((m) => m > now) ?? months[0]!)
   const [sure, setSure] = useState(false)
   const after = /^\d+(\.\d{0,2})?$/.test(text) ? Math.round(Number(text) * 100) : null
   const from = `${month}-01`
   const rise = after ? riseOver(r, after, from) : null
-  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: onSent })
+  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: () => { clear(d); onClose() } })
   const same = after === newest
   const ready = Boolean(after) && !same && reason.trim().length > 0 && (!rise?.needsConsent || consent.trim().length > 0)
   const yearAgo = riseOver(r, newest, from).yearAgo
@@ -65,10 +68,10 @@ function Change({ open, onClose, onSent, rates: r, flats }: { open: boolean; onC
             <Field label="New rate, for each square foot" error={same ? 'That is the rate already.' : null}>
               <span className="relative block">
                 <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] text-lg font-[700] text-ink-3">₹</span>
-                <Input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6))} placeholder={(newest / 100).toFixed(2)} autoFocus autoComplete="off" className="pl-9 text-lg font-[700] t-num" />
+                <Input inputMode="decimal" value={text} onChange={(e) => set({ text: e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6) })} placeholder={(newest / 100).toFixed(2)} autoFocus autoComplete="off" className="pl-9 text-lg font-[700] t-num" />
               </span>
             </Field>
-            <Field label="From which month's bill"><Select value={month} onChange={(e) => setPicked(e.target.value)}>{months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}</Select></Field>
+            <Field label="From which month's bill"><Select value={month} onChange={(e) => set({ picked: e.target.value })}>{months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}</Select></Field>
           </div>
 
           <div className={cx('rounded-card p-4 transition-colors duration-150', rise?.needsConsent ? 'bg-bay-soft' : 'bg-slab/70')}>
@@ -88,13 +91,13 @@ function Change({ open, onClose, onSent, rates: r, flats }: { open: boolean; onC
             {rise?.needsConsent && (
               <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.calm} className="overflow-hidden">
                 <Field label={<span className="inline-flex items-center gap-1.5"><SealCheck size={18} weight="fill" className="text-bay-text" aria-hidden />When and how the committee agreed</span>} hint="This stays beside the change for anybody who asks.">
-                  <Textarea value={consent} onChange={(e) => setConsent(e.target.value)} maxLength={500} rows={2} placeholder="Meeting of 12 December, 7 of 9 members in favour" />
+                  <Textarea value={consent} onChange={(e) => set({ consent: e.target.value })} maxLength={500} rows={2} placeholder="Meeting of 12 December, 7 of 9 members in favour" />
                 </Field>
               </motion.div>
             )}
           </AnimatePresence>
 
-          <Field label="Why" hint="Every resident reads this, so use the words you would use at the gate."><Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={2} placeholder="Guards' wages went up in October" /></Field>
+          <Field label="Why" hint="Every resident reads this, so use the words you would use at the gate."><Textarea value={reason} onChange={(e) => set({ reason: e.target.value })} maxLength={300} rows={2} placeholder="Guards' wages went up in October" /></Field>
 
           {after && !same ? <Effect rates={r} flats={flats} from={rateAt(r, from)} to={after} /> : null}
           {after && !same ? <PhoneNote {...messages.rate_change({ month: fmtMonth(month), before: rupees(r.perSqftPaise), after: rupees(after), reason: reason.trim() || '...' }).en} lang="en" caption="What every resident gets" /> : null}

@@ -14,6 +14,7 @@ import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
 import { PageChanges } from './PageChanges'
+import { ThisPhone } from './push'
 import { Splash } from './Shell'
 import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
@@ -90,6 +91,7 @@ function Gatekeeper() {
         <LiveProvider who={m.active.id}>
           <Outlet />
           <SosAlarm />
+          <ThisPhone />
         </LiveProvider>
       </LangProvider>
     </MeProvider>
