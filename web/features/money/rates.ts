@@ -5,10 +5,13 @@ import type { Out } from '@/lib/api'
 
 export type RatesData = Out['billing']['rates']
 
+/** The last rate agreed. Several changes may lie ahead, and this is where they end. */
+export const newestRate = (r: RatesData): Paise => r.history[0]?.afterPaisePerSqft ?? r.perSqftPaise
+
 /** The rate in force on a day. The history holds what it was before each change; the newest one agreed may only start later. */
 export function rateAt(r: RatesData, day: string): Paise {
   const oldest = r.history.toReversed()
-  return oldest.find((c) => c.effectiveOn > day)?.beforePaisePerSqft ?? r.next?.perSqftPaise ?? r.perSqftPaise
+  return oldest.find((c) => c.effectiveOn > day)?.beforePaisePerSqft ?? newestRate(r)
 }
 
 /** One point a month, so a change shows as a step and the years are evenly spaced. */
@@ -17,7 +20,7 @@ export function rateLine(r: RatesData, now = istMonth()): { months: string[]; va
   const first = addMonths(r.history.at(-1)?.effectiveOn.slice(0, 7) ?? now, -3)
   const [longest, shortest] = [addMonths(now, -35), addMonths(now, -11)]
   const start = first < longest ? longest : first > shortest ? shortest : first
-  const end = r.next ? r.next.effectiveOn.slice(0, 7) : now
+  const end = r.next ? r.history[0]!.effectiveOn.slice(0, 7) : now
   const months: string[] = []
   for (let m = start; m <= end; m = addMonths(m, 1)) months.push(m)
   return { months, values: months.map((m) => rateAt(r, `${m}-01`)) }

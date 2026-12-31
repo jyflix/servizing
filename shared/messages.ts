@@ -1,5 +1,6 @@
 import { clip } from './format'
 import { rupees } from './money'
+import { BACK_REASONS } from './upkeep'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
 
 /** Every message the app sends on its own, in both languages, in one place. */
@@ -33,6 +34,10 @@ export const messages = {
   parcel_in: (p: { courier: string; pieces: number; unit: string; code: string }): Both => ({
     en: { title: `${p.courier} parcel at the gate`, body: `${p.pieces === 1 ? '1 piece' : `${p.pieces} pieces`} for ${p.unit}. Collection code ${p.code}.` },
     hi: { title: `गेट पर ${p.courier} का पार्सल`, body: `${p.unit} के लिए ${p.pieces} पीस। कोड ${p.code}.` },
+  }),
+  parcel_waits: (p: { courier: string; pieces: number; unit: string; code: string; days: number }): Both => ({
+    en: { title: `${p.courier} parcel, ${p.days === 1 ? 'here since yesterday' : `${p.days} days at the gate`}`, body: `${p.pieces === 1 ? '1 piece' : `${p.pieces} pieces`} for ${p.unit}. Please collect it with code ${p.code}.` },
+    hi: { title: `${p.courier} का पार्सल ${p.days === 1 ? 'कल से' : `${p.days} दिन से`} गेट पर है`, body: `${p.unit} के लिए ${p.pieces} पीस। कोड ${p.code} बताकर ले लें।` },
   }),
   helper_in: (p: { name: string; kind: HelperKind }): Both => ({
     en: { title: `${p.name} has come in`, body: `${helperLabels[p.kind]}, checked in at the gate.` },
@@ -181,6 +186,20 @@ export const messages = {
   asset_down: (p: { name: string; place: string; by: string; note: string }): Both => ({
     en: { title: `${p.name} is not working`, body: [p.place, p.note, `Reported by ${p.by}.`].filter(Boolean).join('. ') },
     hi: { title: `${p.name} बंद है`, body: [p.place, p.note, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
+  }),
+  /** Somebody stood before a locked door. `what` is the machine or the round, `about` the check and where it is. */
+  upkeep_back: (p: { by: string; what: string; about: string; reason: string }): Both => {
+    const reason = p.reason.replace(/[.।\s]+$/, '')
+    const reasonHi = BACK_REASONS.find(([en]) => en === reason)?.[1] ?? reason
+    return {
+      en: { title: `${p.by} cannot do this check: ${p.what}`, body: [reason, p.about, 'Please decide what happens now.'].filter(Boolean).join('. ') },
+      hi: { title: `${p.by} यह जांच नहीं कर पाएंगे: ${p.what}`, body: [reasonHi && `${reasonHi}।`, p.about && `${p.about}.`, 'कृपया तय करें कि अब क्या करना है।'].filter(Boolean).join(' ') },
+    }
+  },
+  /** A check that had come back is wanted after all: from whoever could not do it (`again`), or from somebody else. */
+  upkeep_given: (p: { by: string; what: string; about: string; again: boolean }): Both => ({
+    en: { title: p.again ? `Back on your list: ${p.what}` : `A check for you: ${p.what}`, body: [p.about, `${p.by} asks for it today.`].filter(Boolean).join('. ') },
+    hi: { title: p.again ? `फिर आपकी सूची में: ${p.what}` : `आपके लिए जांच: ${p.what}`, body: [p.about, `${p.by} ने आज करने को कहा है।`].filter(Boolean).join('. ') },
   }),
   jobs_returned: (p: { name: string; count: number }): Both => ({
     en: { title: `${p.count === 1 ? '1 job needs' : `${p.count} jobs need`} someone new`, body: `${p.name} is away. Please assign ${p.count === 1 ? 'it' : 'them'} again.` },

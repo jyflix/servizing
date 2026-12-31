@@ -1,8 +1,10 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { plural } from '@shared/money'
+import { plural, rupees } from '@shared/money'
 import { addDays, fmtDate, istDay, present } from '@shared/time'
+import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { useAct, useApi, useApiClient } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -42,17 +44,34 @@ export function ClosePlace({ place, onClose }: { place: Place | null; onClose: (
 }
 
 function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
+  const base = useBase()
+  const me = useMe()
   const api = useApi()
   const [{ why, until, drop }, set, sent] = useDraft(`close ${a.id}`, { why: '', until: '', drop: true })
   const ahead = useAhead(a)
   const close = useAct(api.amenities.setStatus.mutationOptions(), {
     touch: ['amenities', 'billing'],
-    done: (r) => (r.cancelled ? `Closed. ${plural(r.cancelled, 'booking')} cancelled, and each family has been told.` : r.upcoming ? `Closed. ${plural(r.upcoming, 'booking')} still ${r.upcoming === 1 ? 'stands' : 'stand'}, so please let them know.` : 'Closed. Nobody had it booked.'),
-    onDone: () => { sent(); onDone() },
+    done: (r) => (r.onBills.length ? null : r.cancelled ? `Closed. ${plural(r.cancelled, 'booking')} cancelled, and each family has been told.` : r.upcoming ? `Closed. ${plural(r.upcoming, 'booking')} still ${r.upcoming === 1 ? 'stands' : 'stand'}, so please let them know.` : 'Closed. Nobody had it booked.'),
+    onDone: (r) => { sent(); if (!r.onBills.length) onDone() },
   })
   const note = `${why.trim().replace(/[.\s]+$/, '')}${until ? ` until ${fmtDate(until, { weekday: true })}` : ''}.`
   const hit = ahead.data?.filter((b) => !until || istDay(b.startsAt) <= until) ?? []
   const spared = (ahead.data?.length ?? 0) - hit.length
+  const billed = close.last?.onBills ?? []
+  if (billed.length)
+    return (
+      <div className="space-y-5 pb-2">
+        <p className="flex items-start gap-3 rounded-2xl bg-go-soft px-4 py-3.5 font-[600] text-go-text"><CheckCircle size={22} weight="fill" className="shrink-0" aria-hidden />{a.name} is closed. {plural(close.last!.cancelled, 'booking')} cancelled, and each family has been told.</p>
+        <section>
+          <h3 className="t-heading">{billed.length === 1 ? 'One of them is on a bill already' : `${billed.length} of them are on a bill already`}</h3>
+          <p className="mt-1.5 text-ink-2">A bill that has gone out does not change by itself. Accounts can cancel it and make it again, without the booking.</p>
+          <Rows className="mt-3">
+            {billed.map((b) => <Row key={`${b.unit} ${b.number}`} lead={<Plate label={b.unit} size="s" />} title={b.number} sub="On this bill" end={<span className="font-[660] t-num">{rupees(b.amountPaise)}</span>} to={me.can('bill.view') ? `${base}/bills?q=${encodeURIComponent(b.number)}` : undefined} />)}
+          </Rows>
+        </section>
+        <Button size="l" full onClick={onDone}>Done</Button>
+      </div>
+    )
   return (
     <div className="space-y-6 pb-2">
       <Field label="Why is it closed?" hint="Residents read this where the place used to be.">
@@ -70,7 +89,7 @@ function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
               </Rows>
               {hit.length > 40 && <p className="mt-2 text-ink-3 t-small">And {hit.length - 40} more.</p>}
               <div className="card mt-3 px-4 py-1">
-                <Switch checked={drop} onChange={(v) => set({ drop: v })} label={ahead.data!.length === hit.length ? 'Cancel them and tell each family' : `Cancel every booking ahead, ${ahead.data!.length} in all`} sub={drop ? 'Anything they were to pay comes off the next bill' : 'They keep their times, in case the work is over early. Please call them.'} />
+                <Switch checked={drop} onChange={(v) => set({ drop: v })} label={ahead.data!.length === hit.length ? 'Cancel them and tell each family' : `Cancel every booking ahead, ${ahead.data!.length} in all`} sub={drop ? 'What they were to pay comes off the next bill. If it is on a bill already, you are told which.' : 'They keep their times, in case the work is over early. Please call them.'} />
               </div>
               {drop && spared > 0 && <p className="mt-2 text-bay-text t-label">{plural(spared, 'booking')} after that date would be cancelled too. Turn this off if they should stay.</p>}
             </section>

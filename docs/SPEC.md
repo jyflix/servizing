@@ -35,7 +35,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 9. **A flat has to be confirmed.** Anyone can say which flat is theirs. Until the office agrees they can use SOS and their own account, and see nothing else.
 10. **The gate follows who lives there.** An owner who has let the flat keeps its bills and loses its gate, visitors and house help. A new family never sees what the last one did.
 11. **A joining link is not a key to everything.** Where codes can be texted, opening a link also needs a code from that person's own phone. Without a text service the session it gives stays in the one role it was made for. A second link, or a new number for a staff member, shuts out whoever came in before: their session, their PIN and their phone alerts.
-12. **A bill keeps its word.** The interest that applied when a bill went out is the most it can ever charge. A later cut helps, a later rise does not reach back.
+12. **A bill keeps its word.** The interest that applied when a bill went out is the most it can ever charge. A later cut helps, a later rise does not reach back. Open bills keep a lower rate for good once it has stood a night, or as soon as the flat says it has paid.
 
 ## Architecture
 

@@ -159,6 +159,8 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     payments: settled.slice(0, HISTORY).map(asPayment),
     morePayments: settled.length > HISTORY,
     claims: claims.filter((c) => !isPaidBefore(since, c)).map(asPayment),
+    /** Whether tax comes on top of what follows. */
+    gst: society.settings.billing.gst,
     /** One-off amounts that will be on the next bill. */
     nextBill: [...(old.length ? [{ ...old[0]!, source: 'other' as const, sourceId: null, ...fromBefore(old) }] : []), ...waiting.filter((c) => !old.includes(c)).map((c) => ({ ...c, basis: chargeBasis(c) }))],
     upi: payBy(society, toPayPaise, flat.unit, unpaid.map((b) => b.number)),

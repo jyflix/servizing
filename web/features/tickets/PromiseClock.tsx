@@ -8,7 +8,7 @@ import { Ring } from '@/ui/Time'
 import { dueOf } from './clock'
 import { inWords, onWhen, type Detail } from './words'
 
-type OnClock = Pick<Detail, 'status' | 'clockFrom' | 'createdAt' | 'resolveBy' | 'heldAt' | 'heldMs' | 'resolvedAt' | 'holdUntil'>
+type OnClock = Pick<Detail, 'status' | 'priority' | 'clockFrom' | 'createdAt' | 'resolveBy' | 'heldAt' | 'heldMs' | 'resolvedAt' | 'holdUntil'>
 const tones = { ok: 'go', soon: 'bay', late: 'stop', paused: 'enamel', done: 'go' } as const
 
 /** A wall clock with its hands at the promised time. The rim empties as that time comes closer. */

@@ -207,6 +207,11 @@ function NextBill({ data: d }: { data: MyBillsData }) {
           )
         })}
       </Rows>
+      {d.gst !== 'none' && (
+        <p className="mt-2 px-1 t-small text-ink-3">
+          {d.gst === 'always' ? t('GST of 18% is added on the bill.', 'बिल में 18% GST जुड़ेगा।') : t('GST of 18% is added if the bill comes to more than ₹7,500.', 'बिल ₹7,500 से ज़्यादा हुआ तो 18% GST जुड़ेगा।')}
+        </p>
+      )}
     </Section>
   )
 }

@@ -767,9 +767,9 @@ describe('rates', () => {
   })
 
   it('needs the committee’s consent for more than 8% in twelve months, however it is split', async () => {
-    expect(await message(change(2.17))).toBe("This is 8.5% above the ₹2 charged a year earlier. A rise above 8% needs the committee's consent. Write down when and how they agreed.")
+    expect(await message(change(2.17))).toBe("This is 8.5% above the ₹2.00 charged a year earlier. A rise above 8% needs the committee's consent. Write down when and how they agreed.")
     expect((await change(2.16)).risePct).toBe(8) // exactly 8% is allowed
-    expect(await message(change(2.2, { effectiveOn: '2027-03-01' }))).toContain('This is 10% above the ₹2 charged a year earlier.')
+    expect(await message(change(2.2, { effectiveOn: '2027-03-01' }))).toContain('This is 10% above the ₹2.00 charged a year earlier.')
     await change(2.2, { effectiveOn: '2027-03-01', consentNote: 'Meeting of 20 December, 7 of 9 in favour' })
     expect((await w.db.select().from(rateChanges).where(eq(rateChanges.societyId, soc.id)).orderBy(asc(rateChanges.effectiveOn))).map((c) => [c.beforePaisePerSqft, c.afterPaisePerSqft, c.consentNote])).toEqual([[200, 216, ''], [216, 220, 'Meeting of 20 December, 7 of 9 in favour']])
   })

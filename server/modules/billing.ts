@@ -636,7 +636,7 @@ export const billingRouter = router({
         const yearAgo = rateOn(history, newest, aYearBefore(effectiveOn))
         const rise = risePct(yearAgo, after)
         if (after * 100 > yearAgo * (100 + YEARLY_RISE_CAP_PCT) && !input.consentNote)
-          throw refuse(`This is ${rise}% above the ${rupees(yearAgo)} charged a year earlier. A rise above ${YEARLY_RISE_CAP_PCT}% needs the committee's consent. Write down when and how they agreed.`)
+          throw refuse(`This is ${rise}% above the ${rupees(yearAgo, { always2: true })} charged a year earlier. A rise above ${YEARLY_RISE_CAP_PCT}% needs the committee's consent. Write down when and how they agreed.`)
         await tx.insert(rateChanges).values({ id: newId('rat'), societyId: society.id, effectiveOn, beforePaisePerSqft: newest, afterPaisePerSqft: after, reason: input.reason, consentNote: input.consentNote, createdBy: me.userId, createdAt: now })
         await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,fixedPaisePerSqft}', to_jsonb(${after}::int))` }).where(eq(societies.id, society.id))
         await audit(tx, me, 'rates.change', 'society', society.id, `${me.name} changed the upkeep rate from ${rupees(newest)} to ${rupees(after)} a sq ft from ${fmtDate(effectiveOn, { year: true })}: ${input.reason}`, { before: newest, after, effectiveOn, consentNote: input.consentNote })

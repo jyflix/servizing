@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
-import { DAY, HOUR } from '@shared/time'
+import { DAY, daysBetween, HOUR, istDay } from '@shared/time'
 import { movedInAt } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
@@ -35,14 +35,17 @@ export const gateJobs: Job[] = [
     },
   },
   {
-    /** Reminds whoever lived in the flat when the parcel came. A landlord has nothing to collect, and the code is not for the next family. */
+    /**
+     * Reminds whoever lived in the flat when the parcel came. A landlord has nothing to collect, and the code is not for the next family.
+     * Three days in a row, then once a week: what comes every day is soon not read any more.
+     */
     name: 'gate.parcels',
     every: { dailyAt: '18:00' },
     run: async (s) => {
       const now = s.platform.now()
       const waiting = await s.db
         .select({
-          courier: parcels.courier, pieces: parcels.pieces, code: parcels.code, unit: units.label, societyId: parcels.societyId, orgId: societies.orgId,
+          courier: parcels.courier, pieces: parcels.pieces, code: parcels.code, unit: units.label, receivedAt: parcels.receivedAt, societyId: parcels.societyId, orgId: societies.orgId,
           userIds: sql<string[]>`array(select r.user_id from residents r where r.unit_id = ${parcels.unitId} and r.status = 'active' and r.lives_here and not r.child and r.user_id is not null and ${movedInAt} <= ${parcels.receivedAt})`,
         })
         .from(parcels)
@@ -50,7 +53,10 @@ export const gateJobs: Job[] = [
         .innerJoin(societies, eq(societies.id, parcels.societyId))
         .where(and(eq(parcels.status, 'held'), lt(parcels.receivedAt, new Date(now.getTime() - DAY))))
         .limit(1000)
-      for (const { orgId, societyId, userIds, ...p } of waiting) await notify(s, { orgId, societyId, to: { userIds }, kind: 'parcel_in', params: p, link: '/resident/gate?tab=parcels', topic: 'parcels' })
+      for (const { orgId, societyId, userIds, receivedAt, ...p } of waiting) {
+        const days = daysBetween(istDay(receivedAt), istDay(now))
+        if (days <= 3 || days % 7 === 0) await notify(s, { orgId, societyId, to: { userIds }, kind: 'parcel_waits', params: { ...p, days }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
+      }
     },
   },
   {

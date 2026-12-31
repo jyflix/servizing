@@ -1,22 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
 import { categoryOf } from '@shared/catalog'
-import type { SocietySettings } from '@shared/settings'
 import { deadlines } from '@shared/sla'
 import { addDays, atTime, fmtClock, istDay, istMinutes, minutesOf } from '@shared/time'
 import type { Priority } from '@shared/tickets'
 import { useMe } from '@/app/me'
-import { useApi } from '@/lib/api'
 import { crewWords, inWords } from './words'
 
-/**
- * The society's own promises, where the app lets this person read them. Only an admin's app does today, so for everyone else the
- * words shown before sending are the usual ones. The slip that prints afterwards always carries what the server decided.
- */
-export function useRules(): SocietySettings | undefined {
-  const api = useApi()
-  const me = useMe()
-  return useQuery(api.society.settings.queryOptions(undefined, { enabled: me.can('society.settings'), staleTime: 10 * 60_000 })).data?.settings
-}
+type Rules = Parameters<typeof deadlines>[3]
+/** The society's own deadlines, so that the words shown before sending are the promise the server will make. */
+export const useRules = (): Rules => useMe().society ?? undefined
 
 export interface Slot {
   from: Date
@@ -28,7 +19,7 @@ export interface Promise_ {
   by: Date
 }
 /** Who comes and by when, worked out exactly as the server will. */
-export function promiseFor(category: string, priority: Priority, at: Date, rules?: SocietySettings, slot?: Slot | null): Promise_ {
+export function promiseFor(category: string, priority: Priority, at: Date, rules?: Rules, slot?: Slot | null): Promise_ {
   const due = deadlines(at, category, priority, rules)
   const by = slot && priority !== 'emergency' && slot.to > due.resolveBy ? slot.to : due.resolveBy
   return { crew: crewWords[categoryOf(category).skill], respondBy: due.respondBy, by }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { HOUR, MINUTE } from '@shared/time'
+import { DAY, HOUR, MINUTE } from '@shared/time'
 import { message, World } from '../test/harness'
+import { allJobs } from '../jobs'
 
 let w: World
 let soc: Awaited<ReturnType<World['society']>>
@@ -141,6 +142,30 @@ describe('parcels', () => {
     expect(await message(guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code === '1234' ? '4321' : '1234', collectedBy: 'Dev' }))).toContain('That code is not right')
     await guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'Dev' })
     expect(await meera.api.gate.parcels({})).toHaveLength(0)
+  })
+  it('reminds the flat three days in a row and then once a week, and says how long it has waited', async () => {
+    const { id } = await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })
+    const remind = allJobs.find((job) => job.name === 'gate.parcels')!
+    const heard: [number, string][] = []
+    await meera.api.me.subscribePush({ endpoint: 'https://push.example/meera', p256dh: 'k', auth: 'a' })
+    w.later(MINUTE)
+    for (let day = 1; day <= 22; day++) {
+      w.later(DAY)
+      w.platform.sendPush = async (_, m) => {
+        heard.push([day, m.title])
+        return 'sent'
+      }
+      await remind.run(w.services)
+      if (day === 21) await guard.api.gate.handOver({ parcelId: id, code: (await meera.api.gate.parcels({}))[0]!.code, collectedBy: 'Dev' })
+    }
+    expect(heard).toEqual([
+      [1, 'Blue Dart parcel, here since yesterday'],
+      [2, 'Blue Dart parcel, 2 days at the gate'],
+      [3, 'Blue Dart parcel, 3 days at the gate'],
+      [7, 'Blue Dart parcel, 7 days at the gate'],
+      [14, 'Blue Dart parcel, 14 days at the gate'],
+      [21, 'Blue Dart parcel, 21 days at the gate'],
+    ])
   })
   it('stops the gate from trying codes until one fits, and leaves the way that is written down', async () => {
     const { id } = await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })

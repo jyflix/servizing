@@ -15,7 +15,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { useRound } from './hooks'
 import { PhoneNote } from './PhoneNote'
-import { monthlyFor, rateAt, riseOver, type RatesData } from './rates'
+import { monthlyFor, newestRate, rateAt, riseOver, type RatesData } from './rates'
 
 type Flat = Out['people']['flats'][number]
 const perFoot = (p: Paise) => rupees(p, { always2: true })
@@ -33,11 +33,12 @@ export const ChangeRate = (props: ChangeProps) => <Change key={useRound(props.op
 function Change({ open, onClose, rates: r, flats }: ChangeProps) {
   const api = useApi()
   const now = istMonth()
-  const newest = r.next?.perSqftPaise ?? r.perSqftPaise
+  const newest = newestRate(r)
   // A month whose bills are out keeps its rate, so it is not offered. Only this month and the next can have been sent.
   const sentNow = useQuery(api.billing.invoices.queryOptions({ month: now }, { enabled: open }))
   const sentNext = useQuery(api.billing.invoices.queryOptions({ month: addMonths(now, 1) }, { enabled: open }))
-  const last = r.next?.effectiveOn.slice(0, 7) ?? ''
+  // Changes are agreed one after the other, so a new one cannot start before the last.
+  const last = r.history[0]?.effectiveOn.slice(0, 7) ?? ''
   const months = Array.from({ length: 13 }, (_, i) => addMonths(now, i)).filter((m) => m >= last && !(m === now && sentNow.data?.count) && !(m === addMonths(now, 1) && sentNext.data?.count))
   const [d, set, clear] = useDraft('rate', { text: '', picked: '', reason: '', consent: '' })
   const { text, picked, reason, consent } = d
@@ -60,7 +61,7 @@ function Change({ open, onClose, rates: r, flats }: ChangeProps) {
         kind="side"
         width={540}
         title="Change the upkeep rate"
-        sub={`It is ${perFoot(newest)} a square foot ${r.next ? `from ${r.next.firstBill}` : 'now'}.`}
+        sub={`It is ${perFoot(newest)} a square foot ${r.next ? `from ${fmtMonth(last)}` : 'now'}.`}
         footer={<Button size="l" full disabled={!ready} onClick={() => setSure(true)}>{after && !same ? `Change it to ${perFoot(after)}` : 'Change it'}</Button>}
       >
         <div className="space-y-6 pb-3">

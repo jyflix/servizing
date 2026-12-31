@@ -9,7 +9,7 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { FlatPicker } from '@/features/gate/FlatPicker'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useMedia, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
@@ -74,13 +74,30 @@ function Start({ onPick }: { onPick: (unitId: string) => void }) {
 }
 
 /** What this person has taken today, to count the drawer against, or to print a receipt again. */
-function Today() {
-  const api = useApi()
-  const me = useMe()
+type Taken = Out['billing']['payments']['items'][number]
+/** Everything entered today. The server answers sixty at a time, and on the day the bills fall due a counter takes more than that. */
+function useEnteredToday() {
+  const client = useApiClient()
   const today = istDay()
+  return useQuery({
+    queryKey: [['billing', 'enteredToday'], { input: { today }, type: 'query' }],
+    queryFn: async () => {
+      const found: Taken[] = []
+      for (;;) {
+        const page = await client.billing.payments.query({ status: 'confirmed', offset: found.length })
+        found.push(...page.items)
+        const oldest = page.items.at(-1)
+        if (!page.more || !oldest || istDay(oldest.createdAt) < today) return found.filter((p) => istDay(p.createdAt) === today)
+      }
+    },
+  })
+}
+
+function Today() {
+  const me = useMe()
   const [open, setOpen] = useState<string | null>(null)
-  const q = useQuery(api.billing.payments.queryOptions({ status: 'confirmed' }))
-  const mine = q.data?.items.filter((p) => p.decidedAt && istDay(p.decidedAt) === today && p.decidedBy === me.user.name && !p.claimedBy) ?? []
+  const q = useEnteredToday()
+  const mine = q.data?.filter((p) => p.decidedBy === me.user.name && !p.claimedBy) ?? []
   const of = (m: PaymentMethod) => mine.filter((p) => p.method === m)
   const cash = of('cash').reduce((n, p) => n + p.amountPaise, 0)
   const cheques = of('cheque')

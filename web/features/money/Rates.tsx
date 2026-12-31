@@ -12,7 +12,7 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Section } from '@/ui/Surface'
 import { ChangeRate } from './ChangeRate'
-import { monthlyFor, rateLine, riseOver, type RatesData } from './rates'
+import { monthlyFor, newestRate, rateLine, riseOver, type RatesData } from './rates'
 
 const perFoot = (p: number) => rupees(p, { always2: true })
 /** The axis may fall between two paise. No rate can, so such a line goes without a number. */
@@ -37,8 +37,11 @@ function Sheet({ r }: { r: RatesData }) {
   const [open, setOpen] = useState(false)
   const flats = useQuery(api.people.flats.queryOptions(undefined, { enabled: me.can('people.view'), staleTime: 5 * 60_000 }))
   const line = rateLine(r)
-  const last = r.history.find((c) => c.effectiveOn !== r.next?.effectiveOn)
-  const rise = riseOver(r, r.next?.perSqftPaise ?? r.perSqftPaise, r.next?.effectiveOn ?? istDay())
+  const today = istDay()
+  // The history has the newest first, and what is agreed for later stands before what is in force.
+  const last = r.history.find((c) => c.effectiveOn <= today)
+  const ahead = r.history.filter((c) => c.effectiveOn > today).toReversed()
+  const rise = riseOver(r, newestRate(r), ahead.at(-1)?.effectiveOn ?? today)
   const common = [...(flats.data ?? [])].filter((f) => f.areaSqft).reduce((m, f) => m.set(f.areaSqft, (m.get(f.areaSqft) ?? 0) + 1), new Map<number, number>())
   const area = [...common].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0
   return (
@@ -48,7 +51,7 @@ function Sheet({ r }: { r: RatesData }) {
           <p className="font-[620]">Upkeep, for each square foot every month</p>
           <p className="mt-2 text-[clamp(4rem,19vw,6.5rem)] font-[790] leading-[0.95] tracking-[-0.03em] t-num">{perFoot(r.perSqftPaise)}</p>
           <p className="mt-3 text-ink-2">{last ? `Since ${fmtDate(last.effectiveOn, { year: true })}, when it was ${perFoot(last.beforePaisePerSqft)}.` : 'It has not changed since the society began.'}</p>
-          {r.next && <p className="mt-3 w-fit rounded-control bg-enamel-soft px-4 py-3 font-[620] text-enamel-text">Agreed: {perFoot(r.next.perSqftPaise)} from the {r.next.firstBill} bill.</p>}
+          {ahead.map((c) => <p key={c.id} className="mt-3 w-fit rounded-control bg-enamel-soft px-4 py-3 font-[620] text-enamel-text">Agreed: {perFoot(c.afterPaisePerSqft)} from the {fmtMonth(c.effectiveOn.slice(0, 7))} bill.</p>)}
           {me.can('bill.manage') && <Button size="l" icon={Scales} className="mt-6" onClick={() => setOpen(true)}>Change the rate</Button>}
         </section>
         {r.history.length > 0 && <ChartCard title="How it has changed" sub="The rate on the first day of each month" table={{ head: ['Month', 'Rate'], rows: line.months.map((m, i) => [fmtMonth(m, false), perFoot(line.values[i]!)]).toReversed() }}>
