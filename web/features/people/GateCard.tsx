@@ -2,6 +2,7 @@ import { Printer } from '@phosphor-icons/react'
 import { useRef } from 'react'
 import type { HelperKind } from '@shared/visits'
 import { useSociety } from '@/app/me'
+import { inDemoFrame } from '@/lib/download'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -10,6 +11,7 @@ import { helperWords } from './words'
 
 /** Prints one thing from the page and nothing around it. */
 function printOnly(node: HTMLElement, title: string) {
+  if (inDemoFrame()) return
   const frame = document.createElement('iframe')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   frame.setAttribute('aria-hidden', 'true')

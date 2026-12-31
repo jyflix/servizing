@@ -2,7 +2,7 @@ import { ArrowsClockwise, Buildings, LinkSimple, UserPlus } from '@phosphor-icon
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { DAY, fmtAgo, fmtDate } from '@shared/time'
 import { TopActions } from '@/app/Shell'

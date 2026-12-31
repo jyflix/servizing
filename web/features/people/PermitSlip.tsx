@@ -1,6 +1,6 @@
 import { ArrowRight, Copy } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { fmtDate, fmtWeekday } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'

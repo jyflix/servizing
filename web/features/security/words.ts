@@ -1,5 +1,5 @@
 import { Armchair, ArrowUUpLeft, BoxArrowDown, BoxArrowUp, CarProfile, Detective, DotsThreeCircle, Drop, Fire, FirstAid, HandFist, HandGrabbing, Handshake, Hammer, House, Key, NotePencil, PaintRoller, Truck, type Icon } from '@phosphor-icons/react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { count } from '@shared/money'
 import type { IncidentKind, LogKind, PermitKind } from '@shared/security'
 import type { Out } from '@/lib/api'

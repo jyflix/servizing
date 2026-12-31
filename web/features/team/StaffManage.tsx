@@ -1,7 +1,7 @@
 import { ArrowUUpLeft, LinkSimple, PencilSimple, Prohibit } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { Skill } from '@shared/catalog'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { can, isStaff, roleInfo } from '@shared/roles'
 import { useMe } from '@/app/me'

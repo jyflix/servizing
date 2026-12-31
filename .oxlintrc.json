@@ -39,6 +39,23 @@
     "react/purity": "off",
     "react/set-state-in-effect": "off",
     "no-unmodified-loop-condition": "off",
-    "jsx-a11y/interactive-supports-focus": "off"
-  }
+    "jsx-a11y/interactive-supports-focus": "off",
+    "react/no-unstable-nested-components": [
+      "warn",
+      {
+        "allowAsProps": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "e2e/**"
+      ],
+      "rules": {
+        "react-hooks/rules-of-hooks": "off",
+        "react/rules-of-hooks": "off"
+      }
+    }
+  ]
 }

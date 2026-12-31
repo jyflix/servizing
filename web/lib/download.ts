@@ -1,7 +1,7 @@
 import { toast } from './toast'
 
 /** The static demo runs inside a frame where saving files and printing are switched off. Say so instead of doing nothing. */
-const inDemoFrame = (): boolean => {
+export const inDemoFrame = (): boolean => {
   if (!__DEMO_BUILD__ || window.top === window) return false
   toast('Saving and printing are switched off in this demo page. They work in the installed app.', { tone: 'plain' })
   return true

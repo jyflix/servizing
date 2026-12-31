@@ -2,7 +2,7 @@ import { ArrowUUpLeft, CheckCircle, HandHeart, Lightning, Smiley, Sparkle, Star,
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { can, roleInfo } from '@shared/roles'
 import { fmtDate } from '@shared/time'

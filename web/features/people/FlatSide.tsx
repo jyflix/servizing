@@ -1,7 +1,7 @@
 import { CheckCircle, PencilSimple, Plus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { fmtSpan } from '@shared/duty'
 import { count, rupees } from '@shared/money'
 import { fmtDate, fmtDayName, fmtTime, istDay } from '@shared/time'

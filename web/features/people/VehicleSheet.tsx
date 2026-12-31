@@ -1,6 +1,6 @@
 import { Trash } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'

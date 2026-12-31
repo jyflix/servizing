@@ -1,6 +1,6 @@
 import { CaretDown } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { count } from '@shared/money'
 import { LOG_FIELDS, LOG_KINDS, type LogField, type LogKind } from '@shared/security'
 import { useApi, type Out } from '@/lib/api'

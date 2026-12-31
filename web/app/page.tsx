@@ -11,6 +11,9 @@ export function page<M, K extends keyof M & string>(load: () => Promise<M>, name
   return lazy(async () => ({ default: (await load())[name] as ComponentType }))
 }
 
+/** Whether every page of this role is already here, so that going to one takes no time. */
+export const pagesReady = (): boolean => ahead.size === 0
+
 /** One page at a time, so a slow line stays free for what the person is doing. Skipped when they have asked to save data. */
 export function fetchAhead(): () => void {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }

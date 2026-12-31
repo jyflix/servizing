@@ -1,5 +1,5 @@
 import { Phone } from '@phosphor-icons/react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 

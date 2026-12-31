@@ -1,4 +1,4 @@
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { cx } from '@/lib/cx'
 
 /** A vehicle's number the way it is painted on the vehicle, so it can be held against the one at the gate. Trucks and tempos carry yellow. */

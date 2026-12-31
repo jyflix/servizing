@@ -1,6 +1,6 @@
 import { CrownSimple, IdentificationBadge, Link as LinkIcon, PencilSimple, SignOut, UserPlus } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useAct, useApi, type Out } from '@/lib/api'

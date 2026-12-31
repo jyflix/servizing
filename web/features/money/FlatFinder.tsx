@@ -1,7 +1,7 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useSettled } from '@/lib/hooks'

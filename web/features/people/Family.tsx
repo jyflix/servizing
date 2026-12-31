@@ -1,7 +1,7 @@
 import { Trash } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { fmtDate } from '@shared/time'
 import { useMe, useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'

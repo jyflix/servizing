@@ -1,6 +1,6 @@
 import { IdentificationCard, PencilSimple, Prohibit, ShieldCheck, SignIn, SignOut } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { fmtDate, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useSociety } from '@/app/me'

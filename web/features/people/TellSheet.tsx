@@ -1,6 +1,6 @@
 import { Copy, PhoneCall, WhatsappLogo } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { useMe, useSociety } from '@/app/me'
 import { buttonClass, Button } from '@/ui/Button'
 import { Chips, Field, Textarea } from '@/ui/Form'

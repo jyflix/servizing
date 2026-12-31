@@ -441,7 +441,9 @@
     scroll-behavior: auto !important;
   }
 }
+/* The old page is gone before the new one can be read: two half-visible pages on top of each other are just a blur of text. */
 @keyframes page-out {
+  60%,
   to {
     opacity: 0;
   }
@@ -449,31 +451,52 @@
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
+  }
+  25% {
+    opacity: 0;
   }
 }
 @keyframes page-push-in {
   from {
     opacity: 0;
-    transform: translateX(44px);
+    transform: translateX(40px);
+  }
+  22% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
   }
 }
 @keyframes page-push-out {
+  45% {
+    opacity: 0;
+  }
   to {
     opacity: 0;
-    transform: translateX(-26px);
+    transform: translateX(-24px);
   }
 }
 @keyframes page-pop-in {
   from {
     opacity: 0;
-    transform: translateX(-26px);
+    transform: translateX(-24px);
+  }
+  22% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
   }
 }
 @keyframes page-pop-out {
+  45% {
+    opacity: 0;
+  }
   to {
     opacity: 0;
-    transform: translateX(44px);
+    transform: translateX(40px);
   }
 }
 

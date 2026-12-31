@@ -1,7 +1,7 @@
 import { Broom, CalendarX, CheckCircle, Hash, QrCode, Truck, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { helperLabels } from '@shared/visits'
 import { passFace } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'

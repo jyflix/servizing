@@ -1,6 +1,6 @@
 import { PaperPlaneTilt } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { messages } from '@shared/messages'
 import { plural } from '@shared/money'
 import { istDay } from '@shared/time'

@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
+import { print as printPage } from '@/lib/download'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -53,7 +54,7 @@ export function Reports() {
     if (!printing || !ready) return
     // Long enough for the charts to have finished drawing themselves.
     const timer = setTimeout(() => {
-      window.print()
+      printPage()
       setPrinting(false)
     }, paper && wide ? 60 : 900)
     return () => clearTimeout(timer)

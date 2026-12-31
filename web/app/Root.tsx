@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button'
 import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
+import { PageChanges } from './PageChanges'
 import { Splash } from './Shell'
 import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
@@ -20,10 +21,12 @@ import { useTheme } from './theme'
 export function Root() {
   return (
     <MotionConfig reducedMotion="user" transition={spring.base}>
-      <ApiProvider>
-        <Gatekeeper />
-        <Toaster />
-      </ApiProvider>
+      <PageChanges>
+        <ApiProvider>
+          <Gatekeeper />
+          <Toaster />
+        </ApiProvider>
+      </PageChanges>
       <ScrollRestoration />
     </MotionConfig>
   )

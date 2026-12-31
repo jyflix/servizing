@@ -1,7 +1,7 @@
 import { ArrowsClockwise, CheckCircle, Copy, Plus, Trash, WarningCircle } from '@phosphor-icons/react'
 import { useMemo, type ReactNode } from 'react'
 import { TREES, type TreeId } from '@shared/catalog'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { count, plural } from '@shared/money'
 import { STATES } from '@shared/states'
 import { cx } from '@/lib/cx'

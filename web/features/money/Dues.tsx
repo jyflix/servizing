@@ -2,7 +2,7 @@ import { BellRinging, CheckCircle, HandCoins, MagnifyingGlass } from '@phosphor-
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { AGE_BUCKETS } from '@shared/billing'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { plural, rupees, rupeesShort } from '@shared/money'
 import { fmtDate, istDay } from '@shared/time'
 import { useBase } from '@/app/base'

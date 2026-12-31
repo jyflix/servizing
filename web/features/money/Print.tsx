@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { rupees } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { sayError } from '@/lib/api'
-import { download } from '@/lib/download'
+import { download, print } from '@/lib/download'
 import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
@@ -79,7 +79,7 @@ export function DocActions({ doc, phone }: { doc: Doc; phone?: string | null }) 
           {busy === 'save' ? <Spinner size={22} /> : <DownloadSimple size={22} weight="bold" aria-hidden />}
           {t('Save PDF', 'PDF सेव करें')}
         </button>
-        <button type="button" className={tile} onClick={() => window.print()}>
+        <button type="button" className={tile} onClick={print}>
           <Printer size={22} weight="bold" aria-hidden />
           {t('Print', 'प्रिंट')}
         </button>

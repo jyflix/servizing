@@ -1,5 +1,5 @@
 import { Bicycle, Car, Lightning, Moped, Motorcycle, PencilSimple, type Icon } from '@phosphor-icons/react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { vehicleWords, type VehicleKind } from './words'

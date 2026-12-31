@@ -1,7 +1,7 @@
 import { Broom, HouseLine, Phone, Plus, Truck, UserPlus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { count } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useMe, useSociety } from '@/app/me'

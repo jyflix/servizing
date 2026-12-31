@@ -1,7 +1,7 @@
 import { CaretRight } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { count, plural, rupees } from '@shared/money'
 import { useBase } from '@/app/base'
 import { TopActions } from '@/app/Shell'

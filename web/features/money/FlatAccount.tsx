@@ -2,7 +2,7 @@ import { BellRinging, CurrencyInr, SortAscending, SortDescending, WarningCircle 
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { rupees } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useBase } from '@/app/base'

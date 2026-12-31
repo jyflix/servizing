@@ -1,6 +1,6 @@
 import { CheckCircle, Copy, WhatsappLogo } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { fmtDate } from '@shared/time'
 import { roleInfo } from '@shared/roles'
 import { useSociety } from '@/app/me'

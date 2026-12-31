@@ -2,6 +2,7 @@ import { Printer } from '@phosphor-icons/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSociety } from '@/app/me'
+import { print } from '@/lib/download'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
@@ -28,7 +29,7 @@ export function PrintSheet({ points, onClose }: { points: Point[] | null; onClos
       title={n === 1 ? t(`Sticker for ${kept![0]!.name}`, `${kept![0]!.name} का स्टिकर`) : t(`${n} stickers`, `${n} स्टिकर`)}
       sub={t('Print on A4, cut along the lines, and cover them with clear tape.', 'A4 पर छापें, किनारों से काटें और ऊपर पारदर्शी टेप लगाएं।')}
       footer={
-        <Button size="l" full icon={Printer} onClick={() => window.print()}>
+        <Button size="l" full icon={Printer} onClick={print}>
           {t('Print', 'छापें')}
         </Button>
       }

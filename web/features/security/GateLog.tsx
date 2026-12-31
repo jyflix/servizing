@@ -1,6 +1,6 @@
 import { CalendarBlank, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { fmtDate, istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'

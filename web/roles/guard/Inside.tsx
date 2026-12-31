@@ -2,7 +2,7 @@ import { Car, MagnifyingGlass, SignOut, UsersThree } from '@phosphor-icons/react
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
-import { fmtVehicle } from '@shared/forms'
+import { fmtVehicle } from '@shared/format'
 import { TopActions } from '@/app/Shell'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { useAct, useApi } from '@/lib/api'

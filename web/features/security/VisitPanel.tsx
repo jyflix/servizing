@@ -1,7 +1,7 @@
 import { ArrowRight, Flag, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { fmtPhone, fmtVehicle } from '@shared/forms'
+import { fmtPhone, fmtVehicle } from '@shared/format'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { decidedLine, kindFace, visitorName, visitWords } from '@/features/gate/words'

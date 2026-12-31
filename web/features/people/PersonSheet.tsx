@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fmtPhone } from '@shared/forms'
+import { fmtPhone } from '@shared/format'
 import { istDay } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { toast } from '@/lib/toast'

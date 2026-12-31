@@ -1,7 +1,7 @@
 import { House, MagnifyingGlass, User, X } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useId, useMemo, useState, type Ref } from 'react'
-import { fmtPhone, fmtVehicle } from '@shared/forms'
+import { fmtPhone, fmtVehicle } from '@shared/format'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useSettled } from '@/lib/hooks'
