@@ -7,6 +7,8 @@ import { expect, fresh, ringFlat, test } from './people'
 test('a flat is rung once, though the guard has to tap again', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')
+  // A ring that nobody has answered can still be answered for a while, and would show next.
+  for (const v of await resident.read<{ id: string }[]>('gate.ringing')) await resident.call('gate.decide', { visitId: v.id, answer: 'deny' })
   await resident.open('/resident')
   await guard.open('/guard')
   const before = (await guard.read<{ waiting: unknown[] }>('gate.board')).waiting.length
