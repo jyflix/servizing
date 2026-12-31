@@ -1,10 +1,10 @@
 import { FilePdf, ImageSquare, Paperclip, X } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
-import { useScope } from '@/lib/api'
+import { useScope, sayUnreached } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { shrink } from '@/lib/files'
 import { haptic } from '@/lib/haptics'
-import { useWords } from '@/lib/i18n'
+import { useWords, sayHere } from '@/lib/i18n'
 import { authHeaders, session } from '@/lib/session'
 import { toast } from '@/lib/toast'
 import { IconButton, Spinner } from '@/ui/Button'
@@ -53,16 +53,16 @@ export function FilePicker({ value, onChange, prompt }: { value: StoredFile | nu
     if (!file) return
     setBusy(true)
     try {
-      const body = await shrink(file, 2000).catch(() => { throw new Error('We could not read that picture. Please try another.') })
-      if (body.size > LIMIT) throw new Error(`That file is ${fileSize(body.size)}. The limit is 4 MB, so please save a smaller copy.`)
+      const body = await shrink(file, 2000).catch(() => { throw new Error(sayHere('We could not read that picture. Please try another.', 'यह फ़ोटो नहीं खुली। दूसरी चुनें।')) })
+      if (body.size > LIMIT) throw new Error(sayHere(`That file is ${fileSize(body.size)}. The limit is 4 MB, so please save a smaller copy.`, `यह फ़ाइल ${fileSize(body.size)} की है। 4 MB तक की ही भेजी जा सकती है, इसलिए छोटी कॉपी बनाएं।`))
       // Sent with the society in the address, so head office can attach files to the society it is looking into.
       const res = await session.transport.fetch(`/api/files?kind=document&name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { ...authHeaders(scope), 'content-type': body.type || 'application/octet-stream' }, body })
       const out = (await res.json().catch(() => null)) as { id?: string; mime?: string; size?: number; message?: string } | null
-      if (!res.ok || !out?.id) throw new Error(out?.message ?? 'The upload did not go through. Please try again.')
+      if (!res.ok || !out?.id) throw new Error(out?.message ?? sayHere('The upload did not go through. Please try again.', 'फ़ाइल नहीं पहुंची। फिर कोशिश करें।'))
       haptic('light')
       onChange({ id: out.id, name: file.name, mime: out.mime ?? body.type, size: out.size ?? body.size })
     } catch (e) {
-      toast(e instanceof TypeError ? 'We could not reach the server. Please try again.' : (e as Error).message, { tone: 'bad' })
+      toast(e instanceof TypeError ? sayUnreached() : (e as Error).message, { tone: 'bad' })
     } finally {
       setBusy(false)
       if (input.current) input.current.value = ''

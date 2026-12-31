@@ -81,7 +81,7 @@ export function Spending() {
   const rest = items.filter((e) => e.status !== 'pending')
   const empty: Record<Status | 'all', [string, ReactNode]> = {
     all: [t('Nothing has been spent yet', 'अभी कुछ खर्च नहीं हुआ'), t('Every bill the society pays will be listed here.', 'सोसाइटी का हर बिल यहां दिखेगा।')],
-    pending: [t('Nothing is waiting', 'कुछ बाकी नहीं'), t('When the office asks to spend, it shows here for a yes or no.', 'ऑफ़िस खर्च की मंज़ूरी मांगेगा तो यहां दिखेगा।')],
+    pending: [t('Nothing is waiting', 'कुछ बाकी नहीं'), t('When the office asks to spend, it shows here for a yes or no.', 'ऑफिस खर्च की मंज़ूरी मांगेगा तो यहां दिखेगा।')],
     approved: [t('Everything approved has been paid', 'मंज़ूर हुए सभी बिल चुका दिए'), null],
     paid: [t('Nothing has been paid yet', 'अभी कोई भुगतान नहीं हुआ'), null],
     rejected: [t('Nothing has been turned down', 'अभी कुछ नामंज़ूर नहीं हुआ'), null],

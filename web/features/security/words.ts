@@ -52,11 +52,6 @@ export const WHAT_HAPPENED: Record<IncidentKind, Phrase> = {
 const known = new Map<string, string>([...PROBLEMS, ...WHY_MISSED, ...Object.values(WHAT_HAPPENED)])
 /** Says a tapped phrase in the reader's language, and leaves anything typed by hand as it is. */
 export const sayAgain = (text: string, t: Say): string => t(text, known.get(text) ?? text)
-/** The server answers a scan in English. These are its answers for a guard who reads Hindi. */
-export function sayNo(why: string, t: Say): string {
-  const hi = /already checked/.test(why) ? 'यह पॉइंट इस गश्त में देख लिया है।' : /no longer on the round/.test(why) ? 'यह पॉइंट अब गश्त में नहीं है। अगले पर जाएं।' : /no round going/.test(why) ? 'कोई गश्त चालू नहीं है। पहले शुरू करें।' : /not one of our/.test(why) ? 'यह हमारा पॉइंट नहीं है। स्टिकर देखकर फिर स्कैन करें।' : why
-  return t(why, hi)
-}
 
 export const incidentFace: Record<IncidentKind, { icon: Icon; usual: Severity }> = {
   theft: { icon: HandGrabbing, usual: 'medium' },

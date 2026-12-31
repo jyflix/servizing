@@ -59,15 +59,23 @@ export function RequestCard({ request: r, tower, welcomed, pointed, moving, onWe
     if (pointed) card.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [pointed])
 
+  // The buttons go away with the answer, and the focus would go with them. Whoever works down the list with the keyboard carries on
+  // at the next card. Not at its button: a second press of Enter must not let somebody in.
+  const goOn = () => {
+    const here = card.current?.closest('li')
+    const next = (here?.nextElementSibling ?? here?.previousElementSibling)?.querySelector<HTMLElement>('article') ?? card.current
+    requestAnimationFrame(() => (document.activeElement === document.body || card.current?.contains(document.activeElement)) && next?.focus({ preventScroll: true }))
+  }
   const approve = async () => {
     const out = await decide.run({ residentId: r.id, answer: 'approve' })
     setSure(false)
     if (!out) return
     sound.yes()
     onWelcome(r)
+    goOn()
   }
   return (
-    <article ref={card} className={cx('card grid overflow-hidden min-[760px]:grid-cols-[15.5rem_minmax(0,1fr)]', pointed && !welcomed && 'outline-[2.5px] outline-offset-2 outline-solid outline-enamel-text')} aria-label={`${r.name}, for ${r.unit}`}>
+    <article ref={card} tabIndex={-1} className={cx('card grid overflow-hidden min-[760px]:grid-cols-[15.5rem_minmax(0,1fr)]', pointed && !welcomed && 'outline-[2.5px] outline-offset-2 outline-solid outline-enamel-text')} aria-label={`${r.name}, for ${r.unit}`}>
       <div className="relative h-44 min-[760px]:h-auto min-[760px]:min-h-[14.5rem]">
         {at && <FlatCloseUp tower={tower} floor={at.floor} place={at.place} lit={welcomed || living.length > 0} people={living.length + (welcomed ? 1 : 0)} livedIn={livedIn} className="absolute inset-0 size-full" />}
         <span className="absolute bottom-3 left-3"><Plate label={r.unit} size="l" /></span>
@@ -111,15 +119,15 @@ export function RequestCard({ request: r, tower, welcomed, pointed, moving, onWe
         </div>
       </div>
       <Confirm open={sure} onClose={() => setSure(false)} tone="go" title={`Hand ${r.unit} to ${first(r.name)}?`} body={`${m.text} The owner's family is shown as living elsewhere. You can change this on the flat's page.`} yes="Approve" busy={decide.busy} onYes={() => void approve()} />
-      <SayNo open={no} onClose={() => setNo(false)} request={r} />
+      <SayNo open={no} onClose={() => setNo(false)} onDone={goOn} request={r} />
     </article>
   )
 }
 
-function SayNo({ open, onClose, request: r }: { open: boolean; onClose: () => void; request: Request }) {
+function SayNo({ open, onClose, onDone, request: r }: { open: boolean; onClose: () => void; onDone: () => void; request: Request }) {
   const api = useApi()
   const [why, setWhy] = useState('')
-  const decide = useAct(api.people.decideRequest.mutationOptions(), { touch: ['people', 'society'], done: `${first(r.name)} has been told why`, onDone: onClose })
+  const decide = useAct(api.people.decideRequest.mutationOptions(), { touch: ['people', 'society'], done: `${first(r.name)} has been told why`, onDone: () => { onClose(); onDone() } })
   const owner = r.there.find((p) => p.relation === 'owner')
   const reasons = [
     owner && r.relation !== 'owner' ? `${owner.name} has not confirmed this` : null,

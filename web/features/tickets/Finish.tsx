@@ -94,7 +94,7 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
         )}
         {at === 'code' && (
           <div className="space-y-5">
-            <CodeWindows value={code} length={4} shake={shake} wrong={step.busy || !step.error ? null : step.error.startsWith('That code') ? t('That code is not right. Ask them to read it out again.', 'कोड सही नहीं है। दोबारा पढ़कर बताने को कहें।') : step.error} />
+            <CodeWindows value={code} length={4} shake={shake} wrong={step.busy ? null : step.error} />
             <Keypad size="l" value={code} onChange={(v) => !step.busy && setCode(v)} length={4} onFull={(v) => void finish(v)} />
             <Button size="l" tone="slab" full icon={HouseLine} busy={step.busy} onClick={() => void finish()}>
               {t('Nobody at home, finish without it', 'घर पर कोई नहीं, बिना कोड के पूरा करें')}

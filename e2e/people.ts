@@ -23,12 +23,16 @@ export interface Person {
   /** Reads something through the API as this person. */
   read: <T = unknown>(name: string, input?: unknown) => Promise<T>
   open: (path: string) => Promise<void>
-  /** The server said no, and was meant to. Browsers note every refusal as an error, so this takes that one off the list of trouble, or all of them. */
-  refused: (which?: 'one' | 'all') => Promise<void>
+  /** The server said no, and was meant to. Browsers note every refusal as an error, so this takes that one off the list of trouble. */
+  refused: () => Promise<void>
+  /** Nobody is signed in here from now on, so being told so is no trouble any more. */
+  signedOut: () => void
 }
 
 /** Things a browser reports that are not faults of ours. */
 const HARMLESS = [/vibrate/i, /ResizeObserver loop/i]
+/** What a browser notes when it asks for something and nobody is signed in. */
+const NOBODY = /the server responded with a status of 401/
 
 /** A phone or a desk with nobody signed in yet. Everything that goes wrong in its browser is written down. */
 async function arrive(browser: Browser, baseURL: string, who: Person['who'], size: Size): Promise<Person> {
@@ -47,8 +51,9 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
   }
   const page = await context.newPage()
   const trouble: string[] = []
+  let nobody = who === 'stranger'
   const note = (text: string) => {
-    if (!HARMLESS.some((h) => h.test(text))) trouble.push(text)
+    if (!HARMLESS.some((h) => h.test(text)) && !(nobody && NOBODY.test(text))) trouble.push(text)
   }
   page.on('pageerror', (e) => note(`crash: ${e.message}`))
   page.on('console', (m) => m.type() === 'error' && note(`console: ${m.text()}`))
@@ -57,13 +62,15 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
     await page.goto(path)
     await settled(page)
   }
-  const refused = async (which: 'one' | 'all' = 'one') => {
+  const refused = async () => {
     const no = () => trouble.findIndex((t) => /Failed to load resource: the server responded with a status of 4\d\d/.test(t))
-    if (which === 'one') await expect.poll(no, { message: 'nothing was refused' }).toBeGreaterThanOrEqual(0)
-    do if (no() >= 0) trouble.splice(no(), 1)
-    while (which === 'all' && no() >= 0)
+    await expect.poll(no, { message: 'nothing was refused' }).toBeGreaterThanOrEqual(0)
+    trouble.splice(no(), 1)
   }
-  return { who, page, context, trouble, call, read, open, refused }
+  const signedOut = () => {
+    nobody = true
+  }
+  return { who, page, context, trouble, call, read, open, refused, signedOut }
 }
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */

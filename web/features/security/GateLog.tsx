@@ -116,7 +116,7 @@ function InOut({ visit: v }: { visit: Visit }) {
     return <Status bare tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
   }
   if (v.status === 'inside') return <Status bare tone="go">{t(`Inside for ${length(now - v.enteredAt.getTime())}`, `${length(now - v.enteredAt.getTime())} से अंदर`)}</Status>
-  return <span className="t-label text-ink-2 t-num [&>span]:whitespace-nowrap"><span>{time(v.enteredAt)} {t('to', 'से')}</span> <span>{v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : t('not seen leaving', 'जाते नहीं दिखे')}</span></span>
+  return <span className="t-label text-ink-2 t-num @min-[46rem]:whitespace-nowrap [&>span]:whitespace-nowrap"><span>{time(v.enteredAt)} {t('to', 'से')}</span> <span>{v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : t('not seen leaving', 'जाते नहीं दिखे')}</span></span>
 }
 
 type Words = ReturnType<typeof useWords>

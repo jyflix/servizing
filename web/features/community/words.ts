@@ -1,6 +1,6 @@
 import { Bank, Certificate, ClipboardText, Confetti, Files, Megaphone, NotePencil, Scroll, UsersThree, Warning, Wrench, type Icon } from '@phosphor-icons/react'
 import { rupees } from '@shared/money'
-import { addDays, fmtDate, fmtMonth, fmtWeekday, fmtWhen, istDay, istMinutes, istWeekday, MINUTE, minutesOf, present } from '@shared/time'
+import { addDays, fmtDate, fmtMonth, fmtWeekday, fmtWhen, istDay, istMinutes, istWeekday, MINUTE, minutesOf, present, dateHi } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import type { Out } from '@/lib/api'
@@ -165,7 +165,6 @@ export const onDayHi = (name: string): string => (/^(आज|कल)$/.test(name)
 export const isPaused = (why: string | null): boolean => Boolean(why && /are paused because a bill/.test(why))
 
 const WEEK_HI: Record<string, string> = { Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
-const weekHi = (text: string): string => text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b/g, (w) => WEEK_HI[w]!)
 /** The server explains a closed time in English. These are the same sentences for people who read Hindi. */
 const reasonsHi: [RegExp, (...m: string[]) => string][] = [
   [/^This time has already started/, () => 'यह समय शुरू हो चुका है।'],
@@ -173,8 +172,8 @@ const reasonsHi: [RegExp, (...m: string[]) => string][] = [
   [/^This time is full/, () => 'यह समय भर गया है। कोई और समय चुनें।'],
   [/^Only (\d+) places? left/, (_, n = '') => `इस समय बस ${n} जगह बाकी है।`],
   [/^This day has passed/, () => 'यह दिन निकल गया। आगे का दिन चुनें।'],
-  [/^Bookings for (.+) open on (.+)\.$/, (_, day = '', on = '') => `${weekHi(day)} की बुकिंग ${weekHi(on)} को खुलेगी।`],
-  [/^(\S+) has used its (\d+) bookings? here for that week\..*choose a day from (.+)\.$/, (_, flat = '', n = '', from = '') => `${flat} की उस हफ़्ते की ${n} बुकिंग हो चुकी हैं। एक रद्द करें, या ${weekHi(from)} के बाद का दिन चुनें।`],
+  [/^Bookings for (.+) open on (.+)\.$/, (_, day = '', on = '') => `${dateHi(day)} की बुकिंग ${dateHi(on)} को खुलेगी।`],
+  [/^(\S+) has used its (\d+) bookings? here for that week\..*choose a day from (.+)\.$/, (_, flat = '', n = '', from = '') => `${flat} की उस हफ़्ते की ${n} बुकिंग हो चुकी। एक रद्द करें, या ${dateHi(from)} या उसके बाद का दिन चुनें।`],
   [/^Bookings are for the people living in the flat/, () => 'बुकिंग फ्लैट में रहने वालों के लिए है। ज़रूरत हो तो ऑफिस आपके लिए बुक कर सकता है।'],
   [/^(.+) is closed\.\s*(.*)$/, (_, place = '', note = '') => `${place} बंद है। ${note}`.trim()],
 ]

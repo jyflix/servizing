@@ -22,7 +22,7 @@ import { lightsAt, RoundPath, type Stop } from './RoundPath'
 import { RoundScene } from './RoundScene'
 import { ScanSheet } from './ScanSheet'
 import { useStickers } from './stickers'
-import { clock, sayAgain, sayNo } from './words'
+import { clock, sayAgain } from './words'
 
 type Mine = Out['security']['myPatrol']
 type Round = NonNullable<Mine['round']>
@@ -151,7 +151,7 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
       else void queryClient.invalidateQueries({ queryKey: [['security']] })
       if (out && late) toast(t(`${out.point} is ticked`, `${placeHi(out.point)} पर टिक लग गया`), { tone: 'good' })
     },
-    refused: (why) => toast(sayNo(why, t), { tone: 'bad' }),
+    refused: (why) => toast(why, { tone: 'bad' }),
   })
 
   const seen = round.points.filter((p) => p.at).sort((a, b) => a.at!.getTime() - b.at!.getTime())

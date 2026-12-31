@@ -107,7 +107,7 @@ export function Login() {
   }
 
   return (
-    <Door note={byCode ? t('New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.', 'पहली बार आए हैं? अपने मोबाइल नंबर से साइन इन करके अपना फ़्लैट जोड़ें, या सोसाइटी ऑफ़िस से मिला लिंक खोलें।') : t('New here, or forgot your PIN? Ask your society office for a joining link.', 'पहली बार आए हैं, या PIN भूल गए? सोसाइटी ऑफ़िस से जुड़ने का लिंक मांगें।')}>
+    <Door note={byCode ? t('New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.', 'पहली बार आए हैं? अपने मोबाइल नंबर से साइन इन करके अपना फ्लैट जोड़ें, या सोसाइटी ऑफिस से मिला लिंक खोलें।') : t('New here, or forgot your PIN? Ask your society office for a joining link.', 'पहली बार आए हैं, या PIN भूल गए? सोसाइटी ऑफिस से जुड़ने का लिंक मांगें।')}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.1 } }} transition={spring.calm}>
           {step === 'phone' && (
@@ -220,7 +220,7 @@ export function JoinLink() {
             </div>
           ) : (
             <Empty icon={Key} title={i.state === 'used' ? t('This link has been used', 'यह लिंक इस्तेमाल हो चुका है') : t('This link has expired', 'यह लिंक पुराना हो गया है')} action={<Button onClick={() => void navigate('/login')}>{t('Sign in with my number', 'अपने नंबर से साइन इन करें')}</Button>}>
-              {t('If you have joined before, sign in with your mobile number. Otherwise ask the office for a new link.', 'पहले जुड़ चुके हैं तो अपने मोबाइल नंबर से साइन इन करें। नहीं तो ऑफ़िस से नया लिंक मांगें।')}
+              {t('If you have joined before, sign in with your mobile number. Otherwise ask the office for a new link.', 'पहले जुड़ चुके हैं तो अपने मोबाइल नंबर से साइन इन करें। नहीं तो ऑफिस से नया लिंक मांगें।')}
             </Empty>
           )
         }
@@ -274,8 +274,8 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
       <AnimatePresence mode="wait" initial={false}>
         {society ? (
           <motion.form key="flat" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.calm} className="space-y-4" onSubmit={(e) => { e.preventDefault(); void join.run({ societyId: society.id, ...f.v }) }}>
-            <div><h1 className="t-display">{t('Your flat', 'आपका फ़्लैट')}</h1><p className="mt-2 text-ink-2">{t(`In ${society.name}. The office checks each request, usually the same day.`, `${society.name} में। ऑफ़िस हर अनुरोध देखता है, अक्सर उसी दिन।`)}</p></div>
-            <Field label={t('Flat number', 'फ़्लैट नंबर')} hint={example ? t(`For example ${example}`, `जैसे ${example}`) : undefined}><Input icon={House} autoCapitalize="characters" autoFocus {...f.bind('unitLabel')} /></Field>
+            <div><h1 className="t-display">{t('Your flat', 'आपका फ्लैट')}</h1><p className="mt-2 text-ink-2">{t(`In ${society.name}. The office checks each request, usually the same day.`, `${society.name} में। ऑफिस हर अनुरोध देखता है, अक्सर उसी दिन।`)}</p></div>
+            <Field label={t('Flat number', 'फ्लैट नंबर')} hint={example ? t(`For example ${example}`, `जैसे ${example}`) : undefined}><Input icon={House} autoCapitalize="characters" autoFocus {...f.bind('unitLabel')} /></Field>
             <Field label={t('Your name', 'आपका नाम')}><Input autoComplete="name" {...f.bind('name')} /></Field>
             <Choice label={t('You are', 'आप हैं')} value={f.v.relation} onChange={(v) => f.set('relation', v)} columns={3} options={[{ value: 'owner', label: t('Owner', 'मालिक') }, { value: 'tenant', label: t('Tenant', 'किराएदार') }, { value: 'family', label: t('Family', 'परिवार') }]} />
             {join.error && <p role="alert" className="text-stop-text t-label">{join.error}</p>}
@@ -289,12 +289,12 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
             <SearchInput value={query} onChange={setQuery} placeholder={t('Society name', 'सोसाइटी का नाम')} autoFocus />
             <div className="mt-4 min-h-40">
               {settled.length >= 3 && (
-                <Await query={found} empty={<Empty compact icon={MagnifyingGlass} title={t('No society with that name', 'इस नाम की कोई सोसाइटी नहीं')}>{t(`Check the spelling, or ask your office whether they use ${brand.name}.`, `स्पेलिंग देखें, या ऑफ़िस से पूछें कि वे ${brand.nameHi} इस्तेमाल करते हैं या नहीं।`)}</Empty>}>
+                <Await query={found} empty={<Empty compact icon={MagnifyingGlass} title={t('No society with that name', 'इस नाम की कोई सोसाइटी नहीं')}>{t(`Check the spelling, or ask your office whether they use ${brand.name}.`, `स्पेलिंग देखें, या ऑफिस से पूछें कि वे ${brand.nameHi} इस्तेमाल करते हैं या नहीं।`)}</Empty>}>
                   {(list) => <Rows>{list.map((s) => <Row key={s.id} title={s.name} sub={s.city} chevron onClick={() => setSociety(s)} />)}</Rows>}
                 </Await>
               )}
             </div>
-            <p className="flex items-center gap-2 t-small text-ink-3"><Phone size={16} weight="duotone" className="shrink-0" /> {t('Staff are added by the office. Ask your supervisor for a joining link.', 'स्टाफ़ को ऑफ़िस जोड़ता है। अपने सुपरवाइज़र से जुड़ने का लिंक मांगें।')}</p>
+            <p className="flex items-center gap-2 t-small text-ink-3"><Phone size={16} weight="duotone" className="shrink-0" /> {t('Staff are added by the office. Ask your supervisor for a joining link.', 'स्टाफ़ को ऑफिस जोड़ता है। अपने सुपरवाइज़र से जुड़ने का लिंक मांगें।')}</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -309,7 +309,7 @@ export function Waiting({ society, flat, helpdesk }: { society: string; flat: st
     <Door>
       <Tick size={64} />
       <h1 className="mt-5 t-display">{t('You are in the queue', 'आपका अनुरोध पहुंच गया')}</h1>
-      <p className="mt-3 text-lg text-ink-2">{t(`The office at ${society} is checking your link to`, `${society} का ऑफ़िस देख रहा है कि आप इस फ़्लैट में रहते हैं:`)} <span className="font-[700] text-ink">{flat}</span>. {t('This page opens by itself when they approve it.', 'मंज़ूरी मिलते ही यह पेज अपने आप खुल जाएगा।')}</p>
+      <p className="mt-3 text-lg text-ink-2">{t(`The office at ${society} is checking your link to`, `${society} का ऑफिस देख रहा है कि आप इस फ्लैट में रहते हैं:`)} <span className="font-[700] text-ink">{flat}</span>. {t('This page opens by itself when they approve it.', 'मंज़ूरी मिलते ही यह पेज अपने आप खुल जाएगा।')}</p>
       {helpdesk && <a className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> {t('Call the helpdesk', 'हेल्पडेस्क को फ़ोन करें')}, {helpdesk}</a>}
     </Door>
   )

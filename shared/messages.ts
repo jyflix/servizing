@@ -256,7 +256,7 @@ export const messages = {
   }),
   ticket_closed: (p: { title: string; how: 'code' | 'office' | 'silence'; days: number }): Both => ({
     en: { title: `Closed: ${p.title}`, body: `${{ code: 'Closed with your code.', office: 'The office closed it.', silence: 'We did not hear from you, so it closed by itself.' }[p.how]} Not fixed? You can reopen it for ${p.days} ${p.days === 1 ? 'day' : 'days'}.` },
-    hi: { title: `शिकायत बंद: ${p.title}`, body: `${{ code: 'आपके कोड से बंद हुई।', office: 'ऑफ़िस ने बंद की।', silence: 'आपका जवाब नहीं मिला, इसलिए अपने आप बंद हो गई।' }[p.how]} ठीक नहीं हुआ? ${p.days} दिन तक दोबारा खोल सकते हैं।` },
+    hi: { title: `शिकायत बंद: ${p.title}`, body: `${{ code: 'आपके कोड से बंद हुई।', office: 'ऑफिस ने बंद की।', silence: 'आपका जवाब नहीं मिला, इसलिए अपने आप बंद हो गई।' }[p.how]} ठीक नहीं हुआ? ${p.days} दिन तक दोबारा खोल सकते हैं।` },
   }),
   ticket_cancelled: (p: { title: string; note: string }): Both => ({
     en: { title: `Cancelled: ${p.title}`, body: p.note },

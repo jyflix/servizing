@@ -56,7 +56,7 @@ export function Polls() {
         query={q}
         skeleton={<div className="card max-w-2xl space-y-4 p-5"><Skeleton className="h-6 w-4/5" />{[0, 1, 2].map((i) => <div key={i} className="flex items-center gap-4"><Skeleton className="h-14 w-12" /><Skeleton className="h-4 w-1/2" /></div>)}</div>}
         isEmpty={() => none}
-        empty={<Empty icon={HandPalm} title={t('No votes yet', 'अभी कोई वोटिंग नहीं')} action={ask || undefined}>{manage ? 'Ask the flats something. Each one gets a single vote, and the count is there for all to see.' : t('When the office asks something, each flat gets one vote, and you get an alert.', 'ऑफिस कुछ पूछेगा तो हर फ्लैट एक वोट दे सकेगा, और आपको अलर्ट मिलेगा।')}</Empty>}
+        empty={<Empty icon={HandPalm} title={t('No votes yet', 'अभी कोई वोटिंग नहीं')} action={ask || undefined}>{manage ? 'Ask the flats something. Each one gets a single vote, and the count is there for all to see.' : !resident ? 'When the society asks its flats something, the question and the count stand here.' : t('When the office asks something, each flat gets one vote, and you get an alert.', 'ऑफिस कुछ पूछेगा तो हर फ्लैट एक वोट दे सकेगा, और आपको अलर्ट मिलेगा।')}</Empty>}
       >
         {(d) => (
           <div className={cx(wide && d.open.length < 2 && closed.length ? 'grid grid-cols-[minmax(0,1fr)_minmax(19rem,25rem)] items-start gap-8' : 'space-y-8', wide && d.open.length < 2 && !closed.length && 'max-w-3xl')}>
@@ -69,7 +69,7 @@ export function Polls() {
                 ))}
               </div>
             ) : (
-              <div className="card"><Empty compact icon={HandPalm} title={t('Nothing to vote on now', 'अभी वोट करने को कुछ नहीं')} action={ask || undefined} /></div>
+              <div className="card"><Empty compact icon={HandPalm} title={resident ? t('Nothing to vote on now', 'अभी वोट करने को कुछ नहीं') : 'No vote is open now'} action={ask || undefined} /></div>
             )}
             {closed.length > 0 && (
               <Section title={t('Decided', 'जो तय हुआ')}>

@@ -54,7 +54,7 @@ export function Feed({ overview: o }: { overview?: Out['society']['overview'] })
             <ul className="ruled" aria-live="polite" aria-relevant="additions">
               <AnimatePresence initial={false} mode="popLayout">
                 {d.items.slice(0, all ? 40 : FEW).map((i) => (
-                  <motion.li key={i.id} layout={all ? false : 'position'} initial={seen.current?.has(i.id) === false ? { opacity: 0, y: -26 } : false} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={spring.calm} className="relative">
+                  <motion.li key={i.id} layout={all ? false : 'position'} layoutDependency={d.items[0]?.id} initial={seen.current?.has(i.id) === false ? { opacity: 0, y: -26 } : false} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={spring.calm} className="relative">
                     <Line item={i} fresh={seen.current?.has(i.id) === false} />
                   </motion.li>
                 ))}
@@ -73,7 +73,8 @@ function Line({ item: i, fresh }: { item: Item; fresh: boolean }) {
   const now = useNow(30_000)
   const I = icons[i.kind]
   return (
-    <Link to={base + i.link} viewTransition onClick={() => goto('push')} className="relative flex gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
+    // `/sos` is where help is called. What became of a call for help stands in the history, and one that is still going on at its top.
+    <Link to={base + (i.kind === 'sos' ? '/sos-history' : i.link)} viewTransition onClick={() => goto('push')} className="relative flex gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
       {fresh && <motion.span aria-hidden initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 2.4, ease: 'easeIn' }} className="absolute inset-0 bg-enamel-soft" />}
       <I size={20} weight="duotone" className={cx('relative mt-0.5 shrink-0', i.tone === 'good' ? 'text-go-text' : i.tone === 'bad' ? 'text-stop-text' : 'text-ink-3')} aria-hidden />
       <span className="relative min-w-0 flex-1">

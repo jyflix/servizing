@@ -16,6 +16,6 @@ export const brand = {
   name: fromEnv() ?? 'Chowk',
   nameHi: fromEnv() ?? 'चौक',
   tagline: 'Residents, guards, crew and the office, on one live system.',
-  taglineHi: 'निवासी, गार्ड, स्टाफ़ और ऑफ़िस, सब एक साथ।',
+  taglineHi: 'निवासी, गार्ड, स्टाफ़ और ऑफिस, सब एक साथ।',
   themeColor: '#1D3BA8',
 } as const

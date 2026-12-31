@@ -58,7 +58,7 @@ export function CrewView({ ticket: x, early, onLeave }: { ticket: Detail; early:
       {x.detail && <p className="mt-3 whitespace-pre-line text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{asWritten(x.detail, t)}</p>}
       <Shown ticket={x} className="mt-4" />
       {over && <Proof ticket={x} className="mt-4" />}
-      <PromiseClock ticket={x} className="mt-5 border-t border-line pt-4" />
+      {x.status !== 'cancelled' && <PromiseClock ticket={x} className="mt-5 border-t border-line pt-4" />}
     </section>
   )
 

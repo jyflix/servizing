@@ -4,7 +4,7 @@ import type { Out } from '@/lib/api'
 
 export type Expense = Out['expenses']['list']['items'][number]
 
-const hi: Record<ExpenseCategory, string> = { staff: 'स्टाफ़ का वेतन', security: 'सुरक्षा', housekeeping: 'सफ़ाई', electricity: 'बिजली', diesel: 'डीज़ल', water: 'पानी', repairs: 'मरम्मत', amc: 'सर्विस कॉन्ट्रैक्ट', garden: 'बगीचा', events: 'कार्यक्रम', admin: 'ऑफ़िस', other: 'अन्य' }
+const hi: Record<ExpenseCategory, string> = { staff: 'स्टाफ़ का वेतन', security: 'सुरक्षा', housekeeping: 'सफ़ाई', electricity: 'बिजली', diesel: 'डीज़ल', water: 'पानी', repairs: 'मरम्मत', amc: 'सर्विस कॉन्ट्रैक्ट', garden: 'बगीचा', events: 'कार्यक्रम', admin: 'ऑफिस', other: 'अन्य' }
 export const kindOfSpending = (c: ExpenseCategory): { en: string; hi: string } => ({ en: expenseLabels[c], hi: hi[c] })
 
 export const spendingStates: Record<Expense['status'], { tone: Tone; en: string; hi: string }> = {

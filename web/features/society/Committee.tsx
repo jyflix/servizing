@@ -57,7 +57,7 @@ function Home() {
                   <CheckCircle size={38} weight="duotone" className="shrink-0 text-go-text" aria-hidden />
                   <div>
                     <p className="t-heading">{t('Nothing is waiting for you', 'आपके लिए कुछ बाकी नहीं')}</p>
-                    <p className="t-label text-ink-2">{t('When the office asks to spend, it shows here for a yes or no.', 'ऑफ़िस खर्च की मंज़ूरी मांगेगा तो यहां दिखेगा।')}</p>
+                    <p className="t-label text-ink-2">{t('When the office asks to spend, it shows here for a yes or no.', 'ऑफिस खर्च की मंज़ूरी मांगेगा तो यहां दिखेगा।')}</p>
                   </div>
                 </div>
               )

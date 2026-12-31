@@ -58,52 +58,52 @@ export function GateScene({ kind, state, at = present(), className, company }: {
   return (
     <svg ref={box} viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden preserveAspectRatio="xMidYMax slice">
       <g transform={closer === 1 ? undefined : `translate(${W / 2} ${H}) scale(${closer}) translate(${-W / 2} ${-H})`}>
-      <Sky id={`g${id}`} light={light} width={W} height={GROUND + 4} />
-      {light.dark && <Stars width={W} height={GROUND} />}
-      <SkyLight minutes={istMinutes(at)} width={W} height={GROUND} light={light} />
-      <FarCity width={W} base={GROUND} light={light} seed={5} />
-      {/* the road runs away from us */}
-      <rect y={GROUND - 2} width={W} height={H - GROUND + 2} fill={light.ground} />
-      <path d={`M150 ${GROUND - 2}h90L352 ${H}H38z`} fill={light.road} />
-      <path d={`M193 ${GROUND}h4l3 22h-10zM189 ${GROUND + 32}h12l5 36h-22z`} fill={light.mark} opacity={0.8} />
-      {pillar(46)}
-      {pillar(344)}
+        <Sky id={`g${id}`} light={light} width={W} height={GROUND + 4} />
+        {light.dark && <Stars width={W} height={GROUND} />}
+        <SkyLight minutes={istMinutes(at)} width={W} height={GROUND} light={light} />
+        <FarCity width={W} base={GROUND} light={light} seed={5} />
+        {/* the road runs away from us */}
+        <rect y={GROUND - 2} width={W} height={H - GROUND + 2} fill={light.ground} />
+        <path d={`M150 ${GROUND - 2}h90L352 ${H}H38z`} fill={light.road} />
+        <path d={`M193 ${GROUND}h4l3 22h-10zM189 ${GROUND + 32}h12l5 36h-22z`} fill={light.mark} opacity={0.8} />
+        {pillar(46)}
+        {pillar(344)}
 
-      <AnimatePresence custom={state}>
-        {state !== 'refused' && state !== 'kept' && (
-          <motion.g
-            key="visitor"
-            initial={{ opacity: 0, scale: 0.55, y: -34 }}
-            animate={state === 'allowed' ? { opacity: [1, 1, 0], scale: 1.42, y: 76 } : { opacity: 1, scale: 1, y: 0 }}
-            exit="gone"
-            variants={leaves}
-            transition={state === 'allowed' ? { duration: 1.25, delay: 0.42, ease: [0.4, 0, 0.7, 0.4], times: [0, 0.72, 1] } : { type: 'spring', stiffness: 70, damping: 15 }}
-            style={{ originX: 0.5, originY: 1 }}
-          >
-            <g transform={`translate(${W / 2} ${GROUND + 22})`}>
-              <Front kind={kind} company={company} idle={state === 'waiting' || state === 'quiet'} />
-            </g>
+        <AnimatePresence custom={state}>
+          {state !== 'refused' && state !== 'kept' && (
+            <motion.g
+              key="visitor"
+              initial={{ opacity: 0, scale: 0.55, y: -34 }}
+              animate={state === 'allowed' ? { opacity: [1, 1, 0], scale: 1.42, y: 76 } : { opacity: 1, scale: 1, y: 0 }}
+              exit="gone"
+              variants={leaves}
+              transition={state === 'allowed' ? { duration: 1.25, delay: 0.42, ease: [0.4, 0, 0.7, 0.4], times: [0, 0.72, 1] } : { type: 'spring', stiffness: 70, damping: 15 }}
+              style={{ originX: 0.5, originY: 1 }}
+            >
+              <g transform={`translate(${W / 2} ${GROUND + 22})`}>
+                <Front kind={kind} company={company} idle={state === 'waiting' || state === 'quiet'} />
+              </g>
+            </motion.g>
+          )}
+        </AnimatePresence>
+
+        {/* the barrier */}
+        <rect x={40} y={GROUND - 24} width={26} height={66} rx={4} fill="#f5b51b" />
+        <rect x={57} y={GROUND - 24} width={9} height={66} rx={4} fill="#cf9410" />
+        <motion.g initial={false} animate={{ rotate: state === 'allowed' ? -76 : 0, x: state === 'refused' ? [0, -5, 5, -3, 2, 0] : 0 }} transition={state === 'refused' ? { duration: 0.4 } : spring.barrier} style={{ originX: 0.026, originY: 0.5 }}>
+          <Stripes x={46} y={GROUND - 17} width={306} height={18} id={`arm${id}`} />
+          <circle cx={344} cy={GROUND - 8} r={4.5} fill={lamp} />
+        </motion.g>
+        <circle cx={53} cy={GROUND - 34} r={9} fill="#20252c" />
+        <motion.circle cx={53} cy={GROUND - 34} r={6.4} initial={false} animate={{ fill: lamp }} transition={spring.quick} />
+        {state === 'waiting' && <circle cx={53} cy={GROUND - 34} r={6.4} fill={lamp} className="animate-ripple" style={{ transformOrigin: `53px ${GROUND - 34}px`, transformBox: 'view-box' }} />}
+        <rect x={324} y={GROUND - 4} width={16} height={46} rx={4} fill="#f5b51b" />
+        <rect x={334} y={GROUND - 4} width={6} height={46} rx={3} fill="#cf9410" />
+        {state === 'kept' && (
+          <motion.g initial={{ opacity: 0, y: -62, scale: 0.7 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring.lively, opacity: { duration: 0.12 } }} style={{ originX: 0.5, originY: 1 }}>
+            <Parcel x={W / 2} y={GROUND + 47} company={company} />
           </motion.g>
         )}
-      </AnimatePresence>
-
-      {/* the barrier */}
-      <rect x={40} y={GROUND - 24} width={26} height={66} rx={4} fill="#f5b51b" />
-      <rect x={57} y={GROUND - 24} width={9} height={66} rx={4} fill="#cf9410" />
-      <motion.g initial={false} animate={{ rotate: state === 'allowed' ? -76 : 0, x: state === 'refused' ? [0, -5, 5, -3, 2, 0] : 0 }} transition={state === 'refused' ? { duration: 0.4 } : spring.barrier} style={{ originX: 0.026, originY: 0.5 }}>
-        <Stripes x={46} y={GROUND - 17} width={306} height={18} id={`arm${id}`} />
-        <circle cx={344} cy={GROUND - 8} r={4.5} fill={lamp} />
-      </motion.g>
-      <circle cx={53} cy={GROUND - 34} r={9} fill="#20252c" />
-      <motion.circle cx={53} cy={GROUND - 34} r={6.4} initial={false} animate={{ fill: lamp }} transition={spring.quick} />
-      {state === 'waiting' && <circle cx={53} cy={GROUND - 34} r={6.4} fill={lamp} className="animate-ripple" style={{ transformOrigin: `53px ${GROUND - 34}px`, transformBox: 'view-box' }} />}
-      <rect x={324} y={GROUND - 4} width={16} height={46} rx={4} fill="#f5b51b" />
-      <rect x={334} y={GROUND - 4} width={6} height={46} rx={3} fill="#cf9410" />
-      {state === 'kept' && (
-        <motion.g initial={{ opacity: 0, y: -62, scale: 0.7 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring.lively, opacity: { duration: 0.12 } }} style={{ originX: 0.5, originY: 1 }}>
-          <Parcel x={W / 2} y={GROUND + 47} company={company} />
-        </motion.g>
-      )}
       </g>
     </svg>
   )

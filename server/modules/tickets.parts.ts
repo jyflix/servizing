@@ -3,6 +3,7 @@ import { subOf } from '@shared/catalog'
 import { newId } from '@shared/ids'
 import { rupees } from '@shared/money'
 import { isOpen } from '@shared/tickets'
+import { itemHi, unitHi } from '@shared/storeWords'
 import { audit } from '../core/audit'
 import { touch } from '../core/notify'
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
@@ -52,7 +53,7 @@ export async function addPart(ctx: InSociety, input: { ticketId: string; itemId:
     if (!item) {
       const [short] = await tx.select().from(stockItems).where(mine)
       if (!short) throw notFound('part')
-      throw short.qty ? refuse(`Only ${short.qty} ${short.unit} of ${short.name} left in the store.`, `स्टोर में ${short.name} बस ${short.qty} ${short.unit} है।`) : refuse(`${short.name} is out of stock. Ask your supervisor.`, `स्टोर में ${short.name} खत्म है। सुपरवाइज़र से कहें।`)
+      throw short.qty ? refuse(`Only ${short.qty} ${short.unit} of ${short.name} left in the store.`, `स्टोर में ${itemHi(short.name)} बस ${short.qty} ${unitHi(short.unit)} है।`) : refuse(`${short.name} is out of stock. Ask your supervisor.`, `स्टोर में ${itemHi(short.name)} खत्म है। सुपरवाइज़र से कहें।`)
     }
     const amountPaise = t.unitId && !defect ? item.pricePaise * input.qty : 0
     const words = `${item.name}, ${input.qty} ${item.unit}`

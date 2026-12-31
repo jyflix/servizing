@@ -1,6 +1,6 @@
 import { CurrencyInr, House, IdentificationCard, Wrench, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { useId, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { count, plural } from '@shared/money'
 import { cx } from '@/lib/cx'
@@ -17,10 +17,12 @@ const icons: Record<Lens, Icon> = { complaints: Wrench, dues: CurrencyInr, occup
 
 /** The switchboard at the foot of the building. The light climbs from here. */
 export function LensSwitch({ lens, lenses, onChange, onAim }: { lens: Lens; lenses: readonly Lens[]; onChange: (l: Lens) => void; onAim: (l: Lens) => void }) {
-  const id = useId()
+  const at = lenses.indexOf(lens)
   return (
     <div className="@container">
-      <div role="radiogroup" aria-label="What the windows show" className="isolate grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-slab p-1">
+      <div role="radiogroup" aria-label="What the windows show" className="relative isolate grid auto-cols-fr grid-flow-col rounded-2xl bg-slab p-1">
+        {/* Moved in its own track, as in `Segmented`. Measured on the page it flew down over the headline whenever the building above it got its height. */}
+        {at >= 0 && <motion.span aria-hidden initial={false} animate={{ x: `${at * 100}%` }} transition={spring.lively} style={{ width: `calc((100% - 0.5rem) / ${lenses.length})` }} className="absolute inset-y-1 left-1 rounded-xl bg-[light-dark(#fff,#3b4a43)] shadow-[0_1px_3px_rgb(0_0_0/0.16)]" />}
         {lenses.map((l) => {
           const I = icons[l]
           const on = l === lens
@@ -40,7 +42,6 @@ export function LensSwitch({ lens, lenses, onChange, onAim }: { lens: Lens; lens
               }}
               className={cx('relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl py-2 transition-colors duration-100 @min-[30rem]:min-h-11 @min-[30rem]:flex-row @min-[30rem]:gap-2 @min-[30rem]:py-1.5', on ? 'text-ink' : 'text-ink-2 hover:text-ink')}
             >
-              {on && <motion.span layoutId={id} transition={spring.lively} className="absolute inset-0 rounded-xl bg-[light-dark(#fff,#3b4a43)] shadow-[0_1px_3px_rgb(0_0_0/0.16)]" />}
               {/* Above the plate, also while it slides across from the other end. */}
               <I size={20} weight={on ? 'fill' : 'regular'} className={cx('relative z-[1]', on && 'text-enamel-text')} aria-hidden />
               <span className="relative z-[1] truncate pt-[0.08em] t-small font-[600] @min-[30rem]:text-[0.875rem]">{questions[l].label}</span>

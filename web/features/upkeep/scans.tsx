@@ -1,5 +1,6 @@
 import { ArrowSquareOut, DownloadSimple, FileText, Paperclip, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
+import { sayHere } from '@/lib/i18n'
 import { useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { download } from '@/lib/download'
@@ -22,7 +23,7 @@ const LIMIT = 4 * 1024 * 1024
 async function send(body: Blob, name: string, scope: string | null): Promise<string> {
   const res = await session.transport.fetch(`/api/files?kind=document&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...authHeaders(scope), 'content-type': body.type || 'application/octet-stream' }, body })
   const out = (await res.json().catch(() => null)) as { id?: string; message?: string } | null
-  if (!res.ok || !out?.id) throw new Error(out?.message ?? 'The upload did not go through. Please try again.')
+  if (!res.ok || !out?.id) throw new Error(out?.message ?? sayHere('The upload did not go through. Please try again.', 'फ़ाइल नहीं पहुंची। फिर कोशिश करें।'))
   return out.id
 }
 

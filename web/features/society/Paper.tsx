@@ -64,7 +64,7 @@ function Sheet({ title, finding, figures, period, children }: { title: string; f
       </header>
       <p style={{ fontWeight: 760, fontSize: '16pt', lineHeight: 1.18, margin: '6mm 0 1.6mm', textWrap: 'balance', maxWidth: '150mm' }}>{finding.say}</p>
       <p style={{ maxWidth: '160mm', color: '#2d3a33' }}>{finding.why}</p>
-      <dl style={{ display: 'grid', gridTemplateColumns: `repeat(${figures.length}, 1fr)`, margin: '5mm 0 6mm', borderTop: '0.2mm solid #c9d2c7', borderBottom: '0.2mm solid #c9d2c7' }}>
+      <dl style={{ display: 'grid', gridTemplateColumns: `repeat(${figures.length}, 1fr)`, margin: '5mm 0 1.5mm', borderTop: '0.2mm solid #c9d2c7', borderBottom: '0.2mm solid #c9d2c7' }}>
         {figures.map((f, i) => (
           <div key={f.label} style={{ padding: '2.5mm 2mm 2.5mm', paddingLeft: i ? '3mm' : 0, borderLeft: i ? '0.2mm solid #c9d2c7' : undefined }}>
             <dd style={{ margin: 0, fontWeight: 760, fontSize: '17pt', lineHeight: 1 }}>{f.value}</dd>
@@ -72,12 +72,13 @@ function Sheet({ title, finding, figures, period, children }: { title: string; f
           </div>
         ))}
       </dl>
+      {/* Under the figures it explains, as on the screen. At the very end it once took a sheet of paper for itself. */}
+      <p style={{ margin: '0 0 5mm', fontSize: '8.5pt', color: '#5a685f' }}>{t(`"Was" is ${beforeName(period, lang)}.`, `"पहले" यानी ${beforeName(period, lang)}।`)}</p>
       {children}
       <div className="keep" style={{ marginTop: '7mm' }}>
         <h3>{t('Decided in the meeting', 'बैठक में क्या तय हुआ')}</h3>
         {[0, 1, 2, 3].map((n) => <div key={n} style={{ height: '8.5mm', borderBottom: '0.2mm solid #8a9a90' }} />)}
       </div>
-      <p style={{ marginTop: '3mm', fontSize: '8.5pt', color: '#5a685f' }}>{t(`"Was" is ${beforeName(period, lang)}.`, `"पहले" यानी ${beforeName(period, lang)}।`)}</p>
     </section>
   )
 }

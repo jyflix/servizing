@@ -95,7 +95,13 @@ export function Toaster() {
     const move = () => setHost(inFront())
     setHost(now)
     now.addEventListener('close', move)
-    return () => now.removeEventListener('close', move)
+    // The ring takes its panel off the page without closing it, and the message must not go with it.
+    const gone = new MutationObserver(() => now.isConnected || move())
+    gone.observe(document.body, { childList: true })
+    return () => {
+      now.removeEventListener('close', move)
+      gone.disconnect()
+    }
   }, [newest])
   // Shown again for each new message, so it always sits above whatever sheet is open.
   useEffect(() => {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router'
 import { clock, sosFace } from '@/features/care/words'
+import { SOS_OUTCOMES } from '@shared/visits'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -101,12 +102,8 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
   )
 }
 
-const outcomes: [string, string][] = [
-  ['Person is safe', 'व्यक्ति ठीक है'],
-  ['Taken to hospital', 'अस्पताल ले गए'],
-  ['Freed from the lift', 'लिफ्ट से निकाला'],
-  ['Fire put out', 'आग बुझाई'],
-]
+/** Pressed by mistake is a button of its own. */
+const outcomes = SOS_OUTCOMES.slice(0, 4)
 
 function Strip({ alert: a, responds }: { alert: Alert; responds: boolean }) {
   const api = useApi()

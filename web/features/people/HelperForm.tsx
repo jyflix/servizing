@@ -100,9 +100,8 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
           <FlatPicker picked={flats.map((x) => x.id)} many onPick={(flat, on) => f.set('flats', on ? [...flats, { id: flat.id, label: flat.label }] : flats.filter((x) => x.id !== flat.id))} />
         </section>
       )}
-      {save.error && <p role="alert" className="rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}
       {/* Reaches over the sheet's own padding, or the flats would show in a strip under the button. */}
-      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2"><Button type="submit" size="l" full busy={save.busy} disabled={f.v.name.trim().length < 2}>{h ? t('Save', 'सेव करें') : t('Register and make the card', 'रजिस्टर करें और कार्ड बनाएं')}</Button></div>
+      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2">{save.error && <p role="alert" className="mb-2 rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}<Button type="submit" size="l" full busy={save.busy} disabled={f.v.name.trim().length < 2}>{h ? t('Save', 'सेव करें') : t('Register and make the card', 'रजिस्टर करें और कार्ड बनाएं')}</Button></div>
     </form>
   )
 }

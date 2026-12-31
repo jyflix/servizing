@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { say } from '@shared/say'
+import { itemHi, unitHi } from '@shared/storeWords'
 import { audit } from '../core/audit'
 import { touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
@@ -57,7 +58,7 @@ export const stockRouter = router({
     const [item] = await db.update(stockItems).set({ archivedAt: input.archived ? platform.now() : null }).where(input.archived ? and(mine, eq(stockItems.qty, 0)) : mine).returning({ name: stockItems.name })
     if (!item) {
       const [left] = await db.select({ name: stockItems.name, qty: stockItems.qty, unit: stockItems.unit }).from(stockItems).where(mine)
-      throw left ? refuse(`There are still ${left.qty} ${left.unit} of ${left.name} on the shelf. Record where they went first.`, `स्टोर में अभी ${left.name} बचा है: ${left.qty} ${left.unit}। पहले लिखें कि वह कहां गया।`) : notFound('item')
+      throw left ? refuse(`There are still ${left.qty} ${left.unit} of ${left.name} on the shelf. Record where they went first.`, `स्टोर में अभी ${itemHi(left.name)} बचा है: ${left.qty} ${unitHi(left.unit)}। पहले लिखें कि वह कहां गया।`) : notFound('item')
     }
     await audit(db, me, input.archived ? 'stock.archive' : 'stock.restore', 'stock_item', input.itemId, input.archived ? `${me.name} took ${item.name} off the store list` : `${me.name} put ${item.name} back on the store list`)
     refresh(ctx)
@@ -114,7 +115,7 @@ export const stockRouter = router({
       const delta = await db.transaction(async (tx) => {
         const [item] = await tx.select().from(stockItems).where(and(eq(stockItems.id, itemId), eq(stockItems.societyId, society.id))).for('update')
         if (!item) throw notFound('item')
-        if (reason === 'given' && item.qty < qty) throw item.qty ? refuse(`Only ${item.qty} ${item.unit} of ${item.name} left in the store.`, `स्टोर में ${item.name} बस ${item.qty} ${item.unit} है।`) : refuse(`There is no ${item.name} left in the store.`, `स्टोर में ${item.name} खत्म है।`)
+        if (reason === 'given' && item.qty < qty) throw item.qty ? refuse(`Only ${item.qty} ${item.unit} of ${item.name} left in the store.`, `स्टोर में ${itemHi(item.name)} बस ${item.qty} ${unitHi(item.unit)} है।`) : refuse(`There is no ${item.name} left in the store.`, `स्टोर में ${itemHi(item.name)} खत्म है।`)
         const change = reason === 'corrected' ? qty - item.qty : reason === 'given' ? -qty : qty
         if (change === 0) return 0
         await tx.update(stockItems).set({ qty: item.qty + change }).where(eq(stockItems.id, item.id))

@@ -57,7 +57,7 @@ export function Machines() {
     <Page wide title={t('Machines and licences', 'मशीनें और लाइसेंस')} back={`${base}/committee`} className="!max-w-6xl">
       <div className="grid items-start gap-7 min-[900px]:grid-cols-2">
         <Section title={machines.data ? machineFinding(machines.data.items, w) : t('Machines', 'मशीनें')}>
-          <Await query={machines} isEmpty={(d) => !d.items.length} empty={<div className="card"><Empty compact icon={Engine} title={t('Nothing here yet', 'अभी कुछ नहीं है')}>{t('The office adds lifts, pumps and generators here.', 'ऑफ़िस यहां लिफ्ट, पंप और जनरेटर जोड़ता है।')}</Empty></div>}>
+          <Await query={machines} isEmpty={(d) => !d.items.length} empty={<div className="card"><Empty compact icon={Engine} title={t('Nothing here yet', 'अभी कुछ नहीं है')}>{t('The office adds lifts, pumps and generators here.', 'ऑफिस यहां लिफ्ट, पंप और जनरेटर जोड़ता है।')}</Empty></div>}>
             {(d) => {
               const trouble = d.items.filter((m) => m.status !== 'running')
               const fine = d.items.filter((m) => m.status === 'running')
@@ -93,7 +93,7 @@ export function Machines() {
           </Await>
         </Section>
         <Section title={licences.data ? licenceFinding(licences.data.items, w) : t('Licences', 'लाइसेंस')}>
-          <Await query={licences} isEmpty={(d) => !d.items.length} empty={<div className="card"><Empty compact icon={Certificate} title={t('No licence is on record', 'कोई लाइसेंस दर्ज नहीं है')}>{t('Fire, lift and pollution papers belong here. Ask the office to add them.', 'आग, लिफ्ट और प्रदूषण के कागज़ यहां होने चाहिए। ऑफ़िस से जोड़ने को कहें।')}</Empty></div>}>
+          <Await query={licences} isEmpty={(d) => !d.items.length} empty={<div className="card"><Empty compact icon={Certificate} title={t('No licence is on record', 'कोई लाइसेंस दर्ज नहीं है')}>{t('Fire, lift and pollution papers belong here. Ask the office to add them.', 'आग, लिफ्ट और प्रदूषण के कागज़ यहां होने चाहिए। ऑफिस से जोड़ने को कहें।')}</Empty></div>}>
             {(d) => (
               <ul className="card ruled overflow-clip">
                 {d.items.map((l) => (

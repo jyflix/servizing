@@ -53,7 +53,7 @@ export function ScanEquipment() {
       land(m.id)
     } catch (e) {
       const said = sayError(e)
-      refuse(said.startsWith('No equipment') ? typed ? t(`No machine here has the code ${code}. Try its name or its place.`, `यहां ${code} कोड की कोई मशीन नहीं है। नाम या जगह लिखकर देखें।`) : t(`No machine here has the code ${code}. Look for it below.`, `यहां ${code} कोड की कोई मशीन नहीं है। नीचे खोजें।`) : said)
+      refuse((e as { data?: { code?: string } }).data?.code === 'BAD_REQUEST' ? typed ? t(`No machine here has the code ${code}. Try its name or its place.`, `यहां ${code} कोड की कोई मशीन नहीं है। नाम या जगह लिखकर देखें।`) : t(`No machine here has the code ${code}. Look for it below.`, `यहां ${code} कोड की कोई मशीन नहीं है। नीचे खोजें।`) : said)
     }
   }
 

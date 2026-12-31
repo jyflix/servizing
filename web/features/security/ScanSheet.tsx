@@ -8,7 +8,7 @@ import { PhotoPicker } from '@/ui/Photo'
 import { Scan } from '@/ui/Scan'
 import { Sheet } from '@/ui/Sheet'
 import type { Outcome, Reading } from './stickers'
-import { PROBLEMS, sayNo } from './words'
+import { PROBLEMS } from './words'
 
 const STICKER = /^CP-[0-9A-Z-]{4,20}$/
 
@@ -60,7 +60,7 @@ export function ScanSheet({ open, onClose, next, about, read }: { open: boolean;
     const out = await read({ code, ...r })
     if (typeof out === 'string') return onClose()
     haptic('no')
-    setError(sayNo(out.no, t))
+    setError(out.no)
     setStep('read')
   }
   const title = { read: t('Scan the sticker', 'स्टिकर स्कैन करें'), look: t('Look around. Is all well here?', 'चारों ओर देखें। सब ठीक है?'), wrong: t('What is wrong here?', 'यहां क्या गड़बड़ है?') }[step]

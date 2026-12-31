@@ -115,8 +115,8 @@ export function NewSociety() {
           {step === 3 && <CheckStep d={d} go={goTo} wrong={[wrong[0], wrong[1], wrong[2]]} />}
         </motion.div>
       </AnimatePresence>
-      {create.error && <p role="alert" className="mt-4 rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{create.error}</p>}
-      <div className="sticky bottom-[var(--tabbar)] z-10 -mx-4 mt-6 flex gap-3 bg-gradient-to-t from-paper from-75% to-transparent px-4 pb-3 pt-6 min-[900px]:bottom-0 min-[900px]:-mx-8 min-[900px]:px-8 min-[900px]:pb-6">
+      <div className="sticky bottom-[var(--tabbar)] z-10 -mx-4 mt-6 flex flex-wrap gap-3 bg-gradient-to-t from-paper from-75% to-transparent px-4 pb-3 pt-6 min-[900px]:bottom-0 min-[900px]:-mx-8 min-[900px]:px-8 min-[900px]:pb-6">
+        {create.error && <p role="alert" className="w-full rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{create.error}</p>}
         {step > 0 && <Button tone="slab" size="l" onClick={() => goTo((step - 1) as Step)}>Step back</Button>}
         {step < 3 ? <Button type="submit" size="l" after={ArrowRight} className="flex-1">{['Now the towers', 'Now the admin', 'Check it all'][step]}</Button> : <Button type="submit" size="l" busy={create.busy} disabled={!ready} className="flex-1">Create {d.name.trim() || 'the society'}</Button>}
       </div>

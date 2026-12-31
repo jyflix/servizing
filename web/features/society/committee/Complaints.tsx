@@ -52,7 +52,7 @@ export function Complaints() {
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2.5 px-1 t-small text-ink-2">{t('Flats and names are left out here. What happens inside a home stays between the family and the office.', 'यहां फ्लैट और नाम नहीं दिखते। घर के अंदर की बात परिवार और ऑफ़िस के बीच रहती है।')}</p>
+                  <p className="mt-2.5 px-1 t-small text-ink-2">{t('Flats and names are left out here. What happens inside a home stays between the family and the office.', 'यहां फ्लैट और नाम नहीं दिखते। घर के अंदर की बात परिवार और ऑफिस के बीच रहती है।')}</p>
                 </Section>
               )}
             </div>

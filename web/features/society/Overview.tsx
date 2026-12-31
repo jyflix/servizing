@@ -38,7 +38,8 @@ function Running() {
   const building = <Building foot={foot} lens={lens} onLens={(l) => ask(l === 'complaints' ? null : l)} small={`${society.name}, ${fmtDate(now, { weekday: true, year: false })}`} actions={<TopActions />} />
   const today = <Await query={q} skeleton={<SkeletonRows rows={5} />}>{(o) => <Today overview={o} />}</Await>
   const shares = o && <Shares overview={o} />
-  const feed = <Feed overview={o} />
+  // It answers first, and would stand at the top only to be pushed down a moment later.
+  const feed = <div className={q.isPending ? 'invisible' : undefined}><Feed overview={o} /></div>
   if (!wide)
     return (
       <div className="mx-auto w-full max-w-2xl pb-8">

@@ -146,7 +146,7 @@ export function Crash() {
   return (
     <div className="grid min-h-dvh place-items-center">
       <Empty icon={WarningOctagon} title={t('This page stopped working', 'यह पेज रुक गया')} action={<Button icon={ArrowClockwise} onClick={() => window.location.assign('/')}>{t('Start again', 'फिर से शुरू करें')}</Button>}>
-        {t('Your data is safe. If it keeps happening, tell your office what you were doing.', 'आपकी जानकारी सुरक्षित है। बार-बार हो तो ऑफ़िस को बताएं कि आप क्या कर रहे थे।')}
+        {t('Your data is safe. If it keeps happening, tell your office what you were doing.', 'आपकी जानकारी सुरक्षित है। बार-बार हो तो ऑफिस को बताएं कि आप क्या कर रहे थे।')}
       </Empty>
     </div>
   )

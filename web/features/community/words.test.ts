@@ -82,8 +82,8 @@ describe('words', () => {
     expect(ownWords('', hi)).toBe('')
   })
   it('says the server’s reasons in Hindi, days included', () => {
-    expect(reason('Bookings for Sat, 9 Jan open on Sat, 2 Jan.', hi)).toBe('शनि, 9 Jan की बुकिंग शनि, 2 Jan को खुलेगी।')
-    expect(reason('B-904 has used its 1 booking here for that week. Cancel one, or choose a day from Mon, 4 Jan.', hi)).toContain('सोम, 4 Jan')
+    expect(reason('Bookings for Sat, 9 Jan open on Sat, 2 Jan.', hi)).toBe('शनि, 9 जनवरी की बुकिंग शनि, 2 जनवरी को खुलेगी।')
+    expect(reason('B-904 has used its 1 booking here for that week. Cancel one, or choose a day from Mon, 4 Jan.', hi)).toContain('सोम, 4 जनवरी या उसके बाद')
     expect(reason('Something new the server says.', hi)).toBe('Something new the server says.')
   })
   it('never breaks a line between an hour and its am or pm', () => {

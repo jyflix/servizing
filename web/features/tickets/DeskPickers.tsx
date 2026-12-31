@@ -128,14 +128,14 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
   const spotHi = caller.unit ?? placeHi(caller.place)
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-3">
-      <div className="card p-4">
-        <div className="flex items-center gap-4">
+      <div className="card @container p-4">
+        <div className="flex items-center gap-3 @min-[26rem]:gap-4">
           {caller.unit ? <Plate label={caller.unit} size="l" /> : <Buildings size={34} weight="duotone" className="text-ink-2" aria-hidden />}
           <div className="min-w-0 flex-1">
             <p className="truncate font-[660]">{caller.unit ? draft.name || t('Nobody lives here', 'यहां कोई नहीं रहता') : t(caller.place, placeHi(caller.place))}</p>
             {phone && <p className="text-ink-2 t-label t-num">{fmtPhone(phone)}</p>}
           </div>
-          {caller.unit && !edit && <Button size="s" tone="ghost" icon={User} onClick={() => setEdit(true)}>{t('Someone else', 'कोई और')}</Button>}
+          {caller.unit && !edit && <Button size="s" tone="ghost" icon={User} title={t('Someone else', 'कोई और')} className="@max-[26rem]:!gap-0 @max-[26rem]:!px-3" onClick={() => setEdit(true)}><span className="@max-[26rem]:sr-only">{t('Someone else', 'कोई और')}</span></Button>}
           <button type="button" onClick={onClear} aria-label={t('Choose again', 'दोबारा चुनें')} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-slab"><X size={20} weight="bold" aria-hidden /></button>
         </div>
         {edit && (

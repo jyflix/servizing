@@ -1,6 +1,6 @@
-import { AirplaneTakeoff, Broom, Buildings, CalendarBlank, CalendarCheck, Certificate, ChartBar, CheckSquareOffset, ClipboardText, ClockCounterClockwise, CurrencyInr, FileText, Footprints, Gauge, GearSix, HandCoins, Handshake, Heartbeat, IdentificationCard, Key, Kanban, Lifebuoy, ListChecks, Megaphone, Package, Receipt, Scales, SquaresFour, Storefront, Sun, Truck, UserPlus, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { AirplaneTakeoff, Broom, Buildings, CalendarBlank, CalendarCheck, Certificate, ChartBar, CheckSquareOffset, ClipboardText, ClockCounterClockwise, CurrencyInr, FileText, Footprints, Gauge, GearSix, HandCoins, Handshake, Heartbeat, IdentificationCard, Key, Kanban, Lifebuoy, ListChecks, Megaphone, Package, Receipt, Scales, SquaresFour, Storefront, Sun, Truck, UserCheck, UserPlus, UsersThree, Wallet, WarningDiamond, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import { page } from '@/app/page'
 import { useMe, useSociety } from '@/app/me'
 import { NotFound } from '@/app/Root'
@@ -44,6 +44,7 @@ const Reports = page(() => import('@/features/society/Reports'), 'Reports')
 const Settings = page(() => import('@/features/society/Settings'), 'Settings')
 const Attendance = page(() => import('@/features/team/Attendance'), 'Attendance')
 const Leaves = page(() => import('@/features/team/Leaves'), 'Leaves')
+const MyDuty = page(() => import('@/features/team/MyDuty'), 'MyDuty')
 const Roster = page(() => import('@/features/team/Roster'), 'Roster')
 const Staff = page(() => import('@/features/team/Staff'), 'Staff')
 const StaffPage = page(() => import('@/features/team/StaffPage'), 'StaffPage')
@@ -86,6 +87,8 @@ export function useAdminNav(base: string): NavItem[] {
           { to: at('leaves'), icon: AirplaneTakeoff, label: 'Leave', group: 'Staff' },
         ]
       : []),
+    // An admin stands on the roster like everybody else: with a shift, leave to ask for, and a book that waits for them.
+    ...(me.can('attendance.mark') ? [{ to: at('duty'), icon: UserCheck, label: 'My duty', group: 'Staff' }] : []),
     { to: at('money'), icon: CurrencyInr, label: 'Money', end: true, group: 'Money' },
     { to: at('payments'), also: at('take-payment'), icon: CheckSquareOffset, label: 'Payments', group: 'Money' },
     { to: at('bills'), icon: Receipt, label: 'Bills', group: 'Money' },
@@ -115,6 +118,7 @@ export function useAdminNav(base: string): NavItem[] {
 }
 
 export function AdminPages({ home }: { home: string }) {
+  const me = useMe()
   return (
     <Routes>
       <Route index element={<Overview />} />
@@ -163,11 +167,13 @@ export function AdminPages({ home }: { home: string }) {
       <Route path="documents" element={<Documents />} />
       <Route path="pulse" element={<PulseResults />} />
       <Route path="sos-history" element={<SosHistory />} />
+      {me.can('attendance.mark') && <Route path="duty" element={<MyDuty />} />}
       <Route path="wellbeing" element={<Wellbeing />} />
       <Route path="reports" element={<Reports />} />
       <Route path="settings" element={<Settings />} />
       <Route path="audit" element={<AuditLog />} />
-      <Route path="sos" element={<SosPage back={home} />} />
+      {/* Head office cannot press it from afar. Whoever comes here from an alert wants to see that alert. */}
+      <Route path="sos" element={me.can('sos.raise') ? <SosPage back={home} /> : <Navigate to={`${home}/sos-history`} replace />} />
       <Route path="sos/:id" element={<SosRecord back={home} />} />
       <Route path="*" element={<NotFound home={home} />} />
     </Routes>
