@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { createContext, use, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { useWords } from '@/lib/i18n'
 import { arrowKeys, tabStop } from '@/lib/keys'
 import { spring } from '@/motion/tokens'
 
@@ -11,12 +12,13 @@ const FieldContext = createContext<{ id: string; describedBy?: string; bad?: boo
 /** Label, control, hint and error, wired together for screen readers. */
 export function Field({ label, hint, error, optional, children, className, end }: { label: ReactNode; hint?: ReactNode; error?: string | null; optional?: boolean; children: ReactNode; className?: string; end?: ReactNode }) {
   const id = useId()
+  const { t } = useWords()
   return (
     <div className={cx('min-w-0', className)}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <label htmlFor={id} className="t-label">
           {label}
-          {optional && <span className="ml-1.5 font-[450] text-ink-3">optional</span>}
+          {optional && <span className="ml-1.5 font-[450] text-ink-3">{t('optional', 'ज़रूरी नहीं')}</span>}
         </label>
         {end}
       </div>
@@ -86,6 +88,7 @@ export function MoneyInput({ value, onChange, ...rest }: Omit<InputHTMLAttribute
 }
 
 export function SearchInput({ value, onChange, placeholder, autoFocus, className }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; className?: string }) {
+  const { t } = useWords()
   return (
     <div className={cx('relative', className)} role="search">
       <Input
@@ -97,7 +100,7 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, className
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         className="[&::-webkit-search-cancel-button]:hidden"
-        end={value ? <button type="button" aria-label="Clear" onClick={() => onChange('')} className="grid size-9 place-items-center rounded-full text-ink-3 hover:bg-slab"><X size={16} weight="bold" /></button> : undefined}
+        end={value ? <button type="button" aria-label={t('Clear', 'मिटाएं')} onClick={() => onChange('')} className="grid size-9 place-items-center rounded-full text-ink-3 hover:bg-slab"><X size={16} weight="bold" /></button> : undefined}
       />
     </div>
   )
@@ -184,13 +187,14 @@ export function Switch({ checked, onChange, label, sub, disabled }: { checked: b
         {sub && <span className="mt-0.5 block t-small text-ink-2">{sub}</span>}
       </span>
       <span className={cx('flex h-8 w-[3.25rem] shrink-0 items-center rounded-full p-[3px] transition-colors duration-150', checked ? 'justify-end bg-go' : 'justify-start bg-slab-2')}>
-        <motion.span layout transition={spring.press} className="size-[1.625rem] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.35)]" />
+        <motion.span layout layoutDependency={checked} transition={spring.press} className="size-[1.625rem] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.35)]" />
       </span>
     </button>
   )
 }
 
 export function Stepper({ value, onChange, min = 1, max = 30, label }: { value: number; onChange: (v: number) => void; min?: number; max?: number; label: string }) {
+  const { t } = useWords()
   const step = (d: number) => {
     haptic('tap')
     onChange(Math.min(max, Math.max(min, value + d)))
@@ -198,13 +202,13 @@ export function Stepper({ value, onChange, min = 1, max = 30, label }: { value: 
   const btn = 'grid size-12 place-items-center rounded-control bg-slab transition-transform active:scale-90 disabled:opacity-35'
   return (
     <div className="flex items-center gap-2" role="group" aria-label={label}>
-      <button type="button" aria-label="Fewer" className={btn} disabled={value <= min} onClick={() => step(-1)}>
+      <button type="button" aria-label={t('Fewer', 'कम')} className={btn} disabled={value <= min} onClick={() => step(-1)}>
         <Minus size={20} weight="bold" />
       </button>
       <output className="min-w-12 text-center text-2xl t-figure t-num" aria-live="polite">
         {value}
       </output>
-      <button type="button" aria-label="More" className={btn} disabled={value >= max} onClick={() => step(1)}>
+      <button type="button" aria-label={t('More', 'ज़्यादा')} className={btn} disabled={value >= max} onClick={() => step(1)}>
         <Plus size={20} weight="bold" />
       </button>
     </div>

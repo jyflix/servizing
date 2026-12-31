@@ -180,6 +180,26 @@ describe('changing someone’s details', () => {
     expect(entry!.summary).toBe('Farah changed Suresh: number to 98xxxxxx05; title to Head guard; shift to Evening; post to Main gate')
     expect(await message(admin.api.team.update({ id: suresh.membershipId, phone: ramesh.phone }))).toBe('That number already belongs to someone else.')
   })
+  it('shuts out whoever had the wrong number, once the right one is entered', async () => {
+    w.platform.revealCodes = true
+    const anyone = await w.as(null)
+    const made = await admin.api.team.invite({ name: 'Gopal', phone: '9811200006', role: 'guard' })
+    const { shown } = await anyone.auth.requestCode({ phone: '9811200006' })
+    const stranger = await w.as((await anyone.auth.verifyCode({ phone: '9811200006', code: shown! })).token)
+    await stranger.auth.setPin({ pin: '4826' })
+    await stranger.me.subscribePush({ endpoint: 'https://push.example/stranger', p256dh: 'k', auth: 'a' })
+    // Anything but the number leaves people signed in.
+    await admin.api.team.update({ id: made.id, post: 'Main gate' })
+    expect((await stranger.gate.board()).waiting).toEqual([])
+    await admin.api.team.update({ id: made.id, phone: '9811200007' })
+    expect(await message(stranger.gate.board())).toBe('Please sign in again.')
+    expect(await message(anyone.auth.pinLogin({ phone: '9811200007', pin: '4826' }))).toContain('do not match')
+    expect(await message(anyone.auth.acceptInvite({ token: made.token! }))).toContain('already been used or has expired')
+    expect(await w.db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, made.userId))).toEqual([])
+    // Somebody who changes their own number has shown who they are.
+    await admin.api.team.update({ id: admin.membershipId, phone: '9811200008' })
+    expect((await admin.api.me.get()).user.phone).toBe('9811200008')
+  })
   it('gives back jobs when the new role does not do them', async () => {
     const job = await giveJob(ramesh)
     expect(await admin.api.team.update({ id: ramesh.membershipId, role: 'supervisor' })).toEqual({ jobsReturned: 0 })

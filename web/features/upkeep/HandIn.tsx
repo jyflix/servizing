@@ -45,7 +45,7 @@ export function HandIn({ order: w, answers, set, onOpen, onSend }: { order: Orde
           </ul>
         )}
         <Snap shot={answers.shot} onChange={(shot) => set({ shot })} prompt={t('Add a photo of the machine', 'मशीन की फ़ोटो जोड़ें')} tall />
-        <Field label={<>{t('Anything the next person should know', 'अगले आदमी को कुछ बताना है')} <span className="font-[450] text-ink-3">{t('if you like', 'चाहें तो')}</span></>}>
+        <Field optional label={t('Anything the next person should know', 'अगले आदमी को कुछ बताना है')}>
           <Textarea value={answers.note} onChange={(e) => set({ note: e.target.value })} maxLength={400} rows={2} lang={lang} className="min-h-[4.5rem]" />
         </Field>
       </div>

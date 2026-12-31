@@ -1,12 +1,12 @@
 import { CaretRight, ListChecks, PauseCircle, PlayCircle } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { SKILLS, type Skill } from '@shared/catalog'
 import { addDays, istDay } from '@shared/time'
 import { ASSET_KINDS } from '@shared/upkeep'
 import { useBase } from '@/app/base'
-import { useApi } from '@/lib/api'
+import { useApi, type In } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
@@ -18,7 +18,7 @@ import { MachinePicture } from './machineArt'
 import { useOnce } from './once'
 import { SheetFoot } from './SheetFoot'
 import { forTowers, STARTERS, type Starter } from './starters'
-import { KINDS, often, RHYTHMS, SKILL_LIST, useUpkeepWords, type Machine, type Plan } from './words'
+import { KINDS, often, RHYTHMS, SKILL_LIST, useUpkeepWords, type Detail, type Machine, type Plan } from './words'
 import { WhoPicker } from './WhoPicker'
 
 /** What the sheet is opened for: a plan there is, or a new one for a machine, for a round, or for something still to be chosen. */
@@ -59,7 +59,14 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   const itsPage = `${base}/equipment/${about}`
   const towers = useMemo(() => [...new Set(machines.flatMap((m) => /\bTower (\w+)/.exec(m.place)?.[1] ?? []))], [machines])
   const ready = about ? STARTERS[about === 'round' ? 'round' : (machine?.kind ?? 'other')] : []
-  const save = useOnce(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone })
+  const queryClient = useQueryClient()
+  // Written into what is on the page at once: opened again before the refresh is here, it must not show, and then save, the plan as it was.
+  const keep = (now: In['assets']['savePlan']) => {
+    const put = <P extends { id: string }>(p: P): P => (p.id === now.id ? { ...p, ...now, id: p.id } : p)
+    queryClient.setQueriesData<{ items: Plan[] }>({ queryKey: [['assets', 'plans']] }, (d) => d && { ...d, items: d.items.map(put) })
+    queryClient.setQueriesData<Detail>({ queryKey: [['assets', 'get']] }, (d) => d && { ...d, plans: d.plans.map(put) })
+  }
+  const save = useOnce(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); onDone() } })
 
   const take = (s: Starter) => {
     const its = forTowers(s, towers)

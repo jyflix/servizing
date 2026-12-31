@@ -1,4 +1,4 @@
-import { ArrowSquareOut, DownloadSimple, FilePdf } from '@phosphor-icons/react'
+import { ArrowSquareOut, DownloadSimple } from '@phosphor-icons/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -8,6 +8,7 @@ import { useWords } from '@/lib/i18n'
 import { authHeaders, session } from '@/lib/session'
 import { Button, buttonClass } from '@/ui/Button'
 import { Skeleton, Trouble } from '@/ui/Feedback'
+import { OpenFile, Pdf } from '@/ui/Pdf'
 import { Sheet } from '@/ui/Sheet'
 import { fileSize, isPdf, type StoredFile } from './words'
 
@@ -42,42 +43,24 @@ export function useFile(id: string | null): { file: Got | null; failed: boolean;
   return { file: mine?.got ?? null, failed: Boolean(mine && !mine.got), retry: () => { setState(null); setAgain((n) => n + 1) } }
 }
 
-/** iPhones show only the first page of a PDF inside another page, so there it opens on its own. */
-const showsPdf = (): boolean => navigator.pdfViewerEnabled && !/iPhone|iPad|iPod/.test(navigator.userAgent)
-
 /** A document drawn in place. Where the browser cannot draw a PDF inside a page, reading it is one tap away. */
 export function FileView({ file, got, failed, retry, className }: { file: StoredFile; got: Got | null; failed: boolean; retry: () => void; className?: string }) {
   const { t } = useWords()
-  const [blocked, setBlocked] = useState(false)
-  useEffect(() => {
-    const on = (e: SecurityPolicyViolationEvent) => e.effectiveDirective === 'frame-src' && setBlocked(true)
-    document.addEventListener('securitypolicyviolation', on)
-    return () => document.removeEventListener('securitypolicyviolation', on)
-  }, [])
   const name = file.name || t('The document', 'दस्तावेज़')
   if (failed) return <Trouble error={new Error(t('This file could not be opened. It may have been removed.', 'यह फ़ाइल नहीं खुली। शायद हटा दी गई है।'))} retry={retry} compact />
   if (!got) return <Skeleton className={cx('w-full', className)} />
   if (!isPdf(file.mime)) return <img src={got.url} alt={name} className="mx-auto w-full rounded-2xl" />
-  if (showsPdf() && !blocked) return <iframe src={`${got.url}#view=FitH&navpanes=0`} title={name} className={cx('w-full rounded-2xl border-0 bg-slab', className)} />
-  return (
-    <a href={got.url} target="_blank" rel="noreferrer" className="grid min-h-72 place-items-center rounded-2xl bg-slab/60 p-8 text-center active:bg-slab">
-      <span>
-        <FilePdf size={64} weight="duotone" className="mx-auto text-stop-text" aria-hidden />
-        <span className="mt-3 block t-heading">{t('Open it to read', 'पढ़ने के लिए खोलें')}</span>
-        <span className="mt-1 block text-ink-2 t-label">PDF, {fileSize(file.size)}</span>
-      </span>
-    </a>
-  )
+  return <Pdf url={got.url} blob={got.blob} title={name} note={`PDF, ${fileSize(file.size)}`} className={className} />
 }
 
 export function FileActions({ got, name, size = 'm' }: { got: Got | null; name: string; size?: 's' | 'm' }) {
   const { t } = useWords()
   return (
     <>
-      <a href={got?.url} target="_blank" rel="noreferrer" aria-disabled={!got} className={cx(buttonClass(size === 's' ? 'slab' : 'enamel', size), !got && 'pointer-events-none opacity-45')}>
+      <OpenFile url={got?.url} className={buttonClass(size === 's' ? 'slab' : 'enamel', size)}>
         <ArrowSquareOut size={20} weight="bold" aria-hidden />
         <span className="pt-[0.1em]">{t('Open on its own', 'अलग से खोलें')}</span>
-      </a>
+      </OpenFile>
       <Button tone="slab" size={size} icon={DownloadSimple} disabled={!got} onClick={() => got && download(name, got.blob, got.blob.type)}>{t('Save', 'सेव करें')}</Button>
     </>
   )

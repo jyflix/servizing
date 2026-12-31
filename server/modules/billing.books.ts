@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, max, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { ageBucket, allocate, lateInterest } from '@shared/billing'
 import { newId } from '@shared/ids'
 import type { Paise } from '@shared/money'
@@ -33,7 +33,7 @@ interface Billed {
   id: string
   dueOn: string
   totalPaise: Paise
-  /** The interest that applied when the bill went out. */
+  /** The interest that applied when the bill went out, or the lowest the society has asked for while it was open. */
   lateMonthlyPct?: number | null
 }
 /** Days during which the unpaid part of a bill did not change, and the interest they cost. */
@@ -276,6 +276,12 @@ export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, 
   await openOvertaken(tx, society.id, unitIds)
   const today = istDay(now)
   const pct = society.settings.billing.lateMonthlyPct
+  // An open bill follows the society's interest down and stays there. Were it to go up again with the interest, whoever paid what
+  // the app asked for in between would owe the difference.
+  await tx
+    .update(invoices)
+    .set({ lateMonthlyPct: pct })
+    .where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), unitIds ? inArray(invoices.unitId, [...unitIds]) : undefined, or(isNull(invoices.lateMonthlyPct), gt(invoices.lateMonthlyPct, pct))))
   const open = await openBills(tx, society.id, unitIds)
   if (!open.length) return
   const money = groupBy(await looseMoney(tx, society.id, unitIds), (m) => m.unitId)
@@ -310,13 +316,19 @@ export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, 
   }
 }
 
-/** Settles every flat with an overdue bill: each night, and at once when a society lowers its interest. Call it inside a transaction. */
+/** Settles every flat with an overdue bill, each night. Call it inside a transaction. */
 export async function settleLate(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date): Promise<void> {
   const late = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), lt(invoices.dueOn, istDay(now))))
   if (!late.length) return
   const unitIds = late.map((u) => u.unitId)
   await lockFlats(tx, society.id, unitIds)
   await settle(tx, society, now, unitIds)
+}
+
+/** Settles every flat at once: when a society lowers its interest, which counts for all the bills that are out. Call it inside a transaction. */
+export async function settleAll(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date): Promise<void> {
+  await lockFlats(tx, society.id)
+  await settle(tx, society, now)
 }
 
 /** A day money changed hands: not still to come, and not a slip of the year. */

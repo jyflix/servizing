@@ -14,7 +14,7 @@ import type { Me } from '../core/context'
 import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, forbid, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { settleLate } from './billing.books'
+import { settleAll } from './billing.books'
 import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, share, tally } from './society'
 
 const { societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
@@ -428,7 +428,7 @@ export const orgRouter = router({
       const cap = lateInterestCap(given.state ?? society.state)
       if (society.settings.billing.lateMonthlyPct > cap) {
         const [lower] = await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,lateMonthlyPct}', ${String(cap)}::jsonb)` }).where(eq(societies.id, society.id)).returning()
-        await settleLate(tx, lower!, ctx.platform.now())
+        await settleAll(tx, lower!, ctx.platform.now())
       }
       const words = changed.map(([key, value]) => `${key === 'pincode' ? 'PIN code' : key} to ${key === 'tree' ? TREES[value as TreeId].name : value || 'blank'}`).join(', ')
       await audit(tx, { ...ctx.me, societyId: society.id }, 'society.update', 'society', society.id, `${ctx.me.name} changed ${society.name}: ${words}`, { before: Object.fromEntries(changed.map(([key]) => [key, society[key as keyof typeof given]])), after: Object.fromEntries(changed) })

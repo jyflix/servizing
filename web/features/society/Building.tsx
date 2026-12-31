@@ -109,7 +109,7 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
       <div className={cx('relative bg-card', wide ? 'border-t border-line' : 'mx-4 -mt-5 rounded-card shadow-lift')}>
         <div className={cx('grid gap-1.5', wide ? 'p-3' : 'p-2')}>
           {onLens && <LensSwitch lens={lens} lenses={data.lenses} onChange={onLens} onAim={onAim} />}
-          <Scale data={data} only={only} onOnly={setOnly} words={wide ? 'full' : 'short'} />
+          <Scale data={data} only={only} onOnly={setOnly} words={width > 480 ? 'full' : 'short'} />
         </div>
         {only !== null && !waiting && <FlatList key={`${lens}${only}`} data={data} level={only} link={link} all={`${base}/people`} />}
         {more && only === null && (

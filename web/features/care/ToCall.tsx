@@ -10,6 +10,7 @@ import { useMe, useSociety } from '@/app/me'
 import { UNDO_MS, type Held } from '@/features/team/useHeld'
 import { useOnce } from '@/features/security/once'
 import { useApi, type Out } from '@/lib/api'
+import { now } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useStored, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -53,7 +54,7 @@ export function ToCall({ person: p, day, early, held, onHow, onUndo }: { person:
   const brief = early && !open && !held && !today
   const flat = useQuery(api.people.flat.queryOptions({ unitId: p.unitId }, { staleTime: 10 * MINUTE, enabled: !brief }))
   const family = flat.data?.people.filter((x) => x.id !== p.residentId && x.phone && !x.child).slice(0, 2) ?? []
-  const called = () => setTried({ day, at: Date.now(), answer: true })
+  const called = () => setTried({ day, at: now(), answer: true })
   const phone = p.phone ?? (p.homePhone || null)
   const old = !heardLately(p, day)
   const last = p.lastDay ? (old ? t(`Last heard from on ${fmtDate(p.lastDay, { weekday: true, year: false })}`, `आखिरी बार ${fmtDate(p.lastDay, { year: false })} को`) : t('Tapped yesterday', 'कल बताया था')) : t('Not heard from this month', 'इस महीने कुछ नहीं बताया')
@@ -92,7 +93,7 @@ export function ToCall({ person: p, day, early, held, onHow, onUndo }: { person:
             {answers.map((a) => (
               <button key={a.en} type="button" onClick={() => onHow({ via: 'call', note: a.note })} className={cx('min-h-11 rounded-xl px-1 t-label !font-[640] leading-tight transition-transform duration-100 active:scale-95 min-[900px]:text-[0.9375rem]', a.good && today?.answer ? 'bg-go text-white enamelled' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')}>{t(a.en, a.hi)}</button>
             ))}
-            <button type="button" onClick={() => { setTried({ day, at: Date.now(), answer: false }); setNo(true) }} className="min-h-11 rounded-xl bg-card px-1 t-label !font-[640] leading-tight shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 hover:bg-slab active:scale-95 min-[900px]:text-[0.9375rem]">{t('No answer', 'जवाब नहीं')}</button>
+            <button type="button" onClick={() => { setTried({ day, at: now(), answer: false }); setNo(true) }} className="min-h-11 rounded-xl bg-card px-1 t-label !font-[640] leading-tight shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 hover:bg-slab active:scale-95 min-[900px]:text-[0.9375rem]">{t('No answer', 'जवाब नहीं')}</button>
           </div>
           {family.length > 0 && (
             <div className="flex min-w-[12rem] flex-1 flex-wrap gap-x-4 gap-y-1.5">

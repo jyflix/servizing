@@ -33,6 +33,7 @@ export function Sheet({ open, ...rest }: SheetProps) {
 function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, firm }: Omit<SheetProps, 'open'>) {
   const ref = useRef<HTMLDialogElement>(null)
   const wide = useWide()
+  const { t } = useWords()
   const drag = useDragControls()
   const id = useId()
   const side = wide && kind === 'side'
@@ -77,7 +78,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
           style={wide ? { width: width ?? (side ? 520 : 500) } : undefined}
           className={cx(
             'pointer-events-auto relative flex min-h-0 flex-col bg-paper shadow-sheet outline-none',
-            side ? 'h-full max-w-[94vw]' : wide ? 'max-h-[min(88dvh,860px)] max-w-full rounded-sheet' : 'max-h-[92dvh] w-full rounded-t-sheet',
+            side ? 'h-full max-w-[94vw]' : wide ? 'max-h-[min(88dvh,860px)] max-w-full overflow-clip rounded-sheet' : 'max-h-[92dvh] w-full rounded-t-sheet',
           )}
         >
           {/* Extra height below the edge, so a bouncy open never shows a gap. */}
@@ -92,7 +93,7 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
               )}
               {sub && <p className="mt-1.5 t-label text-ink-2">{sub}</p>}
             </div>
-            {!firm && <IconButton icon={X} label="Close" tone="slab" size={40} onClick={onClose} className={wide ? '-mr-1 -mt-1' : 'mt-3.5'} />}
+            {!firm && <IconButton icon={X} label={t('Close', 'बंद करें')} tone="slab" size={40} onClick={onClose} className={wide ? '-mr-1 -mt-1' : 'mt-3.5'} />}
           </header>
           <div className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
           {footer && <footer className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</footer>}

@@ -88,6 +88,10 @@ export function linesOf(plans: readonly Plan[], work: readonly Work[], today: st
   )
 }
 
+/** What is worth drawing between two days. A round passed over while the one before it was late is already told by that one's stretch. */
+export const drawnOf = (marks: readonly Mark[], from: string, until: string): Mark[] =>
+  marks.filter((m) => m.to >= from && m.day <= until && !(m.kind === 'missed' && marks.some((x) => x.kind === 'late' && x.day < m.day && m.day <= x.to)))
+
 /** How many of the checks whose day has come were done on that day. */
 export function keptOf(lines: readonly PlanLine[], from: string, today: string): { kept: number; of: number } {
   const due = lines.flatMap((l) => l.marks).filter((m) => m.day >= from && m.day < today && m.kind !== 'skipped' && m.kind !== 'ahead')

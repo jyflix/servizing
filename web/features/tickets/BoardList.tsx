@@ -8,6 +8,7 @@ import { fmtDate, istDay, istMonth } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
 import { useMe } from '@/app/me'
 import { useAct, useApi, useApiClient, type In } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { download } from '@/lib/download'
 import { useMedia, useSettled, useWide } from '@/lib/hooks'
@@ -183,8 +184,8 @@ function FilterSheet({ open, onClose, filters: f }: { open: boolean; onClose: ()
         <Field label={t('With', 'किसके पास')}><Select value={f.get('who')} onChange={(e) => f.set({ who: e.target.value })}><option value="">{t('Anybody', 'कोई भी')}</option><option value="nobody">{t('Nobody yet', 'अभी कोई नहीं')}</option>{crew.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></Field>
         <Field label={t('Priority', 'प्राथमिकता')}><Chips<string> label={t('Priority', 'प्राथमिकता')} value={f.get('priority')} onChange={(p) => f.set({ priority: f.get('priority') === p ? '' : p })} options={PRIORITIES.toReversed().map((p) => ({ value: p, label: t(priorityWords[p].en, priorityWords[p].hi) }))} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t('Raised from', 'इस दिन से')}><Input type="date" value={f.get('from')} max={f.get('to') || istDay()} onChange={(e) => f.set({ from: e.target.value })} className="px-3" /></Field>
-          <Field label={t('To', 'इस दिन तक')}><Input type="date" value={f.get('to')} min={f.get('from')} max={istDay()} onChange={(e) => f.set({ to: e.target.value })} className="px-3" /></Field>
+          <Field label={t('Raised from', 'इस दिन से')}><Input type="date" value={f.get('from')} max={f.get('to') || istDay(clock())} onChange={(e) => f.set({ from: e.target.value })} className="px-3" /></Field>
+          <Field label={t('To', 'इस दिन तक')}><Input type="date" value={f.get('to')} min={f.get('from')} max={istDay(clock())} onChange={(e) => f.set({ to: e.target.value })} className="px-3" /></Field>
         </div>
         <div className="card ruled px-4">
           <Switch checked={Boolean(f.get('lateOnly'))} onChange={(v) => f.set({ lateOnly: v ? '1' : '' })} label={t('Only late ones', 'सिर्फ़ देर वाली')} />
@@ -207,8 +208,8 @@ function TakeSheet({ open, onClose, from: f0, to: t0 }: { open: boolean; onClose
 function TakeForm({ first, last, onClose }: { first: string; last: string; onClose: () => void }) {
   const api = useApi()
   const { t } = useWords()
-  const today = istDay()
-  const [from, setFrom] = useState(first || `${istMonth()}-01`)
+  const today = istDay(clock())
+  const [from, setFrom] = useState(first || `${istMonth(clock())}-01`)
   const [to, setTo] = useState(last || today)
   const csv = useAct(api.reports.csv.mutationOptions(), {
     done: (out) => (out.more ? t(`The first ${out.rows} are in the file. Choose fewer days for the rest.`, `फ़ाइल में पहली ${out.rows} हैं। बाकी के लिए कम दिन चुनें।`) : t(`${plural(out.rows, 'complaint')} saved`, `${out.rows} शिकायतें सेव हुईं`)),

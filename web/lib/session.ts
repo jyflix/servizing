@@ -97,6 +97,8 @@ export const session = {
 
 export function authHeaders(societyId?: string | null): Record<string, string> {
   const h: Record<string, string> = {}
+  // What we refuse is said in the language of the page.
+  if (document.documentElement.lang === 'hi') h['x-lang'] = 'hi'
   if (token) h.authorization = `Bearer ${token}`
   if (societyId) h['x-society'] = societyId
   return h

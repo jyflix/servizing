@@ -21,7 +21,8 @@ const DOOR = 46
  */
 export function RoundScene({ started, lit, wide, title, children }: { started: boolean; /** Seconds until the light reaches the gate, once every point is checked. */ lit: number | null; wide: boolean; title: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(390)
+  // Larger text makes the header taller, and a notch does too. The sky grows, the ground stays where it is.
+  const [{ width, more }, setSize] = useState({ width: 390, more: 0 })
   const now = useNow(60_000)
   const society = useSociety()
   const id = useId().replace(/[^a-z0-9]/gi, '')
@@ -30,7 +31,7 @@ export function RoundScene({ started, lit, wide, title, children }: { started: b
   const seed = seedOf(society.name)
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setWidth(el.clientWidth)
+    const measure = () => setSize({ width: el.clientWidth, more: Math.max(0, el.clientHeight - H) })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -39,10 +40,12 @@ export function RoundScene({ started, lit, wide, title, children }: { started: b
   const way = `M168 ${GROUND + 8}H${DOOR + 14}Q${DOOR} ${GROUND + 8} ${DOOR} ${GROUND + 22}V${H + 2}`
 
   return (
-    <header ref={box} className={cx('relative overflow-hidden', wide && 'rounded-card')} style={{ height: `calc(${H}px + var(--safe-top))` }}>
-      <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} className="absolute inset-x-0 bottom-0" aria-hidden>
-        <Sky id={`r${id}`} light={light} width={width} height={GROUND + 4} />
-        {light.dark && <Stars width={width} height={GROUND} />}
+    <header ref={box} className={cx('relative overflow-hidden', wide && 'rounded-card')} style={{ height: `calc(${H / 16}rem + var(--safe-top))` }}>
+      <svg width={width} height={H + more} viewBox={`0 ${-more} ${width} ${H + more}`} className="absolute inset-x-0 bottom-0" aria-hidden>
+        <g transform={`translate(0 ${-more})`}>
+          <Sky id={`r${id}`} light={light} width={width} height={GROUND + 4 + more} />
+          {light.dark && <Stars width={width} height={GROUND + more} />}
+        </g>
         <g transform={`translate(${width * 0.5} 44)`}>
           <SkyLight minutes={istMinutes(now)} width={width * 0.34} height={GROUND * 0.7} light={light} />
         </g>

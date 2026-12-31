@@ -17,7 +17,7 @@ const tones: Record<ButtonTone, string> = {
   ghost: 'text-enamel-text hover:bg-slab',
 }
 const sizes: Record<ButtonSize, string> = {
-  s: 'min-h-10 px-3.5 text-[0.9375rem] gap-1.5 rounded-xl',
+  s: 'min-h-11 min-[900px]:min-h-10 px-3.5 text-[0.9375rem] gap-1.5 rounded-xl',
   m: 'min-h-12 px-5 text-base gap-2 rounded-control',
   l: 'min-h-14 px-6 text-[1.0625rem] gap-2.5 rounded-2xl',
   xl: 'min-h-[4.5rem] px-6 text-xl gap-3 rounded-[1.25rem]',

@@ -12,19 +12,20 @@ import { Sheet } from './Sheet'
 
 /** A stored photo by id. Fades in, and opens large when tapped unless `still`. */
 export function Photo({ id, alt, className, still }: { id: string; alt: string; className?: string; still?: boolean }) {
+  const { t } = useWords()
   const { url, failed } = useFileUrl(id)
   const [ready, setReady] = useState(false)
   const [open, setOpen] = useState(false)
   const inner = (
     <>
-      {failed ? <span className="absolute inset-0 grid place-items-center text-ink-3"><ImageBroken size={26} aria-label="Photo no longer available" /></span> : url && <img src={url} alt={alt} onLoad={() => setReady(true)} className={cx('absolute inset-0 size-full object-cover transition-opacity duration-200', ready ? 'opacity-100' : 'opacity-0')} />}
+      {failed ? <span className="absolute inset-0 grid place-items-center text-ink-3"><ImageBroken size={26} aria-label={t('Photo no longer available', 'फ़ोटो अब नहीं है')} /></span> : url && <img src={url} alt={alt} onLoad={() => setReady(true)} className={cx('absolute inset-0 size-full object-cover transition-opacity duration-200', ready ? 'opacity-100' : 'opacity-0')} />}
     </>
   )
   const box = cx('relative block overflow-hidden rounded-2xl bg-slab', className)
   if (still || failed) return <span className={box}>{inner}</span>
   return (
     <>
-      <button type="button" className={cx(box, 'transition-transform active:scale-[0.98]')} onClick={() => setOpen(true)} aria-label={`Open photo: ${alt}`}>
+      <button type="button" className={cx(box, 'transition-transform active:scale-[0.98]')} onClick={() => setOpen(true)} aria-label={t(`Open photo: ${alt}`, `फ़ोटो खोलें: ${alt}`)}>
         {inner}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={alt} width={760}>

@@ -515,6 +515,8 @@ export const communityRouter = router({
         happy: scores.filter((s) => s >= 9).length,
         unhappy: scores.filter((s) => s <= UNHAPPY).length,
         toCall: inIt.reduce((n, g) => n + (g.score <= UNHAPPY ? g.notCalled : 0), 0),
+        /** How many gave each score, from 0 to 10. */
+        spread: Array.from({ length: 11 }, (_, score) => inIt.find((g) => g.score === score)?.n ?? 0),
       }
     })
     const quarter = input.quarter ?? quarters.at(-1)?.quarter ?? quarterOf(platform.now())

@@ -46,6 +46,11 @@ export const WHY_COUNTED: readonly Phrase[] = [
   ['Could not be found', 'नहीं मिला'],
 ]
 export const GIVEN = 'Given out: '
+/** The reason that goes on record when a move is taken back. */
+export const MISTAKE = 'Entered by mistake'
+/** A slip of the thumb is noticed within minutes, by whoever made it. Later than that it is a correction, and asks for its reason. */
+export const canTakeBack = (m: Pick<Move, 'reason' | 'note' | 'by' | 'createdAt'>, me: string, now: number): boolean =>
+  m.reason !== 'used' && m.note !== MISTAKE && m.by === me && now - m.createdAt.getTime() < 15 * 60_000
 
 /**
  * How long the shelf lasts at the pace of the last weeks, in days. Null when too little has gone out to say, because a guess here

@@ -14,6 +14,7 @@ import { audit } from '../core/audit'
 import type { Services, Society } from '../core/context'
 import type { Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
+import { signOutEverywhere } from '../core/session'
 import type { InSociety } from '../core/trpc'
 import { allow, conflict, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -351,6 +352,7 @@ export const teamRouter = router({
     return { name: p.name, phone: p.phone, ...link }
   }),
 
+  /** A new phone number means a new sign-in: the old one may have been somebody else's all along. */
   update: allow('staff.manage')
     .input(z.object({ id: f.id, name: f.personName.optional(), phone: f.phone.optional(), role: z.enum(STAFF_ROLES).optional(), title: f.line(60).optional(), skills: skillList.optional(), shift: z.enum(memberships.shift.enumValues).optional(), post: f.line(40).optional() }))
     .mutation(async ({ ctx, input }) => {
@@ -383,6 +385,10 @@ export const teamRouter = router({
       const jobs = await db.transaction(async (tx) => {
         await tx.update(memberships).set({ role: to.role, title: to.title, skills: to.skills, shift: to.shift, post: to.post }).where(eq(memberships.id, p.id))
         await tx.update(users).set({ name: to.name, phone: to.phone }).where(eq(users.id, p.userId))
+        if (to.phone !== p.phone && !isMe) {
+          await signOutEverywhere(tx, p.userId)
+          await tx.update(invites).set({ expiresAt: platform.now() }).where(openLinks(p.id, platform.now()))
+        }
         await audit(tx, ctx.me, 'staff.update', 'membership', p.id, `${ctx.me.name} changed ${p.name}: ${changes.join('; ')}`)
         return newRole && !can(to.role, 'ticket.work') ? returnJobs(tx, { ...p, societyId: society.id }, ctx.me, platform.now()) : []
       })

@@ -2,6 +2,7 @@ import { HandCoins, House, Nut, Storefront, type Icon } from '@phosphor-icons/re
 import { useState } from 'react'
 import { HOLD_REASONS, type HoldReason } from '@shared/catalog'
 import { addDays, atTime, HOUR, istDay, istMinutes } from '@shared/time'
+import { now as clock } from '@/lib/clock'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
 import { Chips, Choice, Field, Input } from '@/ui/Form'
@@ -24,7 +25,7 @@ export function HoldSheet({ ticket: x, open, onClose, first }: { ticket: Detail;
 
 function HoldForm({ ticket: x, first, onClose }: { ticket: Detail; first: HoldReason | null; onClose: () => void }) {
   const { t, time } = useWords()
-  const [now] = useState(() => Date.now())
+  const [now] = useState(clock)
   const today = istDay(now)
   const [reason, setReason] = useState<HoldReason | null>(first)
   const [until, setUntil] = useState<Until>('unknown')

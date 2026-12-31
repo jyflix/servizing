@@ -108,7 +108,7 @@ export function Expenses() {
       className={own ? '!max-w-5xl' : undefined}
       actions={<>{me.can('expense.create') && <HeadAction icon={Plus} label={t('Add a bill', 'बिल जोड़ें')} onClick={() => setAdd(true)} />}<TopActions /></>}
     >
-      <div className={cx(!own && 'min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_20rem] min-[1100px]:items-start min-[1100px]:gap-8')}>
+      <div className={cx(!own && 'min-[1340px]:grid min-[1340px]:grid-cols-[minmax(0,1fr)_20rem] min-[1340px]:items-start min-[1340px]:gap-8')}>
         <div className="min-w-0 space-y-4">
           <div ref={tabs} className="scroll-x -mx-4 px-4 md:mx-0 md:px-0">
             <Segmented<Tab>
@@ -148,7 +148,7 @@ export function Expenses() {
             )}
           </Await>
         </div>
-        {!own && <aside className="mt-8 min-[1100px]:mt-0"><SpendPanel category={kind} onCategory={setKind} month={month.month} /></aside>}
+        {!own && <aside className="mt-8 min-[1340px]:mt-0"><SpendPanel category={kind} onCategory={setKind} month={month.month} /></aside>}
       </div>
       <AddExpense open={add} onClose={() => setAdd(false)} onAdded={() => { setAdd(false); setTab('pending') }} />
       <ExpenseSheet expense={open} missing={id !== null && !open && !q.isPending && !hunt.isPending && !hunt.isFetching} onClose={() => setId(null)} onNext={step} onDecided={decided} />

@@ -1,4 +1,4 @@
-import { ArrowSquareOut, DownloadSimple, FilePdf, FileText, Paperclip, X } from '@phosphor-icons/react'
+import { ArrowSquareOut, DownloadSimple, FileText, Paperclip, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -9,6 +9,7 @@ import { authHeaders, session } from '@/lib/session'
 import { toast } from '@/lib/toast'
 import { Button, buttonClass, IconButton, Spinner } from '@/ui/Button'
 import { Skeleton, Trouble } from '@/ui/Feedback'
+import { OpenFile, Pdf } from '@/ui/Pdf'
 import { useUpkeepWords } from './words'
 
 export interface Scan {
@@ -70,9 +71,6 @@ export function ScanPicker({ value, onChange, prompt, tall }: { value: Scan | nu
   )
 }
 
-/** iPhones show only the first page of a PDF inside another page, so there it opens on its own. */
-const showsPdf = (): boolean => navigator.pdfViewerEnabled && !/iPhone|iPad|iPod/.test(navigator.userAgent)
-
 /** The paper as it was scanned, with a way to open it large and to save it. */
 export function ScanView({ id, title }: { id: string; title: string }) {
   const { t } = useUpkeepWords()
@@ -102,17 +100,13 @@ export function ScanView({ id, title }: { id: string; title: string }) {
   const pdf = got.blob.type === 'application/pdf'
   return (
     <div>
-      {!pdf ? (
-        <a href={got.url} target="_blank" rel="noreferrer" aria-label={t('Open it large', 'बड़ा करके देखें')}><img src={got.url} alt={title} className="max-h-[30rem] w-full rounded-2xl bg-slab object-contain" /></a>
-      ) : showsPdf() ? (
-        <iframe src={`${got.url}#view=FitH&navpanes=0&toolbar=0`} title={title} className="h-[28rem] w-full rounded-2xl border-0 bg-slab" />
+      {pdf ? (
+        <Pdf url={got.url} blob={got.blob} title={title} className="h-[28rem]" />
       ) : (
-        <a href={got.url} target="_blank" rel="noreferrer" className="grid min-h-56 place-items-center rounded-2xl bg-slab/60 p-8 text-center active:bg-slab">
-          <span><FilePdf size={60} weight="duotone" className="mx-auto text-stop-text" aria-hidden /><span className="mt-3 block t-heading">{t('Tap to read it', 'पढ़ने के लिए दबाएं')}</span></span>
-        </a>
+        <OpenFile url={got.url} label={t('Open it large', 'बड़ा करके देखें')}><img src={got.url} alt={title} className="max-h-[30rem] w-full rounded-2xl bg-slab object-contain" /></OpenFile>
       )}
       <div className="mt-3 flex gap-2.5">
-        <a href={got.url} target="_blank" rel="noreferrer" className={buttonClass('slab', 's')}><ArrowSquareOut size={19} weight="bold" aria-hidden /><span className="pt-[0.1em]">{t('Open large', 'बड़ा खोलें')}</span></a>
+        <OpenFile url={got.url} className={buttonClass('slab', 's')}><ArrowSquareOut size={19} weight="bold" aria-hidden /><span className="pt-[0.1em]">{t('Open large', 'बड़ा खोलें')}</span></OpenFile>
         <Button tone="slab" size="s" icon={DownloadSimple} onClick={() => download(`${title}${pdf ? '.pdf' : '.jpg'}`, got.blob, got.blob.type)}>{t('Save', 'सेव करें')}</Button>
       </div>
     </div>

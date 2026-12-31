@@ -116,7 +116,7 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
       : t(`${date(w.day)}: ${first(w.name!)}, 3 h rest after a night`, `${date(w.day)}: ${first(w.name!)}, रात के बाद 3 घंटे आराम`)
   }
   if (!list.length)
-    return <p className="flex h-12 items-center gap-2.5 rounded-control bg-go-soft px-4 t-label font-[620] text-go-text"><CheckCircle size={20} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{t(`${gate} is covered, and everyone gets rest.`, `${gate} पर दिन-रात कोई है, और सबको आराम मिलता है।`)}</span></p>
+    return <p className="flex h-12 items-center gap-2.5 rounded-control bg-go-soft px-4 t-label font-[620] text-go-text"><CheckCircle size={20} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{wide ? t(`${gate} is covered, and everyone gets rest.`, `${gate} पर दिन-रात कोई है, और सबको आराम मिलता है।`) : t('The gate and the rest days are fine.', 'गेट और छुट्टियां, सब ठीक है।')}</span></p>
   const line = (w: Warning, sheet?: boolean) => {
     const I = face[w.kind]
     return (

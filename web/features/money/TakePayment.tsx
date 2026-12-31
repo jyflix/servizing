@@ -249,7 +249,7 @@ function Done({ receipt: r, onNext }: { receipt: Receipt; onNext: () => void }) 
   const phone = dialable((flat?.people.find((p) => p.name === r.from) ?? flat?.people.find((p) => p.primary))?.phone)
   return (
     <div className="grid items-start gap-8 min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[1000px]:gap-14">
-      <motion.div initial={{ opacity: 0, y: -40 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="max-[899px]:order-2">
+      <motion.div initial={{ opacity: 0, y: -40 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="max-[999px]:order-2">
         <ReceiptPaper receipt={r} landing />
       </motion.div>
       <div className="space-y-6">

@@ -397,6 +397,9 @@ export const amenitiesRouter = router({
       return { from, to, bookings: found.slice(0, CALENDAR_MAX).map((b) => show(ctx, b)), more: found.length > CALENDAR_MAX, waiting: waiting.map((b) => show(ctx, b)) }
     }),
 
+  /** One booking, for a message that points at it. */
+  booking: allow('booking.manage').input(z.object({ bookingId: f.id })).query(async ({ ctx, input }) => show(ctx, await findBooking(ctx, input.bookingId))),
+
   decide: allow('booking.manage').input(z.object({ bookingId: f.id, answer: z.enum(['confirm', 'reject']), reason: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
     const { db, me, platform } = ctx
     const yes = input.answer === 'confirm'

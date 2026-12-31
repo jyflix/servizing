@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { atTime } from '@shared/time'
-import { keptOf, linesOf } from './strip'
+import { drawnOf, keptOf, linesOf } from './strip'
 import type { Plan, Work } from './words'
 
 const TODAY = '2026-12-31'
@@ -30,6 +30,12 @@ describe('the marks of a plan', () => {
     expect(marks(plan('a', 30, '2027-02-10'), [])).toEqual([])
     expect(marks(plan('a', 2, '2027-01-01', { active: false }), [order('a', '2026-12-30', 'done', '2026-12-30')])).toEqual(['12-30 done'])
   })
+})
+
+it('draws a late round once, not again for the days it covers', () => {
+  const [line] = linesOf([plan('a', 1, '2027-01-01')], [order('a', '2026-12-20', 'done', '2026-12-23'), order('a', '2026-12-26', 'done', '2026-12-26')], TODAY, UNTIL)
+  expect(drawnOf(line!.marks, '2026-12-18', '2026-12-28').map((m) => `${m.day.slice(8)} ${m.kind}`)).toEqual(['20 late', '24 missed', '25 missed', '26 done', '27 missed', '28 missed'])
+  expect(drawnOf(line!.marks, '2026-12-01', '2026-12-10')).toEqual([])
 })
 
 describe('the order of the plans', () => {

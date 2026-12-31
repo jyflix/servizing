@@ -2,12 +2,12 @@ import { CalendarBlank, CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
-import { addDays, istDay } from '@shared/time'
+import { istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
-import { useAct, useApi, useApiClient } from '@/lib/api'
+import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
-import { Await, Empty, Skeleton } from '@/ui/Feedback'
+import { Await, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
@@ -20,34 +20,18 @@ export const declineReasons = ['It is already promised to another family.', 'The
 const cancelReasons = ['The family asked us to.', 'The place is under repair that day.', 'The society has its own event then.']
 const english = (en: string) => en
 
-/** Finds a booking a message points at. The day is not in the message, so the weeks around today are searched in turn. */
-function useFind(id: string | null, known: Booking | null) {
-  const client = useApiClient()
-  return useQuery({
-    queryKey: [['amenities', 'findBooking'], { input: { id }, type: 'query' }],
-    enabled: Boolean(id && !known),
-    queryFn: async (): Promise<Booking | null> => {
-      const today = istDay()
-      for (const from of [-7, 24, 55, -38]) {
-        const { bookings } = await client.amenities.calendar.query({ from: addDays(today, from), to: addDays(today, from + 30), cancelled: true })
-        const hit = bookings.find((b) => b.id === id)
-        if (hit) return hit
-      }
-      return null
-    },
-  })
-}
-
 /** One booking for the office: whose it is, how to reach them, and yes, no or cancel. `day` is the one on the board behind it. */
 export function BookingPanel({ id, known, day, onDay, onClose }: { id: string | null; known: Booking | null; day: string; onDay: (day: string) => void; onClose: () => void }) {
-  const found = useFind(id, known)
+  const api = useApi()
+  // A message can point at any booking, whatever day the board behind this shows.
+  const found = useQuery(api.amenities.booking.queryOptions({ bookingId: id ?? '' }, { enabled: Boolean(id && !known) }))
   const b = known ?? found.data ?? null
   const [kept, setKept] = useState(b)
   if (id && b && b !== kept) setKept(b)
   const show = b ?? (id ? null : kept)
   return (
     <Sheet open={Boolean(id)} onClose={onClose} kind="side" width={470} title={show?.amenity ?? 'Booking'} sub={show?.when}>
-      {show ? <Body key={show.id} booking={show} onDay={istDay(show.startsAt) === day ? undefined : () => onDay(istDay(show.startsAt))} onClose={onClose} /> : <Await query={found} skeleton={<div className="space-y-4"><Skeleton className="h-36" /><Skeleton className="h-24" /></div>}>{() => <Empty compact title="We could not find this booking">It may be more than a month old, or it was for a place that has been removed.</Empty>}</Await>}
+      {show ? <Body key={show.id} booking={show} onDay={istDay(show.startsAt) === day ? undefined : () => onDay(istDay(show.startsAt))} onClose={onClose} /> : <Await query={found} skeleton={<div className="space-y-4"><Skeleton className="h-36" /><Skeleton className="h-24" /></div>}>{() => null}</Await>}
     </Sheet>
   )
 }

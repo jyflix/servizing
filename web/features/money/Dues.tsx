@@ -73,7 +73,7 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
   const all = bucket === null && !query
   const withButton = useMemo(() => (mayRemind && wide ? [...columns, remindColumn((u) => setRemind([u]))] : columns), [mayRemind, wide])
   return (
-    <div className="min-[1180px]:grid min-[1180px]:grid-cols-[minmax(0,1fr)_17rem] min-[1180px]:items-start min-[1180px]:gap-10">
+    <div className="min-[1340px]:grid min-[1340px]:grid-cols-[minmax(0,1fr)_17rem] min-[1340px]:items-start min-[1340px]:gap-10">
       <div className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
@@ -83,7 +83,7 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
           {mayRemind && ready > 0 && <Button tone="line" icon={BellRinging} onClick={() => setRemind(overdue)}>{all && ready > 1 ? `Remind all ${ready}` : ready > 1 ? `Remind these ${ready}` : 'Remind the one that is late'}</Button>}
           {mayRemind && ready === 0 && overdue.length > 0 && <p className="flex items-center gap-2 t-label text-ink-2"><CheckCircle size={18} weight="fill" className="text-go-text" aria-hidden />Everyone late has been told today</p>}
         </div>
-        <div className="space-y-3 min-[1180px]:hidden">
+        <div className="space-y-3 min-[1340px]:hidden">
           <Chips<string> scroll label="How old" value={bucket === null ? 'all' : String(bucket)} onChange={(v) => setBucket(v === 'all' ? null : v)} options={[{ value: 'all', label: 'All', count: items.length }, ...ages.filter((a) => a.count).map((a) => ({ value: String(a.i), label: a.label as string, count: a.count }))]} />
         </div>
         <Filters text={text} onText={setText} placeholder="Flat or name" />
@@ -92,7 +92,7 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
         </Walk>
         {more && <p className="px-1 t-small text-ink-3">The 300 oldest are listed. The sums above count everyone.</p>}
       </div>
-      <aside className="hidden pt-1 min-[1180px]:sticky min-[1180px]:top-20 min-[1180px]:block">
+      <aside className="hidden pt-1 min-[1340px]:sticky min-[1340px]:top-20 min-[1340px]:block">
         <h2 className="t-heading">How late each flat is</h2>
         <p className="mb-4 mt-1 t-small text-ink-2">All that a flat owes stands under its oldest bill.</p>
         <Bars data={ages.map((a) => ({ key: a.label, label: <span className={cx(bucket === a.i && 'font-[720] text-enamel-text')}>{a.label}</span>, value: a.paise, text: a.count ? rupeesShort(a.paise) : 'None', tone: tones[a.i], onClick: a.count ? () => pick(a.i) : undefined }))} />

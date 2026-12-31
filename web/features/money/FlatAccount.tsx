@@ -48,7 +48,7 @@ function Book({ account: a }: { account: Account }) {
   const [open, setOpen] = useParam('payment')
   const known = [...a.claims, ...a.payments].find((p) => p.id === open)
   return (
-    <div className="min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_21rem] min-[1100px]:items-start min-[1100px]:gap-10">
+    <div className="min-[1240px]:grid min-[1240px]:grid-cols-[minmax(0,1fr)_21rem] min-[1240px]:items-start min-[1240px]:gap-10">
       <div className="min-w-0 space-y-6">
         <Standing account={a} />
         {a.claims.map((c) => (
@@ -60,7 +60,7 @@ function Book({ account: a }: { account: Account }) {
         ))}
         <Ledger account={a} onPayment={setOpen} />
       </div>
-      <aside className="mt-8 space-y-8 min-[1100px]:sticky min-[1100px]:top-20 min-[1100px]:mt-0">
+      <aside className="mt-8 space-y-8 min-[1240px]:sticky min-[1240px]:top-20 min-[1240px]:mt-0">
         <Charges unitId={a.unitId} unit={a.unit} mayEdit={me.can('bill.manage')} />
         <Reach account={a} />
       </aside>

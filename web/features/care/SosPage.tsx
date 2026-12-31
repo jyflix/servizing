@@ -75,7 +75,7 @@ function HoldButton({ onDone }: { onDone: () => void }) {
     if (p.get() < 1) animate(p, 0, spring.calm)
   }
   return (
-    <div className="my-6 flex flex-col items-center">
+    <div className="my-6 flex w-full flex-col items-center overflow-x-clip">
       <div className="relative grid size-[17.5rem] place-items-center">
         {[0, 0.9].map((d) => <span key={d} className="absolute inset-6 rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
         <svg viewBox="0 0 280 280" className="absolute inset-0 -rotate-90" aria-hidden>

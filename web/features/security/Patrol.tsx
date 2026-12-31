@@ -114,7 +114,7 @@ function Before({ mine }: { mine: Mine }) {
           <Headline
             over={t('Last round', 'पिछली गश्त')}
             title={ago(last.endedAt, now)}
-            sub={<span className="flex items-center gap-2"><Lamp tone={last.status === 'done' ? 'go' : 'bay'} />{last.status === 'done' ? t(`${last.by} checked every point`, `${last.by} ने सभी पॉइंट देखे`) : t(`${last.by} left some points out`, `${last.by} से कुछ पॉइंट छूटे`)}</span>}
+            sub={<span className="flex items-start gap-2"><Lamp tone={last.status === 'done' ? 'go' : 'bay'} className="mt-[0.45em]" />{last.status === 'done' ? t(`${last.by} checked every point`, `${last.by} ने सभी पॉइंट देखे`) : t(`${last.by} left some points out`, `${last.by} से कुछ पॉइंट छूटे`)}</span>}
           />
         ) : (
           <Headline title={t('No round yet', 'अभी तक कोई गश्त नहीं')} sub={t('Yours will be the first.', 'आपकी गश्त पहली होगी।')} />

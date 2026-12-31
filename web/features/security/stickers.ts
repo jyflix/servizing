@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { newId } from '@shared/ids'
 import { fmtTime, MINUTE } from '@shared/time'
 import { sayError, useApiClient, type Out } from '@/lib/api'
+import { now } from '@/lib/clock'
 import { useLiveState } from '@/lib/live'
 import { remember, whose } from './known'
 
@@ -46,7 +47,7 @@ function store(round: string, list: Kept[]) {
   }
 }
 /** The server writes down when a sticker arrives, so one that arrives late says when it was read. */
-const noteFor = (s: Kept) => (Date.now() - s.at > 2 * MINUTE ? [s.note, `Read at ${fmtTime(s.at)}, before there was signal`].filter(Boolean).join('. ').slice(0, 200) : s.note)
+const noteFor = (s: Kept) => (now() - s.at > 2 * MINUTE ? [s.note, `Read at ${fmtTime(s.at)}, before there was signal`].filter(Boolean).join('. ').slice(0, 200) : s.note)
 
 /**
  * Basements have no signal. Every sticker is written on the phone first and sent second, in order, and sent again until the
@@ -110,7 +111,7 @@ export function useStickers(round: string, on: { ticked: (out: Ticked | null, la
         running = null
       }))
     const read = async (r: Reading): Promise<Outcome> => {
-      const s: Kept = { ...r, id: newId('stk'), at: Date.now(), pointId: await whose(r.code), tried: false }
+      const s: Kept = { ...r, id: newId('stk'), at: now(), pointId: await whose(r.code), tried: false }
       asking.add(s.id)
       keep([...list.current, s])
       const out = (await flush()).get(s.id) ?? 'kept'

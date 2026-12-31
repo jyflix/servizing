@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
@@ -36,7 +37,7 @@ function Raise() {
   const a = useAnswers()
   const page = useMadePage()
   const [draft, setDraft] = useState<Draft>(blankDraft)
-  const [now] = useState(() => Date.now())
+  const [now] = useState(clock)
   const { role } = me.active
   const resident = role === 'resident'
   const homes = resident ? me.homes.filter((h) => h.status === 'active' && h.livesHere) : []
@@ -56,7 +57,7 @@ function Raise() {
   const raise = useRaise((made) => a.leave(page(made)))
   const send = () => {
     if (!spot || !problem) return
-    const at = Date.now()
+    const at = clock()
     void raise.run({
       category: problem.category.id, sub: problem.sub.id, unitId: home?.unitId, place: home ? '' : spot.place, photoIds: draft.photos, ...titleFrom(problem.sub, draft.words),
       slot: canPickTime(spot, problem) ? (slotFor(draft, at) ?? undefined) : undefined,

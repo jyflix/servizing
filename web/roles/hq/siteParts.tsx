@@ -79,10 +79,11 @@ export function Sapling({ size, light }: { size: number; light: Light }) {
   )
 }
 
+const EMPTY = 'The name goes here'
 /** The gate to the road, with the society's name going up on it as it is typed. */
 export function NameGate({ x, y, width: w, name, place, light }: { x: number; y: number; width: number; name: string; place: string; light: Light }) {
   const board = 47
-  const size = Math.min(22, (w - 34) / Math.max(8, name.length) / 0.56)
+  const size = Math.min(22, (w - 34) / Math.max(8, (name || EMPTY).length) / 0.56)
   const pillar = (at: number) => (
     <g transform={`translate(${at} 0)`}>
       <rect x={-13} y={-86} width={26} height={86} fill={light.wall} />
@@ -108,7 +109,7 @@ export function NameGate({ x, y, width: w, name, place, light }: { x: number; y:
             </motion.tspan>
           ))
         ) : (
-          <tspan opacity={0.45}>The name goes here</tspan>
+          <tspan opacity={0.45}>{EMPTY}</tspan>
         )}
       </text>
       {place && (

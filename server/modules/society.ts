@@ -18,7 +18,7 @@ import { touch } from '../core/notify'
 import { allow, forbid, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { meantForMe } from './community'
-import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
+import { billsInArrears, flatsOwing, settleAll, standing, unpaidPart } from './billing.books'
 
 const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, allocations, rateChanges } = schema
 const responder = alias(users, 'responder')
@@ -790,7 +790,7 @@ export const societyRouter = router({
         if (!changed.length) return changed
         await tx.update(societies).set({ settings: after }).where(eq(societies.id, society.id))
         // Lower interest reaches back to bills that are already late, and what somebody has paid above it moves to their next bill.
-        if (after.billing.lateMonthlyPct < before.billing.lateMonthlyPct) await settleLate(tx, { id: society.id, settings: after }, platform.now())
+        if (after.billing.lateMonthlyPct < before.billing.lateMonthlyPct) await settleAll(tx, { id: society.id, settings: after }, platform.now())
         const words = changed.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ')
         await audit(tx, me, 'settings.save', 'society', society.id, `${me.name} changed ${words}${consentNote ? `. Consent: ${consentNote}` : ''}`, { changes: changed, consentNote })
         return changed

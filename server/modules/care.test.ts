@@ -279,7 +279,11 @@ describe('answering an SOS', () => {
     expect(seen!.people.map((p) => [p.name, p.phone])).toEqual([['Meera', meera.phone], ['Dev', dev.phone]])
     await helpdesk.api.care.ackSos({ alertId: id })
     expect((await guard.api.care.active()).alerts[0]!.ackPhone).toBe(helpdesk.phone)
-    await guard.api.care.resolveSos({ alertId: id, outcome: 'Taken to hospital' })
+    // Once it is over, neither the person's number nor the one in the flat is a guard's to read.
+    const over = { phone: masked, homePhone: '98xxxxxx11' }
+    expect(await guard.api.care.resolveSos({ alertId: id, outcome: 'Taken to hospital' })).toMatchObject(over)
+    expect((await guard.api.care.sosHistory({})).items[0]).toMatchObject(over)
+    expect((await helpdesk.api.care.sosHistory({})).items[0]).toMatchObject({ phone: meera.phone, homePhone: '9811100011' })
     await meera.api.care.raiseSos({ kind: 'medical', drill: true })
     const [drill] = (await guard.api.care.active()).alerts
     expect(drill).toMatchObject({ drill: true, phone: masked })

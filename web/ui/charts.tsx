@@ -201,8 +201,13 @@ export function Lines({ labels, lines, height = 200, format = String, fullLabels
   const [ref, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const all = lines.flatMap((l) => l.values.filter((v): v is number => v !== null))
-  const lo = min0 ? Math.min(0, ...all) : Math.min(...all)
-  const marks = ticks(Math.max(...all, target?.value ?? 0) - lo).map((m) => m + lo)
+  // Marks stand on round numbers, so that a line which dips below zero has a zero to be read against.
+  const least = Math.min(...all, ...(target ? [target.value] : []), ...(min0 || !all.length ? [0] : []))
+  const most = Math.max(...all, ...(target ? [target.value] : []), ...(min0 || !all.length ? [0] : []))
+  const step = ticks(most - least)[1]!
+  const first = Math.floor(least / step)
+  const marks = Array.from({ length: Math.max(1, Math.ceil(most / step) - first) + 1 }, (_, i) => Math.round((first + i) * step * 1000) / 1000)
+  const lo = marks[0]!
   const top = marks[marks.length - 1]!
   const gutter = Math.max(...marks.map((m) => format(m).length)) * 7 + 10
   const plot = height - 34

@@ -44,8 +44,8 @@ function useWillAsk(on: boolean): boolean {
 }
 
 /**
- * Does something now, or as soon as the phone has a signal again. A request without one waits behind a button that turns and
- * turns, so the page says what it is waiting for instead.
+ * Does something now, or as soon as the phone has a signal again. Many a gate has none: whoever pressed Start once should not
+ * have to stand there and keep trying.
  */
 function useSignal() {
   const [held, setHeld] = useState<(() => void) | null>(null)

@@ -107,7 +107,7 @@ function All({ onOpen, selected }: { onOpen: (p: OfficePayment) => void; selecte
 /** What the list adds up to, counting only money that really came in. */
 function Sum({ items, count: n, more }: { items: readonly OfficePayment[]; count: number; more: boolean }) {
   const received = items.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amountPaise : 0), 0)
-  return <span className="t-label text-ink-2 t-num">{more || !received ? plural(n, 'payment') : `${rupees(received)} received, ${plural(n, 'payment')}`}</span>
+  return <span className="t-label text-ink-2 t-num">{more || !received ? plural(n, 'payment') : <>{rupees(received)} received<span className="max-[399px]:hidden">, {plural(n, 'payment')}</span></>}</span>
 }
 
 function Opened({ id, row, onClose }: { id: string | null; row: OfficePayment | null; onClose: () => void }) {

@@ -109,7 +109,7 @@ describe('one server', () => {
   it('sends a strict policy, and leaves the stricter one on uploaded files alone', async () => {
     const home = await fetch(at(app))
     expect(home.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; font-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; font-src 'self'; frame-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
     )
     expect(home.headers.get('x-content-type-options')).toBe('nosniff')
     expect(home.headers.get('strict-transport-security')).toBeNull()

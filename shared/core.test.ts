@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as f from './forms'
 import { newId, numericCode, secretToken, sha256 } from './ids'
 import { rupees, rupeesInWords, rupeesShort } from './money'
 import { addDays, addMonths, atTime, dayPart, daysBetween, daysInMonth, financialYear, fmtAgo, fmtDayName, fmtDuration, fmtTime, istDay, istMinutes, startOfDay } from './time'
@@ -87,5 +88,24 @@ describe('ids', () => {
   it('hashes tokens', async () => {
     expect(secretToken()).toHaveLength(32)
     expect(await sha256('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  })
+})
+
+describe('what people type', () => {
+  it('keeps of a name only what can be seen', () => {
+    expect(f.personName.parse('  Kavya Rao ')).toBe('Kavya Rao')
+    // Blanks of no width, and the sign that turns the text after it around: a name could look empty, or like somebody else's.
+    expect(f.personName.safeParse('\u200B\u2060\uFEFF').success).toBe(false)
+    expect(f.personName.parse('Raju\u202E Kumar\u200B')).toBe('Raju Kumar')
+    // Hindi needs its joiner to write some letters.
+    expect(f.personName.parse('क्\u200Dषमा')).toBe('क्\u200Dषमा')
+  })
+  it('keeps the lines of a longer text', () => {
+    expect(f.line(40).parse('Ring twice.\nThen\u200B wait.')).toBe('Ring twice.\nThen wait.')
+    expect(f.line(10).safeParse('x'.repeat(11)).success).toBe(false)
+  })
+  it('reads a phone number however it is written, within reason', () => {
+    expect(['98765 43210', '+91 98765-43210', '09876543210'].map((s) => f.phone.parse(s))).toEqual(['9876543210', '9876543210', '9876543210'])
+    for (const s of ['12345', '1234567890', `9876543210${' '.repeat(100)}`]) expect(f.phone.safeParse(s).success, s).toBe(false)
   })
 })

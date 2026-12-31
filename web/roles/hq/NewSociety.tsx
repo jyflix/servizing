@@ -134,7 +134,7 @@ export function NewSociety() {
       </div>
     )
   return (
-    <div className="grid min-h-dvh grid-cols-[minmax(25rem,31rem)_minmax(0,1fr)]">
+    <div className="grid min-h-dvh grid-cols-[min(31rem,58%)_minmax(0,1fr)]">
       <div className="px-8 pt-5">
         <div className="mb-3 flex items-center gap-1 t-label text-ink-2"><BackButton to="/hq" />New society</div>
         {form}

@@ -37,9 +37,13 @@ const makeQueryClient = () =>
         // Live events tell us when data changes, so there is no need to keep asking.
         staleTime: 30_000,
         gcTime: 10 * 60_000,
+        // Without a signal, say so at once and try again when it is back. The default waits in silence.
+        networkMode: 'always',
+        refetchOnReconnect: true,
         retry: (n, e) => n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'BAD_REQUEST'].includes(code(e) ?? ''),
         refetchOnWindowFocus: 'always',
       },
+      mutations: { networkMode: 'always' },
     },
     mutationCache: new MutationCache(),
   })

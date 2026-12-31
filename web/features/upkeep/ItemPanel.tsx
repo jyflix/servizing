@@ -1,10 +1,11 @@
-import { Archive, ArrowUUpLeft, ListNumbers, Minus, PencilSimple, Plus, ShoppingCart, SmileySad, Toolbox, type Icon } from '@phosphor-icons/react'
+import { Archive, ArrowCounterClockwise, ArrowUUpLeft, type Icon, ListNumbers, Minus, PencilSimple, Plus, ShoppingCart, SmileySad, Toolbox } from '@phosphor-icons/react'
 import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { rupees } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
@@ -19,7 +20,7 @@ import { ItemForm } from './ItemForm'
 import { Level } from './Level'
 import type { Way } from './MoveSheet'
 import { useOnce } from './once'
-import { GIVEN, lastsFor, levelOf, OUT_REASONS, shelfOf, WHY_COUNTED, type Item, type Move } from './store'
+import { canTakeBack, GIVEN, type Item, lastsFor, levelOf, MISTAKE, type Move, OUT_REASONS, shelfOf, WHY_COUNTED } from './store'
 import { first, useUpkeepWords } from './words'
 
 /** One item: how much there is, how long that lasts, and where every piece of it went. */
@@ -45,6 +46,8 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
   const [edit, setEdit] = useState(false)
   const [off, setOff] = useState(false)
   const remove = useOnce(api.stock.archive.mutationOptions(), { touch: ['stock'], done: t('Taken off the list', 'सूची से हटा दिया'), onDone: () => { setOff(false); onClose() } })
+  const back = useOnce(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
+  const me = useMe()
   const state = levelOf(x)
   const lasts = lastsFor(x.qty, moves, now)
   // Each line shows what was left after it, counted back from what is there now.
@@ -78,7 +81,7 @@ function Body({ item: x, onClose, onMove }: { item: Item; onClose: () => void; o
       <Section title={t('What came and went', 'क्या आया, क्या गया')}>
         {got[0]?.isPending ? <SkeletonRows rows={5} /> : !moves.length ? <p className="card px-4 py-6 text-center text-ink-2">{t('Nothing has moved yet.', 'अभी तक कुछ नहीं हुआ।')}</p> : (
           <>
-            <ul className="card ruled">{moves.map((m, i) => <MoveRow key={m.id} move={m} left={left[i]!} />)}</ul>
+            <ul className="card ruled">{moves.map((m, i) => <MoveRow key={m.id} move={m} left={left[i]!} busy={back.busy} onBack={i === 0 && canTakeBack(m, me.user.name, now) ? () => void back.run({ itemId: x.id, reason: 'corrected', qty: x.qty - m.delta, note: MISTAKE }) : undefined} />)}</ul>
             {more && <Button tone="ghost" full busy={got.at(-1)?.isPending} onClick={() => setPages(pages + 1)}>{t('Earlier', 'इससे पहले')}</Button>}
           </>
         )}
@@ -97,9 +100,9 @@ const Fact = ({ label, children, wide }: { label: string; children: string; wide
 )
 
 const icons: Record<Move['reason'], Icon> = { bought: ShoppingCart, returned: ArrowUUpLeft, corrected: ListNumbers, used: Toolbox }
-const phrases = new Map([...OUT_REASONS, ...WHY_COUNTED, ['Entered by mistake', 'गलती से लिखा था'], ['Opening count', 'शुरुआती गिनती'], ['Monthly purchase', 'महीने की खरीद'], ['Added to a job by mistake', 'काम में गलती से लिखा था']].map(([en, hi]) => [en, hi]))
+const phrases = new Map([...OUT_REASONS, ...WHY_COUNTED, [MISTAKE, 'गलती से लिखा था'], ['Opening count', 'शुरुआती गिनती'], ['Monthly purchase', 'महीने की खरीद'], ['Added to a job by mistake', 'काम में गलती से लिखा था']].map(([en, hi]) => [en, hi]))
 
-function MoveRow({ move: m, left }: { move: Move; left: number }) {
+function MoveRow({ move: m, left, busy, onBack }: { move: Move; left: number; busy: boolean; onBack?: () => void }) {
   const { t, date, hi } = useUpkeepWords()
   const base = useBase()
   const given = m.note.startsWith(GIVEN)
@@ -119,6 +122,7 @@ function MoveRow({ move: m, left }: { move: Move; left: number }) {
         )}
         {!given && m.reason !== 'corrected' && said && <p className="text-ink-2 t-label">{said}</p>}
         <p className="mt-0.5 text-ink-3 t-small">{date(istDay(m.createdAt))}{m.by && `, ${first(m.by)}`}</p>
+        {onBack && <Button size="s" tone="slab" icon={ArrowCounterClockwise} busy={busy} className="mt-2" onClick={onBack}>{t('Take it back', 'वापस लें')}</Button>}
       </div>
       <p className="shrink-0 text-right leading-tight">
         <span className={cx('block font-[720] t-num', m.delta > 0 ? 'text-go-text' : '')}>{m.delta > 0 ? `+${m.delta}` : `−${-m.delta}`}</span>

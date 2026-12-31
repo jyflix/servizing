@@ -7,6 +7,7 @@ import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
 import { useBase } from '@/app/base'
 import { useApi } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -65,7 +66,7 @@ export function DeskRaise() {
     if (!caller || !problem || mustSay) return
     void raise.run({
       category: problem.category.id, sub: problem.sub.id, unitId: caller.unitId, place: caller.unitId ? '' : caller.place, photoIds: draft.photos, ...titleFrom(problem.sub, draft.words), priority, source,
-      slot: picksTime ? (slotFor(draft, Date.now()) ?? undefined) : undefined,
+      slot: picksTime ? (slotFor(draft, clock()) ?? undefined) : undefined,
       contact: draft.name || draft.phone ? { name: draft.name, phone: draft.phone || undefined } : undefined,
     })
   }

@@ -9,7 +9,11 @@ import { fmtPhone } from '@shared/format'
 import { Wordmark } from '@/art/Logo'
 import { SocietyPortrait } from '@/art/Skyline'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
+import { cx } from '@/lib/cx'
+import { haptic } from '@/lib/haptics'
 import { useNow, useSettled, useStored } from '@/lib/hooks'
+import { tapLang, useWords, type Lang } from '@/lib/i18n'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -25,12 +29,31 @@ export function enter(token: string) {
   window.location.assign('/')
 }
 
+const LANGS: { lang: Lang; name: string }[] = [
+  { lang: 'en', name: 'English' },
+  { lang: 'hi', name: 'हिन्दी' },
+]
+/** Each language by its own name, so that it can be found by somebody who reads no other. */
+function LangSwitch({ className }: { className?: string }) {
+  const { lang, t } = useWords()
+  return (
+    <div role="group" aria-label={t('Language', 'भाषा')} className={cx('scheme-light flex rounded-2xl bg-white/90 p-1 shadow-[0_2px_10px_rgb(0_0_0/0.18)]', className)}>
+      {LANGS.map((l) => (
+        <button key={l.lang} type="button" lang={l.lang} aria-pressed={l.lang === lang} onClick={() => { haptic('tap'); tapLang(l.lang) }} className={cx('min-h-11 rounded-xl px-4 pt-[0.1em] font-[640] transition-colors duration-150', l.lang === lang ? 'bg-enamel text-white' : 'text-ink-2 hover:text-ink')}>
+          {l.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** The picture on one side, one question at a time on the other. */
 export function Door({ children, tree = 'gulmohar', towers = [9, 12, 11, 8], note }: { children: ReactNode; tree?: TreeId; towers?: number[]; note?: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1.1fr)_minmax(26rem,1fr)]">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1.1fr)_minmax(26rem,1fr)] lg:grid-rows-1">
       <div className="relative h-[34dvh] min-h-56 overflow-hidden lg:h-auto">
         <SocietyPortrait className="absolute inset-0 size-full" tree={tree} seed="door" towers={towers.map((floors, i) => ({ name: 'ABCDEF'[i]!, floors, perFloor: 4 }))} />
+        <LangSwitch className="absolute right-4 top-[calc(1rem+var(--safe-top))] lg:left-6 lg:right-auto lg:top-6" />
       </div>
       <div className="relative z-10 -mt-7 flex flex-col rounded-t-sheet bg-paper px-6 pb-[calc(1.5rem+var(--safe-bottom))] pt-8 lg:mt-0 lg:justify-center lg:rounded-none lg:px-14">
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col lg:flex-none">
@@ -45,11 +68,12 @@ export function Door({ children, tree = 'gulmohar', towers = [9, 12, 11, 8], not
 
 export function Login() {
   const api = useApi()
+  const { t } = useWords()
   const [last, setLast] = useStored<string>('last-phone', '')
   const [phone, setPhone] = useState(last)
   // Kept on the device, so leaving to read the SMS does not start this over.
   const [sent, setSent] = useStored<{ phone: string; at: number } | null>('code-sent', null)
-  const waiting = sent && Date.now() - sent.at < 10 * 60_000 ? sent : null
+  const waiting = sent && clock() - sent.at < 10 * 60_000 ? sent : null
   const [step, setStep] = useState<'phone' | 'code' | 'pin'>(waiting ? 'code' : 'phone')
   const [code, setCode] = useState('')
   const [shown, setShown] = useState<string | null>(null)
@@ -65,7 +89,7 @@ export function Login() {
     quiet: true,
     onDone: (r) => {
       setLast(phone)
-      setSent({ phone, at: Date.now() })
+      setSent({ phone, at: clock() })
       setShown(r.shown)
       setCode('')
       setStep('code')
@@ -75,63 +99,63 @@ export function Login() {
   const pin = useAct(api.auth.pinLogin.mutationOptions(), { quiet: true, onDone: (r) => { setLast(phone); enter(r.token) } })
   const target = step === 'code' && waiting ? waiting.phone : phone
   const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
-  const again = waiting ? Math.max(0, 30 - Math.floor((now - waiting.at) / 1000)) : 0
+  const again = waiting ? Math.min(30, Math.max(0, 30 - Math.floor((now - waiting.at) / 1000))) : 0
   const bad = () => {
     setShake((n) => n + 1)
     setCode('')
   }
 
   return (
-    <Door note={byCode ? 'New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.' : 'New here, or forgot your PIN? Ask your society office for a joining link.'}>
+    <Door note={byCode ? t('New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.', 'पहली बार आए हैं? अपने मोबाइल नंबर से साइन इन करके अपना फ़्लैट जोड़ें, या सोसाइटी ऑफ़िस से मिला लिंक खोलें।') : t('New here, or forgot your PIN? Ask your society office for a joining link.', 'पहली बार आए हैं, या PIN भूल गए? सोसाइटी ऑफ़िस से जुड़ने का लिंक मांगें।')}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.1 } }} transition={spring.calm}>
           {step === 'phone' && (
             <form onSubmit={(e) => { e.preventDefault(); if (byCode) void ask.run({ phone }); else askPin() }}>
-              <h1 className="t-display">Come on in</h1>
-              <p className="mt-2 text-ink-2">{brand.tagline}</p>
-              <Field label="Mobile number" error={ask.error} className="mt-7">
+              <h1 className="t-display">{t('Come on in', 'अंदर आइए')}</h1>
+              <p className="mt-2 text-ink-2">{t(brand.tagline, brand.taglineHi)}</p>
+              <Field label={t('Mobile number', 'मोबाइल नंबर')} error={ask.error} className="mt-7">
                 <PhoneInput value={phone} onChange={(e) => { setPhone(e.target.value); ask.reset() }} autoFocus={!last} />
               </Field>
               <Button type="submit" size="l" full busy={ask.busy} disabled={digits.length !== 10} after={ArrowRight} className="mt-4">
-                {byCode ? 'Send me a code' : 'Enter my PIN'}
+                {byCode ? t('Send me a code', 'मुझे कोड भेजें') : t('Enter my PIN', 'अपना PIN डालें')}
               </Button>
               {byCode && (
                 <Button tone="ghost" full icon={LockKey} className="mt-2" disabled={digits.length !== 10} onClick={askPin}>
-                  Use my PIN instead
+                  {t('Use my PIN instead', 'PIN से साइन इन करें')}
                 </Button>
               )}
             </form>
           )}
           {step === 'code' && (
             <div>
-              <h1 className="t-display">Check your messages</h1>
+              <h1 className="t-display">{t('Check your messages', 'अपने मैसेज देखें')}</h1>
               <p className="mb-7 mt-2 text-ink-2">
-                Six digits, sent to <span className="font-[650] text-ink t-num">+91 {fmtPhone(target)}</span>
+                {t('Six digits, sent to', 'छह अंकों का कोड भेजा है:')} <span className="font-[650] text-ink t-num">+91 {fmtPhone(target)}</span>
               </p>
-              <CodeInput label="Code" length={6} value={code} onChange={(v) => { setCode(v); verify.reset() }} autoFocus shake={shake} error={verify.error} onFull={(v) => void verify.run({ phone: target, code: v }).then((ok) => ok || bad())} />
+              <CodeInput label={t('Code', 'कोड')} length={6} value={code} onChange={(v) => { setCode(v); verify.reset() }} autoFocus shake={shake} error={verify.error} onFull={(v) => void verify.run({ phone: target, code: v }).then((ok) => ok || bad())} />
               {shown && (
                 <button type="button" onClick={() => { setCode(shown); void verify.run({ phone: target, code: shown }) }} className="mx-auto mt-5 block rounded-xl bg-bay-soft px-4 py-2.5 text-bay-text t-label">
-                  No SMS service yet. Your code is <span className="font-[750] t-num">{shown}</span>. Tap to use it.
+                  {t('No SMS service yet. Your code is', 'अभी SMS सेवा नहीं है। आपका कोड:')} <span className="font-[750] t-num">{shown}</span>. {t('Tap to use it.', 'लगाने के लिए दबाएं।')}
                 </button>
               )}
               <div className="mt-7 grid grid-cols-2 gap-2.5">
-                <Button tone="slab" onClick={() => { setSent(null); setStep('phone') }}>Change number</Button>
+                <Button tone="slab" onClick={() => { setSent(null); setStep('phone') }}>{t('Change number', 'नंबर बदलें')}</Button>
                 <Button tone="slab" busy={ask.busy} disabled={again > 0} onClick={() => { setPhone(target); void ask.run({ phone: target }) }}>
-                  {again > 0 ? `Send again in ${again}` : 'Send again'}
+                  {again > 0 ? t(`Send again in ${again}`, `फिर भेजें (${again})`) : t('Send again', 'फिर भेजें')}
                 </Button>
               </div>
             </div>
           )}
           {step === 'pin' && (
             <div>
-              <h1 className="t-display">Your PIN</h1>
+              <h1 className="t-display">{t('Your PIN', 'आपका PIN')}</h1>
               <p className="mb-7 mt-2 text-ink-2">
-                For <span className="font-[650] text-ink t-num">+91 {fmtPhone(digits)}</span>
+                {t('For', 'नंबर')} <span className="font-[650] text-ink t-num">+91 {fmtPhone(digits)}</span>
               </p>
-              <CodeInput label="Four digits" length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad())} />
+              <CodeInput label={t('Four digits', 'चार अंक')} length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad())} />
               <div className="mt-7 grid grid-cols-2 gap-2.5">
-                <Button tone="slab" onClick={() => setStep('phone')}>Go back</Button>
-                {byCode && <Button tone="slab" busy={ask.busy} onClick={() => void ask.run({ phone })}>Send a code</Button>}
+                <Button tone="slab" onClick={() => setStep('phone')}>{t('Go back', 'वापस')}</Button>
+                {byCode && <Button tone="slab" busy={ask.busy} onClick={() => void ask.run({ phone })}>{t('Send a code', 'कोड भेजें')}</Button>}
               </div>
             </div>
           )}
@@ -145,6 +169,7 @@ export function Login() {
 export function JoinLink() {
   const { token = '' } = useParams()
   const api = useApi()
+  const { t } = useWords()
   const invite = useQuery(api.auth.invite.queryOptions({ token }, { retry: 0 }))
   const [sent, setSent] = useState<{ to: string; shown: string | null } | null>(null)
   const [code, setCode] = useState('')
@@ -169,14 +194,14 @@ export function JoinLink() {
         {(i) =>
           sent ? (
             <div>
-              <h1 className="t-display">Check your messages</h1>
+              <h1 className="t-display">{t('Check your messages', 'अपने मैसेज देखें')}</h1>
               <p className="mb-7 mt-2 text-ink-2">
-                To make sure it is you, we sent six digits to <span className="font-[650] text-ink t-num">+91 {sent.to}</span>
+                {t('To make sure it is you, we sent six digits to', 'यह आप ही हैं, यह पक्का करने के लिए छह अंकों का कोड भेजा है:')} <span className="font-[650] text-ink t-num">+91 {sent.to}</span>
               </p>
-              <CodeInput label="Code" length={6} value={code} onChange={(v) => { setCode(v); accept.reset() }} autoFocus shake={shake} error={accept.error} onFull={prove} />
-              {sent.shown && <p className="mt-5 text-center t-label text-bay-text">No SMS service yet. Your code is {sent.shown}.</p>}
+              <CodeInput label={t('Code', 'कोड')} length={6} value={code} onChange={(v) => { setCode(v); accept.reset() }} autoFocus shake={shake} error={accept.error} onFull={prove} />
+              {sent.shown && <p className="mt-5 text-center t-label text-bay-text">{t(`No SMS service yet. Your code is ${sent.shown}.`, `अभी SMS सेवा नहीं है। आपका कोड: ${sent.shown}`)}</p>}
               <Button tone="ghost" full className="mt-6" busy={accept.busy} onClick={() => { setCode(''); void accept.run({ token }) }}>
-                Send another code
+                {t('Send another code', 'दूसरा कोड भेजें')}
               </Button>
             </div>
           ) : i.state === 'open' ? (
@@ -184,17 +209,17 @@ export function JoinLink() {
               <p className="t-label text-ink-2">{i.city}</p>
               <h1 className="mt-1 t-display">{i.society}</h1>
               <p className="mt-3 text-lg text-ink-2">
-                Hello <span className="font-[700] text-ink">{i.name}</span>. You are being added as <span className="font-[700] text-ink">{i.role.toLowerCase()}</span>.
+                {t('Hello', 'नमस्ते')} <span className="font-[700] text-ink">{i.name}</span>. {t('You are being added as', 'आपको इस काम के लिए जोड़ा जा रहा है:')} <span className="font-[700] text-ink">{t(i.role.toLowerCase(), i.roleHi)}</span>.
               </p>
               <Button size="l" full busy={accept.busy} after={ArrowRight} className="mt-7" onClick={() => void accept.run({ token })}>
-                Yes, that is me
+                {t('Yes, that is me', 'हां, यह मैं हूं')}
               </Button>
               {accept.error && <p role="alert" className="mt-3 text-center t-label text-stop-text">{accept.error}</p>}
-              <p className="mt-3 text-center t-small text-ink-3">Not you? Close this page. The link works once, for one person.</p>
+              <p className="mt-3 text-center t-small text-ink-3">{t('Not you? Close this page. The link works once, for one person.', 'आप नहीं हैं? यह पेज बंद कर दें। लिंक एक बार, एक ही व्यक्ति के लिए चलता है।')}</p>
             </div>
           ) : (
-            <Empty icon={Key} title={i.state === 'used' ? 'This link has been used' : 'This link has expired'} action={<Button onClick={() => void navigate('/login')}>Sign in with my number</Button>}>
-              If you have joined before, sign in with your mobile number. Otherwise ask the office for a new link.
+            <Empty icon={Key} title={i.state === 'used' ? t('This link has been used', 'यह लिंक इस्तेमाल हो चुका है') : t('This link has expired', 'यह लिंक पुराना हो गया है')} action={<Button onClick={() => void navigate('/login')}>{t('Sign in with my number', 'अपने नंबर से साइन इन करें')}</Button>}>
+              {t('If you have joined before, sign in with your mobile number. Otherwise ask the office for a new link.', 'पहले जुड़ चुके हैं तो अपने मोबाइल नंबर से साइन इन करें। नहीं तो ऑफ़िस से नया लिंक मांगें।')}
             </Empty>
           )
         }
@@ -228,40 +253,43 @@ type Found = Out['auth']['findSociety'][number]
 /** For someone signed in but not linked to a flat: find the society, name the flat, ask the office. */
 export function FindFlat({ name, phone }: { name: string; phone: string }) {
   const api = useApi()
+  const { t } = useWords()
   const [query, setQuery] = useState('')
   const settled = useSettled(query.trim())
   const [society, setSociety] = useState<Found | null>(null)
   const f = useFields({ unitLabel: '', name, relation: 'owner' as 'owner' | 'tenant' | 'family' })
   const found = useQuery(api.auth.findSociety.queryOptions({ query: settled }, { enabled: settled.length >= 3 }))
   const towers = useQuery(api.auth.societyTowers.queryOptions({ societyId: society?.id ?? '' }, { enabled: Boolean(society) }))
+  const first = towers.data?.[0]
+  const example = first && `${first.name}-${Math.min(3, first.floors)}02`
   const join = useAct(api.auth.joinFlat.mutationOptions(), { quiet: true, onDone: () => window.location.assign('/') })
   const logout = useAct(api.auth.logout.mutationOptions(), { onDone: () => { session.keep(null); window.location.assign('/login') } })
   return (
-    <Door tree={(society?.tree as TreeId | undefined) ?? 'amaltas'} towers={towers.data?.length ? towers.data.slice(0, 6).map((t) => t.floors) : undefined} note={<span>Signed in as +91 {fmtPhone(phone)}. <button type="button" className="font-[650] text-enamel-text underline" onClick={() => void logout.run()}>Use another number</button></span>}>
+    <Door tree={(society?.tree as TreeId | undefined) ?? 'amaltas'} towers={towers.data?.length ? towers.data.slice(0, 6).map((t) => t.floors) : undefined} note={<span>{t('Signed in as', 'साइन इन नंबर')} +91 {fmtPhone(phone)}. <button type="button" className="font-[650] text-enamel-text underline" onClick={() => void logout.run()}>{t('Use another number', 'दूसरा नंबर इस्तेमाल करें')}</button></span>}>
       <AnimatePresence mode="wait" initial={false}>
         {society ? (
           <motion.form key="flat" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.calm} className="space-y-4" onSubmit={(e) => { e.preventDefault(); void join.run({ societyId: society.id, ...f.v }) }}>
-            <div><h1 className="t-display">Your flat</h1><p className="mt-2 text-ink-2">In {society.name}. The office checks each request, usually the same day.</p></div>
-            <Field label="Flat number" hint={towers.data?.[0] ? `For example ${towers.data[0].name}-${Math.min(3, towers.data[0].floors)}02` : undefined}><Input icon={House} autoCapitalize="characters" autoFocus {...f.bind('unitLabel')} /></Field>
-            <Field label="Your name"><Input autoComplete="name" {...f.bind('name')} /></Field>
-            <Choice label="You are" value={f.v.relation} onChange={(v) => f.set('relation', v)} columns={3} options={[{ value: 'owner', label: 'Owner' }, { value: 'tenant', label: 'Tenant' }, { value: 'family', label: 'Family' }]} />
+            <div><h1 className="t-display">{t('Your flat', 'आपका फ़्लैट')}</h1><p className="mt-2 text-ink-2">{t(`In ${society.name}. The office checks each request, usually the same day.`, `${society.name} में। ऑफ़िस हर अनुरोध देखता है, अक्सर उसी दिन।`)}</p></div>
+            <Field label={t('Flat number', 'फ़्लैट नंबर')} hint={example ? t(`For example ${example}`, `जैसे ${example}`) : undefined}><Input icon={House} autoCapitalize="characters" autoFocus {...f.bind('unitLabel')} /></Field>
+            <Field label={t('Your name', 'आपका नाम')}><Input autoComplete="name" {...f.bind('name')} /></Field>
+            <Choice label={t('You are', 'आप हैं')} value={f.v.relation} onChange={(v) => f.set('relation', v)} columns={3} options={[{ value: 'owner', label: t('Owner', 'मालिक') }, { value: 'tenant', label: t('Tenant', 'किराएदार') }, { value: 'family', label: t('Family', 'परिवार') }]} />
             {join.error && <p role="alert" className="text-stop-text t-label">{join.error}</p>}
-            <Button type="submit" size="l" full icon={UserPlus} busy={join.busy} disabled={!f.v.unitLabel || f.v.name.trim().length < 2}>Ask to join</Button>
-            <Button tone="ghost" full onClick={() => setSociety(null)}>Choose another society</Button>
+            <Button type="submit" size="l" full icon={UserPlus} busy={join.busy} disabled={!f.v.unitLabel || f.v.name.trim().length < 2}>{t('Ask to join', 'जुड़ने का अनुरोध भेजें')}</Button>
+            <Button tone="ghost" full onClick={() => setSociety(null)}>{t('Choose another society', 'दूसरी सोसाइटी चुनें')}</Button>
           </motion.form>
         ) : (
           <motion.div key="find" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={spring.calm}>
-            <h1 className="t-display">Where do you live?</h1>
-            <p className="mb-5 mt-2 text-ink-2">Search by the society's name or its three-letter code.</p>
-            <SearchInput value={query} onChange={setQuery} placeholder="Society name" autoFocus />
+            <h1 className="t-display">{t('Where do you live?', 'आप कहां रहते हैं?')}</h1>
+            <p className="mb-5 mt-2 text-ink-2">{t("Search by the society's name or its three-letter code.", 'सोसाइटी का नाम या उसका तीन अक्षरों का कोड लिखें।')}</p>
+            <SearchInput value={query} onChange={setQuery} placeholder={t('Society name', 'सोसाइटी का नाम')} autoFocus />
             <div className="mt-4 min-h-40">
               {settled.length >= 3 && (
-                <Await query={found} empty={<Empty compact icon={MagnifyingGlass} title="No society with that name">Check the spelling, or ask your office whether they use {brand.name}.</Empty>}>
+                <Await query={found} empty={<Empty compact icon={MagnifyingGlass} title={t('No society with that name', 'इस नाम की कोई सोसाइटी नहीं')}>{t(`Check the spelling, or ask your office whether they use ${brand.name}.`, `स्पेलिंग देखें, या ऑफ़िस से पूछें कि वे ${brand.nameHi} इस्तेमाल करते हैं या नहीं।`)}</Empty>}>
                   {(list) => <Rows>{list.map((s) => <Row key={s.id} title={s.name} sub={s.city} chevron onClick={() => setSociety(s)} />)}</Rows>}
                 </Await>
               )}
             </div>
-            <p className="flex items-center gap-2 t-small text-ink-3"><Phone size={16} weight="duotone" /> Staff are added by the office. Ask your supervisor for a joining link.</p>
+            <p className="flex items-center gap-2 t-small text-ink-3"><Phone size={16} weight="duotone" className="shrink-0" /> {t('Staff are added by the office. Ask your supervisor for a joining link.', 'स्टाफ़ को ऑफ़िस जोड़ता है। अपने सुपरवाइज़र से जुड़ने का लिंक मांगें।')}</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -271,12 +299,13 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
 
 /** A resident whose request is with the office. */
 export function Waiting({ society, flat, helpdesk }: { society: string; flat: string; helpdesk: string }) {
+  const { t } = useWords()
   return (
     <Door>
       <Tick size={64} />
-      <h1 className="mt-5 t-display">You are in the queue</h1>
-      <p className="mt-3 text-lg text-ink-2">The office at {society} is checking your link to <span className="font-[700] text-ink">{flat}</span>. This page opens by itself when they approve it.</p>
-      {helpdesk && <a className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> Call the helpdesk, {helpdesk}</a>}
+      <h1 className="mt-5 t-display">{t('You are in the queue', 'आपका अनुरोध पहुंच गया')}</h1>
+      <p className="mt-3 text-lg text-ink-2">{t(`The office at ${society} is checking your link to`, `${society} का ऑफ़िस देख रहा है कि आप इस फ़्लैट में रहते हैं:`)} <span className="font-[700] text-ink">{flat}</span>. {t('This page opens by itself when they approve it.', 'मंज़ूरी मिलते ही यह पेज अपने आप खुल जाएगा।')}</p>
+      {helpdesk && <a className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> {t('Call the helpdesk', 'हेल्पडेस्क को फ़ोन करें')}, {helpdesk}</a>}
     </Door>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byNeed, GIVEN, lastsFor, toBuy, type Item } from './store'
+import { byNeed, canTakeBack, GIVEN, lastsFor, MISTAKE, toBuy, type Item } from './store'
 
 const item = (name: string, qty: number, reorderAt: number) => ({ id: name, name, qty, reorderAt, low: qty <= reorderAt }) as Item
 const NOW = Date.UTC(2026, 11, 31)
@@ -22,4 +22,15 @@ describe('the store', () => {
     expect(lastsFor(10, [used(1, 2), used(2, 2), used(3, 2)], NOW)).toBeNull()
     expect(lastsFor(10, [used(1, 2), used(12, 2), used(20, 1, { reason: 'corrected', note: 'Counted' })], NOW)).toBeNull()
   })
+})
+
+it('lets a slip be taken back for a quarter of an hour, by whoever made it', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z')
+  const move = (minutes: number, more: object = {}) => ({ reason: 'corrected' as const, note: 'Given out: Daily use', by: 'Anil', createdAt: new Date(now - minutes * 60_000), ...more })
+  expect(canTakeBack(move(2), 'Anil', now)).toBe(true)
+  expect(canTakeBack(move(20), 'Anil', now)).toBe(false)
+  expect(canTakeBack(move(2), 'Farah', now)).toBe(false)
+  // A part on a job is on somebody's bill, and what was taken back is not taken back again.
+  expect(canTakeBack(move(2, { reason: 'used' }), 'Anil', now)).toBe(false)
+  expect(canTakeBack(move(2, { note: MISTAKE }), 'Anil', now)).toBe(false)
 })

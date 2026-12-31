@@ -7,7 +7,7 @@ import { TopActions } from '@/app/Shell'
 import { useMe } from '@/app/me'
 import { useApi, useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useSettled, useStored, useWide } from '@/lib/hooks'
+import { useMedia, useSettled, useStored, useWide } from '@/lib/hooks'
 import { Button, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -137,6 +137,9 @@ interface ListProps {
 function Desk({ items, view, ...rest }: ListProps & { view: 'board' | 'table' }) {
   const sorted = useMemo(() => [...items].sort(byUrgency), [items])
   const waiting = sorted.filter((h) => stuckFor(h) !== null)
+  // Four columns that can be read need this much. In a narrower window the same stages stand under one another, as on a phone.
+  const roomy = useMedia('(min-width: 1180px)')
+  if (view === 'board' && !roomy) return <Phone items={items} society={rest.society} onOpen={rest.onOpen} />
   return (
     <div className="space-y-7">
       <Waiting items={waiting} society={rest.society} onOpen={rest.onOpen} wide />

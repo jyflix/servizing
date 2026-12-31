@@ -49,6 +49,16 @@ export async function hasOtherRole(db: Db, userId: string, membershipId: string 
   return Boolean(other)
 }
 
+/**
+ * For when somebody else may have been in this person's account: ends every session, forgets the PIN they may have set, and
+ * stops their phone from ringing with visitors and parcel codes. Nothing says which phone that is, so all of them stop.
+ */
+export async function signOutEverywhere(db: Db, userId: string): Promise<void> {
+  await db.delete(schema.sessions).where(eq(schema.sessions.userId, userId))
+  await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, userId))
+  await db.update(schema.users).set({ pinHash: null }).where(eq(schema.users.id, userId))
+}
+
 export function endCookie(ctx: Ctx): void {
   ctx.resHeaders.append('set-cookie', sessionCookie('', 0, ctx.platform.secureCookies))
 }

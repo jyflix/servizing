@@ -1,9 +1,12 @@
 import { toast } from './toast'
 
-/** The static demo runs inside a frame where saving files and printing are switched off. Say so instead of doing nothing. */
+/** The static demo, shown inside another page. Such a frame may not save, print or use the browser's PDF reader. */
+export const framedDemo = (): boolean => __DEMO_BUILD__ && window.top !== window
+
+/** Says that something is switched off here, instead of doing nothing. */
 export const inDemoFrame = (): boolean => {
-  if (!__DEMO_BUILD__ || window.top === window) return false
-  toast('Saving and printing are switched off in this demo page. They work in the installed app.', { tone: 'plain' })
+  if (!framedDemo()) return false
+  toast('Opening, saving and printing files is switched off in this demo page. It works in the installed app.', { tone: 'plain' })
   return true
 }
 

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { TRACK, trackIndex } from '@shared/tickets'
 import { istDay } from '@shared/time'
+import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
@@ -67,7 +68,7 @@ export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Da
             return (
               <li key={name} className={cx('px-0.5 t-small leading-tight', i === at ? 'font-[700] text-ink' : i < at ? 'text-ink-2' : 'text-ink-3')}>
                 {t(name, TRACK_HI[i]!)}
-                {when && <span className="mt-0.5 block font-[500] text-ink-3 t-num">{istDay(when) === istDay() ? time(when) : day(when).replace(/^\S+, /, '')}</span>}
+                {when && <span className="mt-0.5 block font-[500] text-ink-3 t-num">{istDay(when) === istDay(clock()) ? time(when) : day(when).replace(/^\S+, /, '')}</span>}
                 {asked && <span className="mt-0.5 block opacity-0" aria-hidden>0:00</span>}
               </li>
             )

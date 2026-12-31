@@ -4,8 +4,8 @@ import { MotionConfig } from 'motion/react'
 import { useEffect, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
 import { roleInfo } from '@shared/roles'
-import { ApiProvider, isSignedOut, sayError, useApi } from '@/lib/api'
-import { LangProvider, useWords } from '@/lib/i18n'
+import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
+import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { LiveProvider } from '@/lib/live'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
@@ -46,11 +46,21 @@ function Gatekeeper() {
     document.documentElement.dataset.large = me.data?.user.largeText ? '1' : ''
   }, [me.data?.user.largeText])
 
+  const door = useDoorLang()
+  const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'] })
+  const own = me.data?.user.lang
+  // Somebody who chose Hindi before signing in means it for good.
+  useEffect(() => {
+    if (!own || !door.tapped) return
+    if (own === door.lang) settleLang()
+    else void speak.run({ lang: door.lang })
+  }, [own, door]) // eslint-disable-line react/exhaustive-deps
+
   if (OPEN.test(pathname)) {
     if (status.data?.setupNeeded && !pathname.startsWith('/setup')) return <Navigate to="/setup" replace />
     if (status.data && !status.data.setupNeeded && pathname.startsWith('/setup')) return <Navigate to="/login" replace />
     if (me.data && /^\/(login|setup)/.test(pathname)) return <Navigate to="/" replace />
-    return <LangProvider lang="en"><Outlet /></LangProvider>
+    return <LangProvider lang={door.lang}><Outlet /></LangProvider>
   }
   if (signedOut && status.data) {
     if (session.framed) return <Splash><p className="text-ink-2">This seat has been signed out. Reload the stage to start again.</p></Splash>
@@ -58,16 +68,16 @@ function Gatekeeper() {
   }
   if (me.isError && !signedOut)
     return (
-      <Splash>
-        <p className="max-w-[34ch] font-[600]">{sayError(me.error)}</p>
-        <Button icon={ArrowClockwise} onClick={() => void me.refetch()} busy={me.isFetching}>Try again</Button>
-      </Splash>
+      <LangProvider lang={door.lang}>
+        <Unreachable why={sayError(me.error)} busy={me.isFetching} retry={() => void me.refetch()} />
+      </LangProvider>
     )
   if (!me.data) return <Splash />
 
   const m = me.data
-  if (!m.active || !m.user.name) return <LangProvider lang={m.user.lang}><FindFlat name={m.user.name} phone={m.user.phone} /></LangProvider>
-  if (m.waiting) return <LangProvider lang={m.user.lang}><LiveProvider who={m.active.id}><Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /></LiveProvider></LangProvider>
+  const lang = door.tapped ? door.lang : m.user.lang
+  if (!m.active || !m.user.name) return <LangProvider lang={lang}><FindFlat name={m.user.name} phone={m.user.phone} /></LangProvider>
+  if (m.waiting) return <LangProvider lang={lang}><LiveProvider who={m.active.id}><Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /></LiveProvider></LangProvider>
 
   const home = roleInfo[m.active.role].home
   if (pathname === '/') return <Navigate to={home} replace />
@@ -76,13 +86,23 @@ function Gatekeeper() {
   if (area !== home) return <Navigate to={Object.values(roleInfo).some((r) => r.home === area) ? home : home + pathname + search} replace />
   return (
     <MeProvider me={m}>
-      <LangProvider lang={m.user.lang}>
+      <LangProvider lang={lang} own>
         <LiveProvider who={m.active.id}>
           <Outlet />
           <SosAlarm />
         </LiveProvider>
       </LangProvider>
     </MeProvider>
+  )
+}
+
+function Unreachable({ why, busy, retry }: { why: string; busy: boolean; retry: () => void }) {
+  const { t } = useWords()
+  return (
+    <Splash>
+      <p className="max-w-[34ch] font-[600]">{why}</p>
+      <Button icon={ArrowClockwise} onClick={retry} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
+    </Splash>
   )
 }
 
@@ -98,6 +118,7 @@ export function NotFound({ home = '/' }: { home?: string }) {
 /** The last safety net: a sentence and a way out, never a white page. */
 export function Crash() {
   const error = useRouteError()
+  const { t } = useWords()
   const stale = error instanceof Error && /dynamically imported module|Importing a module script failed|Failed to fetch/.test(error.message)
   useEffect(() => {
     if (!isRouteErrorResponse(error)) console.error(error)
@@ -109,8 +130,8 @@ export function Crash() {
   }, [error, stale])
   return (
     <div className="grid min-h-dvh place-items-center">
-      <Empty icon={WarningOctagon} title="This page stopped working" action={<Button icon={ArrowClockwise} onClick={() => window.location.assign('/')}>Start again</Button>}>
-        Your data is safe. If it keeps happening, tell your office what you were doing.
+      <Empty icon={WarningOctagon} title={t('This page stopped working', 'यह पेज रुक गया')} action={<Button icon={ArrowClockwise} onClick={() => window.location.assign('/')}>{t('Start again', 'फिर से शुरू करें')}</Button>}>
+        {t('Your data is safe. If it keeps happening, tell your office what you were doing.', 'आपकी जानकारी सुरक्षित है। बार-बार हो तो ऑफ़िस को बताएं कि आप क्या कर रहे थे।')}
       </Empty>
     </div>
   )

@@ -116,7 +116,8 @@ function Desk({ p, rows, sort, setSort, picked, onPick, onOver }: Parts & { onOv
         <h2 className="t-heading">Side by side</h2>
         <Legend />
       </header>
-      <div className="card overflow-x-auto">
+      {/* `relative`, so that the words only a screen reader hears are held in here too and do not widen the page. */}
+      <div className="card relative overflow-x-auto">
         <table className="w-full border-collapse text-[0.9375rem]">
           <thead>
             <tr>

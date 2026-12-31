@@ -13,7 +13,7 @@ import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Level } from './Level'
 import { useOnce } from './once'
-import { GIVEN, OUT_REASONS, WHY_COUNTED, type Item } from './store'
+import { GIVEN, type Item, MISTAKE, OUT_REASONS, WHY_COUNTED } from './store'
 import { useUpkeepWords } from './words'
 
 export type Way = 'out' | 'in' | 'count'
@@ -23,7 +23,7 @@ export interface MoveAsk {
 }
 
 /** Something goes out or comes in. How many is one already, so the second tap, the reason, is also the last. */
-export function MoveSheet({ ask, onClose }: { ask: MoveAsk | null; onClose: () => void }) {
+export function MoveSheet({ ask, inPanel = false, onClose }: { ask: MoveAsk | null; /** The item itself is open underneath, where its last line can be taken back. */ inPanel?: boolean; onClose: () => void }) {
   const { t } = useUpkeepWords()
   const [kept, setKept] = useState<{ ask: MoveAsk; n: number } | null>(null)
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
@@ -31,13 +31,13 @@ export function MoveSheet({ ask, onClose }: { ask: MoveAsk | null; onClose: () =
   const title = kept ? { out: t('Give out', 'स्टोर से दें'), in: t('Take in', 'स्टोर में रखें'), count: t('Count again', 'फिर से गिनें') }[kept.ask.way] : ''
   return (
     <Sheet open={Boolean(ask)} onClose={onClose} width={460} title={title} sub={x && <span className="text-[1.0625rem] font-[620] text-ink">{x.name}</span>}>
-      {kept && (kept.ask.way === 'count' ? <Count key={kept.n} item={kept.ask.item} onDone={onClose} /> : <Pass key={kept.n} item={kept.ask.item} way={kept.ask.way} onDone={onClose} />)}
+      {kept && (kept.ask.way === 'count' ? <Count key={kept.n} item={kept.ask.item} inPanel={inPanel} onDone={onClose} /> : <Pass key={kept.n} item={kept.ask.item} way={kept.ask.way} inPanel={inPanel} onDone={onClose} />)}
     </Sheet>
   )
 }
 
 /** One change of the count, with a way back for a slip of the thumb. */
-function useMove(item: Item, onDone: () => void) {
+function useMove(item: Item, inPanel: boolean, onDone: () => void) {
   const api = useApi()
   const { t } = useUpkeepWords()
   const back = useOnce(api.stock.move.mutationOptions(), { touch: ['stock'], done: t('Taken back', 'वापस कर दिया') })
@@ -50,19 +50,19 @@ function useMove(item: Item, onDone: () => void) {
       const n = Math.abs(now.delta)
       toast(now.delta < 0 ? t(`${n} ${item.unit} out, ${now.qty} left`, `${n} ${item.unit} गए, ${now.qty} बाकी`) : t(`${n} ${item.unit} in, ${now.qty} on the shelf`, `${n} ${item.unit} आए, अब ${now.qty}`), {
         tone: 'good',
-        action: { label: t('Undo', 'वापस लें'), run: () => void back.run({ itemId: item.id, reason: 'corrected', qty: now.qty - now.delta, note: 'Entered by mistake' }) },
+        action: inPanel ? undefined : { label: t('Undo', 'वापस लें'), run: () => void back.run({ itemId: item.id, reason: 'corrected', qty: now.qty - now.delta, note: MISTAKE }) },
       })
     },
   })
 }
 
-function Pass({ item: x, way, onDone }: { item: Item; way: 'out' | 'in'; onDone: () => void }) {
+function Pass({ item: x, way, inPanel, onDone }: { item: Item; way: 'out' | 'in'; inPanel: boolean; onDone: () => void }) {
   const { t } = useUpkeepWords()
   const me = useMe()
   const [n, setN] = useState(1)
   const [going, setGoing] = useState<string | null>(null)
   const [forJob, setForJob] = useState(false)
-  const move = useMove(x, onDone)
+  const move = useMove(x, inPanel, onDone)
   const most = way === 'out' ? x.qty : 100_000
   const ok = n > 0 && n <= most
   const run = (key: string, input: Omit<In['stock']['move'], 'itemId'>) => {
@@ -162,11 +162,11 @@ function ForJob({ item: x, qty, onDone }: { item: Item; qty: number; onDone: () 
 }
 
 /** What is really there. The difference is worked out and kept, with the reason. */
-function Count({ item: x, onDone }: { item: Item; onDone: () => void }) {
+function Count({ item: x, inPanel, onDone }: { item: Item; inPanel: boolean; onDone: () => void }) {
   const { t, lang } = useUpkeepWords()
   const [n, setN] = useState(x.qty)
   const [why, setWhy] = useState('')
-  const move = useMove(x, onDone)
+  const move = useMove(x, inPanel, onDone)
   const known = WHY_COUNTED.some(([en]) => en === why)
   const gap = n - x.qty
   return (

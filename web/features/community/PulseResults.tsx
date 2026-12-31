@@ -11,7 +11,7 @@ import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
-import { ChartCard, Lines, Split } from '@/ui/charts'
+import { ChartCard, Lines } from '@/ui/charts'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Chips, Field, Select, Textarea } from '@/ui/Form'
 import { Page } from '@/ui/Page'
@@ -100,21 +100,13 @@ function Score({ results: r }: { results: Results }) {
           <span className="mt-0.5 block text-ink-2 t-label">{change === null ? 'The first quarter with answers.' : change === 0 ? `The same as ${quarterWords(before!.quarter, english)}.` : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} from ${quarterWords(before!.quarter, english)}.`}</span>
         </p>
       </div>
-      <div className="mt-7">
-        {/* The page gets the first 200 answers. Beyond that only the three groups are counted in full. */}
-        {r.more ? (
-          <Split tall parts={[{ label: 'Unhappy, 0 to 6', value: now.unhappy, color: 'var(--stop)' }, { label: 'So-so, 7 or 8', value: now.answers - now.unhappy - now.happy, color: 'var(--ink-3)' }, { label: 'Happy, 9 or 10', value: now.happy, color: 'var(--go)' }]} />
-        ) : (
-          <Spread answers={r.answers} />
-        )}
-      </div>
+      <div className="mt-7"><Spread spread={now.spread} /></div>
     </section>
   )
 }
 
 /** How many people gave each score, from never to for sure. */
-function Spread({ answers }: { answers: Answer[] }) {
-  const spread = Array.from({ length: 11 }, (_, s) => answers.filter((a) => a.score === s).length)
+function Spread({ spread }: { spread: number[] }) {
   const most = Math.max(1, ...spread)
   return (
     <>

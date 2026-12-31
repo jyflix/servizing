@@ -221,17 +221,24 @@ export const billingRouter = router({
     const today = istDay(platform.now())
     const { fixedPaisePerSqft: newest, servicePct, capitalPaisePerSqft, commonPowerPaise, waterPaise, gst, lateMonthlyPct, issueDay, dueDays } = society.settings.billing
     const history = await rateHistory(db, society.id)
-    const later = history.find((c) => c.effectiveOn > today)
+    const later = history.find((c) => c.effectiveOn > today)?.effectiveOn
     const yearAgoPaise = rateOn(history, newest, aYearBefore(today))
     return {
       perSqftPaise: rateOn(history, newest, today),
-      next: later ? { perSqftPaise: later.afterPaisePerSqft, effectiveOn: later.effectiveOn, firstBill: fmtMonth(firstMonthFrom(later.effectiveOn)) } : null,
+      next: later ? { perSqftPaise: rateOn(history, newest, later), effectiveOn: later, firstBill: fmtMonth(firstMonthFrom(later)) } : null,
       yearAgoPaise,
       capPct: YEARLY_RISE_CAP_PCT,
       /** The highest rate that needs no consent, measured from today. */
       withoutConsentPaise: Math.floor((yearAgoPaise * (100 + YEARLY_RISE_CAP_PCT)) / 100),
       servicePct, capitalPaisePerSqft, commonPowerPaise, waterPaise, gst, gstPct: GST_PCT, lateMonthlyPct, issueDay, dueDays,
-      history: history.map((c) => ({ ...c, risePct: risePct(c.beforePaisePerSqft, c.afterPaisePerSqft) })).toReversed(),
+      // A slip that was put right for the same day never came into force, so it is no part of the story. The audit trail keeps it.
+      history: history
+        .filter((c, i) => history[i + 1]?.effectiveOn !== c.effectiveOn)
+        .map((c) => {
+          const beforePaisePerSqft = rateOn(history, newest, addDays(c.effectiveOn, -1))
+          return { ...c, beforePaisePerSqft, risePct: risePct(beforePaisePerSqft, c.afterPaisePerSqft) }
+        })
+        .toReversed(),
     }
   }),
 

@@ -6,6 +6,7 @@ import { PERMIT_KINDS } from '@shared/security'
 import { daysBetween, fmtDate, istDay } from '@shared/time'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
+import { now } from '@/lib/clock'
 import { useNow, useStored, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
@@ -78,7 +79,7 @@ export function TodayPermits() {
           )
         }}
       </Await>
-      <CodeCheck permit={check} onClose={() => setCheck(null)} onRight={(p) => setChecked({ ...checked, [p.id]: Date.now() })} />
+      <CodeCheck permit={check} onClose={() => setCheck(null)} onRight={(p) => setChecked({ ...checked, [p.id]: now() })} />
       <Confirm
         open={Boolean(finish)}
         onClose={() => setFinish(null)}

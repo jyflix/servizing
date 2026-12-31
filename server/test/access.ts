@@ -334,6 +334,7 @@ export const TABLE: Table = {
   'amenities.cancel': { may: 'tenant helpdesk admin', ask: (h) => ({ bookingId: h.ids.booking, reason: 'Repairs' }) },
   'amenities.mine': { may: 'members' },
   'amenities.calendar': { may: 'helpdesk admin', ask: () => ({}) },
+  'amenities.booking': { may: 'helpdesk admin', ask: (h) => ({ bookingId: h.ids.booking }) },
   'amenities.decide': { may: 'helpdesk admin', ask: (h) => ({ bookingId: h.ids.booking, answer: 'confirm' }) },
   'amenities.bookFor': { may: 'helpdesk admin', ask: (h) => ({ amenityId: h.ids.court, unitId: h.units.home.id, startsAt: new Date(h.ids.slot.getTime() + DAY) }) },
   'amenities.save': { may: 'admin', ask: () => court },

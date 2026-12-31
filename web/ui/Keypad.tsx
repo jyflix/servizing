@@ -3,10 +3,12 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 
 /** Big keys for one thumb, and a physical keyboard works too. */
 export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: { value: string; onChange: (v: string) => void; length: number; onFull?: (v: string) => void; size?: 'm' | 'l'; extra?: ReactNode }) {
+  const { t } = useWords()
   const latest = useRef({ value, onChange, onFull })
   useEffect(() => {
     latest.current = { value, onChange, onFull }
@@ -41,7 +43,7 @@ export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: {
       <button type="button" className={cell} onClick={() => press('0')}>
         0
       </button>
-      <button type="button" aria-label="Delete" className={cx(cell, 'bg-transparent shadow-none')} onClick={() => press('back')}>
+      <button type="button" aria-label={t('Delete', 'मिटाएं')} className={cx(cell, 'bg-transparent shadow-none')} onClick={() => press('back')}>
         <Backspace size={30} weight="bold" />
       </button>
     </div>

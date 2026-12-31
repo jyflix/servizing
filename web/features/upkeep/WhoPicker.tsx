@@ -12,7 +12,7 @@ import { useUpkeepWords } from './words'
 /** Anybody who knows the trade, or one person by name. People of that trade come first; the rest are one tap further. */
 export function WhoPicker({ skill, value, onChange }: { skill: Skill; value: string | null; onChange: (userId: string | null) => void }) {
   const api = useApi()
-  const { t, skill: skillWord } = useUpkeepWords()
+  const { t, lang, skill: skillWord } = useUpkeepWords()
   const { data } = useQuery(api.team.staff.queryOptions())
   const crew = (data?.items ?? []).filter((p) => (p.role === 'technician' || p.role === 'supervisor') && p.status === 'active')
   const fits = crew.filter((p) => p.skills.includes(skill) || p.userId === value)
@@ -20,7 +20,7 @@ export function WhoPicker({ skill, value, onChange }: { skill: Skill; value: str
   const shown = all ? [...fits, ...crew.filter((p) => !fits.includes(p))] : fits
   const options: { id: string | null; name: string; sub: string; photoId?: string | null }[] = [
     { id: null, name: t(`Any ${skillWord(skill).toLowerCase()}`, `कोई भी ${skillWord(skill)}`), sub: t('Whoever is on duty and free', 'जो ड्यूटी पर हो') },
-    ...shown.map((p) => ({ id: p.userId, name: p.name, sub: p.title, photoId: p.photoId })),
+    ...shown.map((p) => ({ id: p.userId, name: p.name, sub: lang === 'hi' && p.skills.length ? p.skills.slice(0, 2).map(skillWord).join(', ') : p.title, photoId: p.photoId })),
   ]
   return (
     <div>

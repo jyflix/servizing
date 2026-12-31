@@ -9,6 +9,7 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, useApiClient, type Out } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { goto, useGo, useMorph, useParam } from '@/lib/nav'
@@ -132,7 +133,7 @@ function Over({ ticket: x, to }: { ticket: Mine; to: string }) {
 }
 
 /** Closed this week and nobody has said how it went. Later than that, the moment has passed. */
-const unrated = (x: Mine): boolean => x.status === 'closed' && x.rating === null && x.assignee !== null && x.closedAt !== null && Date.now() - x.closedAt.getTime() < 7 * DAY
+const unrated = (x: Mine): boolean => x.status === 'closed' && x.rating === null && x.assignee !== null && x.closedAt !== null && clock() - x.closedAt.getTime() < 7 * DAY
 
 /** Fixed, says the crew. The answer is one tap, right here in the list. */
 function Asking({ ticket: x }: { ticket: Mine }) {

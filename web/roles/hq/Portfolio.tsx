@@ -120,7 +120,7 @@ function Overlook({ p }: { p: Data }) {
           <span><b className="text-lg font-[760] t-num">{total.figure}</b> <span className="text-ink-2">{total.words}</span></span>
           <span className="t-small text-ink-2">{view.key(p)}</span>
         </p>
-        <div className={cx(wide && 'grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-start gap-6', !wide && 'space-y-6')}>
+        <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]' : 'space-y-6')}>
           {chosen && <Forward society={chosen} portfolio={p} view={view} onView={setViewId} from={from} still={still} onLanded={landed} />}
           {/* Once the building stands in its place, not while it is on its way. */}
           {chosen && <AskAhead societyId={chosen.id} after={700} />}
@@ -152,7 +152,7 @@ function NobodyYet() {
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <div className="relative">
-        <Street plots={[]} picked={[]} onPick={() => {}} label="An empty road" headroom={144} />
+        <Street plots={[]} picked={[]} onPick={() => {}} label="An empty road" headroom={210} />
         <div className="absolute inset-x-0 top-0 grid h-[72%] place-items-center px-4 text-center">
           <div className="card max-w-md p-6 shadow-lift">
             <BuildingsIcon size={36} weight="duotone" className="mx-auto text-enamel-text" aria-hidden />

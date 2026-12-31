@@ -6,7 +6,7 @@ import { useBase } from '@/app/base'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { MachinePicture } from './machineArt'
-import type { Mark, PlanLine } from './strip'
+import { drawnOf, type Mark, type PlanLine } from './strip'
 import { first, nameOf, often, useUpkeepWords } from './words'
 
 const PAGE = 40
@@ -37,7 +37,7 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
       {/* The dates stay in sight while the list goes by under them. */}
       <div className={cx(grid, 'sticky top-[calc(4rem+var(--safe-top)+var(--strip,0px))] z-10 rounded-t-card border-b border-line bg-card shadow-[inset_1px_1px_0_var(--line),inset_-1px_0_0_var(--line)]')} aria-hidden>
         {wide && <span />}
-        <div className={cx('relative', wide ? 'h-[3.75rem]' : 'mx-3 h-[3.5rem]')} style={{ background: columns }}>
+        <div className={cx('relative h-[4.125rem]', !wide && 'mx-3')} style={{ background: columns }}>
           {months.map((m) => <span key={m.i} className="absolute top-1 pl-1 text-[0.75rem] font-[680] leading-none text-ink-2" style={{ left: `${(m.i / days.length) * 100}%` }}>{m.name}</span>)}
           <div className="absolute inset-x-0 bottom-1 grid" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
             {days.map((d) => (
@@ -69,10 +69,13 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
   const rhythm = l.plan && often(l.plan.everyDays, t)
   const sub = [l.asset && say(l.title), l.asset ? rhythm?.toLowerCase() : rhythm, l.plan?.assignee && first(l.plan.assignee)].filter(Boolean).join(', ')
   const next = stopped ? t('Stopped', 'रुका हुआ') : l.overdue ? due(-l.overdue) : l.dueToday ? t('Today', 'आज') : l.next ? due(daysBetween(today, l.next)) : ''
+  const marks = drawnOf(l.marks, days[0]!, days[days.length - 1]!)
+  // On a phone a lift that is serviced once a month would mostly be an empty strip. Its next date is enough.
+  const bare = !wide && !marks.length
   const tone = l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
   return (
     <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-55')}>
-      <button type="button" role="rowheader" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : 'min-h-14 w-full px-3 pb-0.5 pt-2.5')}>
+      <button type="button" role="rowheader" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
         {l.kind ? <MachinePicture kind={l.kind} height={28} className="shrink-0" /> : <span className="grid h-7 w-[2.75rem] shrink-0 place-items-center text-ink-3" aria-hidden><Way /></span>}
         <span className="min-w-0 flex-1">
           <span className={cx('block font-[660] leading-tight', wide ? 'truncate' : '[overflow-wrap:anywhere]')}>{nameOf(l, words)}</span>
@@ -80,9 +83,11 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
         </span>
         {!wide && <span className={cx('shrink-0 text-right t-label', tone)}>{next}</span>}
       </button>
-      <div role="cell" className={cx('relative', wide ? '' : 'mx-3 mb-2 h-9')} style={{ background: columns }}>
-        {l.marks.map((m) => <OneMark key={`${m.kind}${m.day}`} m={m} days={days} label={markWords(m, words)} />)}
-      </div>
+      {!bare && (
+        <div role="cell" className={cx('relative', wide ? '' : 'mx-3 mb-2 h-9')} style={{ background: columns }}>
+          {marks.map((m) => <OneMark key={`${m.kind}${m.day}`} m={m} days={days} label={markWords(m, words)} />)}
+        </div>
+      )}
       {wide && <span role="cell" title={l.next ? date(l.next) : undefined} className={cx('self-center px-4 text-right t-label', tone)}>{next}</span>}
     </div>
   )

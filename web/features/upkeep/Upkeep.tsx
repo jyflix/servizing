@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { Skill } from '@shared/catalog'
-import { addDays, daysBetween, istDay } from '@shared/time'
+import { addDays, daysBetween, fmtDate, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -38,7 +38,7 @@ export function Upkeep() {
   const go = useGo()
   const base = useBase()
   const words = useUpkeepWords()
-  const { t, date } = words
+  const { t } = words
   const wide = useWide()
   const today = istDay(useNow(60_000))
   const [picked, setPicked] = useParam('plan')
@@ -61,6 +61,10 @@ export function Upkeep() {
   const lines = useMemo(() => linesOf(plans.data?.items ?? [], work, today, until), [plans.data, work, today, until])
   const now = (waiting.data?.items ?? []).filter((w) => w.dueOn <= today)
   const plan = plans.data?.items.find((p) => p.id === picked)
+  // What the sheet was opened with. A refresh in the background must not empty a form that is being filled in, and closing it forgets.
+  const [held, setHeld] = useState<PlanAsk | null>(null)
+  if (plan && held?.plan?.id !== plan.id) setHeld({ plan })
+  if (picked === null && held) setHeld(null)
   const open = (l: PlanLine) => {
     if (l.plan && runs) setPicked(l.plan.id)
     else if (l.plan?.assetId) go(`${base}/equipment/${l.plan.assetId}`)
@@ -84,12 +88,12 @@ export function Upkeep() {
           ) : (
             <div className="space-y-7">
               <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,27rem)] items-start gap-8' : 'space-y-6')}>
-                <Headline now={now} lines={lines} from={addDays(today, -28)} today={today} whole={back === 0} />
+                <Headline now={now} lines={lines} from={from} today={today} whole={back === 0} />
                 <Needed list={now} plans={plans.data?.items ?? []} />
               </div>
               <section>
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <h2 className="px-1 t-heading">{back === 0 ? t('Day by day', 'दिन के हिसाब से') : `${date(from).split(', ').pop()} ${t('to', 'से')} ${date(until).split(', ').pop()}`}</h2>
+                  <h2 className="px-1 t-heading">{back === 0 ? t('Day by day', 'दिन के हिसाब से') : `${from.slice(0, 7) === until.slice(0, 7) ? Number(from.slice(8)) : fmtDate(from)} ${t('to', 'से')} ${fmtDate(until)}`}</h2>
                   <div className="flex items-center gap-1">
                     {back !== 0 && <Button size="s" tone="ghost" onClick={() => setBack(0)}>{t('Today', 'आज')}</Button>}
                     <IconButton icon={CaretLeft} label={t('Earlier', 'पहले')} disabled={back <= PAST} onClick={() => setBack(back - length)} />
@@ -103,19 +107,9 @@ export function Upkeep() {
           )
         }
       </Await>
-      {runs && <PlanSheet ask={fresh ?? (plan ? asked(plan) : null)} onClose={() => { setFresh(null); setPicked(null) }} />}
+      {runs && <PlanSheet ask={fresh ?? held} onClose={() => { setFresh(null); setPicked(null) }} />}
     </Page>
   )
-}
-/** The same object for the same plan, so that a refresh in the background does not empty a form that is being filled in. */
-const asks = new Map<string, PlanAsk>()
-function asked(plan: Plan): PlanAsk {
-  const known = asks.get(plan.id)
-  if (known) return known
-  const ask = { plan }
-  asks.clear()
-  asks.set(plan.id, ask)
-  return ask
 }
 
 function Headline({ now, lines, from, today, whole }: { now: Work[]; lines: PlanLine[]; from: string; today: string; whole: boolean }) {
@@ -132,7 +126,7 @@ function Headline({ now, lines, from, today, whole }: { now: Work[]; lines: Plan
         {late.length === 1 ? t(`One check is ${due(only!.daysLeft)}`, `एक जांच में ${due(only!.daysLeft)}`) : late.length ? t(`${late.length} checks are late`, `${late.length} जांच में देर हो गई`) : todays ? (todays === 1 ? t('One check to do today', 'आज एक जांच करनी है') : t(`${todays} checks to do today`, `आज ${todays} जांच करनी हैं`)) : t('Nothing is late', 'कोई जांच बाकी नहीं')}
       </h2>
       <p className="mt-2 text-lg text-ink-2">
-        {[late.length && todays ? t(`${todays} more ${todays === 1 ? 'is' : 'are'} due today`, `आज ${todays} और करनी हैं`) : !now.length && next ? t(`The next one is ${due(daysBetween(today, next))}`, `अगली ${due(daysBetween(today, next))}`) : '', whole && of > 9 ? t(`${kept} of ${of} in the last weeks were done on their day`, `पिछले हफ़्तों की ${of} में से ${kept} अपने दिन पर हुईं`) : ''].filter(Boolean).join(t('. ', '। '))}
+        {[late.length && todays ? t(`${todays} more ${todays === 1 ? 'is' : 'are'} due today`, `आज ${todays} और करनी हैं`) : !now.length && next ? t(`The next one is ${due(daysBetween(today, next))}`, `अगली ${due(daysBetween(today, next))}`) : '', whole && of > 9 ? t(`${kept} of ${of} in the last ${daysBetween(from, today)} days were done on their day`, `पिछले ${daysBetween(from, today)} दिनों की ${of} में से ${kept} अपने दिन पर हुईं`) : ''].filter(Boolean).join(t('. ', '। '))}
       </p>
     </div>
   )

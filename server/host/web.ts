@@ -39,6 +39,8 @@ const headers = (https: boolean) =>
       mediaSrc: ["'self'", 'blob:', 'data:'],
       connectSrc: ["'self'"],
       fontSrc: ["'self'"],
+      // Papers open inside the page.
+      frameSrc: ["'self'", 'blob:'],
       workerSrc: ["'self'", 'blob:'],
       frameAncestors: ["'self'"],
       objectSrc: ["'none'"],

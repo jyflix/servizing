@@ -54,7 +54,7 @@ export function DayStrip({ days, value, onChange, label, mark, off }: { days: st
         const on = d === value
         return (
           <button key={d} type="button" role="radio" aria-checked={on} tabIndex={tabStop(on, i, days.includes(value))} disabled={off?.(d)} onClick={() => onChange(d)} className={cx('relative flex h-[4.5rem] w-[3.35rem] shrink-0 flex-col items-center justify-center rounded-2xl transition-colors duration-100 disabled:opacity-40', on ? 'text-white' : 'bg-card text-ink shadow-[inset_0_0_0_1px_var(--line)]')}>
-            {on && <motion.span layoutId={`day-${id}`} transition={spring.lively} className="absolute inset-0 rounded-2xl bg-enamel enamelled" />}
+            {on && <motion.span layoutId={`day-${id}`} layoutDependency={value} transition={spring.lively} className="absolute inset-0 rounded-2xl bg-enamel enamelled" />}
             <span className={cx('relative t-small', !on && 'text-ink-3')}>{fmtWeekday(d, false)}</span>
             <span className="relative text-xl font-[720] leading-tight t-num">{Number(d.slice(8))}</span>
             <span className="relative grid h-2 place-items-center">{mark?.(d)}</span>

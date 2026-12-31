@@ -11,12 +11,12 @@ import { DAY, MINUTE } from '@shared/time'
 import { isFull, limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { checkPin, hashPin, isEasyPin } from '../core/pin'
-import { endCookie, hasOtherRole, startSession } from '../core/session'
+import { endCookie, hasOtherRole, signOutEverywhere, startSession } from '../core/session'
 import type { Ctx } from '../core/context'
 import { conflict, forbid, notFound, open, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
-const { users, loginCodes, memberships, societies, orgs, invites, sessions, residents, units, towers } = schema
+const { users, loginCodes, memberships, societies, orgs, invites, sessions, residents, units, towers, pushSubscriptions } = schema
 const CODE_MINUTES = 10
 const CODES_PER_HOUR = 6
 const TRIES_PER_CODE = 5
@@ -130,7 +130,7 @@ export const authRouter = router({
       .where(eq(invites.tokenHash, await sha256(input.token)))
     if (!found) throw notFound('joining link')
     const state = found.invite.usedAt ? ('used' as const) : found.invite.expiresAt < ctx.platform.now() ? ('expired' as const) : ('open' as const)
-    return { state, name: found.name, role: roleInfo[found.role].label, society: found.society ?? found.org, city: found.city ?? '' }
+    return { state, name: found.name, role: roleInfo[found.role].label, roleHi: roleInfo[found.role].labelHi, society: found.society ?? found.org, city: found.city ?? '' }
   }),
 
   /**
@@ -151,10 +151,13 @@ export const authRouter = router({
     else if (await hasOtherRole(ctx.db, found.userId, found.membershipId)) throw refuse('You already use the app. Sign in with your mobile number, and your new role will be there.')
     const [used] = await ctx.db.update(invites).set({ usedAt: now }).where(live).returning({ id: invites.id })
     if (!used) throw refuse(over)
-    // The office makes a second link when the first went to the wrong chat, or the phone is lost. Whoever came in before loses
-    // that session here, and the PIN they may have set. A code proves the person, so then only what a link had opened is closed.
-    await ctx.db.delete(sessions).where(and(eq(sessions.userId, found.userId), byText ? eq(sessions.viaLink, true) : undefined))
-    if (!byText) await ctx.db.update(users).set({ pinHash: null }).where(eq(users.id, found.userId))
+    // The office makes a second link when the first went to the wrong chat, or the phone is lost. Whoever came in before is out
+    // from here on. A code proves the person, so then only what a link had opened is closed.
+    if (!byText) await signOutEverywhere(ctx.db, found.userId)
+    else {
+      const opened = await ctx.db.delete(sessions).where(and(eq(sessions.userId, found.userId), eq(sessions.viaLink, true))).returning({ id: sessions.id })
+      if (opened.length) await ctx.db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, found.userId))
+    }
     return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }
   }),
 

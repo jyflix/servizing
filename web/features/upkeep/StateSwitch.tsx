@@ -55,7 +55,7 @@ function Change({ machine: m, to, onDone }: { machine: Detail; to: State; onDone
   return (
     <form className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (!set.busy) void set.run({ assetId: m.id, status: to, note: note.trim() }) }}>
       {to === 'running' && m.note && <p className="rounded-card bg-slab/70 p-3.5 text-ink-2"><span className="block t-label">{t('It said until now', 'अब तक लिखा था')}</span><span className="block font-[600] text-ink">{m.note}</span></p>}
-      <Field label={to === 'running' ? <>{t('What was done', 'क्या किया गया')} <span className="font-[450] text-ink-3">{t('if you like', 'चाहें तो')}</span></> : t('In a few words', 'कुछ शब्दों में')}>
+      <Field optional={!need} label={need ? t('In a few words', 'कुछ शब्दों में') : t('What was done', 'क्या किया गया')}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={2} lang={lang} placeholder={to === 'running' ? undefined : to === 'down' ? t('Such as: motor has burnt out', 'जैसे: मोटर जल गई') : t('Such as: seal is dripping', 'जैसे: सील टपक रही है')} />
       </Field>
       <Button type="submit" size="l" full tone={stateFace[to].tone === 'go' ? 'go' : stateFace[to].tone === 'bay' ? 'bay' : 'stop'} busy={set.busy} disabled={need && note.trim().length < 3}>{{ running: t('Yes, it is running', 'हां, चल रही है'), attention: t('It needs attention', 'ध्यान देना है'), down: t('It is not working', 'यह बंद है') }[to]}</Button>

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { isOpen } from '@shared/tickets'
 import { MINUTE } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
+import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -44,7 +45,7 @@ export function OwnerView({ ticket: x, here, early, fresh, onPrinted }: { ticket
   const [was, setWas] = useState(x.status)
   const [landed, setLanded] = useState(false)
   // Closed a moment ago from another page: let this one arrive first, then bring the stamp down.
-  const [wet, setWet] = useState(() => rate !== null && x.closedAt !== null && Date.now() - x.closedAt.getTime() < 2 * MINUTE)
+  const [wet, setWet] = useState(() => rate !== null && x.closedAt !== null && clock() - x.closedAt.getTime() < 2 * MINUTE)
   useEffect(() => {
     if (!wet) return
     const timer = setTimeout(() => { setWet(false); setLanded(true) }, 420)

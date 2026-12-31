@@ -4,7 +4,6 @@ import { fmtDate } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
-import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { Await, SkeletonRows } from '@/ui/Feedback'
@@ -52,14 +51,15 @@ function Running() {
       </div>
     )
   return (
-    <div className={cx('mx-auto grid w-full max-w-[92rem] grid-cols-[minmax(0,1.62fr)_minmax(21rem,1fr)] items-start gap-6 px-6 pb-8 pt-5')}>
-      <div className="space-y-7">
-        {building}
-        {shares}
+    // Two columns where there is room for both. In a narrower window it is one, in the order an admin reads them.
+    <div className="mx-auto grid w-full max-w-[92rem] grid-cols-[minmax(0,1fr)] items-start gap-6 px-6 pb-8 pt-5 min-[1100px]:grid-cols-[minmax(0,1.62fr)_minmax(21rem,1fr)]">
+      <div className="contents min-[1100px]:block min-[1100px]:space-y-7">
+        <div>{building}</div>
+        <div className="order-3">{shares}</div>
       </div>
-      <div className="space-y-7">
-        {today}
-        {feed}
+      <div className="contents min-[1100px]:block min-[1100px]:space-y-7">
+        <div className="order-2">{today}</div>
+        <div className="order-4">{feed}</div>
       </div>
     </div>
   )

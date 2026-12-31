@@ -48,7 +48,7 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
   return (
     <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
       {wide && <Sidebar nav={nav} />}
-      <div className="flex min-w-0 flex-col">
+      <div className={cx('flex min-w-0 flex-col', wide && 'col-start-2')}>
         <OfflineBar />
         {banner}
         <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>
@@ -106,7 +106,8 @@ function TabBar({ nav, tabs }: { nav: NavItem[]; tabs: number }) {
   const restBadge = rest.reduce((n, i) => n + (i.badge ?? 0), 0)
   return (
     <>
-      <nav aria-label="Main" className="tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card pb-[var(--safe-bottom)]">
+      {/* `layoutScroll`: the plate is measured in the bar and not on the page, which jumps to its top as the plate slides. */}
+      <motion.nav layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card pb-[var(--safe-bottom)]">
         <ul className="mx-auto flex h-[4.25rem] max-w-xl items-stretch px-1.5">
           {shown.map((i) => (
             <li key={i.to} className="min-w-0 flex-1">
@@ -121,7 +122,7 @@ function TabBar({ nav, tabs }: { nav: NavItem[]; tabs: number }) {
             </li>
           )}
         </ul>
-      </nav>
+      </motion.nav>
       <Sheet open={more} onClose={() => setMore(false)} title={t('More', 'और')}>
         <ul className="grid grid-cols-3 gap-2.5 pb-2">
           {rest.map((i) => (
@@ -181,12 +182,12 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
   const me = useMe()
   let last: string | undefined
   return (
-    <aside className="tabbar sticky top-[var(--strip,0px)] flex h-[calc(100dvh-var(--strip,0px))] flex-col border-r border-line bg-card">
+    <motion.aside layoutScroll className="tabbar fixed left-0 top-[var(--strip,0px)] z-10 flex h-[calc(100dvh-var(--strip,0px))] w-[15.5rem] flex-col border-r border-line bg-card">
       <div className="px-5 pb-4 pt-5">
         <Wordmark size={21} />
         <SocietyLine className="mt-4" />
       </div>
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <motion.nav layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
         <ul className="space-y-0.5">
           {nav.map((i) => {
             const on = isOn(pathname, i)
@@ -205,12 +206,12 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
             )
           })}
         </ul>
-      </nav>
+      </motion.nav>
       <div className="flex items-center gap-1 border-t border-line p-2.5">
         <AccountButton full />
         <InboxButton unread={me.unread} />
       </div>
-    </aside>
+    </motion.aside>
   )
 }
 
@@ -240,7 +241,7 @@ export function AccountButton({ full }: { full?: boolean }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={t('Your account', 'आपका अकाउंट')} className={cx('flex min-w-0 items-center gap-2.5 rounded-2xl text-left transition-transform active:scale-95', full && 'flex-1 p-2 hover:bg-slab/60')}>
-        <Avatar name={me.user.name || '?'} photoId={me.user.photoId} size={full ? 36 : 40} />
+        <Avatar name={me.user.name || '?'} photoId={me.user.photoId} size={full ? 36 : 44} />
         {full && (
           <span className="min-w-0">
             <span className="block truncate t-label font-[660]">{me.user.name}</span>
