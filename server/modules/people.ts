@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
+import { flatFinder, orList, plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural } from '@shared/money'
@@ -13,7 +14,7 @@ import { allow, conflict, forbid, member, notFound, refuse, router, type InSocie
 import { schema, type Db } from '../db/client'
 import { cancelBookings } from './amenities'
 import { advances, flatsOwing, groupBy, lockSociety } from './billing.books'
-import { flatLike, helpersIn, phonePattern, plainLabel, sameName } from './helpers'
+import { flatLike, helpersIn, phonePattern, sameName } from './helpers'
 import { present, selectItems } from './tickets.view'
 
 const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, invites, bookings } = schema
@@ -422,20 +423,18 @@ interface SheetRow {
   relation: string
 }
 
-/** Finds a flat the way people write it: `B-904`, `b 904` or `B904`. Returns the flat, or what is wrong. */
-function flatFinder(flats: readonly { id: string; label: string }[]) {
-  const exact = new Map(flats.map((u) => [u.label.toUpperCase(), u]))
-  const loose = groupBy(flats, (u) => plainLabel(u.label))
+/** The flat a row names, or what is wrong with it. */
+function flatOfRow(flats: readonly { id: string; label: string }[]) {
+  const find = flatFinder(flats)
   return (written: string) => {
-    const label = written.toUpperCase()
-    const close = exact.has(label) ? [exact.get(label)!] : (loose.get(plainLabel(label)) ?? [])
-    if (close.length > 1) return `${label} could be ${close.map((u) => u.label).join(' or ')}. Write it with the dash.`
-    return close[0] ?? `There is no flat ${label}.`
+    const close = find(written)
+    if (close.length > 1) return `${written.toUpperCase()} could be ${orList(close.map((u) => u.label))}. Write it with the dash.`
+    return close[0] ?? `There is no flat ${written.toUpperCase()}.`
   }
 }
 
 /** One row as a person, or in plain words what is wrong with it. */
-function readRow(row: SheetRow, findFlat: ReturnType<typeof flatFinder>): Newcomer | string {
+function readRow(row: SheetRow, findFlat: ReturnType<typeof flatOfRow>): Newcomer | string {
   if (!row.flat) return 'The flat is missing.'
   const flat = findFlat(row.flat)
   if (typeof flat === 'string') return flat
@@ -751,7 +750,7 @@ export const peopleRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { db, society, me } = ctx
       const all = await db.select({ id: units.id, label: units.label }).from(units).where(eq(units.societyId, society.id))
-      const findFlat = flatFinder(all)
+      const findFlat = flatOfRow(all)
       const labels = new Map(all.map((u) => [u.id, u.label]))
       const rows = input.rows.map((typed, i) => ({ row: i + 1, ...typed, person: readRow(typed, findFlat) }))
       const good = rows.flatMap((r) => (typeof r.person === 'string' ? [] : [r.person]))

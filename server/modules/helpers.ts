@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, ilike, inArray, like, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
+import { plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { PERMISSIONS } from '@shared/roles'
@@ -113,8 +114,6 @@ export function phonePattern(text: string, seesPhones: boolean): string | null {
   return seesPhones && digits.length >= 4 ? `%${digits}%` : null
 }
 
-/** `B-904`, `b 904` and `B904` are one flat to whoever is typing. */
-export const plainLabel = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '')
 /** Flats whose label contains what was typed. Matches nothing when nothing useful was. */
 export function flatLike(text: string): SQL {
   const plain = plainLabel(text)

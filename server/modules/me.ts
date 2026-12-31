@@ -4,6 +4,7 @@ import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { MUTABLE_TOPICS } from '@shared/settings'
 import { limit } from '../core/limit'
+import { touch } from '../core/notify'
 import { conflict, forbid, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
@@ -73,6 +74,8 @@ export const meRouter = router({
     if (!m) throw forbid('You no longer have that role.')
     if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number to use your other roles.')
     await ctx.db.update(sessions).set({ membershipId: m.id }).where(eq(sessions.id, ctx.sessionId))
+    // The other tabs share this session, so they change with it, and stop hearing what was meant for the role before.
+    touch(ctx, ctx.me?.orgId ?? m.orgId, null, ['me'], { userIds: [ctx.user.id] })
     return { role: m.role }
   }),
 

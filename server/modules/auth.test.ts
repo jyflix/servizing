@@ -13,6 +13,20 @@ beforeEach(async () => {
   w.platform.revealCodes = true
 })
 const anyone = () => w.as(null)
+/** A page that is open: what it has heard so far, and whether the server has ended the line. */
+async function listen(token: string) {
+  const res = await createApp(w.services).request('http://test/api/live', { headers: { authorization: `Bearer ${token}` } })
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let heard = ''
+  const done = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return true
+      heard += value
+    }
+  })()
+  return { heard: () => heard, done, close: () => reader.cancel() }
+}
 
 describe('signing in with a code', () => {
   it('works once, for the person who owns the number', async () => {
@@ -225,7 +239,8 @@ describe('a newcomer', () => {
     expect(await newcomer.me.get()).toMatchObject({ active: null, society: null, hats: [] })
     expect((await newcomer.auth.findSociety({ query: 'ama' })).map((s) => s.id)).toContain(soc.id)
     expect(await message(newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'Z-999', name: 'Kavya Rao', relation: 'tenant' }))).toContain('no flat Z-999')
-    await newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'a-101', name: 'Kavya Rao', relation: 'tenant' })
+    // Written the way people do.
+    await newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'flat 101 a', name: 'Kavya Rao', relation: 'tenant' })
     expect(await newcomer.me.get()).toMatchObject({ waiting: true, homes: [{ label: 'A-101', status: 'pending' }] })
     const asked = (await desk.api.me.notifications({})).items[0]!
     expect(asked.title).toBe('Kavya Rao wants to join A-101')
@@ -379,20 +394,6 @@ describe('over HTTP', () => {
     const soc = await w.society()
     const guard = await w.person('guard', soc.id)
     const newcomer = await w.person('resident', soc.id)
-    const app = createApp(w.services)
-    const listen = async (token: string) => {
-      const res = await app.request('http://test/api/live', { headers: { authorization: `Bearer ${token}` } })
-      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-      let heard = ''
-      const done = (async () => {
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) return true
-          heard += value
-        }
-      })()
-      return { heard: () => heard, done, close: () => reader.cancel() }
-    }
     const post = await listen(guard.token)
     const home = await listen(newcomer.token)
     const unit = soc.units[0]!
@@ -408,6 +409,33 @@ describe('over HTTP', () => {
     await vi.waitFor(() => expect(home.heard()).toContain('"ring"'))
     expect(post.heard()).not.toContain('"ring"')
     await home.close()
+  })
+  it('follows somebody who changes their role, and stops telling the pages they left open when they sign out', async () => {
+    const soc = await w.society()
+    const unit = soc.units[0]!
+    const meera = await w.person('resident', soc.id, { unitIds: [unit.id] })
+    const accounts = newId('mem')
+    await w.db.insert(schema.memberships).values({ id: accounts, userId: meera.userId, orgId: w.orgId, societyId: soc.id, role: 'accountant' })
+    const ring = (name: string) => w.bus.publish({ type: 'ring', orgId: w.orgId, societyId: soc.id, touch: ['gate'], to: { unitIds: [unit.id] }, data: { name } })
+    const money = (area: 'billing' | 'expenses') => w.bus.publish({ type: 'refresh', orgId: w.orgId, societyId: soc.id, touch: [area], to: { roles: ['accountant'] } })
+    const page = await listen(meera.token)
+    ring('Rohit')
+    await vi.waitFor(() => expect(page.heard()).toContain('Rohit'))
+
+    await meera.api.me.switchTo({ membershipId: accounts })
+    await vi.waitFor(() => {
+      money('billing')
+      expect(page.heard()).toContain('"billing"')
+    })
+    // The page has been told as well, so that it shows the role it now speaks for.
+    expect(page.heard()).toContain('"touch":["me"]')
+    ring('Kabir')
+    money('expenses')
+    await vi.waitFor(() => expect(page.heard()).toContain('"expenses"'))
+    expect(page.heard()).not.toContain('Kabir')
+
+    await meera.api.auth.logout()
+    expect(await page.done).toBe(true)
   })
   it('stores photos by what they are, not what they claim, and shows them only to those concerned', async () => {
     const app = createApp(w.services)

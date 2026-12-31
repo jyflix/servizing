@@ -1,3 +1,4 @@
+import { flatFinder, orList, plainLabel as plain } from '@shared/flats'
 import * as f from '@shared/forms'
 import type { Relation } from './words'
 
@@ -56,7 +57,6 @@ const KINDS: [Relation, RegExp][] = [
   ['family', /^(family|member|spouse|wife|husband|son|daughter|child|kid|mother|father|parent|brother|sister|relative|co-?owner|परिवार|पत्नी|पति)|^f$/i],
 ]
 export const readRelation = (text: string): Relation | null => KINDS.find(([, r]) => r.test(text.trim()))?.[0] ?? null
-const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const isPhone = (s: string) => f.phone.safeParse(s).success
 
 /** Works out what each column holds: from its heading when there is one, else from what is in it. */
@@ -115,15 +115,13 @@ export interface Judged {
 
 /** Judges rows the way the server will, so that mistakes can be put right before anything is sent. */
 export function judge(rows: readonly Cells[], flats: readonly { id: string; label: string }[]): Judged[] {
-  const exact = new Map(flats.map((u) => [u.label.toUpperCase(), u]))
-  const loose = new Map<string, { id: string; label: string }[]>()
-  for (const u of flats) loose.set(plain(u.label), [...(loose.get(plain(u.label)) ?? []), u])
+  const find = flatFinder(flats)
   const seen = new Map<string, number>()
   return rows.map((row, i) => {
     const bad = (where: Editable, problem: string): Judged => ({ send: row, unitId: null, problem, where, readAs: null })
     if (!row.flat.trim()) return bad('flat', 'The flat is missing')
-    const close = exact.has(row.flat.trim().toUpperCase()) ? [exact.get(row.flat.trim().toUpperCase())!] : (loose.get(plain(row.flat)) ?? [])
-    if (close.length > 1) return bad('flat', `Could be ${close.map((u) => u.label).join(' or ')}`)
+    const close = find(row.flat)
+    if (close.length > 1) return bad('flat', `Could be ${orList(close.map((u) => u.label))}`)
     const flat = close[0]
     if (!flat) return bad('flat', `There is no flat ${row.flat.trim()}`)
     const name = f.personName.safeParse(row.name)

@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { and, desc, eq, gt, ilike, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { brand } from '@shared/brand'
+import { flatFinder, orList } from '@shared/flats'
 import * as f from '@shared/forms'
 import { maskPhone } from '@shared/forms'
 import { newId, numericCode, sha256 } from '@shared/ids'
@@ -237,8 +238,10 @@ export const authRouter = router({
       if (!society) throw notFound('society')
       // Asking for a flat puts on the resident's hat, which this person may already have there. A joining link opens one role and no other.
       if (ctx.viaLink && !(ctx.member?.role === 'resident' && ctx.member.societyId === society.id)) throw forbid(BY_LINK)
-      const wanted = input.unitLabel.toUpperCase().replace(/\s+/g, '')
-      const [unit] = await ctx.db.select().from(units).where(and(eq(units.societyId, society.id), eq(sql`replace(upper(${units.label}), ' ', '')`, wanted)))
+      const wanted = input.unitLabel.toUpperCase()
+      const close = flatFinder(await ctx.db.select({ id: units.id, label: units.label }).from(units).where(eq(units.societyId, society.id)).orderBy(units.label))(wanted)
+      if (close.length > 1) throw refuse(`${wanted} could be ${orList(close.map((u) => u.label))}. Write the tower as well.`)
+      const [unit] = close
       if (!unit) throw refuse(`${society.name} has no flat ${wanted}. Check the tower and number.`)
       let request = newId('res')
       const membershipId = await ctx.db.transaction(async (tx) => {
@@ -261,6 +264,8 @@ export const authRouter = router({
 
   logout: signedIn.mutation(async ({ ctx }) => {
     await ctx.db.delete(sessions).where(eq(sessions.id, ctx.sessionId))
+    // A page left open in another tab hears nothing more from now on, and shows the door instead of what was on it.
+    if (ctx.me) touch(ctx, ctx.me.orgId, null, ['me'], { userIds: [ctx.user.id] })
     endCookie(ctx)
     return { ok: true }
   }),
