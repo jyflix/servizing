@@ -143,8 +143,10 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
           <tr>
             {columns.map((c) => {
               const on = sort?.key === c.key
+              // Over a column of buttons there is nothing to name.
+              const Head = c.head ? 'th' : 'td'
               return (
-                <th key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('px-3 py-3 align-bottom t-small @min-[46rem]:whitespace-nowrap font-[600] text-ink-3 first:pl-4 last:pr-4 @min-[46rem]:px-4 @min-[46rem]:first:pl-5 @min-[46rem]:last:pr-5', c.room && ROOM[c.room], fits && 'sticky top-[calc(4rem+var(--strip,0px))] z-10 bg-card shadow-[inset_0_-1px_0_var(--line)] print:static', c.align === 'right' ? 'text-right' : 'text-left')}>
+                <Head key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('px-3 py-3 align-bottom t-small @min-[46rem]:whitespace-nowrap font-[600] text-ink-3 first:pl-4 last:pr-4 @min-[46rem]:px-4 @min-[46rem]:first:pl-5 @min-[46rem]:last:pr-5', c.room && ROOM[c.room], fits && 'sticky top-[calc(4rem+var(--strip,0px))] z-10 bg-card shadow-[inset_0_-1px_0_var(--line)] print:static', c.align === 'right' ? 'text-right' : 'text-left')}>
                   {c.sort ? (
                     <button type="button" onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.align === 'right' ? -1 : 1 })} className={cx('inline-flex items-center gap-1 rounded-md text-left hover:text-ink', on && 'text-ink')}>
                       {c.head}
@@ -153,7 +155,7 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
                   ) : (
                     c.head
                   )}
-                </th>
+                </Head>
               )
             })}
           </tr>

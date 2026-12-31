@@ -1,4 +1,5 @@
 import { messages, type MessageKind, type MessageParams } from '@shared/messages'
+import { isOpen } from '@shared/tickets'
 import { fmtDate, fmtMonth } from '@shared/time'
 import type { Draft } from './complaints'
 import type { GulmoharStory } from './gulmohar'
@@ -26,9 +27,9 @@ export function send<K extends MessageKind>(soc: Soc, rows: { notifications: Row
 }
 
 /** What each of the people a visitor can become finds in their inbox: the last few days, with the newest still unread. */
-export function fillInboxes(soc: Soc, story: GulmoharStory, told: Map<Draft, Row<'tickets'>>, found: { parcelCode: string; hall: Row<'bookings'> }): void {
+export function fillInboxes(soc: Soc, story: GulmoharStory, drafts: Map<Draft, Row<'tickets'>>, found: { parcelCode: string; hall: Row<'bookings'> }): void {
   const { rows, clock } = soc
-  const row = (draft: Draft) => told.get(draft)!
+  const row = (draft: Draft) => drafts.get(draft)!
   const id = (key: string) => soc.worker(key).userId
   const home = ['usr_meera', 'usr_dev']
   const letter = <K extends MessageKind>(l: Letter<K>) => l.at <= clock.now && send(soc, rows, l)
@@ -57,7 +58,13 @@ export function fillInboxes(soc: Soc, story: GulmoharStory, told: Map<Draft, Row
   const leave = rows.leaves.find((l) => l.status === 'pending')!
   letter({ to: [id('anil'), id('farah')], kind: 'leave_asked', params: { name: 'Rafiq Mansuri', when: `${fmtDate(leave.fromDay, { weekday: true, year: false })} to ${fmtDate(leave.toDay, { weekday: true, year: false })}. ${leave.reason}` }, link: `/leaves?id=${leave.id}`, at: leave.createdAt! })
   for (const draft of [pump, lift]) letter({ to: [id('anil'), id('pooja')], kind: 'ticket_new', params: job(draft), link: toComplaint(draft), at: later(row(draft).createdAt!, 0.02), read: draft === pump })
-  letter({ to: [id('anil')], kind: 'ticket_late', params: { ...job(lift), why: 'Three quarters of its time is gone' }, link: toComplaint(lift), at: clock.ago(8) })
+  // Whoever a complaint that is still open says was told that it runs late has that message.
+  const told = { supervisor: 'anil', admin: 'farah' } as Record<string, string>
+  for (const e of rows.ticketEvents.filter((x) => x.kind === 'escalated')) {
+    const t = rows.tickets.find((x) => x.id === e.ticketId && x.societyId === soc.id && isOpen(x.status!))
+    const who = told[(e.data as { tell: string }).tell]
+    if (t && who) letter({ to: [id(who)], kind: 'ticket_late', params: { number: t.number, title: t.title, where: soc.flats.find((u) => u.id === t.unitId)?.label ?? t.place!, why: e.note! }, link: `/complaints/${t.id}`, at: e.createdAt! })
+  }
 
   // ── The office ─────────────────────────────────────────────────────
   const labels = new Map(soc.flats.map((u) => [u.id, u.label]))

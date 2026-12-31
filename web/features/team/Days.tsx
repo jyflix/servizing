@@ -12,11 +12,11 @@ import { markFace, shiftFace, startsAt, useDays } from './words'
 export type DayBook = Out['team']['myDay']['week'][number]
 type Month = Out['team']['myDay']['month']
 
-/** How a patch of sky is painted. `faint` is a person's normal shift that nobody has planned yet. */
-export function patchStyle(shift: RosterShift, faint?: boolean): CSSProperties {
+/** How a patch of sky is painted. `faint` is a person's normal shift that nobody has planned yet, or a day gone by: its words can still be read. */
+export function patchStyle(shift: RosterShift, faint?: boolean | 'past'): CSSProperties {
   const f = shiftFace[shift]
   if (shift === 'OFF') return { color: f.ink, boxShadow: 'inset 0 0 0 1.5px var(--slab-2)' }
-  if (faint) return { background: `color-mix(in srgb, ${f.bg} 26%, var(--card))`, color: 'var(--ink-2)', boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${f.bg} 55%, var(--card))` }
+  if (faint) return { background: `color-mix(in srgb, ${f.bg} 26%, var(--card))`, color: 'var(--ink-2)', boxShadow: faint === 'past' ? undefined : `inset 0 0 0 1.5px color-mix(in srgb, ${f.bg} 55%, var(--card))` }
   return { background: f.bg, color: f.ink }
 }
 
@@ -81,7 +81,7 @@ export function WeekStrip({ week, today, children }: { week: DayBook[]; today: s
             <button key={x.day} type="button" aria-pressed={x.day === picked} aria-label={`${date(x.day)}: ${shiftLong(x.shift)}`} onClick={() => setPicked(x.day === picked ? null : x.day)} className={cx('flex min-w-0 flex-col items-center rounded-2xl px-0.5 pb-1.5 pt-1.5 transition-transform duration-100 active:scale-95', x.day === picked && 'bg-slab')}>
               <span className={cx('t-small', x.day === today ? 'font-[720] text-enamel-text' : 'text-ink-3')}>{lang === 'hi' ? date(x.day).split(',')[0] : fmtWeekday(x.day, false)}</span>
               <span className={cx('text-lg font-[720] leading-tight t-num', past && 'text-ink-2')}>{Number(x.day.slice(8))}</span>
-              <span className={cx('mt-1.5 grid h-[3.6rem] w-full place-items-center content-center gap-0.5 rounded-xl', past && 'opacity-55', x.day === today && 'outline-[2.5px] outline-offset-2 outline-enamel-text')} style={away ? { background: 'var(--slab)', color: 'var(--ink-3)' } : patchStyle(x.shift, !x.rostered && !past)}>
+              <span className={cx('mt-1.5 grid h-[3.6rem] w-full place-items-center content-center gap-0.5 rounded-xl', x.day === today && 'outline-[2.5px] outline-offset-2 outline-enamel-text')} style={away ? { background: 'var(--slab)', color: 'var(--ink-3)' } : patchStyle(x.shift, past ? 'past' : !x.rostered)}>
                 {away ? <AirplaneTakeoff size={20} weight="fill" aria-hidden /> : <Icon size={20} weight="fill" aria-hidden />}
                 <span className="text-[0.75rem] font-[660] leading-none [font-stretch:86%]">{away ? t('Leave', 'छुट्टी') : x.shift === 'OFF' ? t('Off', 'छुट्टी') : startsAt(x.shift)}</span>
               </span>

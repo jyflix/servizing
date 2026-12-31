@@ -134,7 +134,9 @@ function useArrival(payments: readonly Payment[]): Payment | null {
 function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => void; onOpen: (id: string) => void }) {
   const { t } = useWords()
   const { date } = useDates()
-  const claims = allBeingChecked(d) ? d.claims.slice(1) : d.claims
+  // One payment that covers everything is already said at the top. Two are listed, because the top only names their sum.
+  const all = allBeingChecked(d)
+  const claims = all && d.claims.length < 2 ? [] : d.claims
   // By when it was decided and not by when it was paid: a cheque can come back long after newer payments went through.
   const latest = [...d.payments].filter((p) => p.decidedAt).sort((a, b) => b.decidedAt!.getTime() - a.decidedAt!.getTime())[0]
   // Old news after two weeks, or once they have paid again.
@@ -149,7 +151,7 @@ function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => v
               <Hourglass size={26} weight="duotone" className="shrink-0" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-[660] leading-snug">{t(`${rupees(c.amountPaise)} is being checked`, `${rupees(c.amountPaise)} की जांच हो रही है`)}</span>
-                <span className="mt-0.5 block t-label">{t(`Paid on ${date(c.paidOn)}. It is already taken off the figure above.`, `${date(c.paidOn)} को दिया। ऊपर की रकम से घटा दिया गया है।`)}</span>
+                <span className="mt-0.5 block t-label">{all ? t(`Paid on ${date(c.paidOn)}`, `${date(c.paidOn)} को दिया`) : t(`Paid on ${date(c.paidOn)}. It is already taken off the figure above.`, `${date(c.paidOn)} को दिया। ऊपर की रकम से घटा दिया गया है।`)}</span>
               </span>
             </button>
           </motion.li>

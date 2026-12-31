@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createContext, use, type ReactNode } from 'react'
 import { can, type Permission } from '@shared/roles'
-import { useApi, type Out } from '@/lib/api'
+import { isSignedOut, useApi, type Out } from '@/lib/api'
 
 export type MeData = Out['me']['get']
 type Active = NonNullable<MeData['active']>
@@ -30,5 +30,6 @@ export function useSociety(): Society {
 }
 export function useMeQuery() {
   const api = useApi()
-  return useQuery(api.me.get.queryOptions(undefined, { staleTime: 60_000, retry: 1 }))
+  // Somebody who is not signed in is told so at once, and nobody asks a second time.
+  return useQuery(api.me.get.queryOptions(undefined, { staleTime: 60_000, retry: (n, e) => n < 1 && !isSignedOut(e) }))
 }

@@ -31,17 +31,18 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
   const { t, lang, month } = useUpkeepWords()
   const [shown, setShown] = useState(PAGE)
   const columns = useMemo(() => columnsOf(days, today), [days, today])
-  const grid = wide ? 'grid grid-cols-[minmax(13rem,18.5rem)_minmax(0,1fr)_7.5rem]' : ''
+  const grid = wide ? 'grid grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)_7.5rem]' : ''
   // The last day or two of a month have no room for its name before the next one begins.
   const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: month(d) }] : [])).filter((m, k, all) => k > 0 || !all[1] || all[1].i > 2)
   // Four weeks on a small tablet leave less room for a day than its number needs. Then Mondays are named, and today.
   const spare = (d: string) => days.length > 20 && d !== today && (istWeekday(startOfDay(d)) !== 1 || Math.abs(daysBetween(d, today)) === 1) && '@max-[30rem]:invisible'
   return (
-    <div role="table" aria-label={t('Checks by day', 'दिन के हिसाब से जांच')} className="card overflow-clip">
+    <div className="card overflow-clip">
+      <div role="table" aria-label={t('Checks by day', 'दिन के हिसाब से जांच')}>
       {/* The dates stay in sight while the list goes by under them. */}
       <div className={cx(grid, 'sticky top-[calc(4rem+var(--safe-top)+var(--strip,0px))] z-10 rounded-t-card border-b border-line bg-card shadow-[inset_1px_1px_0_var(--line),inset_-1px_0_0_var(--line)]')} aria-hidden>
         {wide && <span />}
-        <div className={cx('@container relative h-[4.125rem]', !wide && 'mx-3')} style={{ background: columns }}>
+        <div className={cx('@container relative h-[4.125rem]', !wide && 'mx-2.5')} style={{ background: columns }}>
           {months.map((m) => <span key={m.i} className="absolute top-1 pl-1 text-[0.75rem] font-[680] leading-none text-ink-2" style={{ left: `${(m.i / days.length) * 100}%` }}>{m.name}</span>)}
           <div className="absolute inset-x-0 bottom-1 grid" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
             {days.map((d) => (
@@ -55,6 +56,7 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
         {wide && <span className="self-end px-4 pb-1.5 text-right text-ink-3 t-small">{t('Next', 'अगली')}</span>}
       </div>
       {lines.slice(0, shown).map((l) => <Line key={l.key} line={l} days={days} today={today} wide={wide} grid={grid} columns={columns} onPlan={() => onPlan(l)} />)}
+      </div>
       {lines.length > shown && (
         <button type="button" onClick={() => setShown(shown + PAGE)} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line font-[640] text-enamel-text hover:bg-slab/50">
           {t(`Show ${Math.min(PAGE, lines.length - shown)} more of ${lines.length}`, `${lines.length} में से ${Math.min(PAGE, lines.length - shown)} और दिखाएं`)}
@@ -81,7 +83,8 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
   const tone = l.returned ? 'font-[720] text-bay-text' : l.overdue ? 'font-[720] text-stop-text' : l.dueToday ? 'font-[720] text-enamel-text' : 'text-ink-2'
   return (
     <div role="row" className={cx(grid, 'items-stretch border-b border-line last-of-type:border-b-0', stopped && 'opacity-55')}>
-      <button type="button" role="rowheader" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
+      <div role="rowheader" className="grid min-w-0">
+      <button type="button" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
         {l.kind ? <MachinePicture kind={l.kind} height={28} className="shrink-0" /> : <span className="grid h-7 w-[2.75rem] shrink-0 place-items-center text-ink-3" aria-hidden><Way /></span>}
         <span className="min-w-0 flex-1">
           <span className={cx('block font-[660] leading-tight', wide ? 'line-clamp-2' : '[overflow-wrap:anywhere]')}>{nameOf(l, words)}</span>
@@ -90,8 +93,9 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
         </span>
         {!wide && <span className={cx('shrink-0 text-right t-label', tone)}>{next}</span>}
       </button>
+      </div>
       {!bare && (
-        <div role="cell" className={cx('relative', wide ? '' : 'mx-3 mb-1.5 h-11')} style={{ background: columns }}>
+        <div role="cell" className={cx('relative', wide ? '' : 'mx-2.5 mb-1.5 h-11')} style={{ background: columns }}>
           {marks.map((m) => <OneMark key={`${m.kind}${m.day}`} m={m} days={days} label={markWords(m, words)} loose={loose} />)}
         </div>
       )}

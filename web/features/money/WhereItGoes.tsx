@@ -129,7 +129,7 @@ function Picture({ d }: { d: Spending }) {
               {parts.map((p, i) => (
                 // The figure comes once its block has arrived under it.
                 <motion.span key={p.label} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ ...fade, delay: 0.16 + i * 0.05 }} className="flex min-w-1 flex-col items-center justify-center overflow-hidden text-white" style={{ flexGrow: p.value, flexBasis: 0 }}>
-                  <IfItFits className="h-[1.125rem] text-[1.125rem] font-[760] leading-none [font-stretch:92%] t-num min-[480px]:h-[1.375rem] min-[480px]:text-[1.375rem]">₹{Math.round(p.share)}</IfItFits>
+                  <IfItFits className="h-[1.1875rem] text-[1.1875rem] font-[760] leading-none [font-stretch:92%] t-num min-[480px]:h-[1.375rem] min-[480px]:text-[1.375rem]">₹{Math.round(p.share)}</IfItFits>
                   <span className="mt-1.5 hidden w-full min-[1100px]:block"><IfItFits className="h-[1.2em] t-small">{p.label}</IfItFits></span>
                 </motion.span>
               ))}

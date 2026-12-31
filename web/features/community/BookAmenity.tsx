@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router'
-import { addDays, fmtDate, istDay } from '@shared/time'
+import { addDays, dateHi, fmtDate, istDay } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
 import { Plan } from '@/art/Plans'
 import { useMe } from '@/app/me'
@@ -217,6 +217,7 @@ function Days({ place: a, day, today, lastDay, onPick, marked }: { place: Place;
 }
 
 function Month({ day, today, lastDay, onPick, marked }: { day: string; today: string; lastDay: string; onPick: (d: string) => void; marked: Set<string> }) {
+  const { t } = useWords()
   const [month, setMonth] = useState(day.slice(0, 7))
   return (
     <>
@@ -227,7 +228,7 @@ function Month({ day, today, lastDay, onPick, marked }: { day: string; today: st
         cell={(x) => {
           const off = x < today || x > lastDay
           return (
-            <button type="button" disabled={off} aria-pressed={x === day} aria-label={fmtDate(x, { weekday: true })} onClick={() => onPick(x)} className={cx('relative grid aspect-square w-full place-items-center rounded-xl font-[640] t-num disabled:font-[450] disabled:text-ink-3 disabled:opacity-45', x === day ? 'bg-enamel text-white enamelled' : !off && 'bg-card shadow-[inset_0_0_0_1px_var(--line)] hover:bg-slab')}>
+            <button type="button" disabled={off} aria-pressed={x === day} aria-label={t(fmtDate(x, { weekday: true }), dateHi(fmtDate(x, { weekday: true })))} onClick={() => onPick(x)} className={cx('relative grid aspect-square w-full place-items-center rounded-xl font-[640] t-num disabled:font-[450] disabled:text-ink-3 disabled:opacity-45', x === day ? 'bg-enamel text-white enamelled' : !off && 'bg-card shadow-[inset_0_0_0_1px_var(--line)] hover:bg-slab')}>
               {Number(x.slice(8))}
               {marked.has(x) && <Lamp tone={x === day ? 'bay' : 'enamel'} size={6} className="absolute bottom-1" />}
             </button>

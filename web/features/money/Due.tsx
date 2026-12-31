@@ -36,6 +36,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
   const [stamp, setStamp] = useState<'still' | 'land' | null>(paid ? 'still' : null)
   const last = d.payments.find((p) => p.status === 'confirmed')
   const claim = d.claims[0]
+  const many = d.claims.length > 1
   const open = now?.bills ?? 0
   const left = now ? daysBetween(d.today, now.dueOn) : 0
   const lateCharge = d.latePaise ? t(`${rupees(d.latePaise)} of it is the late charge, which stops the day you pay.`, `इसमें ${rupees(d.latePaise)} देरी का शुल्क है, जो भुगतान के दिन रुक जाएगा।`) : t('Pay soon to avoid a late charge.', 'देरी के शुल्क से बचने के लिए जल्दी भुगतान करें।')
@@ -43,7 +44,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
   const label: Record<Mood, ReactNode> = {
     due: now && (parts.length > 1 ? t('To pay', 'भुगतान बाकी') : t(`To pay by ${date(now.dueOn)}`, `${date(now.dueOn)} तक भुगतान करें`)),
     late: parts.length > 1 ? t('To pay', 'भुगतान बाकी') : <span className="text-stop-text">{t('To pay now', 'अभी भुगतान करें')}</span>,
-    checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{t('The office is checking your payment', 'ऑफिस आपका भुगतान जांच रहा है')}</span>,
+    checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{many ? t(`The office is checking your ${d.claims.length} payments`, `ऑफिस आपके ${d.claims.length} भुगतान जांच रहा है`) : t('The office is checking your payment', 'ऑफिस आपका भुगतान जांच रहा है')}</span>,
     clear: t('Nothing to pay', 'कुछ बाकी नहीं'),
   }
   const inParts = <Parts parts={parts} today={d.today} lateCharge={lateCharge} />
@@ -52,8 +53,8 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
     late: parts.length > 1 ? inParts : t(`${now?.daysLate} ${now?.daysLate === 1 ? 'day' : 'days'} late${open > 1 ? `, ${open} bills` : ''}. ${lateCharge}`, `${now?.daysLate} दिन की देरी${open > 1 ? `, ${open} बिल` : ''}। ${lateCharge}`),
     checking: claim && (
       <>
-        {t(`Paid ${paidBy(claim.method, t)} on ${date(claim.paidOn)}`, `${date(claim.paidOn)} को ${paidBy(claim.method, t)} भुगतान`)}
-        {claim.reference && <span className="t-num">, {readable(claim.reference)}</span>}{t('.', '।')} {t('You need not do anything more, and please do not pay again.', 'अब आपको कुछ नहीं करना है। कृपया दोबारा भुगतान न करें।')}
+        {!many && <>{t(`Paid ${paidBy(claim.method, t)} on ${date(claim.paidOn)}`, `${date(claim.paidOn)} को ${paidBy(claim.method, t)} भुगतान`)}{claim.reference && <span className="t-num">, {readable(claim.reference)}</span>}{t('. ', '। ')}</>}
+        {t('You need not do anything more, and please do not pay again.', 'अब आपको कुछ नहीं करना है। कृपया दोबारा भुगतान न करें।')}
       </>
     ),
     clear: news

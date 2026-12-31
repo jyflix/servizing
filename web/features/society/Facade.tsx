@@ -136,6 +136,7 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
     }
   }
   return (
+    <>
     <div
       ref={box}
       // One stop for the keyboard, not three hundred: the arrows walk from window to window inside it.
@@ -166,8 +167,9 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
       {!waiting && data.lens === 'complaints' && spots.flatMap((s) => s.tower.flats.filter((f) => flats.get(f.id)?.level === 4).map((f) => <Alarm key={f.id} box={windowBox(s, f.floor, f.place)} />))}
       {now && <Finger point={now} width={width} touch={touch} to={link(now.flat)} onOpen={() => onOpen(now.flat)} />}
       {now && <span id={id} role="option" aria-selected className="sr-only">{now.flat.label}: {now.flat.reason}</span>}
-      <span className="sr-only" aria-live="polite">{now && touch && `${now.flat.label}: ${now.flat.reason}`}</span>
     </div>
+    <span className="sr-only" aria-live="polite">{now && touch && `${now.flat.label}: ${now.flat.reason}`}</span>
+    </>
   )
 }
 
@@ -185,7 +187,7 @@ function Finger({ point: { spot, flat }, width, touch, to, onOpen }: { point: Po
   return (
     <>
       <span className="pointer-events-none absolute rounded-[4px] shadow-[0_0_0_2.5px_#fff,0_0_0_4px_rgb(10_18_40/0.75)]" style={{ left: w.x - 2, top: w.y - 2, width: w.w + 4, height: w.h + 4 }} aria-hidden />
-      <span className={cx('pointer-events-none absolute z-10 flex w-max -translate-x-1/2', !below && '-translate-y-full')} style={{ left: middle, top: below ? w.y + w.h + 9 : w.y - 9, maxWidth: width - 12 }}>
+      <span aria-hidden className={cx('pointer-events-none absolute z-10 flex w-max -translate-x-1/2', !below && '-translate-y-full')} style={{ left: middle, top: below ? w.y + w.h + 9 : w.y - 9, maxWidth: width - 12 }}>
         <button type="button" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen() }} className={cx('scheme-dark flex min-h-11 items-center gap-2.5 rounded-xl bg-raised py-2 pl-2.5 pr-3.5 text-left shadow-lift', touch && 'pointer-events-auto active:scale-[0.98]')}>
           <Plate label={flat.label} size="s" style={morph} />
           <span className="t-label leading-snug">{flat.reason}</span>

@@ -30,7 +30,8 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
   }
 
   return (
-    <div role="table" aria-label={t('Rounds by night', 'रात के हिसाब से गश्त')} className="relative">
+    <div className="relative">
+      <div role="table" aria-label={t('Rounds by night', 'रात के हिसाब से गश्त')}>
       <div className="grid items-end gap-x-3 pb-1.5" style={{ gridTemplateColumns: columns }} aria-hidden>
         <span />
         <span className="relative h-4">
@@ -85,6 +86,7 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
           </div>
         )
       })}
+      </div>
       <Legend />
     </div>
   )
