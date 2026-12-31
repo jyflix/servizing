@@ -143,6 +143,12 @@ const entryInput = z.object({
   note: f.line(160).default(''),
 })
 
+/** The log is read afterwards, so even a flat that has not answered yet is not there to be rung from it. */
+function inTheLog(ctx: InSociety, v: Awaited<ReturnType<typeof selectVisits>>[number]) {
+  const hide = (phone: string) => (ctx.me.can('people.manage') ? phone : f.maskPhone(phone))
+  return { ...settle(v, ctx.platform.now()), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) }
+}
+
 export const gateRouter = router({
   // ── The guard's post ───────────────────────────────────────────────
   /** Everything happening at the gate right now. */
@@ -487,7 +493,6 @@ export const gateRouter = router({
   log: allow('gate.log')
     .input(z.object({ day: f.day.optional(), kind: z.enum(VISIT_KINDS).optional(), search: z.string().trim().max(60).default(''), only: z.enum(['all', 'overrides', 'flagged', 'inside']).default('all'), before: z.date().optional() }))
     .query(async ({ ctx, input }) => {
-      const now = ctx.platform.now()
       const q = `%${input.search.replace(/[%_\\]/g, '')}%`
       const items = await selectVisits(ctx.db)
         .where(
@@ -502,8 +507,12 @@ export const gateRouter = router({
         )
         .orderBy(desc(visits.createdAt))
         .limit(60)
-      // Read afterwards, so even a flat that has not answered yet is not there to be rung from here.
-      const hide = (phone: string) => (ctx.me.can('people.manage') ? phone : f.maskPhone(phone))
-      return { items: items.map((v) => ({ ...settle(v, now), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) })), more: items.length === 60 }
+      return { items: items.map((v) => inTheLog(ctx, v)), more: items.length === 60 }
     }),
+  /** One line of the log, for a message that points at it. */
+  visit: allow('gate.log').input(z.object({ visitId: f.id })).query(async ({ ctx, input }) => {
+    const [v] = await selectVisits(ctx.db).where(and(eq(visits.societyId, ctx.society.id), eq(visits.id, input.visitId)))
+    if (!v) throw notFound('visit')
+    return inTheLog(ctx, v)
+  }),
 })

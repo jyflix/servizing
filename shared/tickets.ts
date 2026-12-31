@@ -1,3 +1,4 @@
+import { present } from './time'
 import type { Role } from './roles'
 
 export const TICKET_STATUSES = ['new', 'assigned', 'accepted', 'on_the_way', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'] as const
@@ -79,7 +80,7 @@ interface Timed {
 }
 
 /** The resolution clock. Time on hold does not count against the crew. */
-export function resolveClock(t: Timed, now: number = Date.now()): Clock {
+export function resolveClock(t: Timed, now: number = present()): Clock {
   const start = t.createdAt.getTime()
   const deadline = t.resolveBy.getTime() + t.heldMs
   const at = t.resolvedAt ? t.resolvedAt.getTime() : t.heldAt ? t.heldAt.getTime() : now

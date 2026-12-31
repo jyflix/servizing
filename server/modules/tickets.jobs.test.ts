@@ -196,6 +196,25 @@ describe('changing how urgent it is', () => {
     expect(await levels(t.id)).toEqual([1, 2, 3, 1, 2, 3])
   })
 
+  it('calls nobody twice when the ladder moved while the priority was being changed', async () => {
+    const t = await raise()
+    w.later(5 * DAY)
+    meanwhile(() => run('tickets.escalate'))
+    expect((await setPriority(t.id, 'high')).escalation).toBe(3)
+    await run('tickets.escalate')
+    expect(await levels(t.id)).toEqual([1, 2, 3])
+  })
+
+  it('does not call late what has been given more time at that very moment', async () => {
+    const t = await raise()
+    await start(t.id)
+    w.later(2 * DAY + HOUR)
+    meanwhile(() => setPriority(t.id, 'low'))
+    for (let round = 0; round < 2; round++) await run('tickets.escalate')
+    expect(await levels(t.id)).toEqual([])
+    expect(await late(admin)).toEqual([])
+  })
+
   it('gives back the time on hold on the new clock too', async () => {
     w.clock = atTime('2026-12-30', '18:00')
     const t = await raise()

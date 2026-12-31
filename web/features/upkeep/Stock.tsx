@@ -18,6 +18,7 @@ import { HeadAction } from './HeadAction'
 import { ItemForm } from './ItemForm'
 import { ItemPanel } from './ItemPanel'
 import { Level } from './Level'
+import { MoreRows } from './MoreRows'
 import { MoveSheet, type MoveAsk, type Way } from './MoveSheet'
 import { useOnce } from './once'
 import { byNeed, levelOf, shelfOf, type Item } from './store'
@@ -80,7 +81,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
             {front.length > 0 && (
               <Section title={t('Running out', 'खत्म होने वाला')} count={front.length} action={runs && <Button size="s" tone="line" icon={ShoppingCart} onClick={() => setBuy(true)}>{t('Make the buying list', 'खरीद की सूची')}</Button>}>
                 <ShelfRows items={front.slice(0, lows)} runs={runs} onOpen={setId} onMove={ask} />
-                {front.length > lows && <Button tone="ghost" full className="mt-1" onClick={() => setLows(lows + PAGE)}>{t(front.length - lows > PAGE ? `Show ${PAGE} more of ${front.length}` : `Show all ${front.length}`, front.length - lows > PAGE ? `${front.length} में से ${PAGE} और दिखाएं` : `सभी ${front.length} दिखाएं`)}</Button>}
+                <MoreRows shown={lows} total={front.length} step={PAGE} onMore={setLows} className="mt-1" />
               </Section>
             )}
             <div className="space-y-3">
@@ -90,7 +91,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
             {rest.length ? (
               <>
                 <ShelfRows items={rest.slice(0, shown)} runs={runs} onOpen={setId} onMove={ask} />
-                {rest.length > shown && <Button tone="ghost" full onClick={() => setShown(shown + PAGE)}>{t(`Show more, ${rest.length - shown} left`, `और दिखाएं, ${rest.length - shown} बाकी`)}</Button>}
+                <MoreRows shown={shown} total={rest.length} step={PAGE} onMore={setShown} />
               </>
             ) : (
               filtered && <div className="card"><Empty compact icon={MagnifyingGlass} title={t('Nothing like that in the store', 'स्टोर में ऐसा कुछ नहीं')} action={runs && find ? <Button tone="slab" icon={Plus} onClick={() => setAdd(true)}>{t('Add it', 'जोड़ें')}</Button> : undefined} /></div>

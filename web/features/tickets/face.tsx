@@ -74,7 +74,7 @@ export function TicketRow({ ticket: x, to, where, sub, end }: { ticket: TicketLi
       title={
         <span className="flex min-w-0 items-center gap-2">
           {where && x.unit && <Plate label={x.unit} size="s" />}
-          <span className="min-w-0 truncate">{titleOf(x, t)}</span>
+          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{titleOf(x, t)}</span>
         </span>
       }
       sub={

@@ -55,7 +55,7 @@ export function fillInboxes(soc: Soc, story: GulmoharStory, told: Map<Draft, Row
   letter({ to: [id('ramesh')], kind: 'ticket_assigned', params: job(leak), link: toComplaint(leak), at: later(row(leak).createdAt!, 0.02) })
   for (const card of rows.kudos.filter((k) => k.toUserId === id('ramesh')).slice(-3)) letter({ to: [id('ramesh')], kind: 'kudos', params: { name: rows.users.find((u) => u.id === card.fromUserId)!.name, note: card.note! }, link: `/complaints/${card.ticketId}`, at: card.createdAt!, read: card.createdAt! < clock.ago(2 * 1440) })
   const leave = rows.leaves.find((l) => l.status === 'pending')!
-  letter({ to: [id('anil'), id('farah')], kind: 'leave_asked', params: { name: 'Rafiq Mansuri', when: `${fmtDate(leave.fromDay, { weekday: true, year: false })} to ${fmtDate(leave.toDay, { weekday: true, year: false })}. ${leave.reason}` }, link: '/team/leave', at: leave.createdAt! })
+  letter({ to: [id('anil'), id('farah')], kind: 'leave_asked', params: { name: 'Rafiq Mansuri', when: `${fmtDate(leave.fromDay, { weekday: true, year: false })} to ${fmtDate(leave.toDay, { weekday: true, year: false })}. ${leave.reason}` }, link: `/leaves?id=${leave.id}`, at: leave.createdAt! })
   for (const draft of [pump, lift]) letter({ to: [id('anil'), id('pooja')], kind: 'ticket_new', params: job(draft), link: toComplaint(draft), at: later(row(draft).createdAt!, 0.02), read: draft === pump })
   letter({ to: [id('anil')], kind: 'ticket_late', params: { ...job(lift), why: 'Three quarters of its time is gone' }, link: toComplaint(lift), at: clock.ago(8) })
 

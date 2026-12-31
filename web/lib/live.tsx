@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LiveEvent } from '@shared/live'
 import { useScope } from './api'
+import { refresh } from './refresh'
 import { authHeaders, session } from './session'
 
 export type LiveState = 'live' | 'joining' | 'offline'
@@ -129,11 +130,11 @@ export function LiveRefresh() {
     const offs = [
       live.stream.on((e) => {
         if (scope && e.societyId && e.societyId !== scope) return
-        for (const area of e.touch) void queryClient.invalidateQueries({ queryKey: [[area]] })
+        refresh(queryClient, e.touch)
         // Head office's page counts what every society's own first page counts.
-        if (e.touch.includes('society')) void queryClient.invalidateQueries({ queryKey: [['org']] })
+        if (e.touch.includes('society')) refresh(queryClient, ['org'])
       }),
-      live.stream.onReopen(() => void queryClient.invalidateQueries()),
+      live.stream.onReopen(() => refresh(queryClient)),
     ]
     return () => offs.forEach((off) => off())
   }, [live, queryClient, scope])

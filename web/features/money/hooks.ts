@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Area } from '@shared/live'
 import { istMonth } from '@shared/time'
 import { useSettled } from '@/lib/hooks'
@@ -19,6 +19,26 @@ export function useRound(open: boolean): number {
   return seen.n
 }
 
+/**
+ * For answering one thing after another with the same key, where the next takes the place of the last. Each is answered once, and by
+ * key only when it has stood there long enough to be seen: the second half of a double press must not answer for the next one.
+ * An answer that did not go through (`undefined`) may be given again.
+ */
+export function useTurn(id: string | undefined) {
+  const at = useRef({ since: 0, answered: false })
+  useEffect(() => {
+    at.current = { since: performance.now(), answered: false }
+  }, [id])
+  return async <T>(answer: () => Promise<T | undefined>, byKey = false): Promise<T | undefined> => {
+    const turn = at.current
+    if (turn.answered || (byKey && performance.now() - turn.since < 300)) return undefined
+    turn.answered = true
+    const out = await answer()
+    turn.answered = out !== undefined
+    return out
+  }
+}
+
 /** Keeps the chosen one in view inside a row or list that scrolls, without moving the page. Put the ref on what scrolls. */
 export function useChosenInView<T extends HTMLElement>(chosen: unknown) {
   const box = useRef<T>(null)
@@ -31,6 +51,27 @@ export function useChosenInView<T extends HTMLElement>(chosen: unknown) {
   }, [chosen])
   return box
 }
+
+let inSight = true
+/**
+ * The month's name travels from the short bill to its full page and back. Scrolled under the top bar or off the screen it stays where
+ * it is, both ways, or it would cross the title of the page. `morph` is what it travels with; the ref goes on the name in the list.
+ */
+export function useTravel<T extends HTMLElement>(morph: CSSProperties) {
+  const name = useRef<T>(null)
+  const on = 'viewTransitionName' in morph
+  useLayoutEffect(() => {
+    // A moment later, when the page is scrolled to where it was, and still before the browser takes its picture.
+    if (on) queueMicrotask(() => {
+      const at = name.current?.getBoundingClientRect()
+      if (!at) return
+      inSight = at.top > 56 && at.bottom < innerHeight
+      if (!inSight) name.current!.style.viewTransitionName = 'none'
+    })
+  }, [on])
+  return name
+}
+export const travels = () => inSight
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 /**

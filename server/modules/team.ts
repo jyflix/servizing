@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
-import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
+import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift, type DutyState } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural, share } from '@shared/money'
@@ -77,7 +77,7 @@ interface DayRow extends Duty {
   note: string
   markedBy: string | null
 }
-type Worker = Pick<Staff, 'userId' | 'shift' | 'post'>
+type Worker = Pick<Staff, 'userId' | 'shift' | 'post'> & { since?: Date }
 
 /** What was planned and what happened for these people, first day to last. Where nothing is rostered, their normal shift stands. */
 async function dutiesOf(ctx: InSociety, people: Worker[], from: string, to: string) {
@@ -110,8 +110,13 @@ type Duties = Awaited<ReturnType<typeof dutiesOf>>
 const rightNow = (duties: Duties, userId: string, now: Date): DayRow => currentDuty(now, duties(userId, addDays(istDay(now), -1)), duties(userId, istDay(now)))
 
 /** A day as screens show it. `status` is what counts; `marked` says whether somebody recorded it or it follows from the roster. */
-const showDay = (d: DayRow, now: Date) => ({
-  day: d.day, shift: d.shift, post: d.post, rostered: d.rostered, state: dutyState(d, now), status: dayStatus(d, now), marked: d.status !== null, inAt: d.inAt, outAt: d.outAt,
+/** Nobody is missing on the day they were added, or before it, unless that day had been planned for them. */
+const stateOf = (d: DayRow, now: Date, since?: Date): DutyState => {
+  const state = dutyState(d, now)
+  return state === 'missing' && since && !d.rostered && d.day <= istDay(since) ? 'expected' : state
+}
+const showDay = (d: DayRow, now: Date, since?: Date) => ({
+  day: d.day, shift: d.shift, post: d.post, rostered: d.rostered, state: stateOf(d, now, since), status: dayStatus(d, now), marked: d.status !== null, inAt: d.inAt, outAt: d.outAt,
   lateBy: d.status === 'late' && d.inAt ? minutesLate(d, d.inAt) : 0,
   minutes: d.inAt && d.outAt ? Math.round((d.outAt.getTime() - d.inAt.getTime()) / MINUTE) : 0,
   metres: d.metres, note: d.note, markedBy: d.markedBy,
@@ -131,11 +136,11 @@ async function bookOf(ctx: InSociety, p: Worker) {
   const days = [...daysOfMonth(month), ...weekOf(addDays(istDay(now), -1)), ...weekOf(istDay(now))].sort()
   const duties = await dutiesOf(ctx, [p], days[0]!, days.at(-1)!)
   const duty = rightNow(duties, p.userId, now)
-  const shown = daysOfMonth(month).map((d) => showDay(duties(p.userId, d), now))
-  return { duty, today: showDay(duty, now), week: weekOf(duty.day).map((d) => showDay(duties(p.userId, d), now)), month: { month, days: shown, totals: totalsOf(shown) } }
+  const shown = daysOfMonth(month).map((d) => showDay(duties(p.userId, d), now, p.since))
+  return { duty, today: showDay(duty, now, p.since), week: weekOf(duty.day).map((d) => showDay(duties(p.userId, d), now, p.since)), month: { month, days: shown, totals: totalsOf(shown) } }
 }
 
-const myself = (ctx: InSociety): Worker => ({ userId: ctx.me.userId, shift: ctx.member.shift, post: ctx.member.post })
+const myself = (ctx: InSociety): Worker => ({ userId: ctx.me.userId, shift: ctx.member.shift, post: ctx.member.post, since: ctx.member.createdAt })
 
 async function myDuty(ctx: InSociety): Promise<DayRow> {
   const now = ctx.platform.now()
@@ -285,7 +290,7 @@ export const teamRouter = router({
     const people = await selectStaff(ctx)
     const duties = await dutiesOf(ctx, once(people), addDays(istDay(now), -1), istDay(now))
     const work = await workOf(ctx, people.map((p) => p.userId))
-    return { items: people.map((p) => ({ ...p, ...work(p.userId), today: p.status === 'active' ? showDay(rightNow(duties, p.userId, now), now) : null })), more: people.length === MAX_STAFF }
+    return { items: people.map((p) => ({ ...p, ...work(p.userId), today: p.status === 'active' ? showDay(rightNow(duties, p.userId, now), now, p.since) : null })), more: people.length === MAX_STAFF }
   }),
 
   person: allow('staff.view').input(z.object({ id: f.id })).query(async ({ ctx, input }) => {
@@ -521,13 +526,16 @@ export const teamRouter = router({
         view: 'month' as const, month: input.month, days, more,
         people: people.map((p) => {
           const cells = days.map((d) => {
-            const { shift, status, marked, lateBy, minutes } = showDay(duties(p.userId, d), now)
+            const { shift, status, marked, lateBy, minutes } = showDay(duties(p.userId, d), now, p.since)
             return { day: d, shift, status, marked, lateBy, minutes }
           })
-          return { ...brief(p), cells, totals: totalsOf(cells) }
+          return { ...brief(p), since: istDay(p.since), cells, totals: totalsOf(cells) }
         }),
       }
-    const rows = people.map((p) => ({ ...brief(p), ...showDay(duties(p.userId, from), now) }))
+    const rows = people
+      // Whoever came later has no line in an earlier day's book, unless something was written for them.
+      .filter((p) => istDay(p.since) <= from || duties(p.userId, from).rostered || duties(p.userId, from).status !== null)
+      .map((p) => ({ ...brief(p), ...showDay(duties(p.userId, from), now, p.since) }))
     const n = (...states: string[]) => rows.filter((r) => states.includes(r.state)).length
     return { view: 'day' as const, day: from, more, people: rows, totals: { ...totalsOf(rows), onDuty: n('on_duty'), missing: n('missing'), expected: n('expected') } }
   }),
@@ -666,7 +674,7 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ctx.me.role && LED.includes(ctx.me.role) ? ['supervisor', 'admin'] : ['admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: '/leaves' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ctx.me.role && LED.includes(ctx.me.role) ? ['supervisor', 'admin'] : ['admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `/leaves?id=${id}` })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),

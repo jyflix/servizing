@@ -52,7 +52,7 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
         <OfflineBar />
         {banner}
         <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>
-          <Suspense fallback={<SkeletonRows rows={6} />}>
+          <Suspense fallback={<div className="mx-auto w-full max-w-[92rem] px-4 pt-[4.5rem] min-[900px]:px-6"><SkeletonRows rows={6} /></div>}>
             <PageGuard at={pathname}>{children}</PageGuard>
           </Suspense>
         </main>

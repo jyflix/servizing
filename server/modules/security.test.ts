@@ -190,7 +190,11 @@ describe('incidents', () => {
     expect((await suresh.api.security.incidents({})).items.map((i) => i.title)).toEqual(['Scooter missing'])
     expect((await ramesh.api.security.incidents({})).items.map((i) => i.title)).toEqual(['Wall hit by a truck'])
     for (const p of [anil, admin, pooja]) expect((await p.api.security.incidents({})).items).toHaveLength(2)
-    expect((await pooja.api.security.incidents({})).items[0]!.canClose).toBe(false)
+    const wall = (await pooja.api.security.incidents({})).items[0]!
+    expect(wall.canClose).toBe(false)
+    // A message opens one of them by itself, for the same people.
+    expect(await anil.api.security.incident({ incidentId: wall.id })).toMatchObject({ title: 'Wall hit by a truck', canClose: true })
+    expect(await message(suresh.api.security.incident({ incidentId: wall.id }))).toBe('We could not find that incident.')
   })
   it('closes once, with what was done, and tells whoever reported it', async () => {
     const { id } = await suresh.api.security.report(theft)
@@ -369,10 +373,13 @@ describe('permits', () => {
     await ask(kavya, { kind: 'move_in', fromDay: '2027-01-03', toDay: '2027-01-03' })
     expect((await kavya.api.security.permits({ only: 'all' })).items.map((p) => p.kind).sort()).toEqual(['goods_out', 'move_in'])
     expect(await message(meera.api.security.permits({ only: 'all' }))).toBe('The office has to confirm your flat first.')
-    // An owner who has let the flat still hears about work on it.
+    // An owner who has let the flat still hears about work on it, for as long as it has been theirs.
     const owner = await w.person('resident', soc.id, { name: 'Dr Rao', unitIds: [flat] })
-    await w.db.update(schema.residents).set({ livesHere: false }).where(eq(schema.residents.userId, owner.userId))
+    const own = (createdAt: Date) => w.db.update(schema.residents).set({ livesHere: false, createdAt }).where(eq(schema.residents.userId, owner.userId))
+    await own(new Date(w.clock.getTime() - 30 * DAY))
     expect((await owner.api.security.permits({ only: 'all' })).items).toHaveLength(3)
+    await own(w.clock)
+    expect((await owner.api.security.permits({ only: 'all' })).items.map((p) => p.kind).sort()).toEqual(['goods_out', 'move_in'])
   })
 })
 

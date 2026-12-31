@@ -2,12 +2,13 @@ import { MutationCache, QueryClient, QueryClientProvider, useInfiniteQuery, useM
 import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import { createTRPCContext } from '@trpc/tanstack-react-query'
-import { createContext, use, useMemo, type ReactNode } from 'react'
+import { createContext, use, useMemo, useRef, type ReactNode } from 'react'
 import superjson from 'superjson'
 import type { AppRouter } from '@server/router'
 import type { Area } from '@shared/live'
 import { setClock } from './clock'
 import { haptic } from './haptics'
+import { refresh } from './refresh'
 import { authHeaders, session } from './session'
 import { toast } from './toast'
 
@@ -110,11 +111,19 @@ interface ActOptions<I, O> {
 export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra: ActOptions<I, O> = {}) {
   const queryClient = useQueryClient()
   const m = useMutation(options)
+  // A second tap before the first has been answered is the same tap: a button only turns grey with the next frame, and the panel it
+  // sits in takes a moment to slide away.
+  const going = useRef(new Set<string>())
   const run = async (input: I): Promise<O | undefined> => {
+    const tap = JSON.stringify(input) ?? ''
+    if (going.current.has(tap)) return undefined
+    going.current.add(tap)
+    let rest = 0
     try {
       const out = await m.mutateAsync(input)
+      rest = 350
       if (extra.feel !== 'none') haptic(extra.feel ?? 'light')
-      for (const area of extra.touch ?? []) void queryClient.invalidateQueries({ queryKey: [[area]] })
+      refresh(queryClient, extra.touch ?? [])
       const text = typeof extra.done === 'function' ? extra.done(out, input) : extra.done
       if (text) toast(text, { tone: 'good' })
       extra.onDone?.(out, input)
@@ -123,6 +132,8 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
       haptic('warn')
       if (!extra.quiet) toast(sayError(e), { tone: 'bad' })
       return undefined
+    } finally {
+      setTimeout(() => going.current.delete(tap), rest)
     }
   }
   return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, reset: m.reset, last: m.data }

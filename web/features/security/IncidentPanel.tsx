@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { INCIDENT_KINDS } from '@shared/security'
 import { useMe } from '@/app/me'
-import { useApi, useApiClient } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
 import { Empty, SkeletonRows } from '@/ui/Feedback'
@@ -18,28 +18,12 @@ import { useDraft } from './draft'
 import { useOnce } from './once'
 import { first, sayAgain, severityWords } from './words'
 
-/** How far back a link may point. There is no call for one incident, so it is looked for page by page. */
-const PAGES_BACK = 8
-
-/** The incident named in the address, from the lists on screen or from further back in the record. */
+/** The incident named in the address, from the lists on screen or from the record. */
 function useIncident(id: string | null, loaded: Incident[]) {
-  const client = useApiClient()
+  const api = useApi()
   const here = loaded.find((i) => i.id === id)
-  const q = useQuery({
-    queryKey: [['security', 'incidentById'], { id }],
-    enabled: Boolean(id) && !here,
-    queryFn: async () => {
-      let before: Date | undefined
-      for (let n = 0; n < PAGES_BACK; n++) {
-        const page = await client.security.incidents.query({ status: 'all', before })
-        const hit = page.items.find((i) => i.id === id)
-        if (hit || !page.more) return hit ?? null
-        before = page.items[page.items.length - 1]!.createdAt
-      }
-      return null
-    },
-  })
-  return { incident: here ?? q.data ?? null, gone: !here && (q.data === null || q.isError) }
+  const q = useQuery(api.security.incident.queryOptions({ incidentId: id ?? '' }, { enabled: Boolean(id) && !here }))
+  return { incident: here ?? q.data ?? null, gone: !here && q.isError }
 }
 
 /** A long report starts with its own headline. In full there is no need to read that sentence twice, so the kind stands above it. */

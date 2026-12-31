@@ -23,7 +23,7 @@ const DATE_HI: Record<string, string> = {
 }
 /** Dates are made in English by `shared/time`. This says their days and months in Hindi. For dates alone: it would change names too. */
 export const dateHi = (text: string): string => text.replace(/\b(Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, w: string) => DATE_HI[w]!)
-const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड').replace(/min/, 'मिनट').replace(/\bh\b/g, 'घंटे').replace(/days?/, 'दिन')
+const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड').replace(/min/, 'मिनट').replace(/\b1 h\b/g, '1 घंटा').replace(/\bh\b/g, 'घंटे').replace(/days?/, 'दिन')
 
 const make = (lang: Lang): Words =>
   lang === 'en'

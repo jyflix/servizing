@@ -272,13 +272,13 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
   const now = platform.now()
   const promised = promisedTimes(t.clockFrom, { ...t, priority }, society.settings)
   await db.transaction(async (tx) => {
-    // Nobody can put it on hold or take it up again while the waits are added up.
-    await tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, t.id)).for('update')
+    // Nobody can put it on hold or take it up again while the waits are added up, or be called because it runs late.
+    const [row] = await tx.select({ escalation: tickets.escalation }).from(tickets).where(eq(tickets.id, t.id)).for('update')
     const waits = await waitsOf(tx, t)
-    const heldMs = waits.reduce((held, { from, to }) => (to ? heldAfterResume({ priority, resolveBy: promised.resolveBy, heldMs: held, heldAt: from }, to) : held), 0)
+    const heldMs = waits.reduce((ms, { from, to }) => (to ? heldAfterResume({ priority, resolveBy: promised.resolveBy, heldMs: ms, heldAt: from }, to) : ms), 0)
     const times = { ...promised, ...heldFor(heldMs, promised.resolveBy) }
     // A gentler promise that is not late yet starts the ladder again from where it now belongs.
-    const escalation = Math.min(t.escalation, lateLevel({ ...t, priority, ...times }, now))
+    const escalation = Math.min(row!.escalation, lateLevel({ ...t, priority, ...times }, now))
     const [changed] = await tx
       .update(tickets)
       .set({ priority, ...times, escalation, updatedAt: now })

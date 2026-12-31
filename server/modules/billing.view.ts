@@ -1,5 +1,5 @@
 import { alias } from 'drizzle-orm/pg-core'
-import { and, asc, desc, eq, exists, gte, inArray, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, lt, ne, or, sql } from 'drizzle-orm'
 import { paymentLabels, upiLink } from '@shared/billing'
 import { rupeesInWords, type Paise } from '@shared/money'
 import type { Permission } from '@shared/roles'
@@ -10,7 +10,7 @@ import { schema, type Db } from '../db/client'
 import { advances, asShown, looseMoney, OPEN_BILL, openBills, selectBills, spread, standing, sumOf } from './billing.books'
 import { chargeBasis, waitingCharges } from './billing.monthly'
 
-const { allocations, invoices, payments, residents, towers, units, users } = schema
+const { allocations, charges, invoices, payments, residents, towers, units, users } = schema
 const claimant = alias(users, 'claimant')
 const decider = alias(users, 'decider')
 const HISTORY = 24
@@ -33,33 +33,43 @@ export const asPayment = (p: PaymentRow) => ({ ...p, methodLabel: paymentLabels[
 const mayOpen = (ctx: InSociety, unitId: string, ...staff: Permission[]) => ctx.me.unitIds.includes(unitId) || staff.some((p) => ctx.me.can(p))
 
 /**
- * The day from which a flat's bills are this person's business. A tenant's household never sees what the last one paid;
- * an owner answers for the flat, so they see it all, as the office does. Empty when there is no limit.
+ * From when on a flat's bills are this person's business. A tenant's household never sees what the last one paid; an owner
+ * answers for the flat, so they see it all, as the office does. Null when there is no limit.
  */
-async function sinceFor(ctx: InSociety, unitId: string): Promise<string> {
+async function sinceFor(ctx: InSociety, unitId: string): Promise<Date | null> {
   const { db, me } = ctx
   const home = me.lives.find((h) => h.unitId === unitId)
-  if (!home || me.can('bill.view')) return ''
+  if (!home || me.can('bill.view')) return null
   const [as] = await db
     .select({ relation: residents.relation, occupancy: units.occupancy })
     .from(residents)
     .innerJoin(units, eq(units.id, residents.unitId))
     .where(and(eq(residents.userId, me.userId), eq(residents.unitId, unitId), eq(residents.status, 'active')))
-  return as?.relation === 'tenant' || (as?.relation === 'family' && as.occupancy === 'tenant') ? istDay(home.since) : ''
+  return as?.relation === 'tenant' || (as?.relation === 'family' && as.occupancy === 'tenant') ? home.since : null
 }
-/** What a household that moved in on `since` was sent, helped to pay, or can still see owing. */
-const billsSince = (db: Db, since: string) =>
+/** Paid in the time of this household. The last one may have paid on the very day it left, so the day alone does not say. */
+export const isPaidBefore = (since: Date | null, p: { paidOn: string; createdAt: Date }): boolean => since !== null && (p.paidOn < istDay(since) || p.createdAt < since)
+const paidSince = (since: Date | null) => (since ? and(gte(payments.paidOn, istDay(since)), gte(payments.createdAt, since)) : undefined)
+/** What a household that moved in at `since` was sent, helped to pay, or can still see owing. */
+const billsSince = (db: Db, since: Date | null) =>
   since
     ? or(
         inArray(invoices.status, OPEN_BILL),
-        gte(invoices.issuedOn, since),
-        exists(db.select({ id: allocations.id }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), gte(payments.paidOn, since)))),
+        and(gte(invoices.issuedOn, istDay(since)), gte(invoices.createdAt, since)),
+        exists(db.select({ id: allocations.id }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), paidSince(since)))),
       )
     : undefined
+/** A one-off amount from the time of the household before. The flat still owes it, so the sum stays; what they did is not told. */
+const fromBefore = (c: { createdAt: Date }) => ({ label: 'From before you moved in', source: 'other' as const, sourceId: null, basis: chargeBasis({ source: 'other', createdAt: c.createdAt }) })
+/** Those lines of a bill, by their key, as this household may read them. */
+export async function linesFromBefore(db: Db, invoiceId: string, since: Date | null) {
+  const old = since ? await db.select({ id: charges.id, createdAt: charges.createdAt }).from(charges).where(and(eq(charges.invoiceId, invoiceId), lt(charges.createdAt, since))) : []
+  return new Map(old.map((c) => [c.id, fromBefore(c)]))
+}
 
 export async function findPayment(ctx: InSociety, id: string): Promise<PaymentRow> {
   const [p] = await selectPayments(ctx.db).where(and(eq(payments.id, id), eq(payments.societyId, ctx.society.id)))
-  if (!p || !mayOpen(ctx, p.unitId, 'bill.view', 'payment.record') || p.paidOn < (await sinceFor(ctx, p.unitId))) throw notFound('payment')
+  if (!p || !mayOpen(ctx, p.unitId, 'bill.view', 'payment.record') || isPaidBefore(await sinceFor(ctx, p.unitId), p)) throw notFound('payment')
   return p
 }
 
@@ -112,7 +122,7 @@ export async function accountOf(ctx: InSociety, unitId: string) {
   const since = await sinceFor(ctx, unitId)
   const unpaid = await openBills(db, society.id, [unitId])
   const closed = await selectBills(db).where(and(eq(invoices.unitId, unitId), inArray(invoices.status, ['paid', 'void']), billsSince(db, since))).orderBy(desc(invoices.issuedOn), desc(invoices.number)).limit(HISTORY + 1)
-  const settled = await selectPayments(db).where(and(eq(payments.unitId, unitId), ne(payments.status, 'submitted'), gte(payments.paidOn, since))).orderBy(desc(payments.paidOn), desc(payments.createdAt)).limit(HISTORY + 1)
+  const settled = await selectPayments(db).where(and(eq(payments.unitId, unitId), ne(payments.status, 'submitted'), paidSince(since))).orderBy(desc(payments.paidOn), desc(payments.createdAt)).limit(HISTORY + 1)
   const claims = await selectPayments(db).where(and(eq(payments.unitId, unitId), eq(payments.status, 'submitted'))).orderBy(asc(payments.paidOn), asc(payments.createdAt))
   const waiting = await waitingCharges(db, society.id, [unitId])
   const advance = await advances(db, society.id, [unitId])
@@ -143,9 +153,9 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     moreBills: closed.length > HISTORY,
     payments: settled.slice(0, HISTORY).map(asPayment),
     morePayments: settled.length > HISTORY,
-    claims: claims.filter((c) => c.paidOn >= since).map(asPayment),
+    claims: claims.filter((c) => !isPaidBefore(since, c)).map(asPayment),
     /** One-off amounts that will be on the next bill. */
-    nextBill: waiting.map((c) => ({ ...c, basis: chargeBasis(c) })),
+    nextBill: waiting.map((c) => ({ ...c, basis: chargeBasis(c), ...(since && c.createdAt < since ? fromBefore(c) : {}) })),
     upi: payBy(society, toPayPaise, flat.unit, unpaid.map((b) => b.number)),
   }
 }

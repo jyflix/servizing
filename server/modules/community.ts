@@ -8,6 +8,7 @@ import { roleInfo, STAFF_ROLES } from '@shared/roles'
 import { nps, quarterOf } from '@shared/sla'
 import { endOfDay, istDay } from '@shared/time'
 import { audit } from '../core/audit'
+import { sinceIn } from '../core/context'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -223,7 +224,7 @@ async function showPolls(ctx: InSociety, list: Awaited<ReturnType<typeof selectP
       turnoutPct: share(voted, flats!.n) ?? 0,
       myFlats: homes.map((h) => {
         const why = whyNoVote(p, h)
-        const since = ctx.me.lives.find((home) => home.unitId === h.unitId)?.since
+        const since = sinceIn(ctx.me, h.unitId)
         // How the owner voted on a resolution is not the tenant's to see, and how the last family voted is not the next one's.
         const vote = why ? undefined : votes.find((v) => v.pollId === p.id && v.unitId === h.unitId && !(since && v.at < since))
         return { unitId: h.unitId, unit: h.unit, optionId: vote?.optionId ?? null, votedBy: vote?.by ?? null, votedAt: vote?.at ?? null, canVote: open && !why, why: why ?? (open ? null : 'This poll has closed.') }

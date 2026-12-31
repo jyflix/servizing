@@ -1,16 +1,18 @@
-import { ArrowBendUpRight, ListChecks, SkipForward } from '@phosphor-icons/react'
+import { ArrowBendUpRight, HandPalm, ListChecks, SkipForward } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { useBase } from '@/app/base'
-import { useMe } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { useGo, useMorph, useParam } from '@/lib/nav'
+import { CallButton } from '@/ui/Call'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
 import { Page } from '@/ui/Page'
+import { Sheet } from '@/ui/Sheet'
 import { forgetOutcome, markOf, useAnswers, useOutbox, useOutcome, useSending } from './answers'
 import { Checking } from './Checking'
 import { Cover } from './Cover'
@@ -90,6 +92,8 @@ function More({ order: w, list, checking }: { order: Order; list: string; checki
   const go = useGo()
   const base = useBase()
   const [skip, setSkip] = useState(false)
+  const [stuck, setStuck] = useState(false)
+  const { helpdesk } = useSociety()
   const runs = me.can('asset.manage')
   return (
     <>
@@ -98,8 +102,13 @@ function More({ order: w, list, checking }: { order: Order; list: string; checki
           { label: t('Open the machine', 'मशीन का पेज खोलें'), icon: ArrowBendUpRight, onClick: () => go(`${base}/equipment/${w.assetId}`), hidden: !w.assetId },
           { label: t('Change this plan', 'यह प्लान बदलें'), icon: ListChecks, onClick: () => go(`${list}?plan=${w.planId}`), hidden: !runs || !w.planId || checking },
           { label: t('Leave it out this time', 'इस बार छोड़ें'), icon: SkipForward, onClick: () => setSkip(true), hidden: !runs },
+          { label: t('I cannot do this one', 'यह जांच नहीं हो पाएगी'), icon: HandPalm, onClick: () => setStuck(true), hidden: runs || !w.canDo },
         ]}
       />
+      {/* Leaving a check out is for the supervisor to decide. Whoever stands in front of a locked door can at least say so. */}
+      <Sheet open={stuck} onClose={() => setStuck(false)} title={t('Tell your supervisor why', 'सुपरवाइज़र को बताएं')} sub={t('Only the supervisor can leave a check out. It stays on your list until then, and so does what you have answered.', 'जांच सिर्फ़ सुपरवाइज़र छोड़ सकते हैं। तब तक यह आपकी सूची में रहेगी, और आपके जवाब भी।')}>
+        <div className="pb-2">{helpdesk.phone ? <CallButton phone={helpdesk.phone} name={t('the office', 'ऑफिस')} full /> : <p className="text-ink-2">{t('No number of the office is on record.', 'ऑफिस का नंबर दर्ज नहीं है।')}</p>}</div>
+      </Sheet>
       {runs && <SkipSheet work={skip ? w : null} onClose={() => setSkip(false)} onDone={() => go(list, 'pop')} />}
     </>
   )

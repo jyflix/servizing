@@ -1,6 +1,6 @@
 import { X } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -38,9 +38,13 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
   const id = useId()
   const side = wide && kind === 'side'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
-    if (!d.open) d.showModal()
+    d.showModal()
+    // The browser gives the panel the focus. Where there is a keyboard it goes on to the field that asked for it; on a phone that would
+    // push up the keys before anybody has read the panel. Closing it properly gives the focus back to whatever opened it.
+    if (window.matchMedia('(pointer: fine)').matches) d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+    return () => d.close()
   }, [])
 
   const motionProps = side

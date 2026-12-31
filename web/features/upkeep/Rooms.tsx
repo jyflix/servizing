@@ -7,9 +7,9 @@ import { lights, type Light } from '@/art/light'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { goto, useMorph } from '@/lib/nav'
-import { Button } from '@/ui/Button'
 import { PilotLamp, RatingPlate } from './fittings'
 import { MachinePicture } from './machineArt'
+import { MoreRows } from './MoreRows'
 import { stateFace, useUpkeepWords, type Machine } from './words'
 
 export interface Group {
@@ -37,7 +37,6 @@ export function Rooms({ groups, by, apart }: { groups: Group[]; by: 'place' | 'k
   const box = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(0)
   const [most, setMost] = useState(PAGE)
-  const { t } = useUpkeepWords()
   const part = dayPart(useNow(300_000))
   useLayoutEffect(() => {
     const el = box.current!
@@ -78,7 +77,7 @@ export function Rooms({ groups, by, apart }: { groups: Group[]; by: 'place' | 'k
           })}
         </div>
       )}
-      {total > most && <Button tone="ghost" full className="mt-3" onClick={() => setMost(most + PAGE)}>{t(`Show ${Math.min(PAGE, total - most)} more of ${total}`, `${total} में से ${Math.min(PAGE, total - most)} और दिखाएं`)}</Button>}
+      <MoreRows shown={most} total={total} step={PAGE} onMore={setMost} className="mt-3" />
     </div>
   )
 }

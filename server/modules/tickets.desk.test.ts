@@ -281,7 +281,7 @@ describe('lists', () => {
     expect(await find({ search: '100%' })).toEqual([])
     // Sorted before it is cut into pages. What has no value stands last, both ways.
     expect(await find({ sort: 'raised', down: false })).toEqual([1, 2, 3])
-    expect(await find({ sort: 'title', down: false })).toEqual(await find({ sort: 'title', down: true }).then((x) => x.reverse()))
+    expect(await find({ sort: 'title', down: false })).toEqual(await find({ sort: 'title', down: true }).then((x) => x.toReversed()))
     expect((await find({ sort: 'who', down: false }))[0]).toBe(1)
     expect((await find({ sort: 'who', down: true }))[0]).toBe(1)
     expect((await find({ sort: 'status', down: true }))[0]).toBe(1)

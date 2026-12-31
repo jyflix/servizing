@@ -1,6 +1,6 @@
 import { SLA, WORK_FROM, WORK_TO } from './catalog'
 import type { SocietySettings } from './settings'
-import { addDays, DAY, daysBetween, istDay, istMinutes, MINUTE, startOfDay } from './time'
+import { DAY, MINUTE, addDays, daysBetween, istDay, istMinutes, present, startOfDay } from './time'
 import type { Priority } from './tickets'
 
 /**
@@ -56,7 +56,7 @@ export function deadlines(from: Date, category: string, priority: Priority, sett
 }
 
 /** `26-Q4` style quarter for the resident pulse. */
-export const quarterOf = (at: Date | number = Date.now()): string => {
+export const quarterOf = (at: Date | number = present()): string => {
   const [y = '', m = '1'] = istDay(at).split('-')
   return `${y}-Q${Math.ceil(Number(m) / 3)}`
 }
@@ -70,5 +70,5 @@ export function nps(scores: readonly number[]): number | null {
 }
 
 /** The last `n` IST days ending today, oldest first. */
-export const lastDays = (n: number, now: Date | number = Date.now()): string[] =>
+export const lastDays = (n: number, now: Date | number = present()): string[] =>
   Array.from({ length: n }, (_, i) => istDay(new Date(now).getTime() - (n - 1 - i) * DAY))

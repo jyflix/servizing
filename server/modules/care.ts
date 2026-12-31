@@ -270,12 +270,11 @@ export const careRouter = router({
   mySos: evenUnconfirmed.query(async ({ ctx }) => {
     const { me, society, platform } = ctx
     const now = platform.now()
-    const homes = me.lives.map((h) => h.unitId)
     const list = await selectSos(ctx.db)
       .where(
         and(
           eq(sosAlerts.societyId, society.id),
-          or(eq(sosAlerts.userId, me.userId), homes.length ? inArray(sosAlerts.unitId, homes) : undefined),
+          or(eq(sosAlerts.userId, me.userId), ...me.lives.map((h) => and(eq(sosAlerts.unitId, h.unitId), gte(sosAlerts.createdAt, h.since)))),
           or(inArray(sosAlerts.status, OPEN), gte(sosAlerts.endedAt, new Date(now.getTime() - 15 * MINUTE))),
         ),
       )

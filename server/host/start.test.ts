@@ -180,6 +180,12 @@ describe('the caller’s address', () => {
     expect(from(2, 'made-up, 49.36.1.2, 172.16.0.1')).toBe('49.36.1.2')
     expect(from(3, '49.36.1.2, 172.16.0.1')).toBe('49.36.1.2')
   })
+  it('takes all the addresses of one phone or one home for the same caller', () => {
+    // Every one of these is free for whoever has the first four groups, so a limit by address would be none.
+    expect(['2401:4900:1c3a:7f12:a8bb:1:2:3', '2401:4900:1c3a:7f12::9', '2401:4900:1C3A:7f12:0:0:0:1%eth0'].map((a) => from(1, a))).toEqual(Array(3).fill('2401:4900:1c3a:7f12::/64'))
+    expect(from(1, '2401:4900:1c3a:7f13::9')).toBe('2401:4900:1c3a:7f13::/64')
+    expect([from(1, '::1'), from(1, '2401:db8::1'), from(1, '::ffff:49.36.1.2'), from(1, 'unknown')]).toEqual(['0:0:0:0::/64', '2401:db8:0:0::/64', '49.36.1.2', 'unknown'])
+  })
   it('ignores what it was not told to trust, and says once that a proxy seems to be there', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const address = callerAddress(0)

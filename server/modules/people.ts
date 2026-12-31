@@ -1,11 +1,11 @@
-import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, max, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural } from '@shared/money'
 import { PERMISSIONS } from '@shared/roles'
 import { OPEN_STATUSES } from '@shared/tickets'
-import { DAY, fmtDate, istDay } from '@shared/time'
+import { DAY, endOfDay, fmtDate, istDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
@@ -114,21 +114,6 @@ function occupancyOf(living: readonly Resident[], current: Occupancy): Occupancy
   return !living.length ? 'vacant' : current === 'vacant' ? 'owner' : current
 }
 
-/** The day the last household left each of these flats. Flats nobody has moved out of are not in it. */
-async function lastLeft(tx: Db, unitIds: readonly string[]): Promise<Map<string, string>> {
-  const left = await tx
-    .select({ unitId: residents.unitId, on: max(residents.movedOutOn) })
-    .from(residents)
-    .where(and(inArray(residents.unitId, [...unitIds]), eq(residents.status, 'moved_out'), eq(residents.livesHere, true)))
-    .groupBy(residents.unitId)
-  return new Map(left.flatMap((l) => (l.on ? [[l.unitId, l.on] as const] : [])))
-}
-/**
- * The moving-in day of a new household. A flat's gate is an open book from that day on, so it cannot be before the last
- * household left, whatever was typed: they would read who came to see the family before them.
- */
-const notBefore = (day: string, left: string | undefined): string => (left && day < left ? left : day)
-
 /** An adult who lives there, if anyone does: the one already chosen, or else the tenant, the owner, the longest there. */
 function mainContact(linked: readonly Resident[]): Resident | undefined {
   const adults = linked.filter((r) => !r.child)
@@ -142,7 +127,7 @@ function mainContact(linked: readonly Resident[]): Resident | undefined {
  * depends on both. Afterwards each flat knows whether its owner or a tenant lives there or nobody does, and who speaks for
  * it. When the whole household has gone, the flat forgets it.
  */
-async function changeFlats<T>(ctx: InSociety, unitIds: string[], work: (tx: Db, roll: Resident[], flats: Flat[]) => Promise<T>): Promise<T> {
+async function changeFlats<T>(ctx: InSociety, unitIds: string[], work: (tx: Db, roll: Resident[], flats: Flat[]) => Promise<T>, leftOn?: string): Promise<T> {
   const ids = [...new Set(unitIds)]
   return ctx.db.transaction(async (tx) => {
     await lockSociety(tx, ctx.society.id)
@@ -174,18 +159,23 @@ async function changeFlats<T>(ctx: InSociety, unitIds: string[], work: (tx: Db, 
     for (const to of units.occupancy.enumValues) if (occupancy[to].length) await tx.update(units).set({ occupancy: to }).where(inArray(units.id, occupancy[to]))
     if (primary.no.length) await tx.update(residents).set({ primary: false }).where(inArray(residents.id, primary.no))
     if (primary.yes.length) await tx.update(residents).set({ primary: true }).where(inArray(residents.id, primary.yes))
-    if (left.length) await forgetHousehold(tx, ctx, left)
+    if (left.length) await forgetHousehold(tx, ctx, left, leftOn)
     return result
   })
 }
 
-/** The next family must not find the last one's gate rules, landline, helpers, cars or guests waiting for them. */
-async function forgetHousehold(tx: Db, ctx: InSociety, flats: Flat[]) {
+/**
+ * The next family must not find the last one's gate rules, landline, helpers, cars or guests waiting for them. Nor may it look
+ * back: they were here until this moment, or until the end of an earlier day when the office only now writes down that they left.
+ */
+async function forgetHousehold(tx: Db, ctx: InSociety, flats: Flat[], leftOn?: string) {
   const ids = flats.map((u) => u.id)
-  await tx.update(units).set({ gateRules: null, homePhone: '', callFirst: false }).where(inArray(units.id, ids))
+  const now = ctx.platform.now()
+  const lastLeftAt = leftOn && leftOn < istDay(now) ? endOfDay(leftOn) : now
+  await tx.update(units).set({ gateRules: null, homePhone: '', callFirst: false, lastLeftAt }).where(inArray(units.id, ids))
   await tx.update(helperUnits).set({ active: false }).where(inArray(helperUnits.unitId, ids))
-  await tx.update(passes).set({ status: 'cancelled' }).where(and(inArray(passes.unitId, ids), eq(passes.status, 'active'), gte(passes.validTo, ctx.platform.now())))
-  await cancelBookings(ctx, tx, and(inArray(bookings.unitId, ids), gt(bookings.startsAt, ctx.platform.now()))!)
+  await tx.update(passes).set({ status: 'cancelled' }).where(and(inArray(passes.unitId, ids), eq(passes.status, 'active'), gte(passes.validTo, now)))
+  await cancelBookings(ctx, tx, and(inArray(bookings.unitId, ids), gt(bookings.startsAt, now))!)
   const cars = groupBy(await tx.delete(vehicles).where(inArray(vehicles.unitId, ids)).returning(), (v) => v.unitId)
   for (const flat of flats) {
     const theirs = cars.get(flat.id)
@@ -298,12 +288,12 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
   const lettings = await letOut(tx, roll, flats, arriving.map((p) => p.person).filter((n) => n.relation === 'tenant'))
   const tenants = groupBy<{ unitId: string; name: string; relation: Relation }>([...roll.filter(livesThere), ...arriving.map((p) => p.person)].filter((r) => r.relation === 'tenant'), (r) => r.unitId)
   const lives = (n: Newcomer) => n.livesHere ?? !(n.relation === 'owner' && tenants.has(n.unitId))
+  // Who came to the gate until today was the tenant's business, even when the owner now moves in with them.
+  const amongTenants = (n: Newcomer) => n.relation === 'owner' && lives(n) && tenants.has(n.unitId)
   for (const { id, person: n } of arriving) {
     const [tenant] = tenants.get(n.unitId) ?? []
     if (tenant && !lives(n)) lettings.push({ unit: labels.get(n.unitId)!, tenant: tenant.name, owners: [{ id, name: n.name, userId: account(n) }] })
   }
-  const lived = groupBy(roll.filter(livesThere), (r) => r.unitId)
-  const left = await lastLeft(tx, arriving.map((p) => p.person.unitId).filter((id) => !lived.has(id)))
   // First, because an account can be on a flat's list only once.
   await tx.delete(residents).where(inArray(residents.id, answered))
   await tx.update(residents).set({ primary: false }).where(inArray(residents.unitId, arriving.filter((p) => p.person.primary).map((p) => p.person.unitId)))
@@ -313,7 +303,7 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
       .values(
         arriving.map(({ id, person: n }, i) => ({
           id, societyId: ctx.society.id, unitId: n.unitId, userId: account(n), name: n.name, phone: n.phone, relation: n.relation, child: n.child, senior: n.senior, primary: n.primary ?? false,
-          livesHere: lives(n), movedInOn: n.movedInOn && lives(n) ? notBefore(n.movedInOn, left.get(n.unitId)) : n.movedInOn, status: 'active' as const,
+          livesHere: lives(n), movedInOn: amongTenants(n) ? istDay(now) : n.movedInOn, status: 'active' as const,
           // A millisecond apart, so that a flat's people stay in the order they were given.
           createdAt: new Date(now.getTime() + i),
         })),
@@ -670,8 +660,8 @@ export const peopleRouter = router({
           inDirectory: input.inDirectory ?? before.inDirectory, livesHere: input.livesHere ?? (relation === 'tenant' || before.livesHere), movedInOn: input.movedInOn ?? before.movedInOn, primary: input.primary ?? before.primary,
         }
         checkRole({ ...after, primary: input.primary ?? false })
-        // An owner who comes back to a flat they had let starts afresh at its gate.
-        if (after.livesHere && !before.livesHere) after.movedInOn = notBefore(after.movedInOn ?? istDay(before.createdAt), (await lastLeft(tx, [unitId])).get(unitId))
+        // Somebody who comes back lives here from today, unless the office gives another day. Among tenants it is today whatever is given.
+        if (after.livesHere && !before.livesHere && (after.movedInOn === before.movedInOn || roll.some((r) => livesThere(r) && r.relation === 'tenant'))) after.movedInOn = istDay(ctx.platform.now())
 
         let userId = before.userId
         if (after.phone !== before.phone) {
@@ -715,7 +705,7 @@ export const peopleRouter = router({
       const names = leaving.map((r) => r.name)
       await audit(tx, me, 'people.move_out', 'unit', input.unitId, `${me.name} recorded that ${names.join(', ')} moved out of ${unit} on ${fmtDate(on, { year: true })}`)
       return { unit, names, userIds: leaving.map((r) => r.userId), vacant: !roll.some((r) => livesThere(r) && !leaving.includes(r)) }
-    })
+    }, on)
     tell(ctx, [input.unitId], done.userIds)
     return { unit: done.unit, names: done.names, vacant: done.vacant }
   }),

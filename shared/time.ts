@@ -11,23 +11,31 @@ export const DAY = 24 * HOUR
 const shifted = (at: Date | number) => new Date(new Date(at).getTime() + IST_OFFSET_MS)
 const pad = (n: number, width = 2) => String(n).padStart(width, '0')
 
+/**
+ * What time it is where nobody says otherwise. The web app puts the server's clock in here, because a phone's own can be wrong,
+ * and a page that asks for "today" by it would show another day.
+ */
+let clock = (): number => Date.now()
+export const setClockTo = (now: () => number): void => void (clock = now)
+export const present = (): number => clock()
+
 /** `2026-12-31` for the IST calendar day containing `at`. */
-export function istDay(at: Date | number = Date.now()): string {
+export function istDay(at: Date | number = present()): string {
   const d = shifted(at)
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
 }
 
 /** `2026-12` for the IST month containing `at`. */
-export const istMonth = (at: Date | number = Date.now()): string => istDay(at).slice(0, 7)
+export const istMonth = (at: Date | number = present()): string => istDay(at).slice(0, 7)
 
 /** Minutes since IST midnight, 0 to 1439. */
-export function istMinutes(at: Date | number = Date.now()): number {
+export function istMinutes(at: Date | number = present()): number {
   const d = shifted(at)
   return d.getUTCHours() * 60 + d.getUTCMinutes()
 }
 
 /** 0 is Sunday. */
-export const istWeekday = (at: Date | number = Date.now()): number => shifted(at).getUTCDay()
+export const istWeekday = (at: Date | number = present()): number => shifted(at).getUTCDay()
 
 /** The instant an IST calendar day starts. */
 export const startOfDay = (day: string): Date => new Date(`${day}T00:00:00+05:30`)
@@ -93,7 +101,7 @@ export const fmtMonth = (month: string, long = true): string => {
 export const fmtWeekday = (day: string, long = true): string => (long ? WEEKDAYS_LONG : WEEKDAYS)[istWeekday(startOfDay(day))]!
 
 /** `Today`, `Yesterday`, `Tomorrow`, else `Thu, 24 Dec`. */
-export function fmtDayName(at: Date | number | string, now: Date | number = Date.now()): string {
+export function fmtDayName(at: Date | number | string, now: Date | number = present()): string {
   const day = typeof at === 'string' ? at : istDay(at)
   const diff = daysBetween(istDay(now), day)
   if (diff === 0) return 'Today'
@@ -106,7 +114,7 @@ export function fmtDayName(at: Date | number | string, now: Date | number = Date
 export const fmtWhen = (at: Date | number): string => `${fmtDayName(at)}, ${fmtTime(at)}`
 
 /** `just now`, `4 min ago`, `2 h ago`, then the day. */
-export function fmtAgo(at: Date | number, now: Date | number = Date.now()): string {
+export function fmtAgo(at: Date | number, now: Date | number = present()): string {
   const ms = new Date(now).getTime() - new Date(at).getTime()
   if (ms < 45_000) return 'just now'
   if (ms < 59.5 * MINUTE) return `${Math.round(ms / MINUTE)} min ago`
@@ -135,7 +143,7 @@ export function financialYear(day: string): string {
 }
 
 export type DayPart = 'dawn' | 'day' | 'dusk' | 'night'
-export function dayPart(at: Date | number = Date.now()): DayPart {
+export function dayPart(at: Date | number = present()): DayPart {
   const m = istMinutes(at)
   if (m < 330 || m >= 1170) return 'night'
   if (m < 480) return 'dawn'
@@ -143,7 +151,7 @@ export function dayPart(at: Date | number = Date.now()): DayPart {
   return 'dusk'
 }
 
-export function greeting(at: Date | number = Date.now()): 'morning' | 'afternoon' | 'evening' {
+export function greeting(at: Date | number = present()): 'morning' | 'afternoon' | 'evening' {
   const m = istMinutes(at)
   if (m >= 240 && m < 720) return 'morning'
   if (m >= 720 && m < 1020) return 'afternoon'

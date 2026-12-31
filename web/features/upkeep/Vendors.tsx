@@ -16,12 +16,14 @@ import { Page } from '@/ui/Page'
 import { Section } from '@/ui/Surface'
 import { BandMonths, ContractBand, spanOf, type Span } from './ContractBand'
 import { HeadAction } from './HeadAction'
+import { MoreRows } from './MoreRows'
 import { useOnce } from './once'
 import { RingButton } from './RingButton'
 import { useUpkeepWords, type Vendor } from './words'
 import { VendorForm } from './VendorForm'
 import { VendorPanel } from './VendorPanel'
 
+const PAGE = 40
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** Who to ring for what, and which contract runs out next. */
@@ -40,6 +42,7 @@ function All({ runs, onGone }: { runs: boolean; onGone: () => void }) {
   const [id, setId] = useParam('id')
   const [text, setText] = useState('')
   const [add, setAdd] = useState(false)
+  const [shown, setShown] = useState(PAGE)
   const items = useMemo(() => q.data?.items ?? [], [q.data])
   const span = useMemo(() => spanOf(items.map((v) => v.contractTo), today), [items, today])
   const find = plain(text)
@@ -67,8 +70,9 @@ function All({ runs, onGone }: { runs: boolean; onGone: () => void }) {
                       <span />
                     </div>
                   )}
-                  <ul className="ruled">{bound.map((v) => <Bound key={v.id} vendor={v} span={span} wide={wide} onOpen={() => setId(v.id)} />)}</ul>
+                  <ul className="ruled">{bound.slice(0, shown).map((v) => <Bound key={v.id} vendor={v} span={span} wide={wide} onOpen={() => setId(v.id)} />)}</ul>
                 </div>
+                <MoreRows shown={shown} total={bound.length} step={PAGE} onMore={setShown} className="mt-1" />
               </Section>
             )}
             {free.length > 0 && (

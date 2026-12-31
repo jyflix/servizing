@@ -318,4 +318,7 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0007_lucky_paibok", statements: [
     "ALTER TABLE \"permits\" ADD COLUMN \"cancelled_by\" text;"
   ] },
+  { id: "0008_last_left_at", statements: [
+    "ALTER TABLE \"units\" ADD COLUMN \"last_left_at\" timestamp with time zone;"
+  ] },
 ]

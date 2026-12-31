@@ -107,8 +107,8 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
   )
   const past = (
     <>
-      {done.some((w) => w.status === 'done') && <Section title={t('What it has read', 'अब तक के नंबर')} className="empty:hidden"><CheckReadings work={done} wide={wide} /></Section>}
-      <Section title={t('What has been done, and what broke', 'क्या हुआ और क्या खराब हुआ')}><Story work={done} faults={faults} about={m.name} more={m.tickets.more && <p className="px-4 pb-3 pt-1 text-ink-3 t-small">{t('Older complaints are on the complaints page.', 'पुरानी शिकायतें शिकायत वाले पेज पर हैं।')}</p>} /></Section>
+      {done.some((w) => w.status === 'done') && <Section title={t('Readings', 'मीटर के नंबर')} className="empty:hidden"><CheckReadings work={done} wide={wide} /></Section>}
+      <Section title={t('History', 'अब तक का रिकॉर्ड')}><Story work={done} faults={faults} about={m.name} more={m.tickets.more && <p className="px-4 pb-3 pt-1 text-ink-3 t-small">{t('Older complaints are on the complaints page.', 'पुरानी शिकायतें शिकायत वाले पेज पर हैं।')}</p>} /></Section>
     </>
   )
   return (

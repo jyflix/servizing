@@ -68,6 +68,8 @@ export const units = pgTable(
     /** The guard should phone this flat rather than wait for the app. */
     callFirst: boolean().notNull().default(false),
     handedOverOn: day(),
+    /** When the last household was gone. Nothing from before that is for those who live here now, whatever day the office writes down for them. */
+    lastLeftAt: at(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('units_label').on(t.societyId, t.label), index('units_tower').on(t.towerId)],

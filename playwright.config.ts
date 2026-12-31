@@ -25,6 +25,8 @@ export default defineConfig({
     permissions: ['geolocation'],
     geolocation: { latitude: 26.9124, longitude: 75.7873 },
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+    // As somebody who has asked their phone for less movement. Waiting for every sheet to land doubles the time; E2E_MOTION=1 does it all with movement.
+    contextOptions: { reducedMotion: process.env.E2E_MOTION ? 'no-preference' : 'reduce' },
   },
   webServer: process.env.E2E_URL
     ? undefined

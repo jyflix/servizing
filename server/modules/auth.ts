@@ -158,6 +158,9 @@ export const authRouter = router({
       const opened = await ctx.db.delete(sessions).where(and(eq(sessions.userId, found.userId), eq(sessions.viaLink, true))).returning({ id: sessions.id })
       if (opened.length) await ctx.db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, found.userId))
     }
+    const [seat] = await ctx.db.select({ orgId: memberships.orgId, societyId: memberships.societyId }).from(memberships).where(eq(memberships.id, found.membershipId))
+    // Until now the office saw them as not joined yet.
+    touch(ctx, seat!.orgId, seat!.societyId, ['team', 'people', 'org'], { roles: ['supervisor', 'helpdesk', 'admin', 'hq'] })
     return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }
   }),
 

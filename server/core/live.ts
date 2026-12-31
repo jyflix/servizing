@@ -46,7 +46,9 @@ export function liveResponse(bus: Bus, listener: Listener, again: () => Promise<
           (error: unknown) => console.error('could not check a live listener', error),
         )
       const unsubscribe = bus.subscribe((event: LiveEvent) => {
-        if (receives(event, who)) send(`data: ${JSON.stringify(event)}\n\n`)
+        // Who else hears of it stays here. For a notice to every flat, that list would also be most of what is sent.
+        const { to: _to, ...told } = event
+        if (receives(event, who)) send(`data: ${JSON.stringify(told)}\n\n`)
         if (event.touch.includes('me') && event.to?.userIds?.includes(who.userId)) void check()
       })
       let beats = 0

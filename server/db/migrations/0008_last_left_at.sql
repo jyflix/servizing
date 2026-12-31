@@ -1,0 +1,1 @@
+ALTER TABLE "units" ADD COLUMN "last_left_at" timestamp with time zone;

@@ -42,6 +42,8 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   app.all('/api/trpc/*', (c) =>
     fetchRequestHandler({
       endpoint: '/api/trpc',
+      // Our own pages ask for twelve things at once. A thousand in one address would keep everybody else waiting.
+      maxBatchSize: 20,
       req: c.req.raw,
       router: appRouter,
       createContext: ({ req, resHeaders }) => createContext(services, req, resHeaders, ip(c)),
@@ -64,8 +66,10 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   app.post('/api/files', async (c) => {
     const ctx = await createContext(services, c.req.raw)
     if (ctx.user) {
+      // Somebody the office has not confirmed may leave a picture of themselves, and needs no more than a few tries for that.
+      const known = ctx.me?.role !== 'resident' || ctx.me.unitIds.length > 0
       try {
-        limit(`files:${ctx.user.id}`, 120, 3600)
+        limit(`files:${ctx.user.id}`, known ? 120 : 10, 3600)
       } catch {
         return c.json({ message: 'Too many uploads. Please wait a while.' }, 429)
       }

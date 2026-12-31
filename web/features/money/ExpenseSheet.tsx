@@ -12,7 +12,7 @@ import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import { AskReason } from './AskReason'
 import { expenseState } from './expenseWords'
-import { useKept, useKeys } from './hooks'
+import { useKept, useKeys, useTurn } from './hooks'
 import { Kbd } from './Kbd'
 import { Picture } from './Picture'
 import { categoryHi, useDates, type Expense } from './words'
@@ -35,8 +35,9 @@ export function ExpenseSheet({ expense, missing, onClose, onNext, onDecided }: {
   const pay = useAct(api.expenses.markPaid.mutationOptions(), { ...touch, done: 'Marked as paid', onDone: onDecided })
   const mayDecide = open && e?.status === 'pending' && me.can('expense.approve')
   const mayPay = open && e?.status === 'approved' && me.can('bill.manage')
-  const approve = () => mayDecide && !decide.busy && void decide.run({ expenseId: e.id, decision: 'approve' })
-  useKeys({ y: mayDecide ? approve : undefined, n: mayDecide ? () => setRefuse(true) : undefined, ArrowDown: () => onNext(1), ArrowUp: () => onNext(-1) }, { inSheet: true, on: open && !refuse })
+  const turn = useTurn(e?.id)
+  const approve = (byKey: boolean) => mayDecide && void turn(() => decide.run({ expenseId: e.id, decision: 'approve' }), byKey)
+  useKeys({ y: mayDecide ? () => approve(true) : undefined, n: mayDecide ? () => setRefuse(true) : undefined, ArrowDown: () => onNext(1), ArrowUp: () => onNext(-1) }, { inSheet: true, on: open && !refuse })
   return (
     <>
       <Sheet
@@ -50,10 +51,10 @@ export function ExpenseSheet({ expense, missing, onClose, onNext, onDecided }: {
           mayDecide ? (
             <div className="grid grid-cols-2 gap-3">
               <Button tone="line" size="l" icon={X} disabled={decide.busy} onClick={() => setRefuse(true)}>Refuse<Kbd>N</Kbd></Button>
-              <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={approve}>Approve<Kbd>Y</Kbd></Button>
+              <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => approve(false)}>Approve<Kbd>Y</Kbd></Button>
             </div>
           ) : mayPay ? (
-            <form className="space-y-3" onSubmit={(ev) => { ev.preventDefault(); if (!pay.busy) void pay.run({ expenseId: e.id, note: reference }) }}>
+            <form className="space-y-3" onSubmit={(ev) => { ev.preventDefault(); void turn(() => pay.run({ expenseId: e.id, note: reference }), true) }}>
               <Field label="Cheque number or bank reference" optional><Input value={reference} onChange={(ev) => setNote({ of: e.id, text: ev.target.value })} maxLength={120} autoComplete="off" /></Field>
               <Button type="submit" size="l" full busy={pay.busy}>Mark {rupees(e.amountPaise)} as paid</Button>
             </form>
@@ -76,7 +77,7 @@ export function ExpenseSheet({ expense, missing, onClose, onNext, onDecided }: {
           busy={decide.busy}
           usual={['The photo of the bill is missing', 'It costs more than the quote', 'It needs the committee first']}
           most={200}
-          onYes={(reason) => void decide.run({ expenseId: e.id, decision: 'reject', reason })}
+          onYes={(reason) => void turn(() => decide.run({ expenseId: e.id, decision: 'reject', reason }))}
         />
       )}
     </>

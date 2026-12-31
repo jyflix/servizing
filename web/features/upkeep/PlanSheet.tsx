@@ -1,5 +1,5 @@
 import { CaretRight, ListChecks, PauseCircle, PlayCircle } from '@phosphor-icons/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { SKILLS, type Skill } from '@shared/catalog'
@@ -27,7 +27,6 @@ export type PlanAsk = { plan: Plan } | { plan: null; assetId?: string | null }
 
 export function PlanSheet({ ask, onClose }: { ask: PlanAsk | null; onClose: () => void }) {
   const { t } = useUpkeepWords()
-  const api = useApi()
   const [kept, setKept] = useState<{ ask: PlanAsk; n: number } | null>(null)
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
   const { query, machines } = useRegister({ enabled: Boolean(ask) })
@@ -81,7 +80,7 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   // Stopping leaves the plan as it was saved, whatever has been typed above in the meantime.
   const end = () => void (save.busy || !plan || save.run({ id: plan.id, assetId: plan.assetId, title: plan.title, everyDays: plan.everyDays, skill: plan.skill as Skill, checklist: plan.checklist, assigneeId: plan.assigneeId, nextOn: plan.nextOn, active: false }))
   const bad = lines.some((l) => l.min !== undefined && l.max !== undefined && l.min > l.max)
-  const missing = !about ? t('Choose the machine', 'मशीन चुनें') : !title.trim() ? t('Say what has to be done', 'क्या करना है, लिखें') : !lines.length ? t('Add something to check', 'जांच की लाइन जोड़ें') : lines.some((l) => !l.label.trim()) ? t('One line is still empty', 'एक लाइन खाली है') : bad ? t('A lowest is above its highest', 'एक रेंज उल्टी है') : null
+  const missing = !about ? t('Choose the machine', 'मशीन चुनें') : !title.trim() ? t('Say what has to be done', 'क्या करना है, लिखें') : !lines.length ? t('Add something to check', 'जांच की लाइन जोड़ें') : lines.some((l) => !l.label.trim()) ? t('One line is still empty', 'एक लाइन खाली है') : bad ? t('A lowest is above its highest', 'एक रेंज उल्टी है') : next < today && !(plan?.active && next === plan.nextOn) ? t('That day has gone by', 'यह तारीख निकल चुकी है') : null
   const custom = !RHYTHMS.some((r) => r.days === days)
   const chip = (on: boolean) => cx('min-h-11 rounded-full px-4 t-label transition-colors duration-100', on ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')
 

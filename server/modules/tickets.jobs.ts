@@ -79,7 +79,8 @@ async function escalate(s: Services): Promise<void> {
     const steps = ESCALATION.filter((e) => e.level > t.escalation && e.level <= level)
     if (!steps.length) continue
     const claimed = await s.db.transaction(async (tx) => {
-      const [row] = await tx.update(tickets).set({ escalation: level }).where(and(eq(tickets.id, t.id), eq(tickets.escalation, t.escalation), inArray(tickets.status, RUNNING))).returning({ id: tickets.id })
+      // Not when it has just been given another promise: the next round looks at that one.
+      const [row] = await tx.update(tickets).set({ escalation: level }).where(and(eq(tickets.id, t.id), eq(tickets.escalation, t.escalation), eq(tickets.priority, t.priority), inArray(tickets.status, RUNNING))).returning({ id: tickets.id })
       if (!row) return false
       await tx.insert(ticketEvents).values(steps.map((e, i) => ({ id: newId('evt'), ticketId: t.id, actorRole: 'system' as const, kind: 'escalated' as const, note: why(e.level, t, now), data: { level: e.level, tell: e.tell }, createdAt: new Date(now.getTime() + i) })))
       return true

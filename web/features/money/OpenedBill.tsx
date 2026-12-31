@@ -11,6 +11,7 @@ import { goto, useMorph } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
+import { useTravel } from './hooks'
 import { Paper } from './Paper'
 import { billState, lineBasis, lineLabel, useDates, type Bill } from './words'
 
@@ -43,13 +44,14 @@ function BillHead({ bill: b, to, checking, open, onToggle }: { bill: Bill; to: s
   const { t } = useWords()
   // The month's name travels to the head of the full bill. It is set in the same letters here, only smaller, so it grows and does not blur.
   const morph = useMorph(to)
+  const name = useTravel<HTMLSpanElement>(morph)
   const { date, bill: named } = useDates()
   // "Due" under a payment that has been sent would only make people pay twice.
   const s = checking && b.outstandingPaise > 0 ? { tone: 'bay' as const, words: t('Being checked', 'जांच हो रही है') } : billState(b, t, date)
   const inner = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block w-fit text-lg font-[780] leading-[1.1] tracking-[-0.006em] [font-stretch:114%]" style={morph}>{named(b)}</span>
+        <span ref={name} className="block w-fit text-lg font-[780] leading-[1.1] tracking-[-0.006em] [font-stretch:114%]" style={morph}>{named(b)}</span>
         <Status tone={s.tone} bare className="mt-1">{s.words}</Status>
       </span>
       {onToggle && (

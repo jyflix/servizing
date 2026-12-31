@@ -117,11 +117,13 @@ const PersonLine = memo(
         <span role="rowheader" aria-label={p.name} className="sticky left-0 z-10 flex min-w-0 items-center border-t border-line bg-card py-1.5 pl-4 pr-2 shadow-[inset_1px_0_0_var(--line)]"><span className="min-w-0"><span className="block truncate t-label font-[640]">{p.name}</span><span className="block truncate text-[0.75rem] text-ink-3">{jobTitle(p, lang)}</span></span></span>
         {p.cells.map((c, i) => {
           const past = c.day < today
-          const say = c.status ? pick(markFace[c.status]) : past ? t('not written down', 'दर्ज नहीं') : t('to come', 'आगे')
+          const before = c.day < p.since
+          const say = c.status ? pick(markFace[c.status]) : before ? t('not here yet', 'तब यहां नहीं थे') : past ? t('not written down', 'दर्ज नहीं') : t('to come', 'आगे')
           return (
             <span key={c.day} role="gridcell" className="border-t border-line p-px py-1.5">
-              <button type="button" data-at={`${r}:${i}`} tabIndex={focus === i ? 0 : -1} onFocus={() => onFocus(i)} disabled={c.day > today} onClick={() => onPick(p, c)} title={`${p.name}, ${date(c.day)}: ${say}`} aria-label={`${date(c.day)}: ${say}`} className={cx('relative grid h-7 w-full place-items-center overflow-hidden rounded-[0.35rem] text-[0.6875rem] font-[700] [font-stretch:80%] disabled:cursor-default', markClass(c.status, past), c.status === null && past && 'border-dashed', c.day === today && 'outline-[1.5px] -outline-offset-1 outline-enamel-text/50')}>
+              <button type="button" data-at={`${r}:${i}`} tabIndex={focus === i ? 0 : -1} onFocus={() => onFocus(i)} disabled={c.day > today || (before && !c.status)} onClick={() => onPick(p, c)} title={`${p.name}, ${date(c.day)}: ${say}`} aria-label={`${date(c.day)}: ${say}`} className={cx('relative grid h-7 w-full place-items-center overflow-hidden rounded-[0.35rem] text-[0.6875rem] font-[700] [font-stretch:80%] disabled:cursor-default', before && !c.status ? 'text-ink-3' : markClass(c.status, past), c.status === null && past && !before && 'border-dashed', c.day === today && 'outline-[1.5px] -outline-offset-1 outline-enamel-text/50')}>
                 {c.status === 'late' && <LateNotch />}
+                {before && !c.status && <span aria-hidden>·</span>}
                 <span className="relative">{c.status === 'leave' || c.status === 'absent' ? markFace[c.status].letter : ''}</span>
               </button>
             </span>

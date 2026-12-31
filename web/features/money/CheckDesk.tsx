@@ -11,7 +11,7 @@ import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
-import { useChosenInView, useKeys } from './hooks'
+import { useChosenInView, useKeys, useTurn } from './hooks'
 import { Kbd } from './Kbd'
 import { Picture } from './Picture'
 import { ago, methodName, readable, referenceName, type OfficePayment } from './words'
@@ -39,32 +39,26 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   const beside = useMedia('(min-width: 1100px)')
   const list = useChosenInView<HTMLUListElement>(c.id)
   const reasons = useRef<HTMLDivElement>(null)
-  const since = useRef(0)
-  useEffect(() => {
-    since.current = performance.now()
-  }, [c.id])
   useEffect(() => {
     if (saying) reasons.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [saying])
-  /** One press answers for the payment that was read, never for the one that has just taken its place. */
-  const read = () => performance.now() - since.current > 450
+  const turn = useTurn(c.id)
 
   const step = (d: number) => {
     const next = claims[at + d]
     if (next) onSelect(next.id)
   }
-  const done = async (decision: 'confirm' | 'reject', reason?: string) => {
-    if (decide.busy || !mayDecide) return
+  const done = async (decision: 'confirm' | 'reject', reason?: string, byKey?: boolean) => {
     // Whoever comes next takes this one's place, so the hand never leaves the keys.
     const next = claims[at + 1] ?? claims[at - 1]
-    const out = await decide.run({ paymentId: c.id, decision, reason })
+    const out = await turn(() => decide.run({ paymentId: c.id, decision, reason }), byKey)
     if (!out) return
     onSelect(next?.id ?? null)
     toast(out.receipt ? `${rupees(c.amountPaise)} from ${c.unit} is in. Receipt ${out.receipt.receiptNo}.` : `${c.unit} has been told: ${reason}.`, { tone: 'good' })
   }
   useKeys({
     ArrowDown: () => step(1), ArrowUp: () => step(-1),
-    y: mayDecide && !saying ? () => read() && void done('confirm') : undefined,
+    y: mayDecide && !saying ? () => void done('confirm', undefined, true) : undefined,
     n: mayDecide && !saying ? () => setSaying(true) : undefined,
     Escape: saying ? () => setSaying(false) : undefined,
     ...(saying ? Object.fromEntries(USUAL.map((r, i) => [String(i + 1), () => void done('reject', r)])) : {}),

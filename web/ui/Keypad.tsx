@@ -86,6 +86,7 @@ export function CodeInput({ value, onChange, length, onFull, label, shake = 0, a
           id={id}
           value={value}
           autoFocus={autoFocus}
+          data-autofocus={autoFocus || undefined}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="\d*"

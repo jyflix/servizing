@@ -1,10 +1,9 @@
 import { CaretRight, MagnifyingGlass, QrCode, Warning } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { AssetKind } from '@shared/upkeep'
 import { useBase } from '@/app/base'
-import { sayError, useApi, useApiClient } from '@/lib/api'
+import { sayError, useApiClient } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWide } from '@/lib/hooks'
@@ -23,7 +22,6 @@ const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ''
 
 /** Which machine is this? The camera answers, or its code, or a look through the pictures. */
 export function ScanEquipment() {
-  const api = useApi()
   const client = useApiClient()
   const base = useBase()
   const go = useGo()

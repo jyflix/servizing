@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { isIPv6 } from 'node:net'
 import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
@@ -10,6 +11,19 @@ import { MAX_FILE_BYTES } from '../core/files'
 
 const MB = 1024 * 1024
 type Node = { Bindings: { incoming: IncomingMessage; outgoing: ServerResponse } }
+
+/**
+ * The address tries are counted by. With IPv6 every home and every phone has billions of addresses, which all begin with the
+ * same four groups, so those stand for the caller.
+ */
+export function oneCaller(address: string): string {
+  if (!isIPv6(address)) return address
+  const [head = '', tail] = address.split('%')[0]!.split('::')
+  const groups = (part: string) => part.split(':').filter(Boolean)
+  const [first, last] = [groups(head), groups(tail ?? '')]
+  const all = tail === undefined ? first : [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last]
+  return `${all.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
 
 /**
  * Works out the caller's address. Behind our own proxies, only what those proxies wrote at the end of `x-forwarded-for` is
@@ -25,7 +39,7 @@ export function callerAddress(proxies: number): (c: Context) => string {
       console.warn('Requests are arriving through a proxy, so everyone looks like the same caller and could be locked out of signing in together. Set TRUST_PROXY to the number of proxies in front of the server.')
     }
     const told = proxies ? (chain.at(-proxies) ?? chain[0]) : undefined
-    return (told ?? direct).replace(/^::ffff:/, '')
+    return oneCaller((told ?? direct).replace(/^::ffff:/, ''))
   }
 }
 

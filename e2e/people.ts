@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import superjson from 'superjson'
 import { expect, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { personaById } from '../shared/personas'
@@ -10,8 +11,9 @@ export const homeOf = (who: Who): string => roleInfo[personaById(who)!.role].hom
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 const DESK = { viewport: { width: 1366, height: 860 } }
 
+type Size = 'phone' | 'desk'
 export interface Person {
-  who: Who
+  who: Who | 'stranger'
   page: Page
   context: BrowserContext
   /** Everything that went wrong in this person's browser. Checked empty at the end of every test. */
@@ -21,12 +23,15 @@ export interface Person {
   /** Reads something through the API as this person. */
   read: <T = unknown>(name: string, input?: unknown) => Promise<T>
   open: (path: string) => Promise<void>
+  /** The server said no, and was meant to. Browsers note every refusal as an error, so this takes that one off the list of trouble. */
+  refused: () => Promise<void>
 }
 
 /** Things a browser reports that are not faults of ours. */
 const HARMLESS = [/vibrate/i, /ResizeObserver loop/i]
 
-async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone' | 'desk'): Promise<Person> {
+/** A phone or a desk with nobody signed in yet. Everything that goes wrong in its browser is written down. */
+async function arrive(browser: Browser, baseURL: string, who: Person['who'], size: Size): Promise<Person> {
   const context = await browser.newContext({ baseURL, ...(size === 'phone' ? PHONE : DESK) })
   const call = async <T,>(name: string, input?: unknown): Promise<T> => {
     const res = await context.request.post(`/api/trpc/${name}`, { data: superjson.serialize(input ?? null), headers: { origin: baseURL } })
@@ -40,9 +45,6 @@ async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone'
     if (!res.ok()) throw new Error(`${name}: ${body.error?.json?.message ?? res.status()}`)
     return superjson.deserialize(body.result.data) as T
   }
-  await call('auth.demoLogin', { persona: who })
-  // The guard and the crew start in Hindi. The words these tests look for are English.
-  await call('me.update', { lang: 'en' })
   const page = await context.newPage()
   const trouble: string[] = []
   const note = (text: string) => {
@@ -52,10 +54,15 @@ async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone'
   page.on('console', (m) => m.type() === 'error' && note(`console: ${m.text()}`))
   page.on('response', (r) => r.status() >= 500 && note(`${r.status()} ${r.url()}`))
   const open = async (path: string) => {
-    await page.goto(path.startsWith('/') ? path : `${homeOf(who)}/${path}`)
+    await page.goto(path)
     await settled(page)
   }
-  return { who, page, context, trouble, call, read, open }
+  const refused = async () => {
+    const no = () => trouble.findIndex((t) => /Failed to load resource: the server responded with a status of 4\d\d/.test(t))
+    await expect.poll(no, { message: 'nothing was refused' }).toBeGreaterThanOrEqual(0)
+    trouble.splice(no(), 1)
+  }
+  return { who, page, context, trouble, call, read, open, refused }
 }
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */
@@ -66,17 +73,77 @@ export async function settled(page: Page): Promise<void> {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
 }
 
-export const test = base.extend<{ as: (who: Who, size?: 'phone' | 'desk') => Promise<Person> }>({
-  as: async ({ browser, baseURL }, use) => {
+/** A number no earlier run has used, for things that must be told apart when a test runs twice on the same data. */
+export const fresh = (): string => String(Date.now()).slice(-7)
+
+/** Any picture will do. This one is part of the app. */
+const PICTURE = fileURLToPath(new URL('../web/public/icon-512.png', import.meta.url))
+
+/** Takes a photo with the button of this name, and waits until it is there to be seen. */
+export async function addPhoto(page: Page, button: string | RegExp): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
+  await chooser.setFiles(PICTURE)
+  await expect(page.getByRole('button', { name: 'Remove photo' })).toBeVisible()
+}
+
+/** Opens the messages and goes where the newest one with this title leads. */
+export async function follow(page: Page, title: string | RegExp): Promise<void> {
+  await page.getByRole('button', { name: /^Messages/ }).click()
+  await page.getByRole('dialog', { name: 'Messages' }).getByRole('button', { name: title }).first().click()
+}
+
+/** The guard rings a flat about a delivery: what it is, who sent it, the tower, the window. */
+export async function ringFlat(guard: Page, flat: string, company: string): Promise<void> {
+  await guard.getByRole('button', { name: 'Delivery' }).click()
+  await guard.getByRole('button', { name: company }).click()
+  await guard.getByRole('tab', { name: flat.split('-')[0]!, exact: true }).click()
+  await guard.getByRole('button', { name: new RegExp(`^${flat},`) }).click()
+  await guard.getByRole('button', { name: `Ring ${flat}` }).click()
+}
+
+/** Pulls a slider all the way to the other side, as a thumb does. */
+export async function slide(page: Page, name: string | RegExp): Promise<void> {
+  const knob = page.getByRole('button', { name })
+  // Waits until it has come to rest under the pointer.
+  await knob.hover()
+  const { x, y, width, height } = (await knob.boundingBox())!
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2 + page.viewportSize()!.width, y + height / 2, { steps: 6 })
+  await page.mouse.up()
+}
+
+const OFFICE: Who[] = ['helpdesk', 'accountant', 'admin', 'hq']
+
+export const test = base.extend<{
+  /** Signs in as one of the people of the sample society, on the kind of screen they use. */
+  as: (who: Who, size?: Size) => Promise<Person>
+  /** Somebody the app has never seen, with a phone in their hand. */
+  stranger: () => Promise<Person>
+  everyone: Person[]
+}>({
+  everyone: async ({}, use) => {
     const people: Person[] = []
-    await use(async (who, size = ['helpdesk', 'accountant', 'admin', 'hq'].includes(who) ? 'desk' : 'phone') => {
-      const person = await signIn(browser, baseURL!, who, size)
-      people.push(person)
-      return person
-    })
+    await use(people)
     const trouble = people.flatMap((p) => p.trouble.map((t) => `${p.who}: ${t}`))
     for (const p of people) await p.context.close()
     expect(trouble, 'errors in the browser').toEqual([])
+  },
+  as: async ({ browser, baseURL, everyone }, use) => {
+    await use(async (who, size = OFFICE.includes(who) ? 'desk' : 'phone') => {
+      const person = await arrive(browser, baseURL!, who, size)
+      everyone.push(person)
+      await person.call('auth.demoLogin', { persona: who })
+      // The guard and the crew start in Hindi. The words these tests look for are English.
+      await person.call('me.update', { lang: 'en' })
+      return person
+    })
+  },
+  stranger: async ({ browser, baseURL, everyone }, use) => {
+    await use(async () => {
+      const person = await arrive(browser, baseURL!, 'stranger', 'phone')
+      everyone.push(person)
+      return person
+    })
   },
 })
 export { expect }

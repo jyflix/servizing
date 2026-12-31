@@ -5,6 +5,7 @@ import { maskPhone } from '@shared/forms'
 import { plural } from '@shared/money'
 import { DAY, HOUR } from '@shared/time'
 import { isOpen, statusShort, TICKET_FLOW, ticketActions, type TicketAction, type TicketActor, type TicketStatus } from '@shared/tickets'
+import { sinceIn } from '../core/context'
 import type { Audience } from '../core/notify'
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -138,10 +139,10 @@ export const isMyFlat = (ctx: InSociety, t: Pick<Ticket, 'unitId' | 'mine'>): bo
 const isHome = (ctx: InSociety, t: Ticket): boolean => isMyFlat(ctx, t) && (!t.occupied || ctx.me.lives.some((home) => home.unitId === t.unitId))
 /** They raised it, and have not left the flat it is about. */
 const raisedIt = (ctx: InSociety, t: Ticket): boolean => t.raisedBy === ctx.me.userId && t.mine
-/** The day this household came, when the complaint was made by the one before it. */
+/** When this household came, or this owner, when the complaint was made by somebody before them. */
 function takenOver(ctx: InSociety, t: Ticket): Date | null {
-  const home = ctx.me.lives.find((h) => h.unitId === t.unitId)
-  return home && t.createdAt < home.since && t.raisedBy !== ctx.me.userId ? home.since : null
+  const since = sinceIn(ctx.me, t.unitId)
+  return since && t.createdAt < since && t.raisedBy !== ctx.me.userId ? since : null
 }
 /** The person the work was for. Office staff who typed in a phone call are not, so they never confirm or rate in the resident's name. */
 export const isServed = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) || (raisedIt(ctx, t) && (t.unitId === null || ctx.me.role === 'resident'))
@@ -255,6 +256,7 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const { autoCloseHours } = society.settings.helpdesk
   return {
     ...present(ctx, shown),
+    detail: since ? '' : t.detail,
     rating: showsRating ? t.rating : null,
     ratingNote: showsRating ? t.ratingNote : '',
     /** The one person to call about this. */

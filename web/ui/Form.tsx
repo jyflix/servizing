@@ -43,14 +43,14 @@ export function Input({ className, icon: I, end, ...rest }: InputHTMLAttributes<
   return (
     <span className="relative block">
       {I && <I size={20} weight="bold" className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" aria-hidden />}
-      <input {...field} {...rest} className={cx(box, 'h-[3.125rem]', I && 'pl-11', end ? 'pr-12' : '', className)} />
+      <input {...field} {...rest} data-autofocus={rest.autoFocus || undefined} className={cx(box, 'h-[3.125rem]', I && 'pl-11', end ? 'pr-12' : '', className)} />
       {end && <span className="absolute right-1.5 top-1/2 -translate-y-1/2">{end}</span>}
     </span>
   )
 }
 export function Textarea({ className, rows = 3, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const field = useField()
-  return <textarea {...field} rows={rows} {...rest} className={cx(box, 'resize-none py-3 leading-snug field-sizing-content min-h-24 max-h-60', className)} />
+  return <textarea {...field} rows={rows} {...rest} data-autofocus={rest.autoFocus || undefined} className={cx(box, 'resize-none py-3 leading-snug field-sizing-content min-h-24 max-h-60', className)} />
 }
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   const field = useField()
@@ -70,7 +70,7 @@ export function PhoneInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 't
   return (
     <span className="relative block">
       <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] font-[600] text-ink-3">+91</span>
-      <Input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} {...props} className="pl-[3.4rem] font-[600] tracking-[0.04em] t-num" />
+      <Input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={20} {...props} className="pl-[3.4rem] font-[600] tracking-[0.04em] t-num" />
     </span>
   )
 }

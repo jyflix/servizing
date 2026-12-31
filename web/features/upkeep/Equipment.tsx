@@ -1,4 +1,4 @@
-import { Archive, ArrowCounterClockwise, CheckCircle, Engine, MagnifyingGlass, Plus, Printer, X } from '@phosphor-icons/react'
+import { Archive, ArrowCounterClockwise, CheckCircle, MagnifyingGlass, Plus, Printer, X } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -26,6 +26,7 @@ import { useOnce } from './once'
 import { PlatesSheet } from './Plates'
 import { PlatesPicker } from './PlatesPicker'
 import { RingButton } from './RingButton'
+import { Room } from './Room'
 import { Rooms, type Group } from './Rooms'
 import { KINDS, stateFace, useUpkeepWords, type Machine, type State, type UpkeepWords } from './words'
 
@@ -35,7 +36,6 @@ const byName = (a: Machine, b: Machine) => a.name.localeCompare(b.name, 'en', { 
 
 /** Everything the society keeps running. What does not run comes first, and the rest is shown where it stands. */
 export function Equipment() {
-  const api = useApi()
   const me = useMe()
   const go = useGo()
   const base = useBase()
@@ -62,7 +62,7 @@ export function Equipment() {
         query={q}
         skeleton={<Waiting />}
         isEmpty={(d) => !d.items.length}
-        empty={<Empty icon={Engine} title={t('No machine is on the register', 'अभी कोई मशीन दर्ज नहीं है')} action={runs && <Button icon={Plus} onClick={() => setAdd(true)}>{t('Add the first one', 'पहली जोड़ें')}</Button>}>{t('Start with the lifts, the pumps and the generator. Each one gets a plate to scan and checks of its own.', 'लिफ्ट, पंप और जनरेटर से शुरू करें। हर मशीन को स्कैन करने की प्लेट और अपनी जांच मिलती है।')}</Empty>}
+        empty={<NoneYet onAdd={runs ? () => setAdd(true) : undefined} />}
       >
         {(d) => (
           <>
@@ -89,6 +89,21 @@ export function Equipment() {
       <PlatesSheet machines={plates} onClose={() => setPlates(null)} />
       <MachineForm open={add} onClose={() => setAdd(false)} onSaved={(id) => { setAdd(false); go(`${base}/equipment/${id}`) }} />
     </Page>
+  )
+}
+
+/** The society as it stands, before anybody has written down what keeps it running. */
+function NoneYet({ onAdd }: { onAdd?: () => void }) {
+  const { t } = useUpkeepWords()
+  return (
+    <div className="card mx-auto max-w-2xl overflow-clip min-[900px]:mt-6">
+      <Room kind={null} height="clamp(11rem, 26dvh, 17rem)" />
+      <div className="flex flex-col items-center px-6 pb-8 pt-6 text-center">
+        <h2 className="t-title">{t('Which machines are there?', 'यहां कौन सी मशीनें हैं?')}</h2>
+        <p className="mt-2 max-w-[44ch] text-ink-2">{t('Start with the lifts, the pumps and the generator. Each one gets a plate to scan and checks of its own.', 'लिफ्ट, पंप और जनरेटर से शुरू करें। हर मशीन को स्कैन करने की प्लेट और अपनी जांच मिलती है।')}</p>
+        {onAdd && <Button icon={Plus} size="l" className="mt-5" onClick={onAdd}>{t('Add the first one', 'पहली जोड़ें')}</Button>}
+      </div>
+    </div>
   )
 }
 

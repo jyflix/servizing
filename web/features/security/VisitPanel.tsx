@@ -5,7 +5,7 @@ import { fmtPhone, fmtVehicle } from '@shared/format'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { decidedLine, kindFace, visitorName, visitWords } from '@/features/gate/words'
-import { useApiClient } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button, ButtonLink } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -25,28 +25,12 @@ export function answerOf(v: Visit, t: (en: string, hi: string) => string): { tex
   return { text: decidedLine(v, t) ?? t(s.en, s.hi), tookMs: rung ? v.decidedAt!.getTime() - v.askedAt!.getTime() : null }
 }
 
-/** How far back a link may point. There is no call for one visit, so it is looked for page by page. */
-const PAGES_BACK = 10
+/** The visit named in the address, from the list on screen or from the record. */
 function useVisit(id: string | null, loaded: Visit[]) {
-  const client = useApiClient()
+  const api = useApi()
   const here = loaded.find((v) => v.id === id)
-  const q = useQuery({
-    queryKey: [['gate', 'visitById'], { id }],
-    enabled: Boolean(id) && !here,
-    queryFn: async () => {
-      let before: Date | undefined
-      for (let n = 0; n < PAGES_BACK; n++) {
-        const page = await client.gate.log.query({ before })
-        const hit = page.items.find((v) => v.id === id)
-        if (hit || !page.more) return hit ?? null
-        before = page.items[page.items.length - 1]!.createdAt
-      }
-      // Older than that, only the ones set apart are still looked up.
-      const apart = await Promise.all((['overrides', 'flagged'] as const).map((only) => client.gate.log.query({ only })))
-      return apart.flatMap((p) => p.items).find((v) => v.id === id) ?? null
-    },
-  })
-  return { visit: here ?? q.data ?? null, gone: !here && (q.data === null || q.isError) }
+  const q = useQuery(api.gate.visit.queryOptions({ visitId: id ?? '' }, { enabled: Boolean(id) && !here }))
+  return { visit: here ?? q.data ?? null, gone: !here && q.isError }
 }
 
 /** One visit from the first ring to the way out. */

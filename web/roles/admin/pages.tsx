@@ -2,7 +2,7 @@ import { AirplaneTakeoff, Broom, Buildings, CalendarBlank, CalendarCheck, Certif
 import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { page } from '@/app/page'
-import { useSociety } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
 import { NotFound } from '@/app/Root'
 import type { NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
@@ -63,6 +63,7 @@ const Handovers = page(() => import('@/features/handover/Handovers'), 'Handovers
 export function useAdminNav(base: string): NavItem[] {
   const api = useApi()
   const { features, status } = useSociety()
+  const me = useMe()
   const waiting = useQuery(api.people.requests.queryOptions()).data?.items.length
   const at = (path: string) => (path ? `${base}/${path}` : base)
   return [
@@ -75,9 +76,14 @@ export function useAdminNav(base: string): NavItem[] {
     { to: at('helpers'), icon: Broom, label: 'House help', group: 'People' },
     { to: at('permits'), icon: Truck, label: 'Moving and works', group: 'People' },
     { to: at('team'), icon: UsersThree, label: 'Staff', group: 'Staff' },
-    { to: at('attendance'), icon: ClipboardText, label: 'Attendance', group: 'Staff' },
-    { to: at('roster'), icon: CalendarBlank, label: 'Roster', group: 'Staff' },
-    { to: at('leaves'), icon: AirplaneTakeoff, label: 'Leave', group: 'Staff' },
+    // Head office looks at the team, and the society keeps its book.
+    ...(me.can('attendance.manage')
+      ? [
+          { to: at('attendance'), icon: ClipboardText, label: 'Attendance', group: 'Staff' },
+          { to: at('roster'), icon: CalendarBlank, label: 'Roster', group: 'Staff' },
+          { to: at('leaves'), icon: AirplaneTakeoff, label: 'Leave', group: 'Staff' },
+        ]
+      : []),
     { to: at('money'), icon: CurrencyInr, label: 'Money', end: true, group: 'Money' },
     { to: at('payments'), icon: CheckSquareOffset, label: 'Payments', group: 'Money' },
     { to: at('bills'), icon: Receipt, label: 'Bills', group: 'Money' },

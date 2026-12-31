@@ -1,26 +1,13 @@
-import type { Page } from '@playwright/test'
-import { expect, test } from './people'
+import { expect, ringFlat, test } from './people'
 
 const FLAT = 'B-904'
-
-/** The guard's way of choosing a flat: the tower, then its window. */
-async function pickFlat(page: Page, label: string) {
-  await page.getByRole('tab', { name: label.split('-')[0]!, exact: true }).click()
-  await page.getByRole('button', { name: new RegExp(`^${label},`) }).click()
-}
-async function delivery(page: Page, company: string) {
-  await page.getByRole('button', { name: 'Delivery' }).click()
-  await page.getByRole('button', { name: company }).click()
-  await pickFlat(page, FLAT)
-  await page.getByRole('button', { name: `Ring ${FLAT}` }).click()
-}
 
 test('a delivery rings the flat, the resident says yes, and the barrier opens', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')
   await resident.open('/resident')
   await guard.open('/guard')
-  await delivery(guard.page, 'Swiggy')
+  await ringFlat(guard.page, FLAT, 'Swiggy')
 
   const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
   await expect(ring).toContainText('Swiggy')
@@ -44,7 +31,7 @@ test('a refusal cannot be missed at the gate', async ({ as }) => {
   const resident = await as('resident')
   await resident.open('/resident')
   await guard.open('/guard')
-  await delivery(guard.page, 'Blinkit')
+  await ringFlat(guard.page, FLAT, 'Blinkit')
   await resident.page.getByRole('dialog', { name: 'Someone is at the gate' }).getByRole('button', { name: 'No', exact: true }).click()
   const verdict = guard.page.getByRole('dialog', { name: 'Do not let in' })
   await expect(verdict).toBeVisible()

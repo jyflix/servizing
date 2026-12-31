@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { fmtSpan } from '@shared/duty'
@@ -9,6 +9,7 @@ import type { Role } from '@shared/roles'
 import { INCIDENT_KINDS, LOG_FIELDS, LOG_KINDS, PERMIT_KINDS } from '@shared/security'
 import { addDays, DAY, daysBetween, endOfDay, istDay, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
+import { sinceIn } from '../core/context'
 import { notify, touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
 import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
@@ -81,15 +82,15 @@ const selectPermits = (ctx: InSociety, where?: SQL) =>
     .where(and(eq(permits.societyId, ctx.society.id), where))
 type PermitRow = Awaited<ReturnType<typeof selectPermits>>[number]
 
-/** Permits for my flats. Where I live, only from my own time there: the last family's movers are not my business. */
+/** Permits for my flats, from my own time there or since the flat is mine: the last family's movers are not my business. */
 const forMyFlats = (ctx: InSociety): SQL =>
   or(
     eq(permits.id, '-'),
     ...ctx.me.unitIds.map((unitId) => {
-      const home = ctx.me.lives.find((h) => h.unitId === unitId)
-      // The last family may be moving out on the very day the next one moves in.
-      const ours = home && and(gte(permits.toDay, istDay(home.since)), or(ne(permits.kind, 'move_out'), gte(permits.createdAt, home.since)))
-      return and(eq(permits.unitId, unitId), home ? or(ours, eq(permits.askedBy, ctx.me.userId)) : undefined)
+      const since = sinceIn(ctx.me, unitId)!
+      // The last family may be moving out on the very day the next one moves in. What they carried away is theirs as well.
+      const ours = and(gte(permits.toDay, istDay(since)), or(notInArray(permits.kind, ['move_out', 'goods_out']), gte(permits.createdAt, since)))
+      return and(eq(permits.unitId, unitId), or(ours, eq(permits.askedBy, ctx.me.userId)))
     }),
   )!
 
@@ -147,6 +148,24 @@ const tellFlat = (ctx: InSociety, p: PermitRow, ok: boolean, note: string) =>
     orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [p.unitId], except: ctx.me.userId }, kind: 'permit_decided',
     params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), code: p.code, note }, link: `/permits?id=${p.id}`, data: { permitId: p.id },
   })
+
+/** Whoever runs the place sees every incident, a guard the ones they reported. Newest first, sixty at a time. */
+async function selectIncidents(ctx: InSociety, ...where: (SQL | undefined)[]) {
+  const { db, society, me } = ctx
+  const all = me.can('incident.manage') || me.can('people.manage')
+  const items = await db
+    .select({
+      id: incidents.id, kind: incidents.kind, severity: incidents.severity, title: incidents.title, detail: incidents.detail, place: incidents.place, photoId: incidents.photoId, status: incidents.status,
+      reportedBy: users.name, reportedById: incidents.reportedBy, resolution: incidents.resolution, closedBy: closer.name, closedAt: incidents.closedAt, createdAt: incidents.createdAt,
+    })
+    .from(incidents)
+    .innerJoin(users, eq(users.id, incidents.reportedBy))
+    .leftJoin(closer, eq(closer.id, incidents.closedBy))
+    .where(and(eq(incidents.societyId, society.id), all ? undefined : eq(incidents.reportedBy, me.userId), ...where))
+    .orderBy(desc(incidents.createdAt))
+    .limit(60)
+  return items.map((i) => ({ ...i, canClose: i.status === 'open' && me.can('incident.manage') }))
+}
 
 export const securityRouter = router({
   // ── Checkpoints and rounds ─────────────────────────────────────────
@@ -235,7 +254,7 @@ export const securityRouter = router({
         return { round, point }
       })
       if (!input.ok)
-        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'patrol_problem', params: { place: point.name, note: input.note, by: ctx.me.name }, link: '/patrols', data: { patrolId: round.id } })
+        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['supervisor', 'admin'], except: ctx.me.userId }, kind: 'patrol_problem', params: { place: point.name, note: input.note, by: ctx.me.name }, link: `/patrols?round=${round.id}`, data: { patrolId: round.id } })
       refresh(ctx)
       return { point: point.name, ...(await showRound(db, society.id, round)) }
     }),
@@ -356,20 +375,14 @@ export const securityRouter = router({
   // ── Incidents ──────────────────────────────────────────────────────
   /** Supervisors, the office and head office see everything. Guards and crew see what they reported themselves. */
   incidents: allow('incident.report', 'incident.manage').input(z.object({ status: z.enum(['open', 'closed', 'all']).default('open'), before: z.date().optional() })).query(async ({ ctx, input }) => {
-    const { db, society, me } = ctx
-    const all = me.can('incident.manage') || me.can('people.manage')
-    const items = await db
-      .select({
-        id: incidents.id, kind: incidents.kind, severity: incidents.severity, title: incidents.title, detail: incidents.detail, place: incidents.place, photoId: incidents.photoId, status: incidents.status,
-        reportedBy: users.name, reportedById: incidents.reportedBy, resolution: incidents.resolution, closedBy: closer.name, closedAt: incidents.closedAt, createdAt: incidents.createdAt,
-      })
-      .from(incidents)
-      .innerJoin(users, eq(users.id, incidents.reportedBy))
-      .leftJoin(closer, eq(closer.id, incidents.closedBy))
-      .where(and(eq(incidents.societyId, society.id), all ? undefined : eq(incidents.reportedBy, me.userId), input.status === 'all' ? undefined : eq(incidents.status, input.status), input.before ? lt(incidents.createdAt, input.before) : undefined))
-      .orderBy(desc(incidents.createdAt))
-      .limit(60)
-    return { items: items.map((i) => ({ ...i, canClose: i.status === 'open' && me.can('incident.manage') })), more: items.length === 60 }
+    const items = await selectIncidents(ctx, input.status === 'all' ? undefined : eq(incidents.status, input.status), input.before ? lt(incidents.createdAt, input.before) : undefined)
+    return { items, more: items.length === 60 }
+  }),
+  /** One of them, for a message that points at it. */
+  incident: allow('incident.report', 'incident.manage').input(z.object({ incidentId: f.id })).query(async ({ ctx, input }) => {
+    const [found] = await selectIncidents(ctx, eq(incidents.id, input.incidentId))
+    if (!found) throw notFound('incident')
+    return found
   }),
 
   report: allow('incident.report')

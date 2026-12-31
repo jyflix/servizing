@@ -36,6 +36,9 @@ export interface Me {
   can: (permission: Permission) => boolean
 }
 
+/** From when on a flat is this person's: since they moved in, or while they live elsewhere, since it is theirs. What came before is not for them. */
+export const sinceIn = (me: Me, unitId: string | null): Date | undefined => [...me.lives, ...me.belongs].find((h) => h.unitId === unitId)?.since
+
 export interface Ctx {
   db: Db
   bus: Bus
@@ -69,11 +72,16 @@ export function readToken(headers: Headers): string | null {
 const r = alias(schema.residents, 'r')
 const dayStarts = sql`(r.moved_in_on || 'T00:00:00+05:30')::timestamptz`
 /**
- * From when on a flat's affairs are a resident's own, in a query that calls their row `r`. The office writes down a day, and
- * the last household may have left that very morning. So on that day it starts when the first of the new one was added, and if
- * nobody was until later, when the day is over.
+ * From when on a resident is tied to a flat, going by the day the office wrote down. The household before may have left that
+ * very morning. So on that day it starts when the first of the new one was added, and if nobody was until later, when the day
+ * is over.
  */
-export const movedInAt = sql`coalesce(greatest(${dayStarts}, least(${dayStarts} + interval '1 day', (select min(h.created_at) from residents h where h.unit_id = r.unit_id and h.moved_in_on = r.moved_in_on and h.lives_here and h.status <> 'pending'))), r.created_at)`.mapWith(schema.residents.createdAt)
+const joinedAt = sql`coalesce(greatest(${dayStarts}, least(${dayStarts} + interval '1 day', (select min(h.created_at) from residents h where h.unit_id = r.unit_id and h.moved_in_on = r.moved_in_on and h.lives_here and h.status <> 'pending'))), r.created_at)`.mapWith(schema.residents.createdAt)
+/**
+ * From when on what happens at the gate of a flat is a resident's own, in a query that calls their row `r`: never before the
+ * last household was gone, whatever day was written down for them.
+ */
+export const movedInAt = sql`greatest(${joinedAt}, (select u.last_left_at from units u where u.id = r.unit_id))`.mapWith(schema.residents.createdAt)
 
 export async function createContext(services: Services, req: Request, answer?: Headers, ip = ''): Promise<Ctx> {
   const { db, platform } = services
@@ -127,7 +135,7 @@ export async function createContext(services: Services, req: Request, answer?: H
   const homes =
     member.role === 'resident' && member.societyId
       ? await db
-          .select({ unitId: r.unitId, relation: r.relation, livesHere: r.livesHere, createdAt: r.createdAt, since: movedInAt })
+          .select({ unitId: r.unitId, relation: r.relation, livesHere: r.livesHere, createdAt: r.createdAt, joined: joinedAt, since: movedInAt })
           .from(r)
           .where(and(eq(r.userId, member.userId), eq(r.societyId, member.societyId), eq(r.status, 'active')))
       : []
@@ -139,7 +147,10 @@ export async function createContext(services: Services, req: Request, answer?: H
     societyId: ctx.society?.id ?? null,
     unitIds: homes.map((h) => h.unitId),
     lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: h.since })),
-    belongs: homes.map((h) => ({ unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < h.since ? h.createdAt : h.since })),
+    belongs: homes.map((h) => {
+      const since = h.livesHere ? h.since : h.joined
+      return { unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < since ? h.createdAt : since }
+    }),
     committee: member.committee,
     can: (p) => can(member.role, p, member.committee),
   }

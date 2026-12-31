@@ -104,6 +104,7 @@ export const TABLE: Table = {
   'gate.keepParcel': { may: GATE, ask: (h) => ({ unitId: h.units.home.id, courier: 'Amazon' }) },
   'gate.handOver': { may: GATE, ask: (h) => ({ parcelId: h.ids.parcel, code: PARCEL_CODE, collectedBy: 'Dev' }) },
   'gate.log': { may: LOG, ask: () => ({}) },
+  'gate.visit': { may: LOG, ask: (h) => ({ visitId: h.ids.visit }) },
 
   'helpers.list': { may: 'guard helpdesk admin', ask: () => ({}) },
   'helpers.save': { may: 'guard helpdesk admin', ask: () => ({ name: 'Geeta Bai', kind: 'cook' }) },
@@ -130,6 +131,7 @@ export const TABLE: Table = {
   'security.addLog': { may: 'guard supervisor admin hq', ask: () => ({ kind: 'note', note: 'All quiet' }) },
   // The guard wrote this one, so somebody else has to read it.
   'security.ackHandover': { may: 'supervisor admin hq', ask: (h) => ({ entryId: h.ids.entry }) },
+  'security.incident': { may: 'technician supervisor helpdesk admin hq', ask: (h) => ({ incidentId: h.ids.incident }) },
   'security.incidents': { may: 'guard technician supervisor helpdesk admin hq', ask: () => ({}) },
   'security.report': { may: 'guard technician supervisor helpdesk admin', ask: () => ({ kind: 'other', title: 'A stray dog' }) },
   'security.closeIncident': { may: 'supervisor admin hq', ask: (h) => ({ incidentId: h.ids.incident, resolution: 'Repaired' }) },

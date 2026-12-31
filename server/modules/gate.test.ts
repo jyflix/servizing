@@ -195,6 +195,8 @@ describe('who may do what', () => {
     expect((await guard.api.gate.board()).waiting[0]).toMatchObject({ phone: '98xxxxxx02', homePhone: '9811200001' })
     expect(await guard.api.gate.recordCall({ visitId: v.id, answer: 'approve' })).toMatchObject({ phone: '98xxxxxx02', homePhone: '98xxxxxx01' })
     expect((await guard.api.gate.log({})).items[0]).toMatchObject({ phone: '98xxxxxx02', homePhone: '98xxxxxx01' })
+    // The same line by itself, for a message that points at it.
+    expect(await guard.api.gate.visit({ visitId: (await guard.api.gate.log({})).items[0]!.id })).toEqual((await guard.api.gate.log({})).items[0])
     const pass = await meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', phone: '9811200003', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) })
     expect(await guard.api.gate.checkCode({ code: pass.code })).toMatchObject({ pass: { phone: '98xxxxxx03' } })
     // The office and the flat itself see them whole.

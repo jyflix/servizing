@@ -30,6 +30,8 @@ beforeEach(async () => {
   ramesh = await w.person('technician', soc.id, { name: 'Ramesh', skills: ['plumber'] })
   suresh = await w.person('guard', soc.id, { name: 'Suresh' })
   meera = await w.person('resident', soc.id, { name: 'Meera', unitIds: [soc.units[0]!.id] })
+  // They have worked here for a while.
+  await w.db.update(schema.memberships).set({ createdAt: atTime('2026-11-02', '09:00') })
   w.events.length = 0
 })
 
@@ -432,6 +434,25 @@ describe('the attendance book', () => {
     expect((await suresh.api.team.myDay()).month.totals).toEqual(row.totals)
   })
 
+  it('has no line for somebody before they came, and does not miss them on the day they were added', async () => {
+    at(WED, '15:00')
+    const kiran = await w.person('technician', soc.id, { name: 'Kiran' })
+    await w.db.update(schema.memberships).set({ createdAt: w.clock }).where(eq(schema.memberships.id, kiran.membershipId))
+    const on = async (day: string) => {
+      const book = await anil.api.team.attendance({ day })
+      return book.view === 'day' ? book.people.find((p) => p.userId === kiran.userId) : undefined
+    }
+    expect(await on('2026-12-29')).toBeUndefined()
+    expect(await on(WED)).toMatchObject({ state: 'expected' })
+    const month = await anil.api.team.attendance({ month: '2026-12' })
+    expect(month.view === 'month' && month.people.find((p) => p.userId === kiran.userId)).toMatchObject({ since: WED })
+    // Work written down for an earlier day stays in the book.
+    await anil.api.team.markFor({ userId: kiran.userId, day: '2026-12-29', status: 'present' })
+    expect(await on('2026-12-29')).toMatchObject({ status: 'present' })
+    at(THU, '15:00')
+    expect(await on(THU)).toMatchObject({ state: 'missing' })
+  })
+
   it('lets a supervisor write it for someone, with times on the right side of midnight', async () => {
     await usualShift(suresh, 'C')
     await anil.api.team.markFor({ userId: suresh.userId, day: '2026-12-29', status: 'present', inAt: '22:05', outAt: '06:10', note: 'Phone was dead' })
@@ -656,7 +677,7 @@ describe('who may do what', () => {
     // The same person can work in both places, one attendance book each.
     await suresh.api.team.punchIn({})
     const both = await outsideAdmin.api.team.invite({ name: 'Suresh', phone: suresh.phone, role: 'guard' })
-    expect((await outsideAdmin.api.team.person({ id: both.id })).today).toMatchObject({ status: null, state: 'missing' })
+    expect((await outsideAdmin.api.team.person({ id: both.id })).today).toMatchObject({ status: null, state: 'expected' })
   })
   it('does not treat a resident as staff', async () => {
     expect(await message(admin.api.team.suspend({ id: meera.membershipId }))).toBe('We could not find that person.')

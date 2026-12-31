@@ -18,6 +18,7 @@ import { AskReason } from './AskReason'
 import { BillPaper } from './BillPaper'
 import { DocActions } from './Print'
 import { ReceiptSheet } from './ReceiptSheet'
+import { travels } from './hooks'
 import { useDates, type Invoice } from './words'
 
 /** One bill as a document: read it, print it, save it. Residents pay from here; the office can cancel it. */
@@ -69,7 +70,7 @@ function Document({ bill: b }: { bill: Invoice }) {
     <>
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-8' : 'space-y-5'}>
         {!wide && b.cancelled && side}
-        <BillPaper bill={b} onReceipt={setReceipt} morph={morph} />
+        <BillPaper bill={b} onReceipt={setReceipt} morph={travels() ? morph : undefined} />
         {(wide || !b.cancelled) && <div className={wide ? 'sticky top-20' : ''}>{side}</div>}
       </div>
       {!wide && (pay || take) && <ActionBar>{pay || take}</ActionBar>}

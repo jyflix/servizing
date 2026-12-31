@@ -1,5 +1,4 @@
 import { Archive, ArrowsClockwise, CaretRight, PencilSimple, Storefront } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { rupees } from '@shared/money'
