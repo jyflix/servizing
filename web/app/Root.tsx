@@ -99,8 +99,8 @@ export function Crash() {
   useEffect(() => {
     if (!isRouteErrorResponse(error)) console.error(error)
     // A new version was published while this page was open: its old pieces are gone, so load the new one.
-    if (stale && !sessionStorage.getItem('reloaded')) {
-      sessionStorage.setItem('reloaded', '1')
+    if (stale && Date.now() - Number(sessionStorage.getItem('reloaded') ?? 0) > 60_000) {
+      sessionStorage.setItem('reloaded', String(Date.now()))
       window.location.reload()
     }
   }, [error, stale])

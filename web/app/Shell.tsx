@@ -1,6 +1,6 @@
-import { Bell, DotsThreeCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowClockwise, Bell, DotsThreeCircle, WarningOctagon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { TREES } from '@shared/catalog'
 import { roleInfo } from '@shared/roles'
@@ -12,12 +12,13 @@ import { useWords } from '@/lib/i18n'
 import { goto } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
-import { IconButton } from '@/ui/Button'
-import { OfflineBar } from '@/ui/Feedback'
+import { Button, IconButton } from '@/ui/Button'
+import { Empty, OfflineBar, SkeletonRows } from '@/ui/Feedback'
 import { Sheet } from '@/ui/Sheet'
 import { AccountSheet } from './Account'
 import { InboxSheet } from './Inbox'
 import { useMe } from './me'
+import { fetchAhead } from './page'
 
 export interface NavItem {
   to: string
@@ -40,16 +41,44 @@ const isOn = (path: string, item: NavItem) => (item.end ? path === item.to : pat
  */
 export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tabs?: number; children: ReactNode; banner?: ReactNode }) {
   const wide = useWide()
+  const { pathname } = useLocation()
+  useEffect(fetchAhead, [])
   return (
     <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
       {wide && <Sidebar nav={nav} />}
       <div className="flex min-w-0 flex-col">
         <OfflineBar />
         {banner}
-        <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>{children}</main>
+        <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>
+          <Suspense fallback={<SkeletonRows rows={6} />}>
+            <PageGuard at={pathname}>{children}</PageGuard>
+          </Suspense>
+        </main>
       </div>
       {!wide && <TabBar nav={nav} tabs={tabs} />}
     </div>
+  )
+}
+
+/** One page that fails must not take the tabs and the SOS button with it. */
+class PageGuard extends Component<{ at: string; children: ReactNode }, { at: string; error: Error | null }> {
+  override state = { at: this.props.at, error: null as Error | null }
+  static getDerivedStateFromError = (error: Error) => ({ error })
+  static getDerivedStateFromProps = (props: { at: string }, state: { at: string }) => (props.at === state.at ? null : { at: props.at, error: null })
+  override render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    // A page whose code can no longer be fetched means a newer version is out: `Crash` loads it.
+    if (/dynamically imported module|Importing a module script failed|Failed to fetch/.test(error.message)) throw error
+    return <PageFailed retry={() => this.setState({ error: null })} />
+  }
+}
+function PageFailed({ retry }: { retry: () => void }) {
+  const { t } = useWords()
+  return (
+    <Empty icon={WarningOctagon} title={t('This page stopped working', 'यह पेज रुक गया')} action={<Button icon={ArrowClockwise} onClick={retry}>{t('Try again', 'फिर से कोशिश करें')}</Button>}>
+      {t('Everything else still works, and nothing you saved is lost.', 'बाकी सब चल रहा है, और आपका सेव किया हुआ सुरक्षित है।')}
+    </Empty>
   )
 }
 

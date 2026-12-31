@@ -1,3 +1,76 @@
-export default function Role() {
-  return null
+import { AirplaneTakeoff, CalendarBlank, CalendarCheck, ChartBar, ClipboardText, Footprints, IdentificationCard, Kanban, Package, Siren, UserCheck, UsersThree, WarningDiamond, Wrench } from '@phosphor-icons/react'
+import { Route, Routes } from 'react-router'
+import { page } from '@/app/page'
+import { BaseProvider } from '@/app/base'
+import { NotFound } from '@/app/Root'
+import { Shell, type NavItem } from '@/app/Shell'
+import { SosPage } from '@/features/care/SosPage'
+import { Board } from '@/features/tickets/Board'
+
+const GateLog = page(() => import('@/features/security/GateLog'), 'GateLog')
+const Incidents = page(() => import('@/features/security/Incidents'), 'Incidents')
+const PatrolReview = page(() => import('@/features/security/PatrolReview'), 'PatrolReview')
+const Reports = page(() => import('@/features/society/Reports'), 'Reports')
+const Attendance = page(() => import('@/features/team/Attendance'), 'Attendance')
+const Leaves = page(() => import('@/features/team/Leaves'), 'Leaves')
+const MyDuty = page(() => import('@/features/team/MyDuty'), 'MyDuty')
+const Roster = page(() => import('@/features/team/Roster'), 'Roster')
+const Staff = page(() => import('@/features/team/Staff'), 'Staff')
+const StaffPage = page(() => import('@/features/team/StaffPage'), 'StaffPage')
+const RaisePage = page(() => import('@/features/tickets/RaisePage'), 'RaisePage')
+const TicketPage = page(() => import('@/features/tickets/TicketPage'), 'TicketPage')
+const Equipment = page(() => import('@/features/upkeep/Equipment'), 'Equipment')
+const EquipmentPage = page(() => import('@/features/upkeep/EquipmentPage'), 'EquipmentPage')
+const Stock = page(() => import('@/features/upkeep/Stock'), 'Stock')
+const Upkeep = page(() => import('@/features/upkeep/Upkeep'), 'Upkeep')
+const WorkOrderPage = page(() => import('@/features/upkeep/WorkOrderPage'), 'WorkOrderPage')
+
+const nav: NavItem[] = [
+  { to: '/supervisor', icon: Kanban, label: 'Board', labelHi: 'बोर्ड', end: true },
+  { to: '/supervisor/team', icon: UsersThree, label: 'Team', labelHi: 'टीम' },
+  { to: '/supervisor/upkeep', icon: CalendarCheck, label: 'Upkeep', labelHi: 'देखरेख' },
+  { to: '/supervisor/patrols', icon: Footprints, label: 'Patrols', labelHi: 'गश्त' },
+  { to: '/supervisor/attendance', icon: ClipboardText, label: 'Attendance', labelHi: 'हाज़िरी' },
+  { to: '/supervisor/roster', icon: CalendarBlank, label: 'Roster', labelHi: 'रोस्टर' },
+  { to: '/supervisor/leaves', icon: AirplaneTakeoff, label: 'Leave', labelHi: 'छुट्टी' },
+  { to: '/supervisor/equipment', icon: Wrench, label: 'Equipment', labelHi: 'मशीनें' },
+  { to: '/supervisor/stock', icon: Package, label: 'Store room', labelHi: 'स्टोर' },
+  { to: '/supervisor/gate-log', icon: IdentificationCard, label: 'Gate log', labelHi: 'गेट रजिस्टर' },
+  { to: '/supervisor/incidents', icon: WarningDiamond, label: 'Incidents', labelHi: 'घटनाएं' },
+  { to: '/supervisor/reports', icon: ChartBar, label: 'Reports', labelHi: 'रिपोर्ट' },
+  { to: '/supervisor/duty', icon: UserCheck, label: 'My duty', labelHi: 'मेरी ड्यूटी' },
+  { to: '/supervisor/sos', icon: Siren, label: 'SOS', labelHi: 'SOS' },
+]
+
+export default function Supervisor() {
+  return (
+    <BaseProvider base="/supervisor">
+      <Shell nav={nav}>
+        <Routes>
+          <Route index element={<Board />} />
+          <Route path="complaints" element={<Board />} />
+          <Route path="complaints/new" element={<RaisePage />} />
+          <Route path="complaints/:id" element={<TicketPage />} />
+          <Route path="team" element={<Staff />} />
+          <Route path="team/:id" element={<StaffPage />} />
+          <Route path="attendance" element={<Attendance />} />
+          <Route path="roster" element={<Roster />} />
+          <Route path="leaves" element={<Leaves />} />
+          <Route path="upkeep" element={<Upkeep />} />
+          <Route path="upkeep/:id" element={<WorkOrderPage />} />
+          <Route path="equipment" element={<Equipment />} />
+          <Route path="equipment/:id" element={<EquipmentPage />} />
+          <Route path="stock" element={<Stock />} />
+          <Route path="patrols" element={<PatrolReview />} />
+          <Route path="gate-log" element={<GateLog />} />
+          <Route path="incidents" element={<Incidents />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="duty" element={<MyDuty />} />
+          <Route path="sos" element={<SosPage back="/supervisor" />} />
+          <Route path="sos/:id" element={<SosPage back="/supervisor" />} />
+          <Route path="*" element={<NotFound home="/supervisor" />} />
+        </Routes>
+      </Shell>
+    </BaseProvider>
+  )
 }

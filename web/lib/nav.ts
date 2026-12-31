@@ -1,5 +1,5 @@
 import { useCallback, type CSSProperties } from 'react'
-import { useHref, useNavigate, useViewTransitionState, type NavigateOptions, type To } from 'react-router'
+import { useHref, useNavigate, useViewTransitionState, type NavigateOptions, type To, useSearchParams } from 'react-router'
 
 export type Move = 'push' | 'pop' | 'tab'
 
@@ -40,3 +40,22 @@ export function useMorph(to: string): CSSProperties {
 }
 const NONE: CSSProperties = {}
 export const useIsHere = (to: string): string => useHref(to)
+
+/**
+ * State that lives in the address, such as `?id=` for an open side panel or `?tab=`. Messages link straight to it, and the back
+ * button closes it. `set(null)` takes it out again.
+ */
+export function useParam(name: string): [string | null, (value: string | null) => void] {
+  const [params, setParams] = useSearchParams()
+  const set = (value: string | null) =>
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now)
+        if (value === null) next.delete(name)
+        else next.set(name, value)
+        return next
+      },
+      { replace: true },
+    )
+  return [params.get(name), set]
+}
