@@ -82,6 +82,20 @@ describe('one tap, one change', () => {
     expect(await w.db.select().from(users).where(eq(users.phone, '9876500017'))).toHaveLength(1)
   })
 
+  it('does not undo what others have decided since', async () => {
+    const boss = await w.person('supervisor', soc.id, { name: 'Anil' })
+    const [ramesh, harish] = [await w.person('technician', soc.id, { skills: ['plumber'] }), await w.person('technician', soc.id, { name: 'Harish', skills: ['plumber'] })]
+    await boss.api.assets.savePlan({ title: 'Borewell', everyDays: 7, skill: 'plumber', nextOn: '2026-12-30', assigneeId: ramesh.userId, checklist: [{ id: 'a', label: 'Runs', kind: 'tick' }] })
+    const [work] = (await ramesh.api.assets.myWork()).items
+    // His phone keeps it, because the answer never came, and sends it again when he is back upstairs.
+    const back = { workId: work!.id, reason: 'The door is locked' }
+    expect((await send(ramesh.token, 'assets.handBack', back, TAP)).status).toBe(200)
+    await boss.api.assets.putBack({ workId: work!.id, assigneeId: harish.userId })
+    expect((await send(ramesh.token, 'assets.handBack', back, TAP)).status).toBe(200)
+    expect(await boss.api.assets.workOrder({ workId: work!.id })).toMatchObject({ assignee: 'Harish', back: null })
+    expect((await boss.api.me.notifications({})).items.filter((n) => n.kind === 'upkeep_back')).toHaveLength(1)
+  })
+
   it('asks people to look when the server was stopped halfway', async () => {
     const { token } = await w.person('accountant', soc.id)
     await send(token, 'billing.addCharge', charge(), TAP)

@@ -232,6 +232,12 @@ async function announceReturned(services: Services, society: Pick<Society, 'id' 
   touch(services, society.orgId, society.id, ['tickets', 'society'], everyone ? undefined : { roles: ['technician', ...OFFICE], unitIds: jobs.flatMap((t) => t.unitId ?? []) })
 }
 
+/** Takes a name off the plans and the open checks. From then on those are for anybody of the trade. */
+async function leaveUpkeep(db: Db, societyId: string, userId: string) {
+  await db.update(upkeepPlans).set({ assigneeId: null }).where(and(eq(upkeepPlans.societyId, societyId), eq(upkeepPlans.assigneeId, userId)))
+  await db.update(workOrders).set({ assigneeId: null, status: 'due', startedAt: null }).where(and(eq(workOrders.societyId, societyId), eq(workOrders.assigneeId, userId), inArray(workOrders.status, ['due', 'in_progress'])))
+}
+
 // ── Joining links ────────────────────────────────────────────────────
 
 /**
@@ -417,11 +423,13 @@ export const teamRouter = router({
           await tx.update(invites).set({ expiresAt: platform.now() }).where(openLinks(p.id, platform.now()))
         }
         await audit(tx, ctx.me, 'staff.update', 'membership', p.id, `${ctx.me.name} changed ${p.name}: ${changes.join('; ')}`)
+        if (newRole && !can(to.role, 'upkeep.work')) await leaveUpkeep(tx, society.id, p.userId)
         return newRole && !can(to.role, 'ticket.work') ? returnJobs(tx, { ...p, societyId: society.id }, ctx.me, platform.now()) : []
       })
       await announceReturned(ctx, society, p.name, jobs, ctx.me.userId)
       tellTeam(ctx)
       touch(ctx, society.orgId, society.id, ['me', 'team'], { userIds: [p.userId] })
+      if (newRole) touch(ctx, society.orgId, society.id, ['assets'], { roles: ['technician', ...OFFICE] })
       return { jobsReturned: jobs.length }
     }),
 
@@ -436,8 +444,7 @@ export const teamRouter = router({
       if (!done) throw conflict(`${p.name} is already suspended.`, `${p.name} पहले से निलंबित हैं।`)
       await tx.delete(sessions).where(eq(sessions.membershipId, p.id))
       await tx.update(invites).set({ expiresAt: now }).where(openLinks(p.id, now))
-      await tx.update(upkeepPlans).set({ assigneeId: null }).where(and(eq(upkeepPlans.societyId, society.id), eq(upkeepPlans.assigneeId, p.userId)))
-      await tx.update(workOrders).set({ assigneeId: null, status: 'due', startedAt: null }).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assigneeId, p.userId), inArray(workOrders.status, ['due', 'in_progress'])))
+      await leaveUpkeep(tx, society.id, p.userId)
       await audit(tx, ctx.me, 'staff.suspend', 'membership', p.id, `${ctx.me.name} suspended ${p.name}${input.reason ? `: ${input.reason}` : ''}`)
       return returnJobs(tx, { ...p, societyId: society.id }, ctx.me, now)
     })

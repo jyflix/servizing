@@ -3,6 +3,7 @@ import { rupees } from './money'
 import { BACK_REASONS } from './upkeep'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
 import { placeHi } from './placeWords'
+import { dateHi } from './time'
 
 /** Every message the app sends on its own, in both languages, in one place. */
 export interface Message {
@@ -197,10 +198,10 @@ export const messages = {
       hi: { title: `${p.by} यह जांच नहीं कर पाएंगे: ${p.what}`, body: [reasonHi && `${reasonHi}।`, p.about && `${p.about}.`, 'कृपया तय करें कि अब क्या करना है।'].filter(Boolean).join(' ') },
     }
   },
-  /** A check that had come back is wanted after all: from whoever could not do it (`again`), or from somebody else. */
-  upkeep_given: (p: { by: string; what: string; about: string; again: boolean }): Both => ({
-    en: { title: p.again ? `Back on your list: ${p.what}` : `A check for you: ${p.what}`, body: [p.about, `${p.by} asks for it today.`].filter(Boolean).join('. ') },
-    hi: { title: p.again ? `फिर आपकी सूची में: ${p.what}` : `आपके लिए जांच: ${p.what}`, body: [p.about, `${p.by} ने आज करने को कहा है।`].filter(Boolean).join('. ') },
+  /** A check that had come back is wanted after all: from whoever could not do it (`again`), or from somebody else. `on` is its day, when that is still to come. */
+  upkeep_given: (p: { by: string; what: string; about: string; again: boolean; on: string }): Both => ({
+    en: { title: p.again ? `Back on your list: ${p.what}` : `A check for you: ${p.what}`, body: [p.about, `${p.by} asks for it ${p.on ? `on ${p.on}` : 'today'}.`].filter(Boolean).join('. ') },
+    hi: { title: p.again ? `फिर आपकी सूची में: ${p.what}` : `आपके लिए जांच: ${p.what}`, body: [p.about, `${p.by} ने ${p.on ? `${dateHi(p.on)} को` : 'आज'} करने को कहा है।`].filter(Boolean).join('. ') },
   }),
   jobs_returned: (p: { name: string; count: number }): Both => ({
     en: { title: `${p.count === 1 ? '1 job needs' : `${p.count} jobs need`} someone new`, body: `${p.name} is away. Please assign ${p.count === 1 ? 'it' : 'them'} again.` },

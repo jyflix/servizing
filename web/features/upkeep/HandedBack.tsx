@@ -68,7 +68,7 @@ export function usePutBack(onDone?: () => void) {
   return useAct(api.assets.putBack.mutationOptions(), {
     touch: ['assets', 'society'],
     feel: 'yes',
-    done: (now, asked) => (asked.assigneeId && now.assignee ? t(`Given to ${first(now.assignee)}`, `${first(now.assignee)} को दे दी`) : t('Back on the list for today', 'आज की सूची में वापस रख दी')),
+    done: (now, asked) => (asked.assigneeId && now.assignee ? t(`Given to ${first(now.assignee)}`, `${first(now.assignee)} को दे दी`) : now.daysLeft > 0 ? t('Back on the list', 'सूची में वापस रख दी') : t('Back on the list for today', 'आज की सूची में वापस रख दी')),
     onDone,
   })
 }
@@ -88,8 +88,9 @@ export function GiveOnceSheet({ work, onClose }: { work: Work | Order | null; on
       sub={t(`${nameOf(kept, words)}, only this time. The plan stays as it is.`, `${nameOf(kept, words)}, सिर्फ़ इस बार। प्लान वैसा ही रहेगा।`)}
       skill={(kept.skill ?? 'multi_skill') as Skill}
       except={kept.back?.byId}
+      now={kept.back ? undefined : kept.assigneeId}
       busy={put.busy}
-      onGive={(who) => void put.run({ workId: kept.id, assigneeId: who })}
+      onGive={(who) => void put.run({ workId: kept.id, assigneeId: who, from: kept.back ? undefined : kept.assigneeId })}
     />
   )
 }
@@ -120,7 +121,7 @@ export function HandedBack({ order: w, className }: { order: Order; className?: 
       {runs && (
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <Button icon={UserSwitch} className="col-span-2" onClick={() => setGive(true)}>{t('Give it to someone', 'किसी और को दें')}</Button>
-          <Button tone="line" icon={ArrowUUpLeft} busy={put.busy} onClick={() => void put.run({ workId: w.id })}>{t('Back for today', 'आज ही रखें')}</Button>
+          <Button tone="line" icon={ArrowUUpLeft} busy={put.busy} onClick={() => void put.run({ workId: w.id })}>{w.daysLeft > 0 ? t('Back on the list', 'सूची में रखें') : t('Back for today', 'आज ही रखें')}</Button>
           <Button tone="line" icon={SkipForward} onClick={() => setSkip(true)}>{t('Leave it out', 'इस बार छोड़ें')}</Button>
         </div>
       )}

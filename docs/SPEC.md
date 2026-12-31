@@ -102,9 +102,9 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 
 ### assets (equipment, upkeep, vendors, licences, log book)
 - `list`, `get` (with history: work orders with the numbers that were read, tickets, next service), `byCode` (QR), `save`, `setStatus`.
-- `plans`, `savePlan`, `work` (work orders by day range), `myWork` (due today or overdue: assigned to me, or matching my skills and nobody's by name, or begun by a colleague), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date. An answer that is not right may carry its own `photoId`, and the ticket gets a copy of every picture.
+- `plans`, `savePlan`, `work` (work orders by day range), `myWork` (due today or overdue: assigned to me, or matching my skills and nobody's by name, or begun by a colleague, or with somebody who is away on its day or no longer on the crew), `startWork`, `finishWork` {results, note, photoId}: every item must be answered; a number outside min and max, or a tick answered not ok, sets the asset to `attention` and raises a ticket linked to it; schedules the next due date. An answer that is not right may carry its own `photoId`, and the ticket gets a copy of every picture.
 - `skipWork` {reason} for a check that is left out this time, `workOrder` for one in full, with the ticket it raised.
-- `handBack` {reason} is for whoever stands before a locked door: the check stays open, marked with who, when and why, and the supervisor and the society admin get one message. They leave it out, or use `putBack` {assigneeId?} to give it to somebody for this once or back to whoever the plan names. Starting it clears the mark.
+- `handBack` {reason} is for whoever stands before a locked door: the check stays open, marked with who, when and why, and the supervisor and the society admin get one message. They leave it out, or use `putBack` {assigneeId?} to give it to somebody for this once or back to whoever the plan names. With `from`, who has it now, one that nobody has handed back is given on the same way. Starting it clears the mark.
 - `vendors`, `saveVendor`, `licences`, `saveLicence` (with days left), `readings` (last 30 days by kind), `logReading`. What is normal is worked out from those days; for the water in the tanks and its chlorine it is fixed in `READING_KINDS`.
 - `archive` takes a machine, vendor or licence off the lists and stops its checks and warnings. Its history stays, and it can come back.
 - Jobs: daily, create the work orders due in the next 7 days; daily, warn at 60, 30, 7 and 0 days before a licence or vendor contract ends.
@@ -114,7 +114,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `myDay` (attendance.mark): today's attendance, shift and post, this week's roster, leave. `punchIn` {lat, lng}: metres from the site when both are known, late after 15 minutes past shift start. `punchOut`.
 - `attendance` (attendance.manage): a day or a month grid; `markFor`. `roster`, `setRoster` (a week, many cells at once), `copyWeek`.
 - `askLeave`, `cancelLeave`, `leaves`, `decideLeave` (a no needs a reason; a yes marks attendance, and hands the person's open jobs back when leave covers today).
-- Nobody decides their own leave or marks their own attendance. A supervisor decides for the crew and the guards, the admin for everybody else. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
+- Nobody decides their own leave or marks their own attendance. A supervisor decides for the crew and the guards, the admin for everybody else. Whoever leaves the crew or is suspended also leaves the upkeep plans. Leave, absence and suspension hand the person's open jobs back to be given out again, and a job at 6:30 am does the same for leave that starts that day.
 - `kudos` (mine). Shifts: A 6 am to 2 pm, B 2 pm to 10 pm, C 10 pm to 6 am, G 9 am to 6 pm.
 
 ### people (flats, residents, vehicles)

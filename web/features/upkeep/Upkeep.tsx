@@ -152,6 +152,9 @@ function Needed({ list, plans }: { list: Work[]; plans: Plan[] }) {
   const [, setPlan] = useParam('plan')
   const [all, setAll] = useState(false)
   const runs = me.can('asset.manage')
+  const its = plans.find((p) => p.id === give?.planId) ?? null
+  // With somebody else than the plan says, it is about this one and not about those after it.
+  const once = give && (give.back || give.away || (its && give.assigneeId !== its.assigneeId)) ? give : null
   if (!list.length)
     return (
       <div className="card flex items-center gap-4 p-5">
@@ -170,7 +173,7 @@ function Needed({ list, plans }: { list: Work[]; plans: Plan[] }) {
                 <span className="block font-[660] leading-snug">{nameOf(w, words)}</span>
                 <span className="block text-ink-2 t-small">{w.asset ? `${say(w.title)}, ${whereOf(w, words)}` : whereOf(w, words)}</span>
                 {w.back && <BackLine reason={w.back.reason} className="mt-1" />}
-                <span className="mt-1 block t-small"><b className={cx('font-[680]', w.late ? 'text-stop-text' : 'text-enamel-text')}>{w.late ? due(w.daysLeft) : w.daysLeft ? date(w.dueOn) : t('Today', 'आज')}</b><span className="text-ink-2">, {w.back ? t(`${first(w.back.by ?? 'Somebody')} could not do it`, `${first(w.back.by ?? 'कोई')} नहीं कर पाए`) : w.status === 'in_progress' && w.assignee ? t(`${first(w.assignee)} is on it`, `${first(w.assignee)} कर रहे हैं`) : w.assignee ? first(w.assignee) : t(`any ${words.skill(w.skill ?? '').toLowerCase()}`, `कोई भी ${words.skill(w.skill ?? '')}`)}</span></span>
+                <span className="mt-1 block t-small"><b className={cx('font-[680]', w.late ? 'text-stop-text' : 'text-enamel-text')}>{w.late ? due(w.daysLeft) : w.daysLeft ? date(w.dueOn) : t('Today', 'आज')}</b><span className="text-ink-2">, {w.back ? t(`${first(w.back.by ?? 'Somebody')} could not do it`, `${first(w.back.by ?? 'कोई')} नहीं कर पाए`) : w.away && w.assignee ? t(`${first(w.assignee)} is away`, `${first(w.assignee)} उपलब्ध नहीं हैं`) : w.status === 'in_progress' && w.assignee ? t(`${first(w.assignee)} is on it`, `${first(w.assignee)} कर रहे हैं`) : w.assignee ? first(w.assignee) : t(`any ${words.skill(w.skill ?? '').toLowerCase()}`, `कोई भी ${words.skill(w.skill ?? '')}`)}</span></span>
               </span>
             </Link>
             <Menu
@@ -178,7 +181,7 @@ function Needed({ list, plans }: { list: Work[]; plans: Plan[] }) {
               items={[
                 { label: t('Do it now', 'अभी करें'), icon: CheckCircle, onClick: () => go(`${base}/upkeep/${w.id}?start=1`), hidden: !w.canDo },
                 { label: t('Give it to someone', 'किसी को दें'), icon: UserSwitch, onClick: () => setGive(w), hidden: !runs || (!w.back && !w.planId) || w.status === 'in_progress' },
-                { label: t('Back for today', 'आज ही रखें'), icon: ArrowUUpLeft, onClick: () => void put.run({ workId: w.id }), hidden: !runs || !w.back },
+                { label: w.daysLeft > 0 ? t('Back on the list', 'सूची में रखें') : t('Back for today', 'आज ही रखें'), icon: ArrowUUpLeft, onClick: () => void put.run({ workId: w.id }), hidden: !runs || !w.back },
                 { label: t('Change the plan', 'प्लान बदलें'), icon: PencilSimple, onClick: () => setPlan(w.planId), hidden: !runs || !w.planId },
                 { label: t('Open the machine', 'मशीन का पेज खोलें'), icon: ArrowBendUpRight, onClick: () => go(`${base}/equipment/${w.assetId}`), hidden: !w.assetId },
                 { label: t('Leave it out this time', 'इस बार छोड़ें'), icon: SkipForward, onClick: () => setSkip(w), hidden: !runs },
@@ -189,8 +192,8 @@ function Needed({ list, plans }: { list: Work[]; plans: Plan[] }) {
         {list.length > FEW && !all && <li><Button tone="ghost" full onClick={() => setAll(true)}>{t(`Show all ${list.length}`, `सभी ${list.length} दिखाएं`)}</Button></li>}
       </ul>
       {runs && <SkipSheet work={skip} onClose={() => setSkip(null)} />}
-      {runs && <GiveSheet work={give?.back ? null : give} plan={plans.find((p) => p.id === give?.planId) ?? null} onClose={() => setGive(null)} />}
-      {runs && <GiveOnceSheet work={give?.back ? give : null} onClose={() => setGive(null)} />}
+      {runs && <GiveSheet work={once ? null : give} plan={its} onClose={() => setGive(null)} />}
+      {runs && <GiveOnceSheet work={once} onClose={() => setGive(null)} />}
     </Section>
   )
 }

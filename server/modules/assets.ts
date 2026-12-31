@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, arrayContains, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, min, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
@@ -8,6 +8,7 @@ import type { LiveEvent } from '@shared/live'
 import { PERMISSIONS, type Role } from '@shared/roles'
 import { inHindi, say } from '@shared/say'
 import type { CheckItem, CheckResult } from '@shared/settings'
+import { AWAY } from '@shared/duty'
 import { lastDays } from '@shared/sla'
 import { addDays, dateHi, daysBetween, fmtDate, istDay, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
@@ -22,7 +23,7 @@ import { schema, type Db } from '../db/client'
 import { raiseSystemTicket } from './tickets'
 import { mayRead as mayReadTicket } from './tickets.view'
 
-const { assets, vendors, upkeepPlans, workOrders, compliances, readings, users, memberships, tickets, ticketPhotos, files, appState, societies } = schema
+const { assets, vendors, upkeepPlans, workOrders, compliances, readings, users, memberships, tickets, ticketPhotos, files, appState, societies, attendance, roster } = schema
 
 /** Work is put in front of the crew this many days before it is due. */
 const AHEAD_DAYS = 7
@@ -107,9 +108,21 @@ const workColumns = {
 }
 /** Wanted again, from whoever it is with. */
 const NOT_BACK = { handedBackBy: null, handedBackAt: null, handedBackReason: '' }
-const selectWork = (db: Db) =>
-  db
-    .select(workColumns)
+/**
+ * Whoever a check is with is not here on its day, or today once that has gone by: away by the book, by the roster where the book is
+ * still empty, or no longer on the crew. It is asked of the trade then, or nobody would look at that machine until they are back.
+ */
+function isAway({ db, platform }: InSociety) {
+  const { assigneeId, societyId, dueOn } = workOrders
+  const on = sql`greatest(${dueOn}, ${istDay(platform.now())}::text)`
+  const book = db.select({ off: inArray(attendance.status, [...AWAY]) }).from(attendance).where(and(eq(attendance.societyId, societyId), eq(attendance.userId, assigneeId), eq(attendance.day, on)))
+  const plan = db.select({ off: eq(roster.shift, 'OFF') }).from(roster).where(and(eq(roster.societyId, societyId), eq(roster.userId, assigneeId), eq(roster.day, on)))
+  const crew = db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.societyId, societyId), eq(memberships.userId, assigneeId), eq(memberships.status, 'active'), inArray(memberships.role, PERMISSIONS['upkeep.work'])))
+  return sql<boolean>`(${assigneeId} is not null and (coalesce((${book}), (${plan}), false) or not exists (${crew})))`
+}
+const selectWork = (ctx: InSociety) =>
+  ctx.db
+    .select({ ...workColumns, away: isAway(ctx) })
     .from(workOrders)
     .leftJoin(upkeepPlans, eq(upkeepPlans.id, workOrders.planId))
     .leftJoin(assets, eq(assets.id, workOrders.assetId))
@@ -129,11 +142,11 @@ const skillOf = (w: WorkRow) => (w.skill ?? 'multi_skill') as Skill
 /** A supervisor may do any of it. The crew may do what is given to them by name, what needs their trade, and what they could not do before. */
 const mayDo = (ctx: InSociety, w: WorkRow) => ctx.me.can('upkeep.work') && (ctx.me.role !== 'technician' || w.assigneeId === ctx.me.userId || w.handedBackBy === ctx.me.userId || ctx.member.skills.includes(skillOf(w)))
 /**
- * What belongs on somebody's list. One that is with a person by name is asked of nobody else, until that person has begun it: then the
+ * What belongs on somebody's list. One that is with a person by name is asked of nobody else while they are here, until they have begun it: then the
  * trade sees it, because the next shift may have to finish it. People who only look on see all of it.
  */
 const forMe = (ctx: InSociety) =>
-  ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), eq(workOrders.handedBackBy, ctx.me.userId), and(inArray(upkeepPlans.skill, ctx.member.skills), or(isNull(workOrders.assigneeId), ne(workOrders.status, 'due')))) : undefined
+  ctx.me.role === 'technician' ? or(eq(workOrders.assigneeId, ctx.me.userId), eq(workOrders.handedBackBy, ctx.me.userId), and(inArray(upkeepPlans.skill, ctx.member.skills), or(isNull(workOrders.assigneeId), ne(workOrders.status, 'due'), isAway(ctx)))) : undefined
 
 /** For lists: everything but the checklist itself. `back` says that somebody could not do it, and that the supervisor has to decide. */
 function brief(ctx: InSociety, w: WorkRow) {
@@ -141,7 +154,7 @@ function brief(ctx: InSociety, w: WorkRow) {
   const today = istDay(ctx.platform.now())
   const open = w.status === 'due' || w.status === 'in_progress'
   return {
-    ...row, note: ctx.t(w.note, inHindi(w.note) ?? w.note), open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText),
+    ...row, away: open && w.away, note: ctx.t(w.note, inHindi(w.note) ?? w.note), open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText),
     back: handedBackAt && { by, byId: handedBackBy, at: handedBackAt, reason: handedBackReason, mine: handedBackBy === ctx.me.userId },
   }
 }
@@ -162,7 +175,7 @@ async function inFull(ctx: InSociety, w: WorkRow) {
 const about = (w: WorkRow) => [w.asset && w.title, w.place].filter(Boolean).join(', ')
 
 async function findWork(ctx: InSociety, id: string) {
-  const [w] = await selectWork(ctx.db).where(and(eq(workOrders.id, id), eq(workOrders.societyId, ctx.society.id)))
+  const [w] = await selectWork(ctx).where(and(eq(workOrders.id, id), eq(workOrders.societyId, ctx.society.id)))
   if (!w) throw notFound('work')
   return w
 }
@@ -339,7 +352,7 @@ async function describe(ctx: InSociety, which: SQL) {
     .where(and(eq(assets.societyId, society.id), which))
   if (!asset) return null
   const plans = await listPlans(ctx, asset.id)
-  const work = (statuses: typeof OPEN_WORK | typeof CLOSED_WORK) => selectWork(db).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assetId, asset.id), inArray(workOrders.status, statuses)))
+  const work = (statuses: typeof OPEN_WORK | typeof CLOSED_WORK) => selectWork(ctx).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assetId, asset.id), inArray(workOrders.status, statuses)))
   const open = await work(OPEN_WORK).orderBy(asc(workOrders.dueOn)).limit(50)
   const past = await work(CLOSED_WORK).orderBy(desc(workOrders.doneAt)).limit(21)
   const complaints = await db
@@ -522,7 +535,9 @@ export const assetsRouter = router({
       // Another day or another person is an answer to whoever could not do it.
       const decided = old && (old.nextOn !== plan.nextOn || old.assigneeId !== plan.assigneeId)
       // When somebody is already on the work for that date, nothing else has to wait for it.
-      if (plan.active && !begun) await tx.update(workOrders).set({ title: plan.title, assetId: plan.assetId, checklist: plan.checklist, assigneeId: plan.assigneeId, dueOn: plan.nextOn, ...(decided ? NOT_BACK : {}) }).where(waiting)
+      // Two can be waiting: one was under way when the plan moved on, and has come back since. The later one is the next one.
+      if (plan.active && !begun) await tx.delete(workOrders).where(and(waiting, sql`${workOrders.dueOn} < (select max(o.due_on) from work_orders o where o.plan_id = ${id} and o.status = 'due')`))
+      if (plan.active && !begun) await tx.update(workOrders).set({ title: plan.title, assetId: plan.assetId, checklist: plan.checklist, ...(old?.assigneeId === plan.assigneeId ? {} : { assigneeId: plan.assigneeId }), dueOn: plan.nextOn, ...(decided ? NOT_BACK : {}) }).where(waiting)
       else await tx.delete(workOrders).where(waiting)
       await createDue(tx, society.id, now, id)
       return old ?? null
@@ -544,7 +559,7 @@ export const assetsRouter = router({
       const from = input.from ?? (input.status === 'open' ? undefined : addDays(today, -30))
       if (from && input.to && input.to < from) throw refuse('The last day must come after the first.', 'आखिरी दिन पहले दिन के बाद का होना चाहिए।')
       const here = and(eq(workOrders.societyId, ctx.society.id), forMe(ctx))
-      const found = await selectWork(ctx.db)
+      const found = await selectWork(ctx)
         .where(
           and(
             here,
@@ -565,7 +580,7 @@ export const assetsRouter = router({
   myWork: allow('upkeep.work').query(async ({ ctx }) => {
     const { db, society, me, platform } = ctx
     const today = istDay(platform.now())
-    const found = await selectWork(db)
+    const found = await selectWork(ctx)
       .where(and(eq(workOrders.societyId, society.id), inArray(workOrders.status, OPEN_WORK), or(lte(workOrders.dueOn, today), eq(workOrders.handedBackBy, me.userId)), forMe(ctx)))
       .orderBy(sql`${workOrders.handedBackAt} is not null`, sql`(${workOrders.status} = 'in_progress' and ${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.dueOn), sql`(${workOrders.assigneeId} = ${me.userId}) is not true`, asc(workOrders.title))
       .limit(61)
@@ -624,9 +639,11 @@ export const assetsRouter = router({
   handBack: allow('upkeep.work').input(z.object({ workId: f.id, reason: f.need('the reason', 'कारण लिखें।', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const w = await findMyWork(ctx, input.workId)
+    // The plan may have been changed while this one was under way, and what waits follows the plan.
+    const planned = (column: 'title' | 'asset_id' | 'checklist', own: AnyPgColumn) => sql`coalesce((select p.${sql.identifier(column)} from upkeep_plans p where p.id = ${workOrders.planId}), ${own})`
     const [back] = await db
       .update(workOrders)
-      .set({ status: 'due', startedAt: null, assigneeId: sql`(select p.assignee_id from upkeep_plans p where p.id = ${workOrders.planId})`, handedBackBy: me.userId, handedBackAt: platform.now(), handedBackReason: input.reason })
+      .set({ status: 'due', startedAt: null, title: planned('title', workOrders.title), assetId: planned('asset_id', workOrders.assetId), checklist: planned('checklist', workOrders.checklist), assigneeId: sql`(select p.assignee_id from upkeep_plans p where p.id = ${workOrders.planId})`, handedBackBy: me.userId, handedBackAt: platform.now(), handedBackReason: input.reason })
       .where(and(eq(workOrders.id, w.id), isNull(workOrders.handedBackAt), or(eq(workOrders.status, 'due'), and(eq(workOrders.status, 'in_progress'), eq(workOrders.assigneeId, me.userId)))))
       .returning({ id: workOrders.id })
     const after = await findWork(ctx, w.id)
@@ -638,22 +655,27 @@ export const assetsRouter = router({
     return full(ctx, after)
   }),
 
-  /** The answer to that: it is wanted after all, from the crew as before or from one person. The plan stays as it is. */
-  putBack: allow('asset.manage').input(z.object({ workId: f.id, assigneeId: f.id.nullable().optional() })).mutation(async ({ ctx, input }) => {
-    const { db, society, me } = ctx
+  /**
+   * The answer to that: it is wanted after all, from the crew as before or from one person. The plan stays as it is. One that nobody has
+   * handed back is given to somebody else the same way: `from` is who has it on the page of whoever decides.
+   */
+  putBack: allow('asset.manage').input(z.object({ workId: f.id, assigneeId: f.id.nullable().optional(), from: f.id.nullable().optional() })).mutation(async ({ ctx, input }) => {
+    const { db, society, me, platform } = ctx
     const { assigneeId } = input
     const w = await findWork(ctx, input.workId)
     if (assigneeId) await checkCrew(ctx, assigneeId)
     const [put] = await db
       .update(workOrders)
       .set({ ...NOT_BACK, ...(assigneeId === undefined ? {} : { assigneeId }) })
-      .where(and(eq(workOrders.id, w.id), eq(workOrders.status, 'due'), isNotNull(workOrders.handedBackAt)))
+      .where(and(eq(workOrders.id, w.id), eq(workOrders.status, 'due'), or(isNotNull(workOrders.handedBackAt), input.from === undefined ? undefined : input.from === null ? isNull(workOrders.assigneeId) : eq(workOrders.assigneeId, input.from))))
       .returning({ id: workOrders.id })
     const after = await findWork(ctx, w.id)
     if (put) {
       await audit(db, me, 'upkeep.put_back', 'work_order', w.id, `${me.name} ${assigneeId ? `gave "${w.title}"${w.asset ? ` on ${w.asset}` : ''} to ${after.assignee}` : `put "${w.title}"${w.asset ? ` on ${w.asset}` : ''} back on the list`}`)
-      const who = assigneeId ?? w.handedBackBy
-      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy }, link: `/upkeep/${w.id}` })
+      // Whoever has it now. When that is anybody of the trade: the one who could not do it, if it is their trade.
+      const [theirs] = !after.assigneeId && w.handedBackBy ? await db.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.userId, w.handedBackBy), eq(memberships.societyId, society.id), arrayContains(memberships.skills, [skillOf(w)]))) : []
+      const who = after.assigneeId ?? theirs?.userId
+      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy, on: w.dueOn > istDay(platform.now()) ? fmtDate(w.dueOn, { weekday: true }) : '' }, link: `/upkeep/${w.id}` })
       refresh(ctx, society)
     } else if (after.status !== 'due') throw takenBy(after)
     // Two people deciding at once: the first answer stands, and the other one learns what it was.
