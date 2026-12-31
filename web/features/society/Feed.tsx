@@ -73,8 +73,7 @@ function Line({ item: i, fresh }: { item: Item; fresh: boolean }) {
   const now = useNow(30_000)
   const I = icons[i.kind]
   return (
-    // `/sos` is where help is called. What became of a call for help stands in the history, and one that is still going on at its top.
-    <Link to={base + (i.kind === 'sos' ? '/sos-history' : i.link)} viewTransition onClick={() => goto('push')} className="relative flex gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
+    <Link to={base + i.link} viewTransition onClick={() => goto('push')} className="relative flex gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
       {fresh && <motion.span aria-hidden initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 2.4, ease: 'easeIn' }} className="absolute inset-0 bg-enamel-soft" />}
       <I size={20} weight="duotone" className={cx('relative mt-0.5 shrink-0', i.tone === 'good' ? 'text-go-text' : i.tone === 'bad' ? 'text-stop-text' : 'text-ink-3')} aria-hidden />
       <span className="relative min-w-0 flex-1">
