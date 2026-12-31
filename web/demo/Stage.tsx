@@ -1,4 +1,4 @@
-import { ArrowsClockwise, ArrowsInSimple, ArrowsOutSimple, Desktop, DeviceMobile, Plus, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsInSimple, ArrowsOutSimple, CaretRight, Desktop, DeviceMobile, Plus, X } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { brand } from '@shared/brand'
@@ -83,8 +83,9 @@ export function Stage() {
       <div className="min-h-dvh">
         <div className={cx(front && 'hidden')}>{pick}</div>
         {people.map((p) => (
-          <iframe key={`${p.id}${round}`} name={p.id} title={`${p.name}, ${p.title}`} src={frameSrc} allow="camera; clipboard-write; autoplay" className={cx('fixed inset-0 h-[calc(100dvh-3.75rem)] w-screen border-0', front !== p.id && 'pointer-events-none invisible')} />
+          <iframe key={`${p.id}${round}`} name={p.id} title={`${p.name}, ${p.title}`} src={frameSrc} allow="camera; clipboard-write; autoplay" className={cx('fixed inset-0 w-screen border-0', story ? 'h-[calc(100dvh-7rem)]' : 'h-[calc(100dvh-3.75rem)]', front !== p.id && 'pointer-events-none invisible')} />
         ))}
+        {story && front && <Hint key={story.id} steps={story.steps} />}
         {people.length > 0 && <Dock people={people} front={front} onFront={setFront} onHome={() => setFront(null)} />}
       </div>
     )
@@ -226,6 +227,18 @@ const Small = ({ label, icon: I, onClick }: { label: string; icon: typeof X; onC
     <I size={17} weight="bold" />
   </button>
 )
+
+/** What to do next in the story, one step at a time, just above the people. */
+function Hint({ steps }: { steps: string[] }) {
+  const [at, setAt] = useState(0)
+  return (
+    <button type="button" onClick={() => setAt((at + 1) % steps.length)} className="fixed inset-x-0 bottom-[3.75rem] z-50 flex h-[3.25rem] items-center gap-3 bg-bay px-4 text-left text-bay-ink">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-bay-ink font-bold text-bay t-num">{at + 1}</span>
+      <span aria-live="polite" className="line-clamp-2 min-w-0 flex-1 t-label font-[620] leading-tight">{steps[at]}</span>
+      <CaretRight size={18} weight="bold" className="shrink-0" aria-label="Next step" />
+    </button>
+  )
+}
 
 /** On a phone the seats take turns. The bar at the foot hops between them, and each keeps its place. */
 function Dock({ people, front, onFront, onHome }: { people: Persona[]; front: string | null; onFront: (id: string) => void; onHome: () => void }) {

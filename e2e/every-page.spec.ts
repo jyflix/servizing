@@ -34,10 +34,7 @@ test('every message a person has received opens a real page', async ({ as }) => 
   test.setTimeout(180_000)
   for (const who of EVERYONE) {
     const person = await as(who)
-    const { items } = await person.context.request
-      .get(`/api/trpc/me.notifications?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`)
-      .then((r) => r.json())
-      .then((b) => b.result.data.json as { items: { link: string; title: string }[] })
+    const { items } = await person.read<{ items: { link: string }[] }>('me.notifications', {})
     for (const link of new Set(items.map((i) => i.link).filter(Boolean)))
       await test.step(`${who} opens ${link}`, async () => {
         await person.open(link)

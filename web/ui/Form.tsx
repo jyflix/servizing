@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { createContext, use, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { arrowKeys, tabStop } from '@/lib/keys'
 import { spring } from '@/motion/tokens'
 
 const FieldContext = createContext<{ id: string; describedBy?: string; bad?: boolean } | null>(null)
@@ -104,9 +105,10 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, className
 
 /** One of a few, as tappable tiles. */
 export function Choice<T extends string>({ value, onChange, options, columns = 2, label, size = 'm' }: { value: T | null; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; sub?: ReactNode; icon?: Icon; disabled?: boolean }[]; columns?: number; label: string; size?: 'm' | 'l' }) {
+  const anyOn = options.some((o) => o.value === value)
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-      {options.map((o) => {
+    <div role="radiogroup" aria-label={label} onKeyDown={arrowKeys} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      {options.map((o, i) => {
         const on = o.value === value
         return (
           <button
@@ -114,6 +116,7 @@ export function Choice<T extends string>({ value, onChange, options, columns = 2
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={tabStop(on, i, anyOn)}
             disabled={o.disabled}
             onClick={() => {
               haptic('tap')

@@ -2,13 +2,14 @@ import { motion } from 'motion/react'
 import { useId, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { arrowKeys } from '@/lib/keys'
 import { spring } from '@/motion/tokens'
 
 /** Two to four views of one thing. The plate slides under the chosen one. */
 export function Segmented<T extends string>({ value, onChange, options, label, className }: { value: T; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; count?: number }[]; label: string; className?: string }) {
   const id = useId()
   return (
-    <div role="tablist" aria-label={label} className={cx('relative flex rounded-2xl bg-slab p-1', className)}>
+    <div role="tablist" aria-label={label} onKeyDown={arrowKeys} className={cx('relative flex rounded-2xl bg-slab p-1', className)}>
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -17,6 +18,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
             type="button"
             role="tab"
             aria-selected={on}
+            tabIndex={on ? 0 : -1}
             onClick={() => {
               if (on) return
               haptic('tap')

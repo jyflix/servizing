@@ -1,3 +1,4 @@
+import superjson from 'superjson'
 import { expect, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { personaById } from '../shared/personas'
 import { roleInfo } from '../shared/roles'
@@ -15,8 +16,10 @@ export interface Person {
   context: BrowserContext
   /** Everything that went wrong in this person's browser. Checked empty at the end of every test. */
   trouble: string[]
-  /** Calls the API as this person, for setting a scene that is not what the test is about. */
+  /** Changes something through the API as this person, for setting a scene that is not what the test is about. */
   call: <T = unknown>(name: string, input?: unknown) => Promise<T>
+  /** Reads something through the API as this person. */
+  read: <T = unknown>(name: string, input?: unknown) => Promise<T>
   open: (path: string) => Promise<void>
 }
 
@@ -26,12 +29,20 @@ const HARMLESS = [/vibrate/i, /ResizeObserver loop/i]
 async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone' | 'desk'): Promise<Person> {
   const context = await browser.newContext({ baseURL, ...(size === 'phone' ? PHONE : DESK) })
   const call = async <T,>(name: string, input?: unknown): Promise<T> => {
-    const res = await context.request.post(`/api/trpc/${name}`, { data: { json: input ?? null }, headers: { origin: baseURL } })
+    const res = await context.request.post(`/api/trpc/${name}`, { data: superjson.serialize(input ?? null), headers: { origin: baseURL } })
     const body = await res.json()
     if (!res.ok()) throw new Error(`${name}: ${body.error?.json?.message ?? res.status()}`)
-    return body.result.data.json as T
+    return superjson.deserialize(body.result.data) as T
+  }
+  const read = async <T,>(name: string, input?: unknown): Promise<T> => {
+    const res = await context.request.get(`/api/trpc/${name}?input=${encodeURIComponent(JSON.stringify(superjson.serialize(input ?? null)))}`)
+    const body = await res.json()
+    if (!res.ok()) throw new Error(`${name}: ${body.error?.json?.message ?? res.status()}`)
+    return superjson.deserialize(body.result.data) as T
   }
   await call('auth.demoLogin', { persona: who })
+  // The guard and the crew start in Hindi. The words these tests look for are English.
+  await call('me.update', { lang: 'en' })
   const page = await context.newPage()
   const trouble: string[] = []
   const note = (text: string) => {
@@ -44,7 +55,7 @@ async function signIn(browser: Browser, baseURL: string, who: Who, size: 'phone'
     await page.goto(path.startsWith('/') ? path : `${homeOf(who)}/${path}`)
     await settled(page)
   }
-  return { who, page, context, trouble, call, open }
+  return { who, page, context, trouble, call, read, open }
 }
 
 /** Waits until nothing is loading any more. */

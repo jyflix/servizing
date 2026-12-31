@@ -3,6 +3,15 @@
  * Data is never cached here. What people see is either live or clearly marked as old by the app itself.
  */
 const SHELL = 'shell-v1'
+/** Every release brings files with new names. Beyond this many, the oldest go. */
+const KEEP = 400
+
+async function keep(request, response) {
+  const cache = await caches.open(SHELL)
+  await cache.put(request, response)
+  const kept = (await cache.keys()).filter((k) => new URL(k.url).pathname.startsWith('/assets/'))
+  await Promise.all(kept.slice(0, Math.max(0, kept.length - KEEP)).map((k) => cache.delete(k)))
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/icon-192.png'])).then(() => self.skipWaiting()))
@@ -27,10 +36,7 @@ self.addEventListener('fetch', (event) => {
         (hit) =>
           hit ??
           fetch(request).then((res) => {
-            if (res.ok) {
-              const copy = res.clone()
-              event.waitUntil(caches.open(SHELL).then((c) => c.put(request, copy)))
-            }
+            if (res.ok) event.waitUntil(keep(request, res.clone()))
             return res
           }),
       ),

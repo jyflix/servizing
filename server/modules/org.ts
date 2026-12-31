@@ -213,7 +213,7 @@ async function seatAdmin(db: Db, me: Me, society: { id: string; name: string }, 
 /** Somebody without a link finds out in the app they already use. */
 async function tellAdmin(ctx: InOrg, society: { id: string; name: string }, seat: { userId: string; token: string | null }) {
   if (seat.token) return
-  await notify(ctx, { orgId: ctx.me.orgId, societyId: society.id, to: { userIds: [seat.userId] }, kind: 'role_added', params: { society: society.name, role: roleInfo.admin.label, roleHi: roleInfo.admin.labelHi }, link: '/profile' })
+  await notify(ctx, { orgId: ctx.me.orgId, societyId: society.id, to: { userIds: [seat.userId] }, kind: 'role_added', params: { society: society.name, role: roleInfo.admin.label, roleHi: roleInfo.admin.labelHi }, link: '/' })
 }
 
 async function findSociety(ctx: InOrg, id: string) {

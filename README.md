@@ -1,0 +1,116 @@
+# Chowk
+
+One live app for housing societies, made for a builder who runs many of them. Residents, guards, maintenance crew, supervisors, the
+helpdesk, accounts, society admins and head office all work on the same data at the same moment: a guard rings a flat, every phone in it
+rings, and the gate opens on the guard's screen when somebody says yes.
+
+It installs on a phone from the browser, works in English and Hindi, and runs on one small server.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173. It starts with sample societies, and you can sign in as anyone with one tap. **/demo** puts two phones side by side,
+so you can ring a flat on one and answer on the other. Nothing else has to be installed: without a PostgreSQL address the app keeps its data in a folder called
+`.data`. Delete that folder to start again.
+
+## Who gets what
+
+| Role | Their first page | What they do there |
+|---|---|---|
+| Resident | What needs this flat right now | Answer the gate, passes for guests, complaints with a named person and a promised time, bills and receipts, bookings, notices, votes, house help, SOS |
+| Guard | The gate | Ring a flat in three taps, codes and passes, parcels, house help attendance, patrols, log book, today's movers, incidents |
+| Maintenance crew | The next job | Go, start, add parts, finish with a photo and the resident's code. Machine checks. Their own ratings and thank-you cards |
+| Supervisor | The board | Assign work, attendance, roster, leave, upkeep, stock, patrol review |
+| Helpdesk | One search box | Complaints by phone, flats, new families, bookings, permits, payments at the counter |
+| Accounts | This month's money | Bills, payments to check, dues, spending, rates |
+| Society admin | The building itself, lit by what needs attention | Everything in one society, settings, reports, history |
+| Head office | Every society on one street | Compare societies, open new ones, handovers, broadcasts, and step inside any society |
+
+A resident can also be on the committee, which adds oversight of money, complaints and spending.
+
+## Run it for real
+
+### With Docker
+
+```bash
+cp .env.example .env
+```
+
+Set `APP_URL` to the address people will use and `DB_PASSWORD` to a password of your own, then:
+
+```bash
+docker compose up -d
+```
+
+```bash
+docker compose logs app
+```
+
+The log shows a setup key. Open the address, enter the key, and make the first head office account. From there, add your first society: the
+app creates every flat from the number of towers, floors and flats on a floor, and gives you a joining link for its admin.
+
+### Without Docker
+
+Build once, then start it with a PostgreSQL 15 or newer.
+
+```bash
+npm ci && npm run build
+```
+
+```bash
+DATABASE_URL=postgres://user:password@localhost:5432/society APP_URL=https://society.example.com npm start
+```
+
+Put it behind a proxy that provides https (nginx, Caddy, or your hosting platform). Phones allow gate alerts, the camera and location only on https.
+Set `TRUST_PROXY=1` when there is one proxy in front. You can run several copies against one database: they keep each other's screens live.
+
+### Settings worth knowing
+
+Every setting is explained in [.env.example](.env.example). The ones that matter first:
+
+- **Sign-in codes.** `SMS_PROVIDER` is `msg91`, `twilio` or `webhook`. Without one, people sign in with a PIN, and join through a link the office sends them.
+  Set one up for real use: then even a joining link asks for a code from the person's own phone.
+- **Gate alerts on phones** need no setting. The server makes its own keys on the first start and keeps them in the database.
+- **The name.** Set `APP_NAME` and `VITE_APP_NAME` and build again. Colours are in `web/styles/app.css`, icons come from `node scripts/make-icons.mjs`.
+
+### Back up
+
+Back up the PostgreSQL database. Everything is in it, photos and documents included.
+
+## Work on it
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | API and web app with sample data, restarting as you edit |
+| `npm test` | Unit and API tests, on a real Postgres engine in memory |
+| `npm run e2e` | Walks through the built app as every role in a real browser. Run `npm run build` first |
+| `npm run typecheck`, `npm run lint` | Types and lint |
+| `npm run build`, `npm start` | The production build, and running it |
+| `npm run build:demo` | The whole app as a static site in `dist/demo`, server and database inside the page |
+| `npm run db:generate` | Writes a migration after you change `server/db/schema` |
+
+```
+shared/   rules both sides use: roles, complaint flow, promised times, bills, messages in two languages
+server/   the API (Hono, tRPC, Drizzle), one file per area in server/modules
+web/      the app (React), one bundle per role in web/roles, shared pages in web/features
+e2e/      browser tests
+docs/     what it does (SPEC), how it looks and moves (DESIGN), every call (API), what we learned first (RESEARCH)
+```
+
+## Good to know
+
+- **Servizing** is an existing product of another company, and Ashiana is a real builder. This app is independent of both. It has its own name, artwork and code, and
+  the people, societies and builder in the sample data are invented.
+- A web app cannot ring like a phone call when it is closed. It sends an alert, shows the guard whether it was delivered or seen, and tells the
+  guard to call the flat when nobody answers.
+- Payments are confirmed by your accounts team against the bank statement. There is no payment gateway, so there are no gateway charges.
+- The tax and interest settings are sensible defaults and not advice. Have your accountant check them for each society.

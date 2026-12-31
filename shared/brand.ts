@@ -15,6 +15,6 @@ const fromEnv = (): string | undefined => {
 export const brand = {
   name: fromEnv() ?? 'Chowk',
   nameHi: 'चौक',
-  tagline: 'Everyone who lives in, guards and runs the society, on one live system.',
+  tagline: 'Residents, guards, crew and the office, on one live system.',
   themeColor: '#1D3BA8',
 } as const

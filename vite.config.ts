@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
         '@shared': at('./shared'),
         '@server': at('./server'),
         '@': at('./web'),
+        // jsPDF would bring these along for turning web pages into PDFs. Bills and receipts are drawn line by line and never need them.
+        html2canvas: at('./web/lib/unused.ts'),
+        dompurify: at('./web/lib/unused.ts'),
+        canvg: at('./web/lib/unused.ts'),
       },
     },
     define: { __DEMO_BUILD__: JSON.stringify(demo) },
