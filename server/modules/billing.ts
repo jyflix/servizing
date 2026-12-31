@@ -642,7 +642,7 @@ export const billingJobs: Job[] = [
     name: 'billing.interest',
     every: { dailyAt: '02:00' },
     run: async (s) => {
-      for (const society of await liveSocieties(s)) await s.db.transaction((tx) => settleLate(tx, society, s.platform.now()))
+      for (const society of await liveSocieties(s)) await s.db.transaction((tx) => settleLate(tx, society, s.platform.now(), { overnight: true }))
     },
   },
 ]

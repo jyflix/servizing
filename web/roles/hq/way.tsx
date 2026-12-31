@@ -68,7 +68,6 @@ const WAY = `
   ::view-transition-old(hq-strip):only-child { animation: strip-up 160ms var(--ease-in) both; }
   html[data-crossing]::view-transition-new(tabbar) { animation: walk-in 220ms var(--ease-out) both; }
   @media (min-width: 900px) {
-    html[data-crossing]::view-transition-group(tabbar) { overflow: clip; }
     /* It stands under the strip, so the strip pushes it down on its way in and lets it up again on its way out. */
     html[data-crossing='in']::view-transition-group(tabbar) { animation: frame-down 260ms var(--ease-out) both; }
     html[data-crossing='out']::view-transition-group(tabbar) { animation: frame-up 260ms var(--ease-out) both; }

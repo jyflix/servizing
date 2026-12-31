@@ -2,9 +2,9 @@ import { Broom, CloudMoon, Desk, Factory, MoonStars, ShieldCheck, Sun, SunHorizo
 import { SKILLS, type Skill } from '@shared/catalog'
 import { SHIFTS, shiftHours, type DayStatus, type DutyState, type RosterShift, type Shift } from '@shared/duty'
 import { roleInfo, type Role } from '@shared/roles'
-import { fmtClock, fmtDate, minutesOf } from '@shared/time'
+import { fmtClock, fmtDate, istWeekday, minutesOf, startOfDay } from '@shared/time'
 import { useMe } from '@/app/me'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
 
 /**
@@ -29,10 +29,10 @@ export const endsAt = (s: Shift): string => clockWord(SHIFTS[s].to)
 /** `6 am to 2 pm` */
 export const hoursShort = (s: Shift, lang: 'en' | 'hi'): string => `${clockWord(SHIFTS[s].from)} ${lang === 'hi' ? 'से' : 'to'} ${clockWord(SHIFTS[s].to)}`
 
-const WEEK_HI: Record<string, string> = { Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
+const LETTERS = { en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], hi: ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श'] }
 const dayWord = (day: string, lang: 'en' | 'hi') => {
   const s = fmtDate(day, { weekday: true, year: false })
-  return lang === 'hi' ? s.replace(/^\w{3}/, (w) => WEEK_HI[w] ?? w) : s
+  return lang === 'hi' ? dateHi(s) : s
 }
 
 /** Words for days and shifts in the reader's language. */
@@ -43,6 +43,10 @@ export function useDays() {
     ...words,
     /** `Mon, 4 Jan`, never "Today" and never with a year: for tables and spans. */
     date: (day: string) => dayWord(day, lang),
+    /** `M`, over a narrow column. */
+    letter: (day: string) => LETTERS[lang][istWeekday(startOfDay(day))],
+    /** `4 Jan 2026` and the like, from `shared/time`, in the reader's language. */
+    dated: (text: string) => t(text, dateHi(text)),
     /** `Mon, 4 Jan to Wed, 6 Jan` */
     span: (from: string, to: string) => (from === to ? dayWord(from, lang) : t(`${dayWord(from, lang)} to ${dayWord(to, lang)}`, `${dayWord(from, lang)} से ${dayWord(to, lang)}`)),
     shift: (s: RosterShift) => pick(shiftFace[s]),

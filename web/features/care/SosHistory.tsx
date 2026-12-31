@@ -7,6 +7,7 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useOnce } from '@/features/security/once'
+import { dated } from '@/features/security/words'
 import { useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -144,8 +145,8 @@ function Past({ list }: { list: Alert[] }) {
   const wide = useWide()
   const base = useBase()
   const go = useGo()
-  const { t, lang } = useWords()
-  const when = (at: Date) => fmtDate(at, { weekday: lang === 'en' })
+  const { t } = useWords()
+  const when = (at: Date) => dated(fmtDate(at, { weekday: true }), t)
   const end = (a: Alert) => <>{a.status === 'false_alarm' && <span className="font-[640] text-ink-2">{t('False alarm. ', 'गलत अलार्म। ')}</span>}{a.outcome || t('Nobody wrote down how it ended.', 'यह दर्ज नहीं कि क्या हुआ।')}{a.endSeconds !== null && a.endSeconds >= 60 && <span className="text-ink-3">{t(` Over after ${Math.round((a.endSeconds * 1000) / MINUTE)} min.`, ` ${Math.round((a.endSeconds * 1000) / MINUTE)} मिनट में खत्म।`)}</span>}</>
   const what = (a: Alert) => {
     const f = sosFace[a.kind]

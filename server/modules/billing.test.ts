@@ -771,6 +771,9 @@ describe('rates', () => {
     await change(2.15)
     expect(await message(change(2.1, { effectiveOn: '2026-12-31' }))).toBe('A change from 1 Jan 2027 is already agreed. Choose that day or a later one.')
     await change(2.05)
+    // Everybody sees the rate that will be billed, and what it is now. The slip never came into force, so only the audit trail tells of it.
+    expect(await meera.api.billing.rates()).toMatchObject({ perSqftPaise: 200, next: { perSqftPaise: 205, effectiveOn: '2027-01-01' } })
+    expect((await meera.api.billing.rates()).history.map((c) => [c.beforePaisePerSqft, c.afterPaisePerSqft, c.risePct])).toEqual([[200, 205, 2.5]])
     await issue('2027-01')
     expect((await billOf(0, '2027-01')).lines[0]!.amountPaise).toBe(2050_00)
     expect(await vikram.api.billing.preview({ month: '2026-12' })).toMatchObject({ perSqftPaise: 200 })

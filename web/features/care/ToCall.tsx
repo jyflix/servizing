@@ -13,7 +13,7 @@ import { useApi, type Out } from '@/lib/api'
 import { now } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useStored, useWide } from '@/lib/hooks'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import { goto, useGo } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -57,7 +57,7 @@ export function ToCall({ person: p, day, early, held, onHow, onUndo }: { person:
   const called = () => setTried({ day, at: now(), answer: true })
   const phone = p.phone ?? (p.homePhone || null)
   const old = !heardLately(p, day)
-  const last = p.lastDay ? (old ? t(`Last heard from on ${fmtDate(p.lastDay, { weekday: true, year: false })}`, `आखिरी बार ${fmtDate(p.lastDay, { year: false })} को`) : t('Tapped yesterday', 'कल बताया था')) : t('Not heard from this month', 'इस महीने कुछ नहीं बताया')
+  const last = p.lastDay ? (old ? t(`Last heard from on ${fmtDate(p.lastDay, { weekday: true, year: false })}`, `आखिरी बार ${dateHi(fmtDate(p.lastDay, { year: false }))} को`) : t('Tapped yesterday', 'कल बताया था')) : t('Not heard from this month', 'इस महीने कुछ नहीं बताया')
   if (brief)
     return (
       <div className="flex items-center gap-1 pr-4">

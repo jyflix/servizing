@@ -83,7 +83,7 @@ function KeepForm({ flat, first, onDone }: { flat?: { id: string; label: string 
       <div className="flex items-center justify-between"><span className="t-label">{t('How many pieces', 'कितने पीस')}</span><Stepper value={pieces} onChange={setPieces} max={50} label={t('Pieces', 'पीस')} /></div>
       <PhotoPicker ids={photos} onChange={setPhotos} kind="parcel" max={1} prompt={t('Photo of the parcel', 'पार्सल की फ़ोटो')} />
       {!flat && <Field label={t('Which flat', 'कौन सा फ्लैट')}><FlatPicker picked={picked ? [picked.id] : []} onPick={(f) => setPicked(f)} /></Field>}
-      <div className="sticky bottom-0 -mx-5 bg-paper px-5 pt-2"><Button size="xl" full busy={keep.busy} disabled={!picked || !courier} onClick={() => picked && void keep.run({ unitId: picked.id, courier, pieces, photoId: photos[0] })}>{picked ? t(`Keep for ${picked.label}`, `${picked.label} के लिए रखें`) : t('Choose the flat', 'फ्लैट चुनें')}</Button></div>
+      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2"><Button size="xl" full busy={keep.busy} disabled={!picked || !courier} onClick={() => picked && void keep.run({ unitId: picked.id, courier, pieces, photoId: photos[0] })}>{picked ? t(`Keep for ${picked.label}`, `${picked.label} के लिए रखें`) : t('Choose the flat', 'फ्लैट चुनें')}</Button></div>
     </div>
   )
 }

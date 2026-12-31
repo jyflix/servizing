@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useApiClient } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
 import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
@@ -25,6 +26,11 @@ export function Checking({ order: w }: { order: Order }) {
   const last = useLastTime(w)
   const machine = useMachine(w.assetId)
   const { given } = answers
+  const client = useApiClient()
+  // Tells the others that somebody is on it. It does not have to arrive: the check itself is what counts.
+  useEffect(() => {
+    if (w.status === 'due') void client.assets.startWork.mutate({ workId: w.id }).catch(() => {})
+  }, [client, w.id, w.status])
   const after = (now: Record<string, Given>, from: string): string => {
     const start = w.checks.findIndex((c) => c.id === from)
     const order = [...w.checks.slice(start + 1), ...w.checks.slice(0, start + 1)]

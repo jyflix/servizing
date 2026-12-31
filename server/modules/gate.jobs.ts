@@ -67,7 +67,7 @@ export const gateJobs: Job[] = [
         // First the sentences that name the visitor, because the visits say which name to look for. Who decided, and why, stays on record.
         await s.db.execute(sql`
           update audit_log set summary = replace(replace(replace(replace(summary, ' let ' || v.name || ' in to ', ' let a visitor in to '), ' about ' || v.name || ': ', ' about a visitor: '), ' visit by ' || v.name || ' was ', ' visit by a visitor was '), 'not theirs: ' || v.flag_note, 'not theirs')
-          from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and v.name <> 'Visitor'`)
+          from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and (v.name <> 'Visitor' or v.flag_note <> '')`)
         // The entry stays for the count; the person in it does not. Somebody the guard wrote down as "Visitor" had a phone as well.
         await s.db
           .update(visits)

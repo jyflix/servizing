@@ -1,7 +1,7 @@
 import { ArrowClockwise, Bell, DotsThreeCircle, WarningOctagon, type Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { TREES } from '@shared/catalog'
 import { roleInfo } from '@shared/roles'
@@ -180,6 +180,16 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
   const { pathname } = useLocation()
   const { t } = useWords()
   const me = useMe()
+  // An office menu is longer than most screens. The page that is open must not be one of those out of sight.
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const box = list.current!
+    const on = box.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+    if (!on) return
+    const { top, bottom } = box.getBoundingClientRect()
+    if (on.top < top) box.scrollTop += on.top - top - 48
+    else if (on.bottom > bottom) box.scrollTop += on.bottom - bottom + 48
+  }, [pathname])
   let last: string | undefined
   return (
     <motion.aside layoutScroll className="tabbar fixed left-0 top-[var(--strip,0px)] z-10 flex h-[calc(100dvh-var(--strip,0px))] w-[15.5rem] flex-col border-r border-line bg-card">
@@ -187,7 +197,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
         <Wordmark size={21} />
         <SocietyLine className="mt-4" />
       </div>
-      <motion.nav layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+      <motion.nav ref={list} layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
         <ul className="space-y-0.5">
           {nav.map((i) => {
             const on = isOn(pathname, i)

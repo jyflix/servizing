@@ -12,7 +12,7 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Chips } from '@/ui/Form'
 import { Section } from '@/ui/Surface'
 import { useOnce } from './once'
-import { first, logFace, logKinds, logLine, type LogEntry } from './words'
+import { dated, first, logFace, logKinds, logLine, type LogEntry } from './words'
 
 /** Where the red line of the register runs: hours to its left, words to its right. */
 export const MARGIN = '5.25rem'
@@ -50,7 +50,7 @@ export function Register() {
               <section key={d} className="[content-visibility:auto] [contain-intrinsic-size:auto_30rem]">
                 <h3 className="mb-2 flex items-baseline gap-2 px-1 text-lg font-[720]">
                   {day(d)}
-                  <span className="t-label text-ink-3">{fmtDate(d)}</span>
+                  <span className="t-label text-ink-3">{dated(fmtDate(d), t)}</span>
                 </h3>
                 <ol className="card ruled overflow-hidden" style={{ backgroundImage: PAPER }}>
                   <AnimatePresence initial={false}>

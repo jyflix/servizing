@@ -78,7 +78,7 @@ function Line({ line: l, days, today, wide, grid, columns, onPlan }: { line: Pla
       <button type="button" role="rowheader" onClick={onPlan} className={cx('flex min-w-0 items-center gap-3 text-left hover:bg-slab/50 active:bg-slab', wide ? 'min-h-[3.375rem] py-1.5 pl-3.5 pr-2' : cx('min-h-14 w-full px-3', bare ? 'py-2' : 'pb-0.5 pt-2.5'))}>
         {l.kind ? <MachinePicture kind={l.kind} height={28} className="shrink-0" /> : <span className="grid h-7 w-[2.75rem] shrink-0 place-items-center text-ink-3" aria-hidden><Way /></span>}
         <span className="min-w-0 flex-1">
-          <span className={cx('block font-[660] leading-tight', wide ? 'truncate' : '[overflow-wrap:anywhere]')}>{nameOf(l, words)}</span>
+          <span className={cx('block font-[660] leading-tight', wide ? 'line-clamp-2' : '[overflow-wrap:anywhere]')}>{nameOf(l, words)}</span>
           <span className={cx('block text-ink-2 t-small', wide && 'truncate')}>{sub}</span>
         </span>
         {!wide && <span className={cx('shrink-0 text-right t-label', tone)}>{next}</span>}

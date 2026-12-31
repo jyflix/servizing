@@ -33,7 +33,7 @@ interface Billed {
   id: string
   dueOn: string
   totalPaise: Paise
-  /** The interest that applied when the bill went out, or the lowest the society has asked for while it was open. */
+  /** The interest that applied when the bill went out, or a lower one the society has asked for while it was open. */
   lateMonthlyPct?: number | null
 }
 /** Days during which the unpaid part of a bill did not change, and the interest they cost. */
@@ -267,21 +267,21 @@ async function openOvertaken(tx: Db, societyId: string, unitIds?: readonly strin
   if (overtaken.length) await tx.update(invoices).set({ status: 'part_paid' }).where(inArray(invoices.id, overtaken))
 }
 
+/** Read once the flats are locked. The society may have lowered its interest while this call was waiting for them. */
+async function interestNow(tx: Db, societyId: string): Promise<number> {
+  const [society] = await tx.select({ settings: societies.settings }).from(societies).where(eq(societies.id, societyId))
+  return society!.settings.billing.lateMonthlyPct
+}
+
 /**
  * Brings the open bills of these flats up to date with the money that has come in: who paid what, interest to today, and status.
  * It works from the facts each time, so it is right after a payment, a cancelled bill or a returned cheque alike, and running it
  * again changes nothing. Call it inside a transaction that holds the flats' locks.
  */
-export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date, unitIds?: readonly string[]): Promise<void> {
+export async function settle(tx: Db, society: Pick<Society, 'id'>, now: Date, unitIds?: readonly string[]): Promise<void> {
   await openOvertaken(tx, society.id, unitIds)
   const today = istDay(now)
-  const pct = society.settings.billing.lateMonthlyPct
-  // An open bill follows the society's interest down and stays there. Were it to go up again with the interest, whoever paid what
-  // the app asked for in between would owe the difference.
-  await tx
-    .update(invoices)
-    .set({ lateMonthlyPct: pct })
-    .where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), unitIds ? inArray(invoices.unitId, [...unitIds]) : undefined, or(isNull(invoices.lateMonthlyPct), gt(invoices.lateMonthlyPct, pct))))
+  const pct = await interestNow(tx, society.id)
   const open = await openBills(tx, society.id, unitIds)
   if (!open.length) return
   const money = groupBy(await looseMoney(tx, society.id, unitIds), (m) => m.unitId)
@@ -316,19 +316,23 @@ export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, 
   }
 }
 
-/** Settles every flat with an overdue bill, each night. Call it inside a transaction. */
-export async function settleLate(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date): Promise<void> {
-  const late = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), lt(invoices.dueOn, istDay(now))))
-  if (!late.length) return
-  const unitIds = late.map((u) => u.unitId)
+/**
+ * Settles every flat with an overdue bill: each night, and at once when a society lowers its interest. Call it inside a transaction.
+ *
+ * At night a bill that came with more interest than the society asks for now takes on the lower one for good. Were it to go up
+ * again with the society's, whoever paid what the app asked for in between would owe the difference. It waits for the night, so
+ * that a slip in the settings can be put right the same day.
+ */
+export async function settleLate(tx: Db, society: Pick<Society, 'id'>, now: Date, { overnight = false } = {}): Promise<void> {
+  const pct = await interestNow(tx, society.id)
+  const out = and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL))
+  const dearer = overnight ? or(isNull(invoices.lateMonthlyPct), gt(invoices.lateMonthlyPct, pct)) : undefined
+  const found = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(out, or(lt(invoices.dueOn, istDay(now)), dearer)))
+  if (!found.length) return
+  const unitIds = found.map((u) => u.unitId)
   await lockFlats(tx, society.id, unitIds)
+  if (dearer) await tx.update(invoices).set({ lateMonthlyPct: pct }).where(and(out, dearer, inArray(invoices.unitId, unitIds)))
   await settle(tx, society, now, unitIds)
-}
-
-/** Settles every flat at once: when a society lowers its interest, which counts for all the bills that are out. Call it inside a transaction. */
-export async function settleAll(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date): Promise<void> {
-  await lockFlats(tx, society.id)
-  await settle(tx, society, now)
 }
 
 /** A day money changed hands: not still to come, and not a slip of the year. */

@@ -42,8 +42,8 @@ const NONE: CSSProperties = {}
 export const useIsHere = (to: string): string => useHref(to)
 
 /**
- * State that lives in the address, such as `?id=` for an open side panel or `?tab=`. Messages link straight to it, and the back
- * button closes it. `set(null)` takes it out again.
+ * State that lives in the address, such as `?id=` for an open side panel or `?tab=`, so that messages can link straight to it.
+ * It takes no step of its own in the history, and the page behind it stays where it was scrolled to. `set(null)` takes it out again.
  */
 export function useParam(name: string): [string | null, (value: string | null) => void] {
   const [params, setParams] = useSearchParams()
@@ -55,7 +55,7 @@ export function useParam(name: string): [string | null, (value: string | null) =
         else next.set(name, value)
         return next
       },
-      { replace: true },
+      { replace: true, preventScrollReset: true },
     )
   return [params.get(name), set]
 }

@@ -1,7 +1,5 @@
 import { ArrowRight, HandPalm, UserCheck } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { useMe, useSociety } from '@/app/me'
-import { useApiClient } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWide } from '@/lib/hooks'
@@ -19,22 +17,16 @@ import { first, lampOf, nameOf, often, stateFace, useUpkeepWords, whereOf, type 
 export function Cover({ order: w, here, onStart }: { order: Order; here: string; onStart: () => void }) {
   const words = useUpkeepWords()
   const { t, say, range, due, on, skill } = words
-  const client = useApiClient()
   const me = useMe()
   const wide = useWide()
   const { helpdesk } = useSociety()
   const machine = useMachine(w.assetId)
   const last = useLastTime(w)
   const morph = useMorph(here)
-  const [busy, setBusy] = useState(false)
   const other = w.status === 'in_progress' && !w.mine ? w.assignee : null
   const start = () => {
-    if (busy) return
-    setBusy(true)
     haptic('light')
     sound.unlock()
-    // Tells the others that somebody is on it. It does not have to arrive: the check itself is what counts.
-    void client.assets.startWork.mutate({ workId: w.id }).catch(() => {})
     onStart()
   }
   const facts = (
@@ -73,7 +65,7 @@ export function Cover({ order: w, here, onStart }: { order: Order; here: string;
         {list}
         {w.canDo ? (
           <ActionBar>
-            <Button size="xl" full tone={other ? 'slab' : 'go'} after={ArrowRight} busy={busy} onClick={start}>{other ? t('Take it over', 'आप कर लें') : t('Start', 'शुरू करें')}</Button>
+            <Button size="xl" full tone={other ? 'slab' : 'go'} after={ArrowRight} onClick={start}>{other ? t('Take it over', 'आप कर लें') : t('Start', 'शुरू करें')}</Button>
           </ActionBar>
         ) : (
           <div className="flex items-start gap-3 rounded-card bg-slab/70 p-4 text-ink-2">

@@ -219,7 +219,9 @@ describe('a newcomer', () => {
     expect(await message(newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'Z-999', name: 'Kavya Rao', relation: 'tenant' }))).toContain('no flat Z-999')
     await newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'a-101', name: 'Kavya Rao', relation: 'tenant' })
     expect(await newcomer.me.get()).toMatchObject({ waiting: true, homes: [{ label: 'A-101', status: 'pending' }] })
-    expect((await desk.api.me.notifications({})).items[0]!.title).toBe('Kavya Rao wants to join A-101')
+    const asked = (await desk.api.me.notifications({})).items[0]!
+    expect(asked.title).toBe('Kavya Rao wants to join A-101')
+    expect(asked.link).toBe(`/people/requests?id=${(await desk.api.people.requests()).items[0]!.id}`)
     // Until the office answers there is nothing to see, but help is always there.
     for (const peek of [() => newcomer.community.notices({}), () => newcomer.people.directory({}), () => newcomer.tickets.common({}), () => newcomer.gate.board()]) expect(await message(peek())).toMatch(/has to confirm your flat|does not allow/)
     expect((await newcomer.care.mySos()).open).toEqual([])

@@ -21,7 +21,7 @@ export const invoices = pgTable(
     gstPaise: integer().notNull().default(0),
     /** Interest added after the due date. Recomputed daily until paid. */
     latePaise: integer().notNull().default(0),
-    /** The interest that applied when this bill went out. A later rise does not reach back to it; a cut does, and is written down here while the bill is open. */
+    /** The interest that applied when this bill went out. A later rise does not reach back to it. A cut does, and the next night writes it down here. */
     lateMonthlyPct: doublePrecision(),
     totalPaise: integer().notNull(),
     paidPaise: integer().notNull().default(0),

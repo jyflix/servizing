@@ -18,7 +18,7 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
-import { useDraft } from './useDraft'
+import { useDraft } from '@/lib/draft'
 import { midWhen, quarterEnd, quarterWords } from './words'
 
 type Results = Out['community']['pulseResults']

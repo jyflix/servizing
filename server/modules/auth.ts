@@ -228,11 +228,13 @@ export const authRouter = router({
       const wanted = input.unitLabel.toUpperCase().replace(/\s+/g, '')
       const [unit] = await ctx.db.select().from(units).where(and(eq(units.societyId, society.id), eq(sql`replace(upper(${units.label}), ' ', '')`, wanted)))
       if (!unit) throw refuse(`${society.name} has no flat ${wanted}. Check the tower and number.`)
+      let request = newId('res')
       const membershipId = await ctx.db.transaction(async (tx) => {
-        const [existing] = await tx.select({ status: residents.status }).from(residents).where(and(eq(residents.userId, ctx.user.id), eq(residents.unitId, unit.id), ne(residents.status, 'moved_out')))
+        const [existing] = await tx.select({ id: residents.id, status: residents.status }).from(residents).where(and(eq(residents.userId, ctx.user.id), eq(residents.unitId, unit.id), ne(residents.status, 'moved_out')))
         if (existing?.status === 'active') throw conflict('You are already linked to this flat.')
-        if (!existing) {
-          await tx.insert(residents).values({ id: newId('res'), societyId: society.id, unitId: unit.id, userId: ctx.user.id, name: input.name, phone: ctx.user.phone, relation: input.relation, status: 'pending' }).onConflictDoNothing()
+        if (existing) request = existing.id
+        else {
+          await tx.insert(residents).values({ id: request, societyId: society.id, unitId: unit.id, userId: ctx.user.id, name: input.name, phone: ctx.user.phone, relation: input.relation, status: 'pending' }).onConflictDoNothing()
         }
         await tx.update(users).set({ name: input.name }).where(eq(users.id, ctx.user.id))
         await tx.insert(memberships).values({ id: newId('mem'), userId: ctx.user.id, orgId: society.orgId, societyId: society.id, role: 'resident', title: '' }).onConflictDoNothing()
@@ -240,7 +242,7 @@ export const authRouter = router({
         await tx.update(sessions).set({ membershipId: m!.id }).where(eq(sessions.id, ctx.sessionId))
         return m!.id
       })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'] }, kind: 'resident_waiting', params: { name: input.name, unit: unit.label }, link: '/people/requests' })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'] }, kind: 'resident_waiting', params: { name: input.name, unit: unit.label }, link: `/people/requests?id=${request}` })
       touch(ctx, society.orgId, society.id, ['people', 'society'], { roles: ['helpdesk', 'admin'] })
       return { membershipId }
     }),

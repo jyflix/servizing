@@ -63,7 +63,7 @@ function InviteForm({ staff, onMade }: { staff: Staff[]; onMade: (m: Made) => vo
 /** The joining link. Whoever is standing beside you scans it; anyone else gets it on WhatsApp. */
 export function JoinLink({ made, onDone }: { made: Made; onDone: () => void }) {
   const society = useSociety()
-  const { t } = useDays()
+  const { t, dated } = useDays()
   const name = first(made.name)
   if (!made.token)
     return (
@@ -98,7 +98,7 @@ export function JoinLink({ made, onDone }: { made: Made; onDone: () => void }) {
         <p className="min-w-0 flex-1 select-all truncate t-label text-ink-2">{link}</p>
         <Button size="s" tone="line" icon={Copy} onClick={() => void copy()}>{t('Copy', 'कॉपी')}</Button>
       </div>
-      <p className="text-center t-label text-ink-2">{t(`It opens once, for one person, until ${made.expiresAt ? fmtDate(made.expiresAt, { weekday: true, year: false }) : ''}.`, `यह एक ही बार, एक ही व्यक्ति के लिए, ${made.expiresAt ? fmtDate(made.expiresAt, { year: false }) : ''} तक खुलेगा।`)}</p>
+      <p className="text-center t-label text-ink-2">{t(`It opens once, for one person, until ${made.expiresAt ? fmtDate(made.expiresAt, { weekday: true, year: false }) : ''}.`, `यह एक ही बार, एक ही व्यक्ति के लिए, ${made.expiresAt ? dated(fmtDate(made.expiresAt, { year: false })) : ''} तक खुलेगा।`)}</p>
       <Button size="l" tone="slab" full onClick={onDone}>{t('Done', 'हो गया')}</Button>
     </div>
   )

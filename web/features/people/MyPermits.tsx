@@ -24,11 +24,14 @@ import { dated, permitFace, permitState, type Permit } from './words'
 
 const KINDS = Object.keys(PERMIT_KINDS) as PermitKind[]
 
+/** Refused, or approved and then taken back. Either way the family has to do something else. */
+const saidNo = (p: Permit) => p.status === 'rejected' || p.cancelledBy === 'office'
+
 /** What still matters: arranged, waiting for an answer, or refused with the days still ahead and nothing asked since. */
 function sortOut(items: Permit[]): { live: Permit[]; old: Permit[] } {
   const today = istDay()
   const askedSince = (p: Permit) => items.some((x) => x.kind === p.kind && x.unitId === p.unitId && x.createdAt > p.createdAt)
-  const matters = (p: Permit) => ((p.status === 'asked' || p.status === 'approved') && !p.over) || (p.status === 'rejected' && p.toDay >= today && !askedSince(p))
+  const matters = (p: Permit) => ((p.status === 'asked' || p.status === 'approved') && !p.over) || (saidNo(p) && p.toDay >= today && !askedSince(p))
   return { live: items.filter(matters).sort((a, b) => a.fromDay.localeCompare(b.fromDay)), old: items.filter((p) => !matters(p)) }
 }
 
@@ -59,7 +62,7 @@ export function MyPermits() {
                 <AnimatePresence initial={false} mode="popLayout">
                   {live.map((p) => (
                     <motion.li key={p.id} ref={p.id === id ? pointed : undefined} layout="position" initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
-                      <PermitSlip permit={p} land={land === p.id} foot={p.status === 'rejected' ? <Again onClick={() => setAsking(p)} /> : <Cancel permit={p} />} />
+                      <PermitSlip permit={p} land={land === p.id} foot={saidNo(p) ? <Again onClick={() => setAsking(p)} /> : <Cancel permit={p} />} />
                     </motion.li>
                   ))}
                 </AnimatePresence>
@@ -150,11 +153,11 @@ function PastSheet({ permit, onClose, onAgain }: { permit: Permit | null; onClos
   const [kept, setKept] = useState(permit)
   if (permit && permit !== kept) setKept(permit)
   return (
-    <Sheet open={Boolean(permit)} onClose={onClose} title={kept?.status === 'rejected' ? t('Not approved', 'मंज़ूर नहीं हुआ') : t('Earlier permit', 'पुराना परमिट')} width={460}>
+    <Sheet open={Boolean(permit)} onClose={onClose} title={kept && saidNo(kept) ? t(permitState(kept).en, permitState(kept).hi) : t('Earlier permit', 'पुराना परमिट')} width={460}>
       {kept && (
         <div className="space-y-5 pb-2">
           <PermitSlip permit={kept} />
-          <Again quiet={kept.status !== 'rejected'} onClick={() => onAgain(kept)} />
+          <Again quiet={!saidNo(kept)} onClick={() => onAgain(kept)} />
         </div>
       )}
     </Sheet>

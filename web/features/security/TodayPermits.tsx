@@ -20,7 +20,7 @@ import { Section } from '@/ui/Surface'
 import { CodeCheck } from './CodeCheck'
 import { NumberPlate } from './NumberPlate'
 import { useOnce } from './once'
-import { permitFace } from './words'
+import { dated, permitFace } from './words'
 
 export type Permit = Out['security']['todayPermits'][number]
 
@@ -58,7 +58,7 @@ export function TodayPermits() {
   )
   const lastDay = finish ? finish.toDay <= today : true
   return (
-    <Page title={t('Moving and works', 'शिफ्टिंग और काम')} sub={`${day(today)}, ${fmtDate(today)}`} actions={<TopActions />} className={wide ? 'max-w-6xl' : undefined}>
+    <Page title={t('Moving and works', 'शिफ्टिंग और काम')} sub={`${day(today)}, ${dated(fmtDate(today), t)}`} actions={<TopActions />} className={wide ? 'max-w-6xl' : undefined}>
       <Await
         query={q}
         skeleton={<div className="grid gap-3 min-[900px]:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-64 rounded-card" />)}</div>}
@@ -85,7 +85,7 @@ export function TodayPermits() {
         onClose={() => setFinish(null)}
         tone="enamel"
         title={finish ? t(`Has ${finish.unit} finished?`, `क्या ${finish.unit} का काम पूरा हो गया?`) : ''}
-        body={lastDay ? t('Their code stops working after this.', 'इसके बाद उनका कोड काम नहीं करेगा।') : t(`They have permission until ${fmtDate(finish!.toDay, { weekday: true })}. Say yes only if all the work is over, not just for today. Their code stops working.`, `उनके पास ${fmtDate(finish!.toDay)} तक इजाज़त है। हां तभी कहें जब पूरा काम खत्म हो, सिर्फ़ आज का नहीं। उनका कोड बंद हो जाएगा।`)}
+        body={lastDay ? t('Their code stops working after this.', 'इसके बाद उनका कोड काम नहीं करेगा।') : t(`They have permission until ${fmtDate(finish!.toDay, { weekday: true })}. Say yes only if all the work is over, not just for today. Their code stops working.`, `उनके पास ${dated(fmtDate(finish!.toDay), t)} तक इजाज़त है। हां तभी कहें जब पूरा काम खत्म हो, सिर्फ़ आज का नहीं। उनका कोड बंद हो जाएगा।`)}
         yes={t('Yes, finished', 'हां, पूरा हुआ')}
         busy={done.busy}
         onYes={() => finish && void done.run({ permitId: finish.id })}
@@ -104,7 +104,7 @@ function PermitCard({ permit: p, today, checkedAt, onCheck, onFinish }: { permit
         <Plate label={p.unit} size="l" />
         <div className="min-w-0 flex-1 pt-0.5">
           <h3 className="text-xl font-[740] leading-tight">{pick(PERMIT_KINDS[p.kind])}</h3>
-          <p className="mt-1 t-label text-ink-2">{p.days > 1 ? t(`Day ${nth} of ${p.days}, until ${fmtDate(p.toDay)}`, `${p.days} में से दिन ${nth}, ${fmtDate(p.toDay)} तक`) : t('Today only', 'सिर्फ़ आज')}</p>
+          <p className="mt-1 t-label text-ink-2">{p.days > 1 ? t(`Day ${nth} of ${p.days}, until ${fmtDate(p.toDay)}`, `${p.days} में से दिन ${nth}, ${dated(fmtDate(p.toDay), t)} तक`) : t('Today only', 'सिर्फ़ आज')}</p>
         </div>
         <Icon size={32} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />
       </div>

@@ -228,6 +228,9 @@ describe('a flat and its helpers', () => {
     const { items } = await meera.api.helpers.mine({})
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ usualAt: '08:00', phone: '9811122233', state: 'not_come', rating: { average: null, count: 0, mine: null } })
+    // A new time does not need the card again.
+    await meera.api.helpers.retime({ linkId: items[0]!.linkId, usualAt: '09:15' })
+    expect((await meera.api.helpers.mine({})).items[0]).toMatchObject({ usualAt: '09:15' })
     await meera.api.helpers.unlink({ linkId: items[0]!.linkId })
     expect((await meera.api.helpers.mine({})).items).toHaveLength(0)
     await guard.api.helpers.checkIn({ code })
@@ -304,6 +307,7 @@ describe('who may do what', () => {
     const { linkId } = (await meera.api.helpers.mine({})).items[0]!
     expect((await arun.api.helpers.mine({})).items).toHaveLength(0)
     expect(await message(arun.api.helpers.unlink({ linkId }))).toBe('We could not find that helper.')
+    expect(await message(arun.api.helpers.retime({ linkId, usualAt: '' }))).toBe('We could not find that helper.')
     expect(await message(arun.api.helpers.rate({ linkId, stars: 1 }))).toBe('We could not find that helper.')
     expect(await message(arun.api.helpers.attendance({ helperId: id, month: '2026-12' }))).toBe('We could not find that helper.')
     expect(await message(arun.api.helpers.link({ unitId: a101, code }))).toBe('We could not find that flat.')

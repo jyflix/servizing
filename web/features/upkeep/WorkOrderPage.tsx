@@ -10,14 +10,14 @@ import { useGo, useParam } from '@/lib/nav'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
 import { Page } from '@/ui/Page'
-import { forgetOutcome, useAnswers, useOutbox, useOutcome } from './answers'
+import { forgetOutcome, markOf, useAnswers, useOutbox, useOutcome, useSending } from './answers'
 import { Checking } from './Checking'
 import { Cover } from './Cover'
 import { useMachine } from './known'
 import { Record } from './Record'
 import { Kept, Result } from './Result'
 import { SkipSheet } from './SkipSheet'
-import { nameOf, useUpkeepWords, type Order } from './words'
+import { nameOf, useUpkeepWords, withUnit, type Order } from './words'
 
 /** One check of one machine, from the first question to the lamp turning green. Somebody who only looks sees what will be asked, or what was found. */
 export function WorkOrderPage() {
@@ -33,16 +33,22 @@ function OneCheck({ id }: { id: string }) {
   // The list this was opened from already carries the questions, so a cellar without a signal is no reason to see nothing.
   const listed = () => queryClient.getQueryState(api.assets.myWork.queryKey())
   const q = useQuery(api.assets.workOrder.queryOptions({ workId: id }, { initialData: () => listed()?.data?.items.find((x) => x.id === id), initialDataUpdatedAt: () => listed()?.dataUpdatedAt }))
-  const { answers, begun } = useAnswers(id)
+  const { answers, begun, clear } = useAnswers(id)
   const outcome = useOutcome(id)
+  const sending = useSending(id)
   useOutbox()
   const w = q.data
+  // Somebody else has ended it while this person was still answering. What they had found is said once more before it goes.
+  const [passed, setPassed] = useState<string[] | null>(null)
+  if (w && !w.open && !w.mine && begun && !outcome && !sending && !answers.waiting && !passed) setPassed(w.checks.filter((c) => markOf(c, answers.given[c.id]) === 'wrong').map((c) => [words.say(c.label), c.kind === 'number' ? withUnit(answers.given[c.id]!.value!, c.unit) : null].filter(Boolean).join(' ')))
+  const over = passed !== null
+  useEffect(() => { if (over) clear() }, [over]) // eslint-disable-line react-hooks/exhaustive-deps -- once, when it is over
   const mine = w?.status === 'in_progress' && w.mine
   // "Start" on the list has been the asking, so it leads straight to the first question.
   const [asked] = useParam('start')
   const [started, setStarted] = useState(asked !== null)
   useEffect(() => () => forgetOutcome(id), [id])
-  const checking = Boolean(w?.open && w.canDo && !outcome && !answers.waiting && (started || begun || mine))
+  const checking = Boolean(w && (w.open ? w.canDo : sending) && !outcome && !answers.waiting && (started || begun || mine))
   const full = checking || Boolean(outcome || answers.waiting)
   const list = `${base}/upkeep`
   return (
@@ -54,7 +60,7 @@ function OneCheck({ id }: { id: string }) {
           <Leaving name={answers.waiting.name} list={list} />
         ) : (
           <Await query={q} skeleton={<Waiting />}>
-            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={`${base}/upkeep/${id}`} onStart={() => setStarted(true)} /> : <Record order={x} here={`${base}/upkeep/${id}`} />)}
+            {(x) => (checking ? <Checking order={x} /> : x.open ? <Cover order={x} here={`${base}/upkeep/${id}`} onStart={() => setStarted(true)} /> : <Record order={x} here={`${base}/upkeep/${id}`} passed={passed} />)}
           </Await>
         )}
       </div>

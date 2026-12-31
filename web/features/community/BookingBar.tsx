@@ -10,7 +10,7 @@ import { Chips, Field, Input, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { lengthOf } from './SlotGrid'
 import { tornBottom } from './Ticket'
-import { useDraft } from './useDraft'
+import { useDraft } from '@/lib/draft'
 import { forCrowds, lengthWords, useSpan, whole, type Place, type Slot } from './words'
 
 /** What a stretch of time costs, said the way it will appear on the bill. */

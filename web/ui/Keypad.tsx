@@ -80,7 +80,7 @@ export function CodeInput({ value, onChange, length, onFull, label, shake = 0, a
       <label htmlFor={id} className="mb-2 block text-center t-label">
         {label}
       </label>
-      <div className="relative mx-auto w-fit">
+      <div className="relative mx-auto w-fit max-w-full">
         <CodeWindows value={value} length={length} shake={shake} />
         <input
           id={id}

@@ -1,0 +1,1 @@
+ALTER TABLE "permits" ADD COLUMN "cancelled_by" text;

@@ -11,6 +11,7 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TicketRow } from '@/features/tickets/face'
 import { useApi } from '@/lib/api'
+import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { useMorph } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
@@ -69,7 +70,7 @@ function Identity({ person: p }: { person: Staff | Person }) {
 }
 
 function About({ person: p, className }: { person: Staff | Person; className?: string }) {
-  const { t, lang, ago, shift, hours, pick } = useDays()
+  const { t, lang, ago, shift, hours, pick, dated } = useDays()
   return (
     <Facts
       className={className}
@@ -79,7 +80,7 @@ function About({ person: p, className }: { person: Staff | Person; className?: s
         [t('Skills', 'हुनर'), p.skills.map((k) => pick(skillWord(k))).join(', ')],
         [t('Post', 'जगह'), p.post],
         [t('Normal shift', 'आम शिफ्ट'), <span key="s">{shift(p.shift)}<span className="block t-small font-[500] text-ink-3">{hours(p.shift)}</span></span>],
-        [t('On the team since', 'टीम में कब से'), fmtDate(p.since)],
+        [t('On the team since', 'टीम में कब से'), dated(fmtDate(p.since))],
         [t('Last on the app', 'ऐप पर'), p.lastSeenAt ? ago(p.lastSeenAt) : p.joined ? null : t('Has not joined yet', 'अभी जुड़े नहीं')],
       ]}
     />

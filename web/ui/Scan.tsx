@@ -55,6 +55,15 @@ export function Scan({ onRead, active = true }: { onRead: (text: string) => void
       setState('blocked')
     }
   }
+  // Whoever has allowed the camera once scans one card after another, and should not have to turn it on for each.
+  useEffect(() => {
+    if (!active) return
+    let on = true
+    void navigator.permissions?.query({ name: 'camera' }).then((p) => { if (on && p.state === 'granted') void start() }, () => {})
+    return () => {
+      on = false
+    }
+  }, [active]) // eslint-disable-line react/exhaustive-deps
   useEffect(() => {
     if (state !== 'on') return
     let on = true

@@ -315,4 +315,7 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0006_lean_vertigo", statements: [
     "ALTER TABLE \"stock_items\" ADD COLUMN \"archived_at\" timestamp with time zone;"
   ] },
+  { id: "0007_lucky_paibok", statements: [
+    "ALTER TABLE \"permits\" ADD COLUMN \"cancelled_by\" text;"
+  ] },
 ]

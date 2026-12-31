@@ -1,4 +1,4 @@
-import { CaretRight, Check, Prohibit, X } from '@phosphor-icons/react'
+import { CaretRight, Check, Prohibit, UserCheck, X } from '@phosphor-icons/react'
 import { Link } from 'react-router'
 import { daysBetween, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
@@ -10,10 +10,10 @@ import { Facts } from '@/ui/Surface'
 import { useMachine } from './known'
 import { RangeBar } from './RangeBar'
 import { Room } from './Room'
-import { nameOf, useUpkeepWords, whereOf, withUnit, type Order } from './words'
+import { first, nameOf, useUpkeepWords, whereOf, withUnit, type Order } from './words'
 
 /** A check that is over: what every question was answered with, by whom and when. */
-export function Record({ order: w, here }: { order: Order; here: string }) {
+export function Record({ order: w, here, passed }: { order: Order; here: string; /** What this person had found wrong when somebody else ended the check, and null when that did not happen. */ passed: string[] | null }) {
   const words = useUpkeepWords()
   const { t, say, range, date, time, length } = words
   const base = useBase()
@@ -28,6 +28,15 @@ export function Record({ order: w, here }: { order: Order; here: string }) {
   return (
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-8' : 'space-y-5')}>
       <div className="space-y-5">
+        {passed && (
+          <div role="status" className="flex items-start gap-3 rounded-card bg-enamel-soft p-4 text-enamel-text">
+            <UserCheck size={26} weight="fill" className="shrink-0" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-[640] leading-snug">{skipped ? t('This one was left out while you were at it. There is nothing more to do.', 'आपके करते-करते यह जांच इस बार के लिए छोड़ दी गई। अब आपको कुछ नहीं करना।') : t(`${first(w.assignee ?? '')} handed this in while you were at it. There is nothing more to do.`, `आपके करते-करते ${first(w.assignee ?? '')} ने यह जांच जमा कर दी। अब आपको कुछ नहीं करना।`)}</p>
+              {passed.length > 0 && <p className="mt-1.5">{t(`You had found: ${passed.join(', ')}. Tell your supervisor if it is not in the record below.`, `आपको मिला था: ${passed.join(', ')}। नीचे न लिखा हो तो सुपरवाइज़र को बताएं।`)}</p>}
+            </div>
+          </div>
+        )}
         <div style={morph} className="card overflow-clip">
           <Room kind={w.kind} height={wide ? 230 : 180} lamp={{ tone: skipped ? 'off' : wrong.length ? 'stop' : 'go' }} code={machine?.code} />
           <div className="p-5">

@@ -16,9 +16,14 @@ interface Words {
   length: (ms: number) => string
 }
 
-const DAY_HI: Record<string, string> = { Today: 'आज', Yesterday: 'कल', Tomorrow: 'कल', Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
+const DATE_HI: Record<string, string> = {
+  Today: 'आज', Yesterday: 'कल', Tomorrow: 'कल',
+  Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि',
+  Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर',
+}
+/** Dates are made in English by `shared/time`. This says their days and months in Hindi. For dates alone: it would change names too. */
+export const dateHi = (text: string): string => text.replace(/\b(Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, w: string) => DATE_HI[w]!)
 const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड').replace(/min/, 'मिनट').replace(/\bh\b/g, 'घंटे').replace(/days?/, 'दिन')
-const dayHi = (s: string) => s.replace(/Today|Yesterday|Tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat/g, (w) => DAY_HI[w] ?? w)
 
 const make = (lang: Lang): Words =>
   lang === 'en'
@@ -28,13 +33,13 @@ const make = (lang: Lang): Words =>
         t: (_en, hi) => hi,
         pick: (e) => e.hi,
         time: fmtTime,
-        day: (a) => dayHi(fmtDayName(a)),
+        day: (a) => dateHi(fmtDayName(a)),
         ago: (a, n = now()) => {
           const ms = n - new Date(a).getTime()
           if (ms < 45_000) return 'अभी'
           if (ms < HOUR) return `${Math.round(ms / MINUTE)} मिनट पहले`
           if (ms < 12 * HOUR) return `${Math.round(ms / HOUR)} घंटे पहले`
-          return dayHi(fmtAgo(a, n))
+          return dateHi(fmtAgo(a, n))
         },
         length: lengthHi,
       }

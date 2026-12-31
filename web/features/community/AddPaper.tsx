@@ -3,7 +3,7 @@ import { Button } from '@/ui/Button'
 import { Chips, Field, Input } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { FilePicker } from './files'
-import { useDraft } from './useDraft'
+import { useDraft } from '@/lib/draft'
 import { audienceWords, shelves, type Paper, type StoredFile } from './words'
 
 const audiences = ['residents', 'owners', 'staff', 'everyone'] as const

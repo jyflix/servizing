@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { addDays, daysBetween, fmtMonth, fmtWeekday, istDay, istWeekday, startOfDay } from '@shared/time'
+import { addDays, daysBetween, fmtMonth, istDay, istWeekday, startOfDay } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import type { Out } from '@/lib/api'
@@ -9,14 +9,13 @@ import { first, useDays } from './words'
 
 export type LeaveItem = Out['team']['leaves']['items'][number]
 const roleOrder = ['guard', 'technician', 'supervisor', 'helpdesk', 'accountant', 'admin']
-const LETTERS_HI = ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श']
 /** Columns narrower than this many rem run their dates together. */
 const NARROWEST = 1.06
 
 /** Who is away when, over the coming weeks. Agreed leave is solid, a request still open is an outline, so a clash shows itself. */
 export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picked: string | null; onPick: (id: string) => void }) {
   const wide = useWide()
-  const { t, span, date, lang } = useDays()
+  const { t, span, date, dated, letter, lang } = useDays()
   const today = istDay()
   const box = useRef<HTMLDivElement>(null)
   const [fits, setFits] = useState(14)
@@ -61,8 +60,8 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
           const head = d.endsWith('-01') || (i === 0 && !days.slice(1, 3).some((x) => x.endsWith('-01')))
           return (
             <span key={d} className={cx('relative pb-2 pt-4 text-center leading-tight', d === today ? 'text-enamel-text' : istWeekday(startOfDay(d)) === 0 ? 'text-stop-text' : 'text-ink-3')}>
-              {head && <span className="absolute left-0 top-0 whitespace-nowrap text-[0.75rem] font-[680] text-ink-2">{fmtMonth(d.slice(0, 7), false).split(' ')[0]}</span>}
-              <span className="block text-[0.6875rem]">{lang === 'hi' ? LETTERS_HI[istWeekday(startOfDay(d))] : fmtWeekday(d, false).slice(0, 1)}</span>
+              {head && <span className="absolute left-0 top-0 whitespace-nowrap text-[0.75rem] font-[680] text-ink-2">{dated(fmtMonth(d.slice(0, 7), false)).split(' ')[0]}</span>}
+              <span className="block text-[0.6875rem]">{letter(d)}</span>
               <span className={cx('block text-[0.75rem] font-[660] t-num', d === today && 'font-[800]')}>{Number(d.slice(8))}</span>
             </span>
           )

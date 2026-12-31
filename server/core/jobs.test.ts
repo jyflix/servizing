@@ -97,6 +97,10 @@ describe('the gate’s own housekeeping', () => {
     // Somebody who would not say his name still left a number.
     const [shy] = await guard.api.gate.askFlat({ unitIds: [flat()], kind: 'guest', name: 'Visitor', phone: '9811100077' })
     await guard.api.gate.recordCall({ visitId: shy!.id, answer: 'deny' })
+    // Nor was this one, but the flat knew who he was.
+    const [bold] = await guard.api.gate.askFlat({ unitIds: [flat()], kind: 'guest', name: 'Visitor' })
+    await guard.api.gate.override({ visitId: bold!.id, reason: 'Said he was family' })
+    await meera.api.gate.flag({ visitId: bold!.id, note: 'It was Rohit again' })
     const { id: passId } = await meera.api.gate.createPass({ unitId: flat(), kind: 'guest', name: 'Rohit Sharma', phone: '9811100099', validFrom: w.clock, validTo: new Date(w.clock.getTime() + 6 * HOUR), vehicleNo: 'RJ14CK4821', note: 'Her brother' })
     await guard.api.gate.admitPass({ passId })
     const kept = async () =>
@@ -114,10 +118,13 @@ describe('the gate’s own housekeeping', () => {
     expect(await kept()).not.toMatch(/Rohit|98111000|RJ14CK4821|brother/)
     // What the guard decided, and how often people came, is still there.
     const said = await w.db.select({ summary: schema.auditLog.summary }).from(schema.auditLog).where(eq(schema.auditLog.societyId, soc.id)).orderBy(schema.auditLog.createdAt, schema.auditLog.id)
-    expect(said.map((a) => a.summary)).toEqual(['Suresh let a visitor in to A-101 without an answer: Known to me', 'A-101 says the visit by a visitor was not theirs', 'Suresh phoned A-101 about Visitor: not allowed'])
+    expect(said.map((a) => a.summary)).toEqual([
+      'Suresh let a visitor in to A-101 without an answer: Known to me', 'A-101 says the visit by a visitor was not theirs', 'Suresh phoned A-101 about Visitor: not allowed',
+      'Suresh let a visitor in to A-101 without an answer: Said he was family', 'A-101 says the visit by a visitor was not theirs',
+    ])
     const hq = await w.person('hq', null)
     const { items } = await (await w.as(hq.token, soc.id)).gate.log({})
-    expect(items.map((v) => [v.name, v.phone, v.status])).toEqual([['Visitor', null, 'inside'], ['Visitor', null, 'denied'], ['Visitor', null, 'approved']])
+    expect(items.map((v) => [v.name, v.phone, v.status])).toEqual([['Visitor', null, 'inside'], ['Visitor', null, 'approved'], ['Visitor', null, 'denied'], ['Visitor', null, 'approved']])
   })
 
   it('reminds the family a parcel came for, not their landlord and not the next family', async () => {

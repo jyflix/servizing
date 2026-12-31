@@ -227,6 +227,8 @@ export const permits = pgTable(
     askedBy: text().notNull().references(() => users.id),
     decidedBy: text().references(() => users.id),
     decidedAt: at(),
+    /** Who called it off. A family has to notice when the office takes back a yes. */
+    cancelledBy: text({ enum: ['family', 'office'] }),
     createdAt: createdAt(),
   },
   (t) => [index('permits_society').on(t.societyId, t.fromDay), index('permits_unit').on(t.unitId)],

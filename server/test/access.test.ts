@@ -28,14 +28,14 @@ type Rule = ReturnType<typeof rulesOf>[number]
 
 let h: House
 let callers: Record<Who, Person | null>
-/** Who has a screen open, and what has reached anybody's phone. */
 interface Heard {
   who: Who
   text: string
 }
+/** Who has a screen open, and what has reached anybody's phone. */
 const screens = new Map<Who, Listener>()
 const phones: Heard[] = []
-/** From here on, whatever anybody is told. The first call starts it, and the one it gives back ends it. */
+/** Everything anybody is told between this call and the one it gives back. */
 function listen(): () => Heard[] {
   const { events } = h.w
   const [phonesBefore, eventsBefore] = [phones.length, events.length]

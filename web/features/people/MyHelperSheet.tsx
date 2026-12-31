@@ -12,7 +12,7 @@ import { Skeleton } from '@/ui/Feedback'
 import { Textarea } from '@/ui/Form'
 import { Status } from '@/ui/Lamp'
 import { Confirm, Sheet } from '@/ui/Sheet'
-import { AddHelper } from './AddHelper'
+import { Retime } from './AddHelper'
 import { countDays, DayDot, firstMonth, PoliceCheck, Stars, thisMonth, useWhere, usualWords } from './helperBits'
 import type { MyHelper } from './MyHelpers'
 import { dated, first, helperWords } from './words'
@@ -65,7 +65,7 @@ function Body({ helper: h, onClose }: { helper: MyHelper; onClose: () => void })
         busy={remove.busy}
         onYes={() => void remove.run({ linkId: h.linkId })}
       />
-      <AddHelper open={retime} onClose={() => setRetime(false)} known={h} />
+      <Retime open={retime} onClose={() => setRetime(false)} helper={h} />
     </div>
   )
 }

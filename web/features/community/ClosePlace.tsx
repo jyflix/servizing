@@ -11,7 +11,7 @@ import { Chips, Field, Input, Switch, Textarea } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Row, Rows } from '@/ui/Surface'
-import { useDraft } from './useDraft'
+import { useDraft } from '@/lib/draft'
 import type { Booking, Place } from './words'
 
 const usual = ['Under repair', 'Being repainted', 'Deep cleaning', 'Taken for a society event', 'Water being treated']

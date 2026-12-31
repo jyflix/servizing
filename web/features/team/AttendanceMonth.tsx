@@ -1,7 +1,7 @@
 import { CalendarBlank, DownloadSimple, Printer, UsersThree } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useState } from 'react'
-import { fmtMonth, fmtWeekday, istDay, istWeekday, startOfDay } from '@shared/time'
+import { fmtMonth, istDay, istWeekday, startOfDay } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -27,7 +27,7 @@ export function AttendanceMonth({ month, onMonth, onDay }: { month: string; onMo
   const api = useApi()
   const wide = useWide()
   const society = useSociety()
-  const { t } = useDays()
+  const { t, dated } = useDays()
   const q = useQuery(api.team.attendance.queryOptions({ month }))
   const book = q.data?.view === 'month' ? q.data : undefined
   const sheet = usePrintMonth(book)
@@ -51,7 +51,7 @@ export function AttendanceMonth({ month, onMonth, onDay }: { month: string; onMo
           d.view !== 'month' ? null : !d.people.length ? (
             <Empty icon={UsersThree} title={t('Nobody worked here that month', 'उस महीने यहां कोई नहीं था')} />
           ) : blank ? (
-            <Empty icon={CalendarBlank} title={t(`Nothing was written down in ${fmtMonth(month)}`, `${fmtMonth(month)} में कुछ दर्ज नहीं हुआ`)} action={<Button tone="slab" onClick={() => onMonth(now)}>{t('This month', 'यह महीना')}</Button>}>
+            <Empty icon={CalendarBlank} title={t(`Nothing was written down in ${fmtMonth(month)}`, `${dated(fmtMonth(month))} में कुछ दर्ज नहीं हुआ`)} action={<Button tone="slab" onClick={() => onMonth(now)}>{t('This month', 'यह महीना')}</Button>}>
               {t('To fill in an old day, open One day and pick its date.', 'पुराना दिन भरने के लिए "एक दिन" खोलकर तारीख चुनें।')}
             </Empty>
           ) : (
@@ -84,7 +84,7 @@ function Legend() {
 const sunday = (day: string) => istWeekday(startOfDay(day)) === 0
 
 function Grid({ book, onPick, onDay }: { book: MonthView; onPick: (p: PersonMonth, c: Cell) => void; onDay: (day: string) => void }) {
-  const { t, date } = useDays()
+  const { t, date, letter } = useDays()
   const today = istDay()
   const g = useGrid(book.people.length, book.days.length)
   const totals = [t('Days', 'दिन'), t('Late', 'देर'), t('Leave', 'छुट्टी'), t('Absent', 'गैर'), t('Hours', 'घंटे')]
@@ -95,7 +95,7 @@ function Grid({ book, onPick, onDay }: { book: MonthView; onPick: (p: PersonMont
           <span role="columnheader" aria-label={t('Name', 'नाम')} className="sticky left-0 z-10 rounded-tl-card bg-card px-4 py-2.5 t-small text-ink-3 shadow-[inset_1px_1px_0_var(--line)]">{t('Name', 'नाम')}</span>
           {book.days.map((d) => (
             <span key={d} role="columnheader">
-              <button type="button" tabIndex={-1} disabled={d > today} title={t(`Everyone on ${date(d)}`, `${date(d)} को सभी`)} onClick={() => onDay(d)} className={cx('w-full rounded-md pb-1.5 pt-2 text-center text-[0.75rem] leading-tight t-num enabled:hover:bg-slab disabled:cursor-default', d === today ? 'font-[760] text-enamel-text' : sunday(d) ? 'text-stop-text' : 'text-ink-3')}>{fmtWeekday(d, false).slice(0, 1)}<br />{Number(d.slice(8))}</button>
+              <button type="button" tabIndex={-1} disabled={d > today} title={t(`Everyone on ${date(d)}`, `${date(d)} को सभी`)} onClick={() => onDay(d)} className={cx('w-full rounded-md pb-1.5 pt-2 text-center text-[0.75rem] leading-tight t-num enabled:hover:bg-slab disabled:cursor-default', d === today ? 'font-[760] text-enamel-text' : sunday(d) ? 'text-stop-text' : 'text-ink-3')}>{letter(d)}<br />{Number(d.slice(8))}</button>
             </span>
           ))}
           {totals.map((w) => <span key={w} role="columnheader" className="self-end pb-1.5 pr-1.5 text-right text-[0.75rem] text-ink-3 last:pr-4">{w}</span>)}

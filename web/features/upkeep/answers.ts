@@ -191,10 +191,16 @@ async function hand(client: Client, who: string, id: string): Promise<Sent> {
 const handOnce = (client: Client, who: string, id: string) => {
   const known = going.get(id)
   if (known) return known
-  const job = hand(client, who, id).finally(() => going.delete(id))
+  const job = hand(client, who, id).finally(() => {
+    going.delete(id)
+    emit()
+  })
   going.set(id, job)
+  emit()
   return job
 }
+/** On its way right now. The news that it is done may be back before the answer is, and the page must not jump in between. */
+export const useSending = (id: string): boolean => useSyncExternalStore(subscribe, () => going.has(id))
 
 /** Hands a check in. If there is no signal it is marked as waiting, and `useOutbox` sends it later. */
 export function useHandIn() {

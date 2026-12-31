@@ -40,7 +40,7 @@ export function RoundScene({ started, lit, wide, title, children }: { started: b
   const way = `M168 ${GROUND + 8}H${DOOR + 14}Q${DOOR} ${GROUND + 8} ${DOOR} ${GROUND + 22}V${H + 2}`
 
   return (
-    <header ref={box} className={cx('relative overflow-hidden', wide && 'rounded-card')} style={{ height: `calc(${H / 16}rem + var(--safe-top))` }}>
+    <header ref={box} className={cx('relative overflow-hidden', wide ? 'rounded-card' : 'min-[720px]:rounded-b-card')} style={{ height: `calc(${H / 16}rem + var(--safe-top))` }}>
       <svg width={width} height={H + more} viewBox={`0 ${-more} ${width} ${H + more}`} className="absolute inset-x-0 bottom-0" aria-hidden>
         <g transform={`translate(0 ${-more})`}>
           <Sky id={`r${id}`} light={light} width={width} height={GROUND + 4 + more} />

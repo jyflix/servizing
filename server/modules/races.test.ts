@@ -11,7 +11,7 @@ import { allJobs } from '../jobs'
 import { World } from '../test/harness'
 
 type Person = Awaited<ReturnType<World['person']>>
-const { allocations, amenities, attendance, bookings, charges, files, invoices, notifications, payments, tickets, workOrders } = schema
+const { allocations, amenities, attendance, bookings, charges, files, invoices, notifications, payments, tickets, units, workOrders } = schema
 
 /** ₹5,000 a flat and nothing else. */
 const plain = (s: SocietySettings) => Object.assign(s.billing, { fixedPaisePerSqft: 5_00, servicePct: 0, capitalPaisePerSqft: 0, commonPowerPaise: 0, waterPaise: 0, gst: 'none' })
@@ -133,6 +133,34 @@ describe.skipIf(!TEST_DATABASE_URL)('at the same moment, on a real Postgres', ()
     expect(waiting.filter((c) => c.status !== 'confirmed')).toEqual([])
   }, 60_000)
 
+  it('a payment that is confirmed while the society lowers its interest costs the lower one', async () => {
+    await vikram!.api.billing.issue({ month: '2026-12' }) // due on 9 January
+    w.clock = atTime('2027-02-08', '10:00')
+    const inTurn = soc.units.map((u, i) => ({ id: u.id, home: homes[i]! })).sort((a, b) => (a.id < b.id ? -1 : 1))
+    const [first, last] = [inTurn[0]!, inTurn.at(-1)!]
+    const { paymentId } = await first.home.api.billing.claim({ amountPaise: 5100_00, method: 'upi', reference: '612233445566', paidOn: '2027-02-08' })
+    const { settings } = await farah!.api.society.settings()
+    // Somebody is busy with the last flat, so the new interest waits there with all the others in its hands.
+    let free = () => {}
+    let busy!: Promise<void>
+    await new Promise<void>((held) => {
+      busy = w.db.transaction(async (tx) => {
+        await tx.select().from(units).where(eq(units.id, last.id)).for('no key update')
+        held()
+        await new Promise<void>((go) => (free = go))
+      })
+    })
+    const lowered = farah!.api.society.saveSettings({ billing: { ...settings.billing, prefix: 'GUL', lateMonthlyPct: 1 } })
+    await new Promise((go) => setTimeout(go, 150))
+    const confirmed = vikram!.api.billing.decide({ paymentId, decision: 'confirm' })
+    await new Promise((go) => setTimeout(go, 150))
+    free()
+    await Promise.all([busy, lowered, confirmed])
+    const [bill] = await w.db.select().from(invoices).where(eq(invoices.unitId, first.id))
+    expect(bill).toMatchObject({ status: 'paid', latePaise: 50_00 })
+    await checkBooks()
+  })
+
   it('a booking is cancelled while the bills go out: it is off the bill, or the family is told which bill it is on', async () => {
     const hall = await place({ pricePaise: 2500_00 })
     const booked = await Promise.all(homes.map((h, i) => h.api.amenities.book({ amenityId: hall, unitId: flat(i), startsAt: atTime('2027-01-10', `${10 + i}:00`) })))
@@ -197,6 +225,20 @@ describe.skipIf(!TEST_DATABASE_URL)('at the same moment, on a real Postgres', ()
     w.later(48 * HOUR + MINUTE)
     await together([homes[0]!.api.tickets.act({ ticketId, action: 'close' }), job('tickets.autoclose').run(w.services), job('tickets.autoclose').run(w.services)])
     expect((await anil!.api.tickets.get({ ticketId })).events.filter((e) => e.kind === 'closed')).toHaveLength(1)
+  })
+
+  it('a code is judged five times at most, and a code or a joining link opens the door once', async () => {
+    w.platform.revealCodes = true
+    const anyone = await w.as(null)
+    const phone = homes[0]!.phone
+    const { shown } = await anyone.auth.requestCode({ phone })
+    const wrong = Array.from({ length: 30 }, (_, i) => String(300_000 + i)).filter((code) => code !== shown)
+    const { ok, refused } = await together(wrong.map((code) => anyone.auth.verifyCode({ phone, code })))
+    expect([ok, refused.filter((m) => m.includes('not right')).length]).toEqual([0, 5])
+    const next = await anyone.auth.requestCode({ phone: homes[1]!.phone })
+    expect((await together([1, 2, 3].map(() => anyone.auth.verifyCode({ phone: homes[1]!.phone, code: next.shown! })))).ok).toBe(1)
+    const { token } = await farah!.api.team.invite({ name: 'Gopal', phone: '9811300001', role: 'guard' })
+    expect((await together([1, 2, 3].map(() => anyone.auth.acceptInvite({ token: token! })))).ok).toBe(1)
   })
 
   it('upkeep work is made once and finished once, and a shift is begun once', async () => {

@@ -115,6 +115,7 @@ export const TABLE: Table = {
   'helpers.mine': { may: 'members', ask: () => ({}) },
   'helpers.attendance': { may: 'tenant guard helpdesk admin', ask: (h) => ({ helperId: h.ids.helper, month: h.today.slice(0, 7) }) },
   'helpers.link': { may: 'tenant', ask: (h) => ({ unitId: h.units.home.id, code: h.ids.helperCode }) },
+  'helpers.retime': { may: 'tenant', ask: (h) => ({ linkId: h.ids.link, usualAt: '07:30' }) },
   'helpers.unlink': { may: 'tenant', ask: (h) => ({ linkId: h.ids.link }) },
   'helpers.rate': { may: 'tenant', ask: (h) => ({ linkId: h.ids.link, stars: 5 }) },
 

@@ -166,6 +166,40 @@ describe('money that was paid in time', () => {
   })
 })
 
+describe('paying what the app asks for', () => {
+  const claimAll = async (reference: string) => {
+    const { toPayPaise } = await meera!.api.billing.myBills({})
+    const { paymentId } = await meera!.api.billing.claim({ amountPaise: toPayPaise, method: 'upi', reference, paidOn: istDay(w.clock) })
+    return { toPayPaise, confirm: () => vikram!.api.billing.decide({ paymentId, decision: 'confirm' }) }
+  }
+  it('is enough, even when the society raises its interest again before the office has looked', async () => {
+    await vikram!.api.billing.issue({ month: '2026-12' }) // due on 9 January
+    w.clock = atTime('2027-02-08', '10:00')
+    await setInterest(1)
+    const { toPayPaise, confirm } = await claimAll('612233445566')
+    expect(toPayPaise).toBe(5050_00) // 30 days at one per cent a month
+    w.clock = atTime('2027-02-09', '02:00')
+    await nightly()
+    await setInterest(1.5)
+    await confirm()
+    expect(await vikram!.api.billing.account({ unitId: flat(0) })).toMatchObject({ outstandingPaise: 0, advancePaise: 0, bills: [{ status: 'paid', latePaise: 50_00 }] })
+    // Nor do the neighbours owe more for the months gone by, and the next bills come with the new interest.
+    w.clock = atTime('2027-02-08', '18:00')
+    expect((await vikram!.api.billing.account({ unitId: flat(1) })).outstandingPaise).toBe(5050_00)
+    await vikram!.api.billing.issue({ month: '2027-02' })
+    const [bill] = await w.db.select().from(invoices).where(and(eq(invoices.unitId, flat(1)), eq(invoices.period, '2027-02')))
+    expect(bill!.lateMonthlyPct).toBe(1.5)
+  })
+  it('does not turn a slip in the settings into a gift, when it is put right the same day', async () => {
+    await vikram!.api.billing.issue({ month: '2026-12' })
+    w.clock = atTime('2027-02-08', '10:00')
+    await setInterest(0.1)
+    await setInterest(1.5)
+    await nightly()
+    expect((await vikram!.api.billing.account({ unitId: flat(1) })).outstandingPaise).toBe(5075_00)
+  })
+})
+
 describe('what was called off', () => {
   /** The lines beside the upkeep on the next bill for flat A-101, and what the audit trail says of the last one. */
   const billAgain = async (reason: string) => {

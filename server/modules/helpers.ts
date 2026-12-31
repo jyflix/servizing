@@ -381,6 +381,13 @@ export const helpersRouter = router({
     await tell(ctx, helper.id)
     return { helperId: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn }
   }),
+  /** When they usually come. The card with the code is not needed again for that. */
+  retime: allow('gate.approve').input(z.object({ linkId: f.id, usualAt: z.union([z.literal(''), f.clock]) })).mutation(async ({ ctx, input }) => {
+    const [link] = await ctx.db.update(helperUnits).set({ usualAt: input.usualAt }).where(and(eq(helperUnits.id, input.linkId), inArray(helperUnits.unitId, myFlats(ctx)), eq(helperUnits.active, true))).returning()
+    if (!link) throw notFound('helper')
+    await tell(ctx, link.helperId)
+    return { usualAt: link.usualAt }
+  }),
   unlink: allow('gate.approve').input(z.object({ linkId: f.id })).mutation(async ({ ctx, input }) => {
     const [link] = await ctx.db.update(helperUnits).set({ active: false }).where(and(eq(helperUnits.id, input.linkId), inArray(helperUnits.unitId, myFlats(ctx)), eq(helperUnits.active, true))).returning()
     if (!link) throw notFound('helper')

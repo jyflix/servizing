@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useDraft } from '@/features/community/useDraft'
+import { useDraft } from '@/lib/draft'
 
 /**
  * `useFields` for the longer forms that live in a sheet. A tap beside a sheet closes it, so what was typed for something new is

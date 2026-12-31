@@ -50,6 +50,13 @@
       "when": 1798717976467,
       "tag": "0006_lean_vertigo",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798733521232,
+      "tag": "0007_lucky_paibok",
+      "breakpoints": true
     }
   ]
 }

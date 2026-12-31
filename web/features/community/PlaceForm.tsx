@@ -9,7 +9,7 @@ import { Button, IconButton } from '@/ui/Button'
 import { Chips, Choice, Field, Input, MoneyInput, Select, Stepper, Switch } from '@/ui/Form'
 import { ActionBar } from '@/ui/Page'
 import { inWords, wrongWith } from './placeWords'
-import { useDraft } from './useDraft'
+import { useDraft } from '@/lib/draft'
 import { lengthWords, placeKinds, type Place } from './words'
 
 type Kind = Place['kind']
