@@ -183,10 +183,10 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
                   {[v.people > 1 && t(`${v.people} people`, `${v.people} लोग`), v.vehicleNo && fmtVehicle(v.vehicleNo), v.note].filter(Boolean).join(' · ') || (ringing ? t('Waiting at the barrier', 'बैरियर पर इंतज़ार') : t('The ring has stopped, but you can still answer.', 'घंटी रुक गई, पर आप अब भी जवाब दे सकते हैं।'))}
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-3">
-                  <Button tone="stop" size="xl" icon={X} disabled={decide.busy} onClick={() => void decide.run({ visitId: v.id, answer: 'deny' })}>
+                  <Button tone="stop" size="xl" icon={X} className="whitespace-nowrap !px-2" disabled={decide.busy} onClick={() => void decide.run({ visitId: v.id, answer: 'deny' })}>
                     {t('No', 'नहीं')}
                   </Button>
-                  <Button tone="go" size="xl" icon={Check} busy={decide.busy} onClick={() => void decide.run({ visitId: v.id, answer: 'approve' })}>
+                  <Button tone="go" size="xl" icon={Check} className="whitespace-nowrap !px-2" busy={decide.busy} onClick={() => void decide.run({ visitId: v.id, answer: 'approve' })}>
                     {child ? t('Allow', 'जाने दें') : t('Let in', 'आने दें')}
                   </Button>
                 </div>

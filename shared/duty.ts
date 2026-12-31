@@ -1,4 +1,4 @@
-import { addDays, atTime, fmtClock, fmtDate, HOUR, istDay, istWeekday, MINUTE, minutesOf, startOfDay } from './time'
+import { addDays, atTime, dateHi, fmtClock, fmtDate, HOUR, istDay, istWeekday, MINUTE, minutesOf, startOfDay } from './time'
 
 /** The shifts a society runs. A night belongs to the day it starts on. */
 export const SHIFTS = {
@@ -42,6 +42,9 @@ export function fmtSpan(from: string, to: string, lang: 'en' | 'hi' = 'en'): str
   const name = (day: string) => fmtDate(day, { weekday: true, year: false })
   return from === to ? name(from) : `${name(from)} ${TO[lang]} ${name(to)}`
 }
+
+/** `गुरु, 31 दिसंबर से शनि, 2 जनवरी` */
+export const spanHi = (from: string, to: string): string => dateHi(fmtSpan(from, to, 'hi'))
 
 /** False for a day that does not exist, such as 31 February. */
 export const isRealDay = (day: string): boolean => istDay(startOfDay(day)) === day

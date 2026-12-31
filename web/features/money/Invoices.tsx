@@ -25,8 +25,8 @@ const en = (s: string) => s
 
 const columns: Column<OfficeBill>[] = [
   { key: 'unit', head: 'Flat', sort: (b) => b.unit, cell: (b) => <Plate label={b.unit} size="s" />, phone: 'title' },
-  { key: 'to', head: 'Billed to', sort: (b) => b.billedTo, cell: (b) => <span className="[overflow-wrap:anywhere]">{b.billedTo ?? <span className="text-ink-3">Nobody on record</span>}</span> },
-  { key: 'number', head: 'Bill', sort: (b) => b.number, cell: (b) => <span className="whitespace-nowrap text-ink-2 t-num">{b.number}</span>, phone: 'hide' },
+  { key: 'to', head: 'Billed to', sort: (b) => b.billedTo, cell: (b) => <span className="[overflow-wrap:anywhere] min-[900px]:block min-[900px]:min-w-32">{b.billedTo ?? <span className="text-ink-3">Nobody on record</span>}</span> },
+  { key: 'number', head: 'Bill', room: 46, sort: (b) => b.number, cell: (b) => <span className="whitespace-nowrap text-ink-2 t-num">{b.number}</span>, phone: 'hide' },
   { key: 'month', head: 'Month', sort: (b) => b.month, cell: (b) => b.title },
   { key: 'total', head: 'Billed', align: 'right', sort: (b) => b.totalPaise, cell: (b) => <span className={cx(b.status === 'void' && 'text-ink-3 line-through decoration-1')}>{rupees(b.totalPaise)}</span>, phone: 'hide' },
   { key: 'paid', head: 'Paid', align: 'right', sort: (b) => b.paidPaise, cell: (b) => <span className="text-ink-2">{b.paidPaise ? rupees(b.paidPaise) : ''}</span>, phone: 'hide' },

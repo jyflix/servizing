@@ -2,6 +2,7 @@ import { MagnifyingGlass, Package } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
+import { itemHi, unitHi } from '@/features/upkeep/hindi'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
@@ -40,7 +41,7 @@ function Shelves({ ticket: x, onClose }: { ticket: Detail; onClose: () => void }
       {({ items }) => {
         const shelf = shelfFor(x.category)
         const words = search.trim().toLowerCase()
-        const shown = (words ? items.filter((p) => p.name.toLowerCase().includes(words)) : [...items].sort((a, b) => Number(b.category === shelf) - Number(a.category === shelf) || Number(b.qty > 0) - Number(a.qty > 0))).slice(0, 60)
+        const shown = (words ? items.filter((p) => `${p.name} ${itemHi(p.name)}`.toLowerCase().includes(words)) : [...items].sort((a, b) => Number(b.category === shelf) - Number(a.category === shelf) || Number(b.qty > 0) - Number(a.qty > 0))).slice(0, 60)
         return (
           <div className="pb-2">
             <SearchInput value={search} onChange={setSearch} placeholder={t('Search the store', 'स्टोर में खोजें')} />
@@ -51,8 +52,8 @@ function Shelves({ ticket: x, onClose }: { ticket: Detail; onClose: () => void }
                   <li key={p.id}>
                     <button type="button" role="radio" aria-checked={on} disabled={p.qty < 1} onClick={() => { setPicked(p); setQty(1) }} className={cx('flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left disabled:opacity-45', on ? 'bg-enamel-soft' : 'active:bg-slab')}>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-[620] leading-snug">{p.name}</span>
-                        <span className={cx('t-small', p.qty < 1 ? 'text-stop-text' : 'text-ink-2')}>{p.qty < 1 ? t('Out of stock', 'स्टॉक खत्म') : t(`${p.qty} ${p.unit} in the store`, `स्टोर में ${p.qty} ${p.unit}`)}</span>
+                        <span className="block font-[620] leading-snug">{t(p.name, itemHi(p.name))}</span>
+                        <span className={cx('t-small', p.qty < 1 ? 'text-stop-text' : 'text-ink-2')}>{p.qty < 1 ? t('Out of stock', 'स्टॉक खत्म') : t(`${p.qty} ${p.unit} in the store`, `स्टोर में ${p.qty} ${unitHi(p.unit)}`)}</span>
                       </span>
                       {!free && <span className="shrink-0 font-[660] t-num">{rupees(p.pricePaise)}</span>}
                     </button>

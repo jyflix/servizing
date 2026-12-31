@@ -1,5 +1,5 @@
 import { CalendarPlus, MapPin } from '@phosphor-icons/react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { daysBetween, fmtDate, istDay, present } from '@shared/time'
 import { lights } from '@/art/light'
@@ -117,12 +117,27 @@ export function WhenWhere({ notice: n, still }: { notice: Pick<Notice, 'id' | 't
   )
 }
 
+/** What somebody gets for confirming. The foot of a long letter may be under the tabs, so a stamp that has just landed is brought into sight. */
+function ReadStamp({ at }: { at: Date }) {
+  const { t, day } = useWords()
+  const spot = useRef<HTMLSpanElement>(null)
+  const [fresh] = useState(() => present() - at.getTime() < 4000)
+  useEffect(() => {
+    if (fresh) spot.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [fresh])
+  return (
+    <span ref={spot} className="shrink-0 scroll-mb-32 pb-1 pr-1 text-right" aria-label={t(`You confirmed this ${onDay(day(at))}`, `आपने ${onDayHi(day(at))} पढ़कर पुष्टि की`)}>
+      <Stamp size="m" land={fresh}>{t('Read', 'पढ़ लिया')}</Stamp>
+    </span>
+  )
+}
+
 /**
  * A notice as the society's own letter: its tree and name at the head, the words set to be read, and who sent it at the foot.
  * The reader, the office's preview and the page a message opens all draw this one.
  */
 export function NoticePaper({ notice: n, children, still, className }: { notice: Notice; children?: ReactNode; still?: boolean; className?: string }) {
-  const { t, day } = useWords()
+  const { t } = useWords()
   const society = useSociety()
   const face = noticeFace[n.kind]
   const urgent = n.kind === 'urgent'
@@ -133,7 +148,7 @@ export function NoticePaper({ notice: n, children, still, className }: { notice:
         <header className="flex items-center gap-3 border-b border-line pb-3.5">
           <SocietyMark />
           <p className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate font-[700] [font-stretch:108%]">{society.name}</span>
+            <span className="block font-[700] [font-stretch:108%] [overflow-wrap:anywhere]">{society.name}</span>
             <span className="block truncate text-ink-3 t-small">{n.fromHeadOffice ? t('From head office', 'मुख्यालय से') : society.city}</span>
           </p>
           <time dateTime={n.createdAt.toISOString()} className="shrink-0 text-ink-2 t-small">{t(fmtDate(n.createdAt), dateHi(fmtDate(n.createdAt)))}</time>
@@ -151,11 +166,7 @@ export function NoticePaper({ notice: n, children, still, className }: { notice:
             <span className="block font-[650]">{n.by}</span>
             <span className="block text-ink-3 t-small">{n.fromHeadOffice ? t('Head office', 'मुख्यालय') : t('Society office', 'सोसाइटी ऑफिस')}</span>
           </p>
-          {n.ackAt && (
-            <span className="shrink-0 pb-1 pr-1 text-right" aria-label={t(`You confirmed this ${onDay(day(n.ackAt))}`, `आपने ${onDayHi(day(n.ackAt))} पढ़कर पुष्टि की`)}>
-              <Stamp size="m" land={present() - n.ackAt.getTime() < 4000}>{t('Read', 'पढ़ लिया')}</Stamp>
-            </span>
-          )}
+          {n.ackAt && <ReadStamp at={n.ackAt} />}
         </footer>
         {children}
       </div>

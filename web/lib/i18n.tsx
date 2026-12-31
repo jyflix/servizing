@@ -57,6 +57,11 @@ let door: Door = (() => {
   }
   return { lang: /^hi\b/i.test(navigator.language) ? 'hi' : 'en', tapped: false }
 })()
+// From the first moment on, and not only once a page stands: what goes wrong before that is said in this language too.
+if (typeof document !== 'undefined') document.documentElement.lang = door.lang
+/** For what is said outside a component, by whoever catches an error. The page itself has to tell the language. */
+export const sayHere = (en: string, hi: string): string => (document.documentElement.lang === 'hi' ? hi : en)
+
 function keep(next: Door): void {
   if (next.lang === door.lang && next.tapped === door.tapped) return
   door = next

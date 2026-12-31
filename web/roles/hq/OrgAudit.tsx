@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { fmtDate, fmtDayName, fmtTime } from '@shared/time'
 import { TopActions } from '@/app/Shell'
+import { withPlates } from '@/features/society/Feed'
 import { useApi, useApiClient, usePages } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -69,7 +70,7 @@ export function OrgAudit() {
         {() => (
           <div className="space-y-6 min-[900px]:space-y-9">
             {days.map((d) => (
-              <section key={d.day} aria-label={fmtDayName(d.day)} className="min-[900px]:grid min-[900px]:grid-cols-[8.5rem_minmax(0,1fr)] min-[900px]:gap-6">
+              <section key={d.day} aria-label={fmtDayName(d.day)} className="min-[900px]:grid min-[900px]:grid-cols-[9.5rem_minmax(0,1fr)] min-[900px]:gap-6">
                 <h2 className="mb-2 px-1 t-heading min-[900px]:sticky min-[900px]:top-[calc(5rem+var(--strip,0px))] min-[900px]:mb-0 min-[900px]:self-start min-[900px]:px-0 min-[900px]:pt-3">
                   {fmtDayName(d.day)}
                   {/^(Today|Yesterday)$/.test(fmtDayName(d.day)) && <span className="ml-2 font-[500] text-ink-3 min-[900px]:ml-0 min-[900px]:block t-label">{fmtDate(d.day, { weekday: true })}</span>}
@@ -84,40 +85,53 @@ export function OrgAudit() {
     </Page>
   )
 }
-const Sort = ({ icon: I }: { icon: Icon }) => <I size={20} weight="duotone" aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+const Sort = ({ icon: I }: { icon: Icon }) => <I size={19} weight="duotone" className="mt-0.5 shrink-0 text-ink-3 max-[699px]:hidden" aria-hidden />
 
+/** Drawn like a line of the society's own history, with the society it happened in at the end. */
 function Line({ line: l, tree, onSociety, onWho }: { line: Told; tree?: string; onSociety?: (id: string) => void; onWho?: (name: string) => void }) {
   const [open, setOpen] = useState(false)
   const e = l.entry
-  const to = l.behind.length === 1 ? pageOf(e) : null
+  const many = l.behind.length > 1
+  const to = many ? null : pageOf(e)
+  const [from, till] = [fmtTime(l.behind[l.behind.length - 1]!.at), fmtTime(e.at)]
   const named = l.text.startsWith(e.who)
-  const rest = named ? l.text.slice(e.who.length) : l.text
+  const rest = withPlates(named ? l.text.slice(e.who.length) : l.text)
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-start gap-3">
-        <Sort icon={iconOf(e.action)} />
+    <li>
+      {/* The link or the arrow reaches over the whole row. The names lie above it, because they lead somewhere else. */}
+      <div className={cx('relative flex gap-3 px-4 py-3', (to || many) && 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab')}>
+        <span className="w-[4.25rem] shrink-0 pt-px t-label text-ink-3 t-num">{till}</span>
+        <Sort icon={iconOf(e)} />
         <div className="min-w-0 flex-1 min-[900px]:flex min-[900px]:items-start min-[900px]:gap-6">
-          <p className="min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]">
-            {named && (onWho && e.role !== 'Automatic' ? <button type="button" title={`${e.role}. Show only ${e.who}`} onClick={() => onWho(e.who)} className="font-[680] underline-offset-4 hover:underline">{e.who}</button> : <span className="font-[680]">{e.who}</span>)}
-            {to ? <Link to={to} viewTransition onClick={() => goto('push')} className="underline-offset-4 hover:underline">{rest}<CaretRight size={12} weight="bold" className="ml-1 inline text-ink-3" aria-hidden /></Link> : rest}
-            {l.behind.length > 1 && (
-              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="ml-2 inline-flex items-center gap-1 rounded-md t-label font-[640] text-enamel-text hover:underline">
-                {open ? 'Hide' : 'Show them'}
-                <CaretDown size={12} weight="bold" aria-hidden className={cx('transition-transform duration-150', open && 'rotate-180')} />
-              </button>
-            )}
-          </p>
-          <p className="mt-1 flex shrink-0 items-center gap-3 t-small text-ink-2 min-[900px]:mt-0.5 min-[900px]:w-[16.5rem] min-[900px]:justify-between">
-            {e.societyId && e.society ? (
-              onSociety ? <button type="button" title={`Show only ${e.society}`} onClick={() => onSociety(e.societyId!)} className="flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline">{tree && <TreeDot tree={tree} className="!size-2" />}<span className="truncate">{e.society}</span></button> : <span className="truncate">{e.society}</span>
-            ) : <span>Head office</span>}
-            <span className="shrink-0 t-num">{l.behind.length > 1 ? `${fmtTime(l.behind[l.behind.length - 1]!.at)} to ${fmtTime(e.at)}` : fmtTime(e.at)}</span>
-          </p>
+          <div className="min-w-0 flex-1">
+            <p className="leading-snug [overflow-wrap:anywhere]">
+              {named && (onWho && e.role !== 'Automatic' ? <button type="button" title={`Show only ${e.who}`} onClick={() => onWho(e.who)} className="relative z-[1] rounded font-[660] underline-offset-[3px] hover:text-enamel-text hover:underline">{e.who}</button> : <span className="font-[660]">{e.who}</span>)}
+              {to ? <Link to={to} viewTransition onClick={() => goto('push')} className="after:absolute after:inset-0">{rest}</Link> : rest}
+            </p>
+            <p className="mt-0.5 t-small text-ink-3">{e.role}{many && from !== till && `, from ${from}`}</p>
+          </div>
+          {/* With one society chosen, every line would only repeat its name. */}
+          {onSociety && (
+            <p className="mt-1 flex min-w-0 shrink-0 t-small text-ink-2 min-[900px]:mt-0.5 min-[900px]:w-44">
+              {e.societyId && e.society ? <button type="button" title={`Show only ${e.society}`} onClick={() => onSociety(e.societyId!)} className="relative z-[1] flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline">{tree && <TreeDot tree={tree} className="!size-2" />}<span className="truncate">{e.society}</span></button> : 'Head office'}
+            </p>
+          )}
         </div>
+        {to && <CaretRight size={16} weight="bold" className="-mr-1 shrink-0 self-center text-ink-3" aria-hidden />}
+        {many && (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Fold these up' : `Show all ${l.behind.length}`} className="-mr-2.5 grid size-9 shrink-0 place-items-center self-center rounded-full text-ink-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-3px] focus-visible:after:outline-enamel-text">
+            <CaretDown size={16} weight="bold" className={cx('transition-transform duration-150', open && 'rotate-180')} aria-hidden />
+          </button>
+        )}
+        {!to && !many && <span className="-mr-1 w-4 shrink-0" />}
       </div>
       {open && (
-        <ol className="mt-2 space-y-1.5 border-l-2 border-slab-2 pl-4 ml-[0.55rem]">
-          {l.behind.map((b) => <li key={b.id} className="flex gap-3 t-label"><span className="w-[4.5rem] shrink-0 text-ink-3 t-num">{fmtTime(b.at)}</span><span className="min-w-0 text-ink-2 [overflow-wrap:anywhere]">{b.summary}</span></li>)}
+        <ol className="border-t border-line bg-slab/35 py-1.5">
+          {l.behind.map((b) => {
+            const page = pageOf(b)
+            const said = <><span className="w-[4.25rem] shrink-0 text-ink-3 t-num">{fmtTime(b.at)}</span><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{withPlates(b.summary.startsWith(b.who) ? b.summary.slice(b.who.length).trim() : b.summary)}</span></>
+            return <li key={b.id}>{page ? <Link to={page} viewTransition onClick={() => goto('push')} className="flex gap-3 px-4 py-1.5 t-label hover:bg-slab/70">{said}</Link> : <span className="flex gap-3 px-4 py-1.5 t-label">{said}</span>}</li>
+          })}
         </ol>
       )}
     </li>

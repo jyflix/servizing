@@ -6,6 +6,8 @@ export type Handler = (event: LiveEvent) => void
 
 /** The server says something every 20 seconds. After this much silence the line is dead, whatever the phone thinks. */
 const SILENCE = 50_000
+/** A line that was opened while the signal was gone may never get an answer, even when the signal is back. */
+const UNANSWERED = 20_000
 
 /** One line to the server: what it says is passed on, and a line that breaks is opened again. */
 export class Stream {
@@ -14,8 +16,9 @@ export class Stream {
   private stop: AbortController | null = null
   private tries = 0
   private timer: ReturnType<typeof setTimeout> | undefined
-  /** When something last came in. */
+  /** When something last came in, and whether anything has since the line was opened. */
   private heard = 0
+  private answered = false
   /** Set by whoever knows that something was said before this line was open. */
   missed = false
   onState: (s: LiveState) => void = () => {}
@@ -36,10 +39,12 @@ export class Stream {
     const stop = (this.stop = new AbortController())
     this.onState(this.tries ? 'offline' : 'joining')
     this.heard = Date.now()
+    this.answered = false
     try {
       const res = await session.transport.fetch('/api/live', { headers: authHeaders(), signal: stop.signal })
       if (res.status === 401) return
       if (!res.ok || !res.body) throw new Error(`live ${res.status}`)
+      this.answered = true
       const reader = res.body.getReader()
       stop.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
       const decoder = new TextDecoder()
@@ -78,7 +83,7 @@ export class Stream {
   }
   /** A phone that went from wifi to mobile data, or slept in a pocket, is not told that its line is dead. */
   check() {
-    if (Date.now() - this.heard > SILENCE) this.again()
+    if (Date.now() - this.heard > (this.answered ? SILENCE : UNANSWERED)) this.again()
   }
   close() {
     clearTimeout(this.timer)

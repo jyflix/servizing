@@ -25,8 +25,9 @@ export function SheetGrid({ rows, states, onChange, onDrop }: { rows: Cells[]; s
   return (
     <div>
       {wrong > 0 && wrong < rows.length && <Chips className="mb-3" label="Which rows" value={only} onChange={setOnly} options={[{ value: 'all', label: 'All rows', count: rows.length }, { value: 'wrong', label: 'Need a look', count: wrong }]} />}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[46rem] table-fixed border-collapse text-[0.9375rem]">
+      {/* `relative` keeps the words for screen readers inside the part that scrolls. Without it they make the whole page as wide as the sheet. */}
+      <div className="card relative overflow-x-auto">
+        <table className="w-full min-w-[58rem] table-fixed border-collapse text-[0.9375rem]">
           <colgroup><col className="w-12" /><col className="w-28" /><col /><col className="w-40" /><col className="w-32" /><col className="w-[30%]" /><col className="w-12" /></colgroup>
           <thead><tr className="t-small text-ink-3"><th className="py-2.5 font-[560]"><span className="sr-only">Row</span></th>{KEYS.map((k) => <th key={k} className="border-l border-line px-3 py-2.5 text-left font-[600]">{HEAD[k]}</th>)}<th className="border-l border-line px-3 py-2.5 text-left font-[600]">What we make of it</th><th><span className="sr-only">Leave out</span></th></tr></thead>
           <tbody>{list.slice(0, most).map(({ r, i }) => <GridRow key={r.line} row={r} i={i} state={states[i]!} onChange={onChange} onDrop={onDrop} />)}</tbody>

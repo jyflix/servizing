@@ -8,7 +8,7 @@ import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { useNow, useStored, useWide } from '@/lib/hooks'
-import { Skeleton } from '@/ui/Feedback'
+import { Skeleton, Trouble } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Section } from '@/ui/Surface'
@@ -94,8 +94,11 @@ function Idle({ seen, onPick }: { seen: Seen[]; onPick: (s: { unitId: string }) 
           </ul>
         </Section>
       )}
-      <Section title={open ? 'Who may ring today' : 'All quiet'}>
-        {width > 0 && towers.length ? (
+      {/* Quiet is something we know, not something we say while we wait. */}
+      <Section title={open || !q.data ? 'Who may ring today' : 'All quiet'}>
+        {!q.data && q.isError ? (
+          <div className="card"><Trouble compact error={q.error} retry={() => void q.refetch()} /></div>
+        ) : width > 0 && towers.length ? (
           <figure>
             <Facade towers={towers} paint={paint} say={say} onPick={(f) => onPick({ unitId: f.id })} cell={Math.max(11, cellFor(towers, width, 380, 28))} className={wide ? 'rounded-card' : 'pointer-events-none rounded-card'} />
             <figcaption className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 px-1 t-small text-ink-2">

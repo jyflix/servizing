@@ -119,7 +119,7 @@ export function SentBefore({ societies }: { societies: Society[] }) {
     return [...all, ...some].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 30)
   }, [boards.data, history.data, societies])
   if (boards.isPending || history.isPending) return <Section title="Sent before"><SkeletonRows rows={2} /></Section>
-  if (boards.isError && history.isError) return <Section title="Sent before"><div className="card"><Trouble compact error={boards.error} retry={() => { void boards.refetch(); void history.refetch() }} /></div></Section>
+  if (boards.isLoadingError && history.isLoadingError) return <Section title="Sent before"><div className="card"><Trouble compact error={boards.error} retry={() => { void boards.refetch(); void history.refetch() }} /></div></Section>
   return (
     <Section title="Sent before" count={list.length || undefined}>
       {list.length ? (
@@ -158,7 +158,7 @@ function Found({ sent, societies, onClose }: { sent: Sent; societies: Society[];
     },
   })
   if (q.isPending) return <SkeletonRows rows={3} />
-  if (q.isError) return <Trouble compact error={q.error} retry={() => void q.refetch()} />
+  if (q.isLoadingError) return <Trouble compact error={q.error} retry={() => void q.refetch()} />
   if (!q.data.length) return <p className="py-6 text-center text-ink-2">It has been taken down since.</p>
   return <Reading sent={{ ...sent, copies: q.data }} societies={societies} onClose={onClose} />
 }

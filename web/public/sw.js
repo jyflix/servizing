@@ -5,10 +5,16 @@
 const SHELL = 'shell-v1'
 /** Every release brings files with new names. Beyond this many, the oldest go. */
 const KEEP = 400
+/** How long the network may take to bring the page itself. A phone that thinks it has a line would otherwise wait for minutes. */
+const PATIENCE = 3000
 
+let counted = 0
 async function keep(request, response) {
   const cache = await caches.open(SHELL)
   await cache.put(request, response)
+  // Files come by the hundred, and counting takes longer than keeping.
+  if (Date.now() - counted < 60_000) return
+  counted = Date.now()
   const kept = (await cache.keys()).filter((k) => new URL(k.url).pathname.startsWith('/assets/'))
   await Promise.all(kept.slice(0, Math.max(0, kept.length - KEEP)).map((k) => cache.delete(k)))
 }
@@ -21,9 +27,23 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k))))
+      // Asks for the page while this file is still being started, which takes a cheap phone a while.
+      .then(() => self.registration.navigationPreload?.enable())
       .then(() => self.clients.claim()),
   )
 })
+
+/** The page from the network, kept for the next time without a signal. Only the app's own page: an icon opened by itself is not one. */
+async function freshPage(event) {
+  const res = (await event.preloadResponse) ?? (await fetch(event.request))
+  // The server is being restarted. The app says that better than a proxy does.
+  if (res.status >= 500) return (await caches.match('/')) ?? res
+  if (res.ok && res.headers.get('content-type')?.startsWith('text/html')) {
+    const copy = res.clone()
+    event.waitUntil(caches.open(SHELL).then((c) => c.put('/', copy)))
+  }
+  return res
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
@@ -44,15 +64,11 @@ self.addEventListener('fetch', (event) => {
     return
   }
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone()
-          event.waitUntil(caches.open(SHELL).then((c) => c.put('/', copy)))
-          return res
-        })
-        .catch(() => caches.match('/')),
-    )
+    const fresh = freshPage(event)
+    // It may still come when nobody waits for it any more, and is there the next time.
+    event.waitUntil(fresh.catch(() => {}))
+    const late = new Promise((done) => setTimeout(done, PATIENCE)).then(() => caches.match('/')).then((kept) => kept ?? fresh)
+    event.respondWith(Promise.race([fresh.catch(() => caches.match('/')), late]))
   }
 })
 

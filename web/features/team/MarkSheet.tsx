@@ -47,7 +47,7 @@ export function MarkSheet({ entry, onClose }: { entry: OneDay | null; onClose: (
   const q = useQuery(api.team.attendance.queryOptions({ day: kept?.day }, { enabled: short }))
   const full = short && q.data?.view === 'day' && q.data.day === kept.day ? q.data.people.find((p) => p.userId === kept.userId) : undefined
   return (
-    <Sheet open={Boolean(entry)} onClose={onClose} title={kept?.name} sub={kept ? date(kept.day) : undefined}>
+    <Sheet careful open={Boolean(entry)} onClose={onClose} title={kept?.name} sub={kept ? date(kept.day) : undefined}>
       {kept && (
         // Nothing can be typed before the rest has arrived, so nothing typed can be lost to it.
         <div inert={short && !full && q.isPending}>

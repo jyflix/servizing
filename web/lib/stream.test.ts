@@ -12,6 +12,8 @@ const event = (area: string) => `data: ${JSON.stringify({ touch: [area] })}\n\n`
 describe('the live line', () => {
   let lines: ReturnType<typeof line>[]
   let gone: boolean
+  /** Asked, but nothing comes back, not even an error. */
+  let mute: number
   let stream: Stream
   let heard: string[]
   let states: LiveState[]
@@ -21,9 +23,10 @@ describe('the live line', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     vi.stubGlobal('document', { documentElement: { lang: 'en' } })
-    ;[lines, gone, heard, states, missed] = [[], false, [], [], 0]
-    vi.stubGlobal('fetch', async () => {
+    ;[lines, gone, mute, heard, states, missed] = [[], false, 0, [], [], 0]
+    vi.stubGlobal('fetch', async (_: string, { signal }: RequestInit) => {
       if (gone) throw new TypeError('Failed to fetch')
+      if (mute > 0) return new Promise((_, fail) => (mute--, signal!.addEventListener('abort', () => fail(signal!.reason))))
       lines.push(line())
       return lines.at(-1)!.answer
     })
@@ -71,6 +74,18 @@ describe('the live line', () => {
     await settle()
     expect(heard).toEqual(['gate'])
     expect(states.at(-1)).toBe('live')
+  })
+
+  it('asks again when a line opened without a signal never gets an answer', async () => {
+    mute = 1
+    stream.again()
+    await vi.advanceTimersByTimeAsync(19_000)
+    stream.check()
+    expect([lines.length, states.at(-1)]).toEqual([1, 'offline'])
+    await vi.advanceTimersByTimeAsync(2000)
+    stream.check()
+    await settle()
+    expect([lines.length, states.at(-1), missed]).toEqual([2, 'live', 1])
   })
 
   it('says it is offline at once, keeps trying, and comes back by itself', async () => {

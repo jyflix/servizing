@@ -56,7 +56,7 @@ These come from the research in `docs/RESEARCH.md`: they are what existing apps 
 - State changes go through the tables in `shared/tickets.ts` and `shared/visits.ts`, with a conditional `UPDATE … WHERE status IN (…) RETURNING` so races are decided by the database.
 - After a change call `touch(ctx, orgId, societyId, [areas], to?)`. Tell people with `notify(ctx, {...})`, using a message from `shared/messages.ts` (add one in both languages if needed).
 - Record anything a manager would ask about later with `audit(...)`, as a full sentence.
-- Errors are sentences a guard or a grandparent can act on: `throw refuse('This flat has been rung five times. Please call them.')`.
+- Errors are sentences a guard or a grandparent can act on, in both languages side by side: `throw refuse('Enter who is coming.', 'लिखें कि कौन आ रहा है।')`. The page says which one it speaks in the header `x-lang`, and the formatter in `server/core/trpc.ts` picks it. The rule for a field can carry only one text, so its message goes through `say(en, hi)` from `shared/say.ts`. Anything else that is worded on the server and goes back to whoever asks uses `ctx.t(en, hi)`. What the app writes into the records by itself stays English there and takes its Hindi along: `say`, or `hi` in the data of an event. `server/test/hindi.test.ts` fails when a Hindi is missing or has English in it.
 - Inputs use the shared rules in `shared/forms.ts`.
 - Tests sit beside the module and use `World` from `server/test/harness.ts`. Cover the happy path, the rules above, a wrong role, another flat and another society.
 

@@ -16,7 +16,7 @@ export function PersonSheet({ open, onClose, person, flat }: { open: boolean; on
   const [kept, setKept] = useState(person)
   if (open && person !== kept) setKept(person)
   return (
-    <Sheet open={open} onClose={onClose} title={kept ? kept.name : `Add to ${flat.label}`} width={500}>
+    <Sheet careful={Boolean(kept)} open={open} onClose={onClose} title={kept ? kept.name : `Add to ${flat.label}`} width={500}>
       <PersonForm key={`${kept?.id}${open}`} person={kept} flat={flat} onDone={onClose} />
     </Sheet>
   )

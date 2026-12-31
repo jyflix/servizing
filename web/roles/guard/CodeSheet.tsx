@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { PERMIT_KINDS } from '@shared/security'
 import { fmtDate, istDay } from '@shared/time'
-import { passFace } from '@/features/gate/words'
+import { passFace, passUntil } from '@/features/gate/words'
 import { helperWords } from '@/features/people/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { now } from '@/lib/clock'
@@ -42,8 +42,11 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
     onClose()
     setTimeout(reset, 280)
   }
+  // A code that is wrong is told where the digits were, and gone with the next one. As a message on top of the screen it would still be
+  // there when the right code has been typed.
   const check = useAct(api.gate.checkCode.mutationOptions(), {
     feel: 'none',
+    quiet: true,
     onDone: (f) => {
       if (f.problem) {
         sound.no()
@@ -65,7 +68,7 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
     }
   }
   return (
-    <Sheet open={mode !== null} onClose={close} title={found ? undefined : t('Pass code', 'पास कोड')} width={440}>
+    <Sheet open={mode !== null} onClose={close} title={t('Pass code', 'पास कोड')} width={440}>
       <AnimatePresence mode="wait" initial={false}>
         {found ? (
           <motion.div key="found" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={spring.lively}>
@@ -75,11 +78,14 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
           <motion.div key="enter" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="space-y-5 pb-2">
             <Segmented label={t('How', 'कैसे')} value={mode ?? 'keys'} onChange={onMode} options={[{ value: 'keys', label: <span className="flex items-center gap-2"><Hash size={18} weight="bold" />{t('Type it', 'लिखें')}</span> }, { value: 'scan', label: <span className="flex items-center gap-2"><QrCode size={18} weight="bold" />{t('Scan it', 'स्कैन')}</span> }]} />
             {mode === 'scan' ? (
-              <Scan active={!check.busy} onRead={(text) => void look(text)} />
+              <>
+                {check.error && <CodeWindows value="" length={6} shake={shake} wrong={check.error} />}
+                <Scan active={!check.busy} onRead={(text) => void look(text)} />
+              </>
             ) : (
               <>
-                <CodeWindows value={code} length={6} shake={shake} />
-                <Keypad size="l" value={code} onChange={setCode} length={6} onFull={(v) => void look(v)} />
+                <CodeWindows value={code} length={6} shake={shake} wrong={check.error} />
+                <Keypad size="l" value={code} onChange={(v) => { setCode(v); if (check.error) check.reset() }} length={6} onFull={(v) => void look(v)} />
               </>
             )}
           </motion.div>
@@ -91,7 +97,8 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
 
 function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => void; onAgain: () => void }) {
   const api = useApi()
-  const { t, day, pick } = useWords()
+  const words = useWords()
+  const { t, day, time, pick } = words
   const go = useGo()
   const [gate] = useGateName()
   // The page about moving and works says which codes this phone has seen today.
@@ -101,14 +108,15 @@ function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => voi
   const admit = useAct(api.gate.admitPass.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Checked in', 'एंट्री हो गई'), onDone })
   const bad = found.problem
   const banner = (
-    <div className={`-mx-5 -mt-4 mb-5 flex items-center gap-3 px-5 py-4 text-white ${bad ? 'bg-stop' : 'bg-go'}`} role="alert">
+    <div className={`-mx-5 mb-5 flex items-center gap-3 px-5 py-4 text-white ${bad ? 'bg-stop' : 'bg-go'}`} role="alert">
       {bad ? <WarningCircle size={34} weight="fill" className="shrink-0" /> : <CheckCircle size={34} weight="fill" className="shrink-0" />}
-      <p className="text-xl font-[740] leading-tight">{bad ?? t('This pass is good', 'पास सही है')}</p>
+      <p className="text-xl font-[740] leading-tight">{bad ?? { pass: t('This pass is good', 'पास सही है'), helper: t('This card is good', 'कार्ड सही है'), permit: t('This permit is good', 'परमिट सही है') }[found.type]}</p>
     </div>
   )
   if (found.type === 'pass') {
     const p = found.pass
     const face = passFace[p.kind]
+    const from = `${day(p.validFrom)}, ${time(p.validFrom)}`
     return (
       <div className="pb-2">
         {banner}
@@ -116,11 +124,11 @@ function FoundCard({ found, onDone, onAgain }: { found: Found; onDone: () => voi
           <Tile icon={face.icon} tone={bad ? 'off' : 'enamel'} size={60} />
           <div className="min-w-0 flex-1">
             <p className="t-title [overflow-wrap:anywhere]">{p.name}</p>
-            <p className="t-label text-ink-2">{t(`Guest of ${p.host}`, `${p.host} के मेहमान`)}</p>
+            <p className="t-label text-ink-2">{p.kind === 'guest' ? t(`Guest of ${p.host}`, `${p.host} के मेहमान`) : t(`${pick(passFace[p.kind])} for ${p.host}`, `${p.host} के लिए ${pick(passFace[p.kind])}`)}</p>
           </div>
           <Plate label={p.unit} size="l" />
         </div>
-        <Facts className="mt-5" items={[[t('Vehicle', 'गाड़ी'), p.vehicleNo && fmtVehicle(p.vehicleNo)], [t('Note', 'नोट'), p.note], [t('Deliver to', 'सामान'), p.kind === 'delivery' ? (p.dropAt === 'gate' ? t('Keep at the gate', 'गेट पर रखें') : t('Their door', 'दरवाज़े तक')) : null], [t('People so far', 'अब तक आए'), p.maxUses > 1 ? t(`${p.uses} of ${p.maxUses}`, `${p.maxUses} में से ${p.uses}`) : null]]} />
+        <Facts className="mt-5" items={[[t('When', 'कब'), p.validFrom.getTime() > now() ? t(`From ${from.replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}`, `${from} से`) : passUntil(p.validTo, words)], [t('Vehicle', 'गाड़ी'), p.vehicleNo && fmtVehicle(p.vehicleNo)], [t('Note', 'नोट'), p.note], [t('Deliver to', 'सामान'), p.kind === 'delivery' ? (p.dropAt === 'gate' ? t('Keep at the gate', 'गेट पर रखें') : t('Their door', 'दरवाज़े तक')) : null], [t('People so far', 'अब तक आए'), p.maxUses > 1 ? t(`${p.uses} of ${p.maxUses}`, `${p.maxUses} में से ${p.uses}`) : null]]} />
         {!bad && (
           <div className="mt-5 space-y-4">
             <div className="flex items-center justify-between"><span className="t-label">{t('How many people', 'कितने लोग')}</span><Stepper value={people} onChange={setPeople} label={t('People', 'लोग')} /></div>

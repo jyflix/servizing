@@ -29,12 +29,12 @@ import { first, lampOf, nameOf, useUpkeepWords, whereOf, type Work } from './wor
 import { walkOf } from './walk'
 
 type Job = Out['assets']['myWork']['items'][number]
-type Returned = Omit<Job, 'back'> & { back: Omit<NonNullable<Job['back']>, 'at'> & { /** Null while the news of it waits on this phone. */ at: Date | null } }
+type Returned = Omit<Work, 'back'> & { back: Omit<NonNullable<Work['back']>, 'at'> & { /** Null while the news of it waits on this phone. */ at: Date | null } }
 /** What is asked of nobody for now: handed back, or on its way back with the next signal. */
-const returnedOf = (items: Job[], sent: ReadonlyMap<string, Waiting>): Returned[] =>
+const returnedOf = (items: Work[], sent: ReadonlyMap<string, Waiting>): Returned[] =>
   items.flatMap((x): Returned[] => {
     const waiting = sent.get(x.id)
-    if (waiting) return waiting.back ? [{ ...x, back: { by: null, at: null, reason: waiting.back, mine: true } }] : []
+    if (waiting) return waiting.back ? [{ ...x, back: { by: null, byId: null, at: null, reason: waiting.back, mine: true } }] : []
     return x.back ? [{ ...x, back: x.back }] : []
   })
 
@@ -48,26 +48,29 @@ export function MyUpkeep() {
   const past = useQuery(api.assets.work.queryOptions({ from: addDays(today, -21), to: today, status: 'closed' }))
   const ahead = useQuery(api.assets.work.queryOptions({ from: addDays(today, 1), to: addDays(today, 7), status: 'open' }))
   const waiting = useOutbox()
+  // One that is handed back says so in its own place below, beside its reason.
+  const kept = waiting.filter((w) => !w.back)
+  const early = ahead.data?.items ?? []
   const done = (past.data?.items ?? []).filter((w) => w.mine && w.status === 'done' && w.doneAt && istDay(w.doneAt) === today)
   const more = (
     <div className="space-y-6">
       {done.length > 0 && <DoneToday list={done} />}
-      <Ahead list={(ahead.data?.items ?? []).filter((x) => !x.back)} />
+      <Ahead list={early.filter((x) => !x.back && !waiting.some((w) => w.id === x.id))} />
     </div>
   )
   return (
     <Page className="min-[900px]:!max-w-[66rem]" title={t('Upkeep', 'देखरेख')} actions={<TopActions />}>
-      {waiting.length > 0 && (
+      {kept.length > 0 && (
         <p role="status" className="flex items-center gap-3 rounded-card bg-bay-soft p-4 font-[620] text-bay-text">
           <CloudArrowUp size={28} weight="duotone" className="shrink-0" aria-hidden />
-          {waiting.length === 1 ? t(`${waiting[0]!.name} is kept on this phone and goes in when there is a signal.`, `${waiting[0]!.name} की जांच फ़ोन में है, नेटवर्क आते ही जाएगी।`) : t(`${waiting.length} checks are kept on this phone and go in when there is a signal.`, `${waiting.length} जांच फ़ोन में हैं, नेटवर्क आते ही जाएंगी।`)}
+          {kept.length === 1 ? t(`${kept[0]!.name} is kept on this phone and goes in when there is a signal.`, `${kept[0]!.name} की जांच फ़ोन में है, नेटवर्क आते ही जाएगी।`) : t(`${kept.length} checks are kept on this phone and go in when there is a signal.`, `${kept.length} जांच फ़ोन में हैं, नेटवर्क आते ही जाएंगी।`)}
         </p>
       )}
       <Await query={q} skeleton={q.fetchStatus === 'paused' ? <NoSignal /> : <div className="space-y-5"><Skeleton className="h-9 w-56" /><Skeleton className="h-80 rounded-card" /><Skeleton className="h-20 rounded-card" /></div>}>
         {(d) => {
           const sent = new Map(waiting.map((w) => [w.id, w]))
           const todo = d.items.filter((x) => !sent.has(x.id) && !x.back)
-          const back = returnedOf(d.items, sent)
+          const back = returnedOf([...d.items, ...early.filter((x) => sent.has(x.id) && !d.items.some((y) => y.id === x.id))], sent)
           const stops = walkOf(todo)
           const [next] = stops[0]?.list ?? []
           return (

@@ -94,12 +94,18 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         input: { index: at('./web/index.html') },
         output: {
+          chunkFileNames: (chunk) => (chunk.name.startsWith('icons~') ? 'assets/icons-[hash].js' : 'assets/[name]-[hash].js'),
           codeSplitting: {
             groups: demo
               ? // Static hosts limit how many files a site may have. The demo has the whole server to load anyway, so it gets one file for each area.
                 [{ name: 'icons', test: /@phosphor-icons/ }, { name: (id: string) => /web\/features\/(\w+)\//.exec(id)?.[1] ?? null }]
-              : // Most of the first download is other people's code, which changes a few times a year. In a file of its own it stays on the phone when a new version comes.
-                [{ name: 'libraries', test: /node_modules\/(?!@phosphor-icons)/, tags: ['$initial'] }],
+              : [
+                  // Most of the first download is other people's code, which changes a few times a year. In a file of its own it stays on the phone when a new version comes.
+                  { name: 'libraries', test: /node_modules\/(?!@phosphor-icons)/, tags: ['$initial'] },
+                  // Left alone, nearly every icon gets a file to itself, and a first page needs fifty. Those wanted by nearly the same pages share one.
+                  { name: 'icons', test: /@phosphor-icons/, tags: ['$initial'] },
+                  { name: 'icons', test: /@phosphor-icons/, entriesAware: true, entriesAwareMergeThreshold: 6000 },
+                ],
           },
         },
       },

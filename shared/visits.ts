@@ -33,5 +33,13 @@ export const helperLabels: Record<HelperKind, string> = {
 
 export const SOS_KINDS = ['medical', 'fire', 'security', 'lift', 'other'] as const
 export type SosKind = (typeof SOS_KINDS)[number]
+/** How a call for help usually ends, one tap each. The English goes on record. */
+export const SOS_OUTCOMES: readonly (readonly [en: string, hi: string])[] = [
+  ['Person is safe', 'व्यक्ति ठीक है'],
+  ['Taken to hospital', 'अस्पताल ले गए'],
+  ['Freed from the lift', 'लिफ्ट से निकाला'],
+  ['Fire put out', 'आग बुझाई'],
+  ['Pressed by mistake', 'गलती से दबा था'],
+]
 export const SOS_STATUSES = ['active', 'acknowledged', 'resolved', 'false_alarm'] as const
 export type SosStatus = (typeof SOS_STATUSES)[number]

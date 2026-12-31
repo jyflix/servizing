@@ -13,7 +13,7 @@ import { Choice, Input } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { useHandIn } from './answers'
 import { SkipSheet } from './SkipSheet'
-import { WhoPicker } from './WhoPicker'
+import { WhoSheet } from './WhoPicker'
 import { first, nameOf, useUpkeepWords, whereOf, type Order, type Work } from './words'
 
 /** For somebody who stands before a locked door. The check stays open, and whoever runs the place hears why and decides. */
@@ -79,21 +79,18 @@ export function GiveOnceSheet({ work, onClose }: { work: Work | Order | null; on
   const { t } = words
   const [kept, setKept] = useState(work)
   if (work && work !== kept) setKept(work)
+  const put = usePutBack(onClose)
+  if (!kept) return null
   return (
-    <Sheet open={Boolean(work)} onClose={onClose} title={t('Who does it?', 'कौन करेगा?')} sub={kept ? t(`${nameOf(kept, words)}, only this time. The plan stays as it is.`, `${nameOf(kept, words)}, सिर्फ़ इस बार। प्लान वैसा ही रहेगा।`) : undefined}>
-      {kept && <GiveOnce key={kept.id} work={kept} onDone={onClose} />}
-    </Sheet>
-  )
-}
-function GiveOnce({ work: w, onDone }: { work: Work | Order; onDone: () => void }) {
-  const { t } = useUpkeepWords()
-  const [who, setWho] = useState<string | null>(w.assigneeId)
-  const put = usePutBack(onDone)
-  return (
-    <div className="space-y-4 pb-2">
-      <WhoPicker skill={(w.skill ?? 'multi_skill') as Skill} value={who} onChange={setWho} />
-      <Button size="l" full busy={put.busy} onClick={() => void put.run({ workId: w.id, assigneeId: who })}>{t('Give it', 'दें')}</Button>
-    </div>
+    <WhoSheet
+      open={Boolean(work)}
+      onClose={onClose}
+      sub={t(`${nameOf(kept, words)}, only this time. The plan stays as it is.`, `${nameOf(kept, words)}, सिर्फ़ इस बार। प्लान वैसा ही रहेगा।`)}
+      skill={(kept.skill ?? 'multi_skill') as Skill}
+      except={kept.back?.byId}
+      busy={put.busy}
+      onGive={(who) => void put.run({ workId: kept.id, assigneeId: who })}
+    />
   )
 }
 
@@ -121,8 +118,8 @@ export function HandedBack({ order: w, className }: { order: Order; className?: 
         </div>
       </div>
       {runs && (
-        <div className="mt-4 grid gap-2.5 min-[520px]:grid-cols-3">
-          <Button icon={UserSwitch} onClick={() => setGive(true)}>{t('Give it to someone', 'किसी और को दें')}</Button>
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <Button icon={UserSwitch} className="col-span-2" onClick={() => setGive(true)}>{t('Give it to someone', 'किसी और को दें')}</Button>
           <Button tone="line" icon={ArrowUUpLeft} busy={put.busy} onClick={() => void put.run({ workId: w.id })}>{t('Back for today', 'आज ही रखें')}</Button>
           <Button tone="line" icon={SkipForward} onClick={() => setSkip(true)}>{t('Leave it out', 'इस बार छोड़ें')}</Button>
         </div>

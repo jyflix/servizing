@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { sayUnreached } from './api'
+import { sayHere } from './i18n'
 import { authHeaders, session } from './session'
 
 export type PhotoKind = 'ticket' | 'visitor' | 'parcel' | 'helper' | 'avatar' | 'document' | 'bill' | 'payment' | 'patrol' | 'incident' | 'upkeep'
@@ -23,11 +25,13 @@ export async function upload(file: File | Blob, kind: PhotoKind, name = ''): Pro
   try {
     body = await shrink(file)
   } catch {
-    throw new Error('We could not read that photo. Please try another.')
+    throw new Error(sayHere('We could not read that photo. Please try another.', 'यह फ़ोटो नहीं खुली। दूसरी चुनें।'))
   }
-  const res = await session.transport.fetch(`/api/files?kind=${kind}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...authHeaders(), 'content-type': body.type || 'application/octet-stream' }, body })
+  const res = await session.transport.fetch(`/api/files?kind=${kind}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...authHeaders(), 'content-type': body.type || 'application/octet-stream' }, body }).catch(() => {
+    throw new Error(sayUnreached())
+  })
   const out = (await res.json().catch(() => null)) as { id?: string; message?: string } | null
-  if (!res.ok || !out?.id) throw new Error(out?.message ?? 'The upload did not go through. Please try again.')
+  if (!res.ok || !out?.id) throw new Error(out?.message ?? sayHere('The upload did not go through. Please try again.', 'फ़ोटो नहीं पहुंची। फिर कोशिश करें।'))
   cache.set(out.id, URL.createObjectURL(body))
   return out.id
 }

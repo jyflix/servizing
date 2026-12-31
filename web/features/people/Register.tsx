@@ -56,7 +56,7 @@ export function Register() {
     { key: 'flats', head: 'Works in', sort: (h) => h.flats.length, cell: (h) => <span className="flex flex-wrap gap-1">{h.flats.slice(0, 3).map((f) => <Plate key={f.unitId} label={f.unit} size="s" />)}{h.flats.length > 3 && <span className="self-center t-small text-ink-3">and {h.flats.length - 3} more</span>}{!h.flats.length && <span className="text-ink-3">No flat yet</span>}</span> },
     { key: 'now', head: 'Today', phone: 'end', sort: (h) => ({ inside: 0, left: 1, not_come: 2 })[h.state], cell: (h) => { if (h.status === 'blocked') return <Status tone="stop">Not allowed in</Status>; const w = where(h); return <Status tone={w.tone} live={w.live} bare className={h.state === 'inside' ? 'text-go-text' : 'text-ink-2'}>{w.text}</Status> } },
     { key: 'police', head: 'Police check', sort: (h) => h.verifiedOn ?? '', cell: (h) => <PoliceCheck on={h.verifiedOn} short className="t-label" /> },
-    { key: 'rating', head: 'Rating', align: 'right', sort: (h) => h.rating.average, phone: 'hide', cell: (h) => (h.rating.average !== null ? <span className="font-[640]">{h.rating.average.toFixed(1)}</span> : <span className="t-small text-ink-3">{h.rating.count ? `${h.rating.count} so far` : 'None'}</span>) },
+    { key: 'rating', head: 'Rating', align: 'right', room: 46, sort: (h) => h.rating.average, phone: 'hide', cell: (h) => (h.rating.average !== null ? <span className="font-[640]">{h.rating.average.toFixed(1)}</span> : <span className="t-small text-ink-3">{h.rating.count ? `${h.rating.count} so far` : 'None'}</span>) },
     { key: 'code', head: 'Code', align: 'right', phone: 'hide', cell: (h) => <span className="font-[640]">{h.code.slice(0, 3)} {h.code.slice(3)}</span> },
   ]
   return (

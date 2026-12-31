@@ -54,10 +54,10 @@ export function GateLog() {
 
   return (
     <Page wide title={t('Gate log', 'गेट रजिस्टर')} actions={<TopActions />}>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 min-[1100px]:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="min-w-0 max-[1099px]:contents min-[1100px]:space-y-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 min-[1320px]:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="min-w-0 max-[1319px]:contents min-[1320px]:space-y-6">
           <NoAnswer picked={visit} onOpen={setVisit} onAll={() => setOnly('overrides')} />
-          <div className="max-[1099px]:order-3">
+          <div className="max-[1319px]:order-3">
             <Section title={t('Everyone who came', 'जो भी आए')}>
               <div className="mb-3 flex gap-2.5">
                 <SearchInput className="min-w-0 flex-1 min-[900px]:max-w-md" value={text} onChange={setText} placeholder={t('Flat, name, company or vehicle', 'फ्लैट, नाम, कंपनी या गाड़ी')} />
@@ -100,7 +100,7 @@ export function GateLog() {
             </Section>
           </div>
         </div>
-        <GateFigures className="max-[1099px]:order-2" />
+        <GateFigures className="max-[1319px]:order-2" />
       </div>
       <VisitPanel id={visit} loaded={items} onClose={() => setVisit(null)} onLookUp={lookUp} />
     </Page>
@@ -116,16 +116,16 @@ function InOut({ visit: v }: { visit: Visit }) {
     return <Status bare tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
   }
   if (v.status === 'inside') return <Status bare tone="go">{t(`Inside for ${length(now - v.enteredAt.getTime())}`, `${length(now - v.enteredAt.getTime())} से अंदर`)}</Status>
-  return <span className="whitespace-nowrap t-label text-ink-2 t-num">{time(v.enteredAt)} {t('to', 'से')} {v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : t('not seen leaving', 'जाते नहीं दिखे')}</span>
+  return <span className="t-label text-ink-2 t-num [&>span]:whitespace-nowrap"><span>{time(v.enteredAt)} {t('to', 'से')}</span> <span>{v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : t('not seen leaving', 'जाते नहीं दिखे')}</span></span>
 }
 
 type Words = ReturnType<typeof useWords>
 const columnsIn = ({ t, pick, day, time }: Words): Column<Visit>[] => [
-  { key: 'when', head: t('When', 'कब'), width: '6.75rem', cell: (v) => <span className="whitespace-nowrap t-num"><span className="font-[640]">{time(v.createdAt)}</span><span className="block t-small text-ink-3">{day(v.createdAt)}</span></span> },
+  { key: 'when', head: t('When', 'कब'), width: '6rem', cell: (v) => <span className="whitespace-nowrap t-num"><span className="font-[640]">{time(v.createdAt)}</span><span className="block t-small text-ink-3">{day(v.createdAt)}</span></span> },
   { key: 'flat', head: t('Flat', 'फ्लैट'), width: '5rem', cell: (v) => <Plate label={v.unit} size="s" /> },
-  { key: 'who', head: t('Who', 'कौन'), width: '32%', cell: (v) => <><span className="font-[640] [overflow-wrap:anywhere]">{visitorName(v)}</span><span className="block t-small text-ink-3">{pick(kindFace[v.kind])}{v.people > 1 && t(`, ${v.people} people`, `, ${v.people} लोग`)}{v.vehicleNo && `, ${fmtVehicle(v.vehicleNo)}`}</span></> },
+  { key: 'who', head: t('Who', 'कौन'), width: '32%', cell: (v) => <><span className="block min-w-32 font-[640] [overflow-wrap:anywhere]">{visitorName(v)}</span><span className="block t-small text-ink-3">{pick(kindFace[v.kind])}{v.people > 1 && t(`, ${v.people} people`, `, ${v.people} लोग`)}{v.vehicleNo && `, ${fmtVehicle(v.vehicleNo)}`}</span></> },
   { key: 'answer', head: t('Who answered, and how', 'किसने जवाब दिया, कैसे'), cell: (v) => <Answer visit={v} /> },
-  { key: 'inout', head: t('In and out', 'आना और जाना'), align: 'right', width: '10.5rem', cell: (v) => <InOut visit={v} /> },
+  { key: 'inout', head: t('In and out', 'आना और जाना'), align: 'right', width: '9rem', cell: (v) => <InOut visit={v} /> },
 ]
 function VisitTable({ list, picked, onOpen }: { list: Visit[]; picked: string | null; onOpen: (id: string) => void }) {
   const words = useWords()

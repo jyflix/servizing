@@ -12,14 +12,18 @@ export function InviteSheet({ society, onClose }: { society: { id: string; name:
   // Kept while the sheet slides away, so its words do not vanish first.
   const [kept, setKept] = useState(society)
   const [seat, setSeat] = useState<Seat | null>(null)
-  if (society && society !== kept) setKept(society)
+  const f = useFields({ name: '', phone: '' })
+  if (society && society !== kept) {
+    setKept(society)
+    if (society.id !== kept?.id) f.reset()
+  }
   const close = () => {
     onClose()
     setTimeout(() => setSeat(null), 300)
   }
   return (
     <Sheet open={Boolean(society)} onClose={close} title={seat ? `${seat.name.split(' ')[0]} runs ${kept?.name} now` : `An admin for ${kept?.name ?? ''}`} sub={seat ? undefined : 'They see and change everything in this one society, and nothing in the others.'}>
-      {kept && (seat ? <div className="space-y-6 pb-2"><JoinLink seat={seat} society={kept.name} /><Button tone="slab" full onClick={close}>Done</Button></div> : <InviteForm society={kept} onDone={setSeat} />)}
+      {kept && (seat ? <div className="space-y-6 pb-2"><JoinLink seat={seat} society={kept.name} /><Button tone="slab" full onClick={close}>Done</Button></div> : <InviteForm society={kept} fields={f} onDone={(s) => { setSeat(s); f.reset() }} />)}
     </Sheet>
   )
 }
@@ -34,9 +38,8 @@ export function useKnownPhone(phone: string): { name: string; runs: string[] } |
   return theirs[0] ? { name: theirs[0].name, runs: theirs.map((x) => x.society) } : null
 }
 
-function InviteForm({ society, onDone }: { society: { id: string; name: string }; onDone: (seat: Seat) => void }) {
+function InviteForm({ society, fields: f, onDone }: { society: { id: string; name: string }; fields: ReturnType<typeof useFields<{ name: string; phone: string }>>; onDone: (seat: Seat) => void }) {
   const api = useApi()
-  const f = useFields({ name: '', phone: '' })
   const [tried, setTried] = useState(false)
   const invite = useAct(api.org.inviteAdmin.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true })
   const known = useKnownPhone(f.v.phone)

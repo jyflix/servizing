@@ -129,6 +129,7 @@ function SayNo({ open, onClose, request: r }: { open: boolean; onClose: () => vo
   ].filter((x): x is string => Boolean(x))
   return (
     <Sheet
+      careful
       open={open}
       onClose={onClose}
       title={`Say no to ${first(r.name)}`}

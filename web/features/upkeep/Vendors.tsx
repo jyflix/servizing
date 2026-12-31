@@ -60,11 +60,12 @@ function All({ runs, onGone }: { runs: boolean; onGone: () => void }) {
             {!list.length && <div className="card"><Empty compact icon={MagnifyingGlass} title={t('Nobody matches', 'कोई नहीं मिला')}>{t('Try what they do, such as lift or water.', 'काम लिखकर देखें, जैसे लिफ्ट या पानी।')}</Empty></div>}
             {bound.length > 0 && (
               <Section title={wide ? undefined : t('Under contract', 'कॉन्ट्रैक्ट वाली')}>
-                <div className="card overflow-clip">
+                <div className="card @container overflow-clip">
                   {wide && (
-                    <div className="grid grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem_3.5rem] items-end gap-6 border-b border-line px-5 pt-3 text-ink-3 t-small">
+                    // The year of the contract is only drawn where it gets enough room to be read.
+                    <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_6.5rem_3.5rem] items-end gap-6 border-b border-line px-5 pt-3 text-ink-3 t-small @min-[54rem]:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem_3.5rem]">
                       <span className="pb-1.5">{t('Under contract', 'कॉन्ट्रैक्ट वाली')}</span>
-                      <BandMonths span={span} today={t('Today', 'आज')} />
+                      <span className="hidden @min-[54rem]:block"><BandMonths span={span} today={t('Today', 'आज')} /></span>
                       <span className="pb-1.5">{t('Ends', 'कब तक')}</span>
                       <span className="pb-1.5 text-right">{t('A year', 'साल का')}</span>
                       <span />
@@ -136,9 +137,9 @@ function Bound({ vendor: v, span, wide, onOpen }: { vendor: Vendor; span: Span; 
     )
   return (
     <li className="relative flex items-center pr-5">
-      <button type="button" onClick={onOpen} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem] items-center gap-6 py-1.5 pl-5 text-left hover:bg-slab/45">
+      <button type="button" onClick={onOpen} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,1fr)_7.5rem_6.5rem] items-center gap-6 py-1.5 pl-5 text-left hover:bg-slab/45 @min-[54rem]:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_7.5rem_6.5rem]">
         <span className="min-w-0"><span className="line-clamp-2 font-[660] leading-snug">{v.name}</span><span className="block truncate text-ink-2 t-small">{v.service}</span></span>
-        <ContractBand vendor={v} span={span} />
+        <span className="hidden @min-[54rem]:block"><ContractBand vendor={v} span={span} /></span>
         <span className="leading-tight"><span className={cx('block font-[700]', ink)}>{left}</span><span className="block text-ink-3 t-small">{dated(v.contractTo!)}</span></span>
         <span className="text-right text-ink-2 t-num">{v.yearlyPaise ? rupees(v.yearlyPaise) : ''}</span>
       </button>

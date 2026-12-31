@@ -67,14 +67,16 @@ describe('coming and going', () => {
     expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'bought', qty: 0 }))).toBe('Enter how many came in.')
     expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'corrected', qty: 28 }))).toContain('Say why the count is different')
     expect(await ramesh.api.stock.move({ itemId: id, reason: 'corrected', qty: 28, note: 'Four were broken' })).toMatchObject({ qty: 28, delta: -4 })
-    expect(await ramesh.api.stock.move({ itemId: id, reason: 'corrected', qty: 28, note: 'Checked again' })).toMatchObject({ qty: 28, delta: 0 })
+    expect(await ramesh.api.stock.move({ itemId: id, reason: 'corrected', qty: 28, note: 'Checked again' })).toMatchObject({ qty: 28, delta: 0, moveId: null })
     expect(await audits('stock.corrected')).toEqual(['Ramesh Yadav corrected Tap washer from 32 to 28 pc: Four were broken'])
     expect(await ledger(id)).toBe(28)
   })
 
   it('takes what is given out off the shelf, with or without a word about it', async () => {
     const { id } = await add('Floor cleaner', { unit: 'litre' })
-    expect(await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 3, note: 'Daily use' })).toMatchObject({ qty: 7, delta: -3, low: false })
+    const given = await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 3, note: 'Daily use' })
+    expect(given).toMatchObject({ qty: 7, delta: -3, low: false })
+    expect((await ramesh.api.stock.history({ itemId: id })).items[0]).toMatchObject({ id: given.moveId, delta: -3 })
     expect(await ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 2 })).toMatchObject({ qty: 5, delta: -2, low: true })
     expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 0 }))).toBe('Enter how many went out.')
     expect(await message(ramesh.api.stock.move({ itemId: id, reason: 'given', qty: 6 }))).toBe('Only 5 litre of Floor cleaner left in the store.')

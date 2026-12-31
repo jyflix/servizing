@@ -36,7 +36,7 @@ function OneCheck({ id }: { id: string }) {
   // The list this was opened from already carries the questions, so a cellar without a signal is no reason to see nothing.
   const inMyList = () => queryClient.getQueryState(api.assets.myWork.queryKey())
   const q = useQuery(api.assets.workOrder.queryOptions({ workId: id }, { initialData: () => inMyList()?.data?.items.find((x) => x.id === id), initialDataUpdatedAt: () => inMyList()?.dataUpdatedAt }))
-  const { answers, begun, clear, set } = useAnswers(id)
+  const { answers, begun, loose, clear, set } = useAnswers(id)
   const outcome = useOutcome(id)
   const sending = useSending(id)
   useOutbox()
@@ -66,7 +66,7 @@ function OneCheck({ id }: { id: string }) {
         {outcome ? (
           <Result outcome={outcome} onLeave={() => forgetOutcome(outcome.id)} />
         ) : answers.waiting ? (
-          <Kept name={answers.waiting.name} back={Boolean(answers.waiting.back)} busy={sending} onLeave={() => go(list, 'pop')} onAgain={() => set({ waiting: undefined })} />
+          <Kept name={answers.waiting.name} back={Boolean(answers.waiting.back)} busy={sending} loose={loose} onLeave={() => go(list, 'pop')} onAgain={() => set({ waiting: undefined })} />
         ) : listed && q.isPending ? (
           <Coming work={listed} here={here} />
         ) : (

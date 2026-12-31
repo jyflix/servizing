@@ -4,6 +4,7 @@ import { fmtAgo, fmtDate, fmtMonth } from '@shared/time'
 import type { Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
+import { lineName } from './lines'
 
 export type MyBillsData = Out['billing']['myBills']
 export type Bill = MyBillsData['bills'][number]
@@ -55,7 +56,7 @@ export const referenceName = (m: PaymentMethod, t: Say): string => t(...referenc
 export const readable = (reference: string): string => (/^\d{12}$/.test(reference) ? reference.replace(/(\d{4})(?=\d)/g, '$1 ') : reference)
 
 const linesHi: Record<string, string> = { fixed: 'सोसाइटी का रखरखाव', service: 'मैनेजमेंट फ़ीस', capital: 'मरम्मत फंड', power: 'साझा बिजली और डीज़ल', water: 'पानी' }
-export const lineLabel = (l: Pick<InvoiceLine, 'key' | 'label'>, t: Say): string => t(l.label, linesHi[l.key] ?? l.label)
+export const lineLabel = (l: Pick<InvoiceLine, 'key' | 'label'>, t: Say): string => (linesHi[l.key] ? t(l.label, linesHi[l.key]!) : lineName(l.label, t))
 /** How an amount was reached, as somebody would say it: `1,450 sq ft at ₹3.20`. */
 export const lineBasis = (basis: string, t: Say): string =>
   t(

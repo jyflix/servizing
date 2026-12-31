@@ -7,7 +7,7 @@ import { placeHi } from '@/features/gate/placeWords'
 import type { Out } from '@/lib/api'
 import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
-import { itemHi, nameHi, phraseHi, problemHi, unitHi } from './hindi'
+import { itemHi, nameHi, phraseHi, problemHi, raisedHi, unitHi } from './hindi'
 
 export type Machine = Out['assets']['list']['items'][number]
 export type Detail = Out['assets']['get']
@@ -70,6 +70,8 @@ export function useUpkeepWords() {
     say: (s: string) => (hi ? phraseHi(s) : s),
     place: (s: string) => (hi ? placeHi(s) : s),
     problem: (s: string) => (hi ? problemHi(s) : s),
+    /** The title of a complaint, which may have come out of a check. */
+    raised: (s: string) => (hi ? raisedHi(s) : s),
     /** What is on a shelf, and how it is counted. */
     item: (s: string) => (hi ? itemHi(s) : s),
     counted: (unit: string) => (hi ? unitHi(unit) : unit),

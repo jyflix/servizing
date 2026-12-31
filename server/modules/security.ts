@@ -1,12 +1,13 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
-import { fmtSpan } from '@shared/duty'
+import { fmtSpan, spanHi } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken } from '@shared/ids'
 import { rupees } from '@shared/money'
 import type { Role } from '@shared/roles'
-import { INCIDENT_KINDS, LOG_FIELDS, LOG_KINDS, PERMIT_KINDS } from '@shared/security'
+import { say, type Pair } from '@shared/say'
+import { INCIDENT_KINDS, LOG_FIELDS, LOG_KINDS, PERMIT_KINDS, type LogField } from '@shared/security'
 import { addDays, DAY, daysBetween, endOfDay, istDay, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { sinceIn } from '../core/context'
@@ -50,11 +51,14 @@ const myRunning = (ctx: InSociety) => and(eq(patrols.societyId, ctx.society.id),
 /** The caller's running round, held still so that it cannot end while a point is being ticked. */
 async function holdRound(tx: Db, ctx: InSociety) {
   const [round] = await tx.select({ id: patrols.id, startedAt: patrols.startedAt }).from(patrols).where(myRunning(ctx)).for('update')
-  if (!round) throw refuse('You have no round going. Start one first.')
+  if (!round) throw refuse('You have no round going. Start one first.', 'आपकी कोई गश्त चालू नहीं है। पहले शुरू करें।')
   return round
 }
 
 // ── The log book ─────────────────────────────────────────────────────
+
+/** What to ask for when a field that is needed was left empty. */
+const LACKS: Record<LogField, string> = { key: 'चाबी का नाम लिखें।', person: 'लिखें कि चाबी किसने ली।', item: 'सामान का नाम लिखें।', litres: 'लिखें कि कितने लीटर।', vehicle: 'गाड़ी नंबर लिखें।' }
 
 const selectLog = (ctx: InSociety, where?: SQL) =>
   ctx.db
@@ -148,10 +152,12 @@ async function findPermit(ctx: InSociety, id: string): Promise<PermitRow> {
 /** Moves a permit on, unless somebody has just done so. */
 async function movePermit(ctx: InSociety, p: PermitRow, from: PermitRow['status'][], set: Partial<typeof permits.$inferInsert>) {
   const [moved] = await ctx.db.update(permits).set(set).where(and(eq(permits.id, p.id), eq(permits.societyId, ctx.society.id), inArray(permits.status, from))).returning({ id: permits.id })
-  if (!moved) throw conflict('Someone else has just changed this permit.')
+  if (!moved) throw conflict('Someone else has just changed this permit.', 'किसी और ने अभी इस परमिट में कुछ बदला है।')
 }
 
 const permitText = (p: PermitRow) => `${PERMIT_KINDS[p.kind].en.toLowerCase()} for ${p.unit}, ${fmtSpan(p.fromDay, p.toDay)}`
+
+const SAY_WHY: Pair = ['Say why, so the family knows what to do next.', 'कारण लिखें, ताकि परिवार को पता चले कि आगे क्या करना है।']
 
 /** Nobody, when whoever asked has left: the next family has nothing to do with it. */
 const tellFlat = (ctx: InSociety, p: PermitRow, ok: boolean, note: string) =>
@@ -199,14 +205,14 @@ export const securityRouter = router({
   }),
   /** Adds or changes a point. `newCode` is for when a photo of the sticker has been going round. */
   saveCheckpoint: allow('patrol.review')
-    .input(z.object({ id: f.id.optional(), name: f.need('a name for the spot', 60), place: f.line(80).default(''), sort: z.number().int().min(0).max(999).optional(), active: z.boolean().optional(), newCode: z.boolean().default(false) }))
+    .input(z.object({ id: f.id.optional(), name: f.need('a name for the spot', 'जगह का नाम लिखें।', 60), place: f.line(80).default(''), sort: z.number().int().min(0).max(999).optional(), active: z.boolean().optional(), newCode: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => {
       const { db, society } = ctx
       const { id, name, place, sort, active, newCode } = input
       const all = await db.select().from(checkpoints).where(eq(checkpoints.societyId, society.id))
       const old = all.find((p) => p.id === id)
       if (id && !old) throw notFound('checkpoint')
-      if (all.some((p) => p.id !== id && p.active && p.name.toLowerCase() === name.toLowerCase())) throw conflict(`There is already a checkpoint called ${name}.`)
+      if (all.some((p) => p.id !== id && p.active && p.name.toLowerCase() === name.toLowerCase())) throw conflict(`There is already a checkpoint called ${name}.`, `${name} नाम का पॉइंट पहले से है।`)
       const point = { id: old?.id ?? newId('chk'), societyId: society.id, name, place, code: old && !newCode ? old.code : stickerCode(), sort: sort ?? old?.sort ?? all.length, active: active ?? old?.active ?? true }
       await db.insert(checkpoints).values(point).onConflictDoUpdate({ target: checkpoints.id, set: point })
       await audit(db, ctx.me, 'checkpoint.save', 'checkpoint', point.id, `${ctx.me.name} ${!old ? 'added' : old.active && !point.active ? 'removed' : 'changed'} the checkpoint ${name}${old && newCode ? ' and gave it a new sticker' : ''}`)
@@ -236,9 +242,9 @@ export const securityRouter = router({
       // One round at a time: a second tap waits on this row, and then finds the first round.
       await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.id, ctx.member.id)).for('no key update')
       const [running] = await tx.select({ id: patrols.id }).from(patrols).where(myRunning(ctx))
-      if (running) throw conflict('You already have a round going. Finish it first.')
+      if (running) throw conflict('You already have a round going. Finish it first.', 'आपकी एक गश्त चल रही है। पहले उसे खत्म करें।')
       const [points] = await tx.select({ n: count() }).from(checkpoints).where(and(eq(checkpoints.societyId, society.id), eq(checkpoints.active, true)))
-      if (!points!.n) throw refuse('No checkpoints are set up yet. Ask your supervisor to add them.')
+      if (!points!.n) throw refuse('No checkpoints are set up yet. Ask your supervisor to add them.', 'अभी कोई पॉइंट नहीं जोड़ा गया है। सुपरवाइज़र से जोड़ने को कहें।')
       await tx.insert(patrols).values({ ...round, societyId: society.id, guardId: ctx.me.userId, total: points!.n })
     })
     refresh(ctx)
@@ -247,21 +253,21 @@ export const securityRouter = router({
 
   /** Ticks the point whose sticker was scanned. Any order, once each. Something wrong there needs a word about it. */
   scan: allow('patrol.walk')
-    .input(z.object({ code: z.string().trim().min(1, 'Scan the sticker at the checkpoint.').max(200), ok: z.boolean().default(true), note: f.line(200).default(''), photoId: f.id.optional() }))
+    .input(z.object({ code: z.string().trim().min(1, say('Scan the sticker at the checkpoint.', 'पॉइंट पर लगा स्टिकर स्कैन करें।')).max(200), ok: z.boolean().default(true), note: f.line(200).default(''), photoId: f.id.optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, platform } = ctx
-      if (!input.ok && !input.note) throw refuse('Say in a few words what is wrong here.')
+      if (!input.ok && !input.note) throw refuse('Say in a few words what is wrong here.', 'कुछ शब्दों में लिखें कि यहां क्या गड़बड़ है।')
       const { round, point } = await db.transaction(async (tx) => {
         const round = await holdRound(tx, ctx)
         const [point] = await tx.select().from(checkpoints).where(and(eq(checkpoints.societyId, society.id), eq(checkpoints.code, input.code.toUpperCase())))
-        if (!point) throw refuse('This is not one of our checkpoints. Check the sticker and scan it again.')
-        if (!point.active) throw refuse(`${point.name} is no longer on the round. Carry on with the next one.`)
+        if (!point) throw refuse('This is not one of our checkpoints. Check the sticker and scan it again.', 'यह हमारा पॉइंट नहीं है। स्टिकर देखकर फिर स्कैन करें।')
+        if (!point.active) throw refuse(`${point.name} is no longer on the round. Carry on with the next one.`, `${point.name} अब गश्त में नहीं है। अगले पर जाएं।`)
         const [ticked] = await tx
           .insert(patrolScans)
           .values({ id: newId('scn'), patrolId: round.id, checkpointId: point.id, ok: input.ok, note: input.note, photoId: input.photoId ?? null, at: platform.now() })
           .onConflictDoNothing()
           .returning({ id: patrolScans.id })
-        if (!ticked) throw conflict(`You have already checked ${point.name} on this round.`)
+        if (!ticked) throw conflict(`You have already checked ${point.name} on this round.`, `${point.name} इस गश्त में देख लिया है।`)
         return { round, point }
       })
       if (!input.ok)
@@ -350,15 +356,15 @@ export const securityRouter = router({
     .input(
       z.object({
         kind: z.enum(logEntries.kind.enumValues), post: f.line(40).default(''), note: f.line(600).default(''),
-        detail: z.object({ key: f.line(60), person: f.line(80), item: f.line(120), litres: z.string().trim().regex(/^\d{0,6}$/, 'Enter the litres as a number.'), vehicle: f.vehicleNo }).partial().default({}),
+        detail: z.object({ key: f.line(60), person: f.line(80), item: f.line(120), litres: z.string().trim().regex(/^\d{0,6}$/, say('Enter the litres as a number.', 'लीटर अंकों में लिखें।')), vehicle: f.vehicleNo }).partial().default({}),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const { db, society, platform } = ctx
       const { fields, required } = LOG_KINDS[input.kind]
       const lacks = required.find((k) => !input.detail[k])
-      if (lacks) throw refuse(`Enter the ${LOG_FIELDS[lacks].en.toLowerCase()}.`)
-      if (!fields.length && !input.note) throw refuse('Write the note first.')
+      if (lacks) throw refuse(`Enter the ${LOG_FIELDS[lacks].en.toLowerCase()}.`, LACKS[lacks])
+      if (!fields.length && !input.note) throw refuse('Write the note first.', 'पहले नोट लिखें।')
       const id = newId('log')
       const detail = Object.fromEntries(fields.flatMap((k) => (input.detail[k] ? [[k, input.detail[k]]] : [])))
       await db.insert(logEntries).values({ id, societyId: society.id, kind: input.kind, post: input.post || ctx.member.post || society.settings.gate.gates[0] || 'Main gate', note: input.note, detail: fields.length ? detail : null, byUserId: ctx.me.userId, createdAt: platform.now() })
@@ -377,7 +383,7 @@ export const securityRouter = router({
     if (!read) {
       const [e] = await selectLog(ctx, and(eq(logEntries.id, input.entryId), eq(logEntries.kind, 'handover')))
       if (!e) throw notFound('handover note')
-      throw e.ackBy ? conflict(`${e.ackBy} has already read this.`) : refuse('Someone on the next shift has to read this, not the person who wrote it.')
+      throw e.ackBy ? conflict(`${e.ackBy} has already read this.`, `${e.ackBy} ने इसे पढ़ लिया है।`) : refuse('Someone on the next shift has to read this, not the person who wrote it.', 'इसे अगली शिफ्ट में कोई और पढ़ेगा, लिखने वाले नहीं।')
     }
     refresh(ctx)
     return { ok: true }
@@ -397,7 +403,7 @@ export const securityRouter = router({
   }),
 
   report: allow('incident.report')
-    .input(z.object({ kind: z.enum(incidents.kind.enumValues), severity: z.enum(incidents.severity.enumValues).default('low'), title: f.need('what happened', 100), detail: f.line(1000).default(''), place: f.line(80).default(''), photoId: f.id.optional() }))
+    .input(z.object({ kind: z.enum(incidents.kind.enumValues), severity: z.enum(incidents.severity.enumValues).default('low'), title: f.need('what happened', 'लिखें कि क्या हुआ।', 100), detail: f.line(1000).default(''), place: f.line(80).default(''), photoId: f.id.optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const id = newId('inc')
@@ -411,13 +417,13 @@ export const securityRouter = router({
       return { id }
     }),
 
-  closeIncident: allow('incident.manage').input(z.object({ incidentId: f.id, resolution: f.need('what was done about it', 500) })).mutation(async ({ ctx, input }) => {
+  closeIncident: allow('incident.manage').input(z.object({ incidentId: f.id, resolution: f.need('what was done about it', 'लिखें कि इस पर क्या किया।', 500) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const mine = and(eq(incidents.id, input.incidentId), eq(incidents.societyId, society.id))
     const [closed] = await db.update(incidents).set({ status: 'closed', resolution: input.resolution, closedBy: me.userId, closedAt: platform.now() }).where(and(mine, eq(incidents.status, 'open'))).returning()
     if (!closed) {
       const [i] = await db.select({ by: users.name }).from(incidents).leftJoin(users, eq(users.id, incidents.closedBy)).where(mine)
-      throw i ? conflict(`${i.by ?? 'Someone'} has already closed this incident.`) : notFound('incident')
+      throw i ? conflict(`${i.by ?? 'Someone'} has already closed this incident.`, `${i.by ?? 'किसी'} ने यह मामला पहले ही बंद कर दिया है।`) : notFound('incident')
     }
     await audit(db, me, 'incident.close', 'incident', closed.id, `${me.name} closed the incident "${closed.title}": ${input.resolution}`)
     await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [closed.reportedBy], except: me.userId }, kind: 'incident_closed', params: { title: closed.title, resolution: input.resolution }, link: `/incidents?id=${closed.id}` })
@@ -458,13 +464,13 @@ export const securityRouter = router({
       const today = istDay(now)
       const rule = PERMIT_KINDS[kind]
       if (me.role === 'resident' && !me.unitIds.includes(unitId)) throw notFound('flat')
-      if (toDay < fromDay) throw refuse('The last day must be on or after the first day.')
-      if (fromDay < addDays(today, rule.noticeDays)) throw refuse(rule.noticeDays ? 'Please ask at least one day ahead, so the gate and the lift can be kept ready.' : 'That day has already passed.')
-      if (fromDay > addDays(today, 180)) throw refuse('Choose a day within the next six months.')
-      if (daysBetween(fromDay, toDay) >= rule.maxDays) throw refuse(`${rule.en} can take ${rule.maxDays} days at most on one permit.`)
-      if (kind === 'renovation' && !input.contractor) throw refuse('Enter who will do the work.')
-      if (kind === 'renovation' && !input.detail) throw refuse('Say what work will be done.')
-      if (kind === 'goods_out' && !input.detail) throw refuse('List what is being taken out.')
+      if (toDay < fromDay) throw refuse('The last day must be on or after the first day.', 'आखिरी दिन पहले दिन से पहले का नहीं हो सकता।')
+      if (fromDay < addDays(today, rule.noticeDays)) throw rule.noticeDays ? refuse('Please ask at least one day ahead, so the gate and the lift can be kept ready.', 'कम से कम एक दिन पहले बताएं, ताकि गेट और लिफ्ट तैयार रखी जा सके।') : refuse('That day has already passed.', 'वह दिन बीत चुका है।')
+      if (fromDay > addDays(today, 180)) throw refuse('Choose a day within the next six months.', 'अगले छह महीने के अंदर का दिन चुनें।')
+      if (daysBetween(fromDay, toDay) >= rule.maxDays) throw refuse(`${rule.en} can take ${rule.maxDays} days at most on one permit.`, `${rule.hi}: एक परमिट ${rule.maxDays} दिन तक का ही बनता है।`)
+      if (kind === 'renovation' && !input.contractor) throw refuse('Enter who will do the work.', 'लिखें कि काम कौन करेगा।')
+      if (kind === 'renovation' && !input.detail) throw refuse('Say what work will be done.', 'लिखें कि क्या काम होगा।')
+      if (kind === 'goods_out' && !input.detail) throw refuse('List what is being taken out.', 'लिखें कि क्या-क्या बाहर जा रहा है।')
       const id = newId('prm')
       const unit = await db.transaction(async (tx) => {
         // Two taps, or two people in one flat, take turns on the flat's row.
@@ -475,7 +481,7 @@ export const securityRouter = router({
             .select({ fromDay: permits.fromDay, toDay: permits.toDay })
             .from(permits)
             .where(and(eq(permits.unitId, unitId), eq(permits.kind, kind), inArray(permits.status, ['asked', 'approved']), lte(permits.fromDay, toDay), gte(permits.toDay, fromDay)))
-          if (same) throw conflict(`${unit.label} already has a permit for ${rule.en.toLowerCase()}, ${fmtSpan(same.fromDay, same.toDay)}.`)
+          if (same) throw conflict(`${unit.label} already has a permit for ${rule.en.toLowerCase()}, ${fmtSpan(same.fromDay, same.toDay)}.`, `${unit.label} का परमिट पहले से है: ${rule.hi}, ${spanHi(same.fromDay, same.toDay)}।`)
         }
         await tx.insert(permits).values({ id, societyId: society.id, ...input, contractorPhone: input.contractorPhone ?? '', code: await freshGateCode(tx, society.id, now), askedBy: me.userId, createdAt: now })
         return unit
@@ -489,10 +495,10 @@ export const securityRouter = router({
     const { db, me, platform } = ctx
     const { approve, note } = input
     const p = await findPermit(ctx, input.permitId)
-    if (p.status === 'cancelled') throw conflict('This request was cancelled.')
-    if (p.status !== 'asked') throw conflict(`${p.decidedBy ?? 'Someone'} has already decided this.`)
-    if (approve && p.toDay < istDay(platform.now())) throw refuse('Those days have passed. Ask the family to choose new ones.')
-    if (!approve && !note) throw refuse('Say why, so the family knows what to do next.')
+    if (p.status === 'cancelled') throw conflict('This request was cancelled.', 'यह अर्ज़ी रद्द हो चुकी है।')
+    if (p.status !== 'asked') throw conflict(`${p.decidedBy ?? 'Someone'} has already decided this.`, `${p.decidedBy ?? 'किसी'} ने इसका जवाब पहले ही दे दिया है।`)
+    if (approve && p.toDay < istDay(platform.now())) throw refuse('Those days have passed. Ask the family to choose new ones.', 'वे दिन बीत चुके हैं। परिवार से नए दिन चुनने को कहें।')
+    if (!approve && !note) throw refuse(...SAY_WHY)
     await movePermit(ctx, p, ['asked'], { status: approve ? 'approved' : 'rejected', decisionNote: note, decidedBy: me.userId, decidedAt: platform.now() })
     const [shown] = await showPermits(ctx, [await findPermit(ctx, p.id)])
     const owes = approve && shown!.duesPaise ? `, with ${rupees(shown!.duesPaise)} unpaid` : ''
@@ -507,9 +513,9 @@ export const securityRouter = router({
     const { db, me } = ctx
     const p = await findPermit(ctx, input.permitId)
     const office = me.role !== 'resident'
-    if (p.status !== 'asked' && p.status !== 'approved') throw conflict('This permit is already closed.')
-    if (!office && !isOurs(ctx, p)) throw forbid(`${p.askedBy} asked for this, so only they or the office can cancel it.`)
-    if (office && !input.note) throw refuse('Say why, so the family knows what to do next.')
+    if (p.status !== 'asked' && p.status !== 'approved') throw conflict('This permit is already closed.', 'यह परमिट पहले ही बंद हो चुका है।')
+    if (!office && !isOurs(ctx, p)) throw forbid(`${p.askedBy} asked for this, so only they or the office can cancel it.`, `यह परमिट ${p.askedBy} ने मांगा था, इसलिए इसे सिर्फ़ वे या ऑफिस रद्द कर सकते हैं।`)
+    if (office && !input.note) throw refuse(...SAY_WHY)
     await movePermit(ctx, p, ['asked', 'approved'], { status: 'cancelled', cancelledBy: office ? 'office' : 'family', ...(input.note ? { decisionNote: input.note } : {}) })
     await audit(db, me, 'permit.cancel', 'permit', p.id, `${me.name} cancelled ${permitText(p)}${input.note ? `: ${input.note}` : ''}`)
     if (office) await tellFlat(ctx, p, false, input.note)
@@ -520,9 +526,9 @@ export const securityRouter = router({
   /** The truck has left, or the work is over. The code stops working. */
   finishPermit: allow('gate.operate', 'people.manage').input(z.object({ permitId: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findPermit(ctx, input.permitId)
-    if (p.status === 'done') throw conflict('This is already marked as finished.')
-    if (p.status !== 'approved') throw refuse('The office has not approved this permit.')
-    if (p.fromDay > istDay(ctx.platform.now())) throw refuse(`This permit is for ${fmtSpan(p.fromDay, p.toDay)}.`)
+    if (p.status === 'done') throw conflict('This is already marked as finished.', 'यह पहले ही पूरा हो चुका है।')
+    if (p.status !== 'approved') throw refuse('The office has not approved this permit.', 'ऑफिस ने यह परमिट मंज़ूर नहीं किया है।')
+    if (p.fromDay > istDay(ctx.platform.now())) throw refuse(`This permit is for ${fmtSpan(p.fromDay, p.toDay)}.`, `यह परमिट ${spanHi(p.fromDay, p.toDay)} का है।`)
     await movePermit(ctx, p, ['approved'], { status: 'done' })
     await audit(ctx.db, ctx.me, 'permit.finish', 'permit', p.id, `${ctx.me.name} marked ${permitText(p)} as finished`)
     // Until the office ends their stay in People, the old family keeps getting the flat's gate alerts.

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { count } from '@shared/money'
 import { endOfDay, fmtDate, fmtDayName, fmtTime, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApiClient, usePages } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -124,9 +125,10 @@ function Sentence({ entry, text, onWho }: { entry: Entry; text: string; onWho: (
 
 function HistoryLine({ line, onWho }: { line: Line; onWho: (who: string) => void }) {
   const base = useBase()
+  const me = useMe()
   const [open, setOpen] = useState(false)
   const { entry: e, folded, text } = line
-  const to = folded.length ? null : pageOf(e)
+  const to = folded.length ? null : pageOf(e, me.can)
   const I = parts[partOf(e.action)].icon
   const last = folded[folded.length - 1]
   const inner: ReactNode = (
@@ -154,7 +156,7 @@ function HistoryLine({ line, onWho }: { line: Line; onWho: (who: string) => void
         {open && (
           <ul className="border-t border-line bg-slab/35 py-1.5">
             {folded.map((x) => {
-              const page = pageOf(x)
+              const page = pageOf(x, me.can)
               const said = <><span className="w-[4.25rem] shrink-0 text-ink-3 t-num">{fmtTime(x.at)}</span><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{withPlates(x.summary.slice(x.who.length).trim())}</span></>
               return <li key={x.id}>{page ? <Link to={base + page} viewTransition onClick={() => goto('push')} className="flex gap-3 px-4 py-1.5 t-label hover:bg-slab/70">{said}</Link> : <span className="flex gap-3 px-4 py-1.5 t-label">{said}</span>}</li>
             })}

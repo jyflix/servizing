@@ -26,8 +26,8 @@ export function Finish({ ticket: x, open, onClose, onNext }: { ticket: Detail; o
   const titles: Record<At, string> = {
     photo: t('Show the finished work', 'पूरा काम दिखाएं'),
     words: t('What did you do?', 'क्या किया?'),
-    code: t('Ask for the 4-digit code', '4 अंकों का कोड पूछें'),
-    done: '',
+    code: t('Ask for the four digits', '4 अंकों का कोड पूछें'),
+    done: t('Work done', 'काम पूरा हुआ'),
   }
   const leave = () => {
     onClose()
@@ -35,7 +35,7 @@ export function Finish({ ticket: x, open, onClose, onNext }: { ticket: Detail; o
     else setTimeout(() => setAt('photo'), 300)
   }
   return (
-    <Sheet open={open} onClose={leave} title={done ? undefined : titles[at]} sub={at === 'code' ? t('It is in the resident’s app, on this complaint.', 'यह निवासी के ऐप में, इसी शिकायत पर है।') : undefined}>
+    <Sheet open={open} onClose={leave} title={done ? undefined : titles[at]} label={titles[at]} sub={at === 'code' ? t('It is in the resident’s app, on this complaint.', 'यह निवासी के ऐप में, इसी शिकायत पर है।') : undefined}>
       <Steps ticket={x} at={at} onStep={setAt} closed={closed} onFinished={(withCode) => { setClosed(withCode); setAt('done') }} onNext={leave} />
     </Sheet>
   )
@@ -49,7 +49,7 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
   const [words, setWords, wrote] = useDraft(`${x.id}/done`, '')
   const [code, setCode] = useState('')
   const [shake, setShake] = useState(0)
-  // What went wrong is said under the digits, where the eyes are, and goes away with the next try.
+  // What went wrong is said where the digits were, and goes away with the next try.
   const step = useStep(x.id, { quiet: true })
   // A photo of the finished work may already be there, added while the job was going on.
   const shown = photos.length > 0 || x.photos.some((p) => p.stage === 'after' && p.createdAt >= x.clockFrom)
@@ -94,8 +94,7 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
         )}
         {at === 'code' && (
           <div className="space-y-5">
-            <CodeWindows value={code} length={4} shake={shake} />
-            <p role="alert" className="mx-auto -my-1 flex min-h-11 max-w-[36ch] items-center justify-center text-center leading-tight text-stop-text t-label">{!code && !step.busy && step.error ? (step.error.startsWith('That code') ? t('That code is not right. Ask them to read it out again.', 'कोड सही नहीं है। दोबारा पढ़कर बताने को कहें।') : step.error) : null}</p>
+            <CodeWindows value={code} length={4} shake={shake} wrong={step.busy || !step.error ? null : step.error.startsWith('That code') ? t('That code is not right. Ask them to read it out again.', 'कोड सही नहीं है। दोबारा पढ़कर बताने को कहें।') : step.error} />
             <Keypad size="l" value={code} onChange={(v) => !step.busy && setCode(v)} length={4} onFull={(v) => void finish(v)} />
             <Button size="l" tone="slab" full icon={HouseLine} busy={step.busy} onClick={() => void finish()}>
               {t('Nobody at home, finish without it', 'घर पर कोई नहीं, बिना कोड के पूरा करें')}

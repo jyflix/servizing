@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { dayPart, istMinutes, present } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { spring } from '@/motion/tokens'
@@ -13,6 +13,26 @@ const W = 390
 const H = 330
 const GROUND = 262
 
+/** How much of the picture is seen between the two posts, and how much with half of each post. */
+const BETWEEN = 250
+const WITH_POSTS = 288
+/** On a tall phone the sides are cut off. Where the cut would leave a thin strip of post at both edges, this comes a step closer. */
+function useStepCloser(ref: RefObject<SVGSVGElement | null>): number {
+  const [k, setK] = useState(1)
+  useLayoutEffect(() => {
+    const look = () => {
+      const { width, height } = ref.current!.getBoundingClientRect()
+      const seen = height ? (width / height) * H : W
+      setK(seen > BETWEEN && seen < WITH_POSTS ? seen / BETWEEN : 1)
+    }
+    look()
+    const watch = new ResizeObserver(look)
+    watch.observe(ref.current!)
+    return () => watch.disconnect()
+  }, [ref])
+  return k
+}
+
 /** Back the way they came. Whoever leaves a parcel hands it over first. */
 const leaves = { gone: (state: GateState) => ({ opacity: 0, scale: 0.5, y: -36, transition: { duration: 0.7, ease: 'easeIn' as const, delay: state === 'kept' ? 0.45 : 0 } }) }
 
@@ -21,6 +41,8 @@ const leaves = { gone: (state: GateState) => ({ opacity: 0, scale: 0.5, y: -36, 
  */
 export function GateScene({ kind, state, at = present(), className, company }: { kind: VisitKind; state: GateState; at?: number; className?: string; company?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
+  const box = useRef<SVGSVGElement>(null)
+  const closer = useStepCloser(box)
   const light = lights[dayPart(at)]
   const lamp = { waiting: '#ffc430', allowed: '#4be08a', refused: '#ff5a43', kept: '#ffc430', quiet: '#ff5a43' }[state]
   const pillar = (x: number) => (
@@ -34,7 +56,8 @@ export function GateScene({ kind, state, at = present(), className, company }: {
     </g>
   )
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden preserveAspectRatio="xMidYMax slice">
+    <svg ref={box} viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden preserveAspectRatio="xMidYMax slice">
+      <g transform={closer === 1 ? undefined : `translate(${W / 2} ${H}) scale(${closer}) translate(${-W / 2} ${-H})`}>
       <Sky id={`g${id}`} light={light} width={W} height={GROUND + 4} />
       {light.dark && <Stars width={W} height={GROUND} />}
       <SkyLight minutes={istMinutes(at)} width={W} height={GROUND} light={light} />
@@ -81,6 +104,7 @@ export function GateScene({ kind, state, at = present(), className, company }: {
           <Parcel x={W / 2} y={GROUND + 47} company={company} />
         </motion.g>
       )}
+      </g>
     </svg>
   )
 }

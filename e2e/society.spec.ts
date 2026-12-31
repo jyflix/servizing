@@ -26,7 +26,7 @@ test('head office opens a society, its admin comes in by the link and brings in 
   const link = await street.getByText(/\/join\/\w+$/).innerText()
 
   // The link knows who it is for, and leads to a list of what is still to do.
-  const lavanya = await stranger('desk')
+  const lavanya = await stranger()
   const admin = lavanya.page
   await admin.goto(link)
   await expect(admin.getByText('Lavanya Pillai')).toBeVisible()

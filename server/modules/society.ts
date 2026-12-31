@@ -8,6 +8,7 @@ import { currentDuty, dutyState, type Duty } from '@shared/duty'
 import * as f from '@shared/forms'
 import { plural, rupees, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
+import { say } from '@shared/say'
 import type { SocietySettings } from '@shared/settings'
 import { quarterOf } from '@shared/sla'
 import { lateInterestCap } from '@shared/states'
@@ -16,7 +17,7 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { audit } from '../core/audit'
 import type { Me, Society } from '../core/context'
 import { touch } from '../core/notify'
-import { allow, forbid, refuse, router } from '../core/trpc'
+import { allow, notAllowed, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { meantForMe } from './community'
 import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
@@ -27,7 +28,7 @@ const responder = alias(users, 'responder')
 
 // ── Counting ─────────────────────────────────────────────────────────
 /** A day that exists. The pattern alone would let the 31st of February through. */
-export const realDay = f.day.refine((d) => addDays(d, 0) === d, 'Pick a date.')
+export const realDay = f.day.refine((d) => addDays(d, 0) === d, f.PICK_A_DATE)
 /** An instant inside hand-written SQL, where no column is there to encode it. */
 export const instant = (at: Date) => sql`${at.toISOString()}::timestamptz`
 /** Counts the rows that meet a condition, beside other counts over the same rows. */
@@ -540,75 +541,78 @@ export async function auditTrail(db: Db, scope: SQL | undefined, input: z.output
 const between = (min: number, max: number, message: string) => z.number(message).int(message).min(min, message).max(max, message)
 const digits = (s: string) => s.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
 /** A mobile, a landline with its STD code, a toll-free number, or nothing. */
+const OFFICE_PHONE = say('Enter a 10-digit mobile, or a landline with its STD code.', '10 अंकों का मोबाइल नंबर लिखें, या STD कोड के साथ लैंडलाइन।')
 const officePhone = z
   .string()
-  .max(40, 'Enter a 10-digit mobile, or a landline with its STD code.')
+  .max(40, OFFICE_PHONE)
   .transform(digits)
-  .refine((s) => /^([5-9]\d{9}|0\d{9,10}|1800\d{6,7})?$/.test(s), 'Enter a 10-digit mobile, or a landline with its STD code.')
-const OFF_THE_MAP = 'That place is not on the map. Mark it again.'
-const perFlat = between(0, 50_000_00, 'Enter an amount up to ₹50,000 a flat.')
-const perSqft = between(0, 100_00, 'Enter a rate up to ₹100 a square foot.')
+  .refine((s) => /^([5-9]\d{9}|0\d{9,10}|1800\d{6,7})?$/.test(s), OFFICE_PHONE)
+const OFF_THE_MAP = say('That place is not on the map. Mark it again.', 'यह जगह नक्शे पर नहीं है। फिर से चुनें।')
+const UPI_ID = say('A UPI ID looks like name@bank.', 'UPI ID कुछ ऐसी होती है: name@bank।')
+const EMERGENCY = say('Check the emergency numbers. Each needs 3 to 12 digits.', 'इमरजेंसी नंबर फिर से देखें। हर नंबर में 3 से 12 अंक होने चाहिए।')
+const perFlat = between(0, 50_000_00, say('Enter an amount up to ₹50,000 a flat.', 'हर फ्लैट के लिए ₹50,000 तक की रकम लिखें।'))
+const perSqft = between(0, 100_00, say('Enter a rate up to ₹100 a square foot.', '₹100 प्रति वर्ग फुट तक का रेट लिखें।'))
 
 const sections = {
   gate: z.object({
-    ringSeconds: between(20, 180, 'Let a flat ring for 20 to 180 seconds.'),
+    ringSeconds: between(20, 180, say('Let a flat ring for 20 to 180 seconds.', 'घंटी 20 से 180 सेकंड के बीच रखें।')),
     gates: z
-      .array(f.need('a name for each gate', 40))
-      .min(1, 'Keep at least one gate.')
-      .max(12, 'Twelve gates at most.')
-      .refine((g) => new Set(g.map((x) => x.toLowerCase())).size === g.length, 'Two gates have the same name.'),
+      .array(f.need('a name for each gate', 'हर गेट का नाम लिखें।', 40))
+      .min(1, say('Keep at least one gate.', 'कम से कम एक गेट रखें।'))
+      .max(12, say('Twelve gates at most.', 'बारह गेट तक जोड़ सकते हैं।'))
+      .refine((g) => new Set(g.map((x) => x.toLowerCase())).size === g.length, say('Two gates have the same name.', 'दो गेट का नाम एक ही है।')),
     phone: officePhone,
     overstay: z.object({
-      delivery: between(0, 1440, 'Enter minutes for deliveries, up to a day. Use 0 to never flag them.'),
-      cab: between(0, 1440, 'Enter minutes for cabs, up to a day. Use 0 to never flag them.'),
-      service: between(0, 1440, 'Enter minutes for service visits, up to a day. Use 0 to never flag them.'),
+      delivery: between(0, 1440, say('Enter minutes for deliveries, up to a day. Use 0 to never flag them.', 'डिलीवरी के लिए मिनट लिखें, एक दिन तक। कभी न बताना हो तो 0 लिखें।')),
+      cab: between(0, 1440, say('Enter minutes for cabs, up to a day. Use 0 to never flag them.', 'कैब के लिए मिनट लिखें, एक दिन तक। कभी न बताना हो तो 0 लिखें।')),
+      service: between(0, 1440, say('Enter minutes for service visits, up to a day. Use 0 to never flag them.', 'सर्विस वालों के लिए मिनट लिखें, एक दिन तक। कभी न बताना हो तो 0 लिखें।')),
     }),
   }),
   helpdesk: z.object({
     phone: officePhone,
-    hours: f.need('the helpdesk hours', 60),
-    autoCloseHours: between(12, 240, 'Give people 12 to 240 hours to confirm that a job is done.'),
-    reopenDays: between(1, 30, 'Let people reopen a complaint for 1 to 30 days.'),
+    hours: f.need('the helpdesk hours', 'हेल्पडेस्क का समय लिखें।', 60),
+    autoCloseHours: between(12, 240, say('Give people 12 to 240 hours to confirm that a job is done.', 'काम की पुष्टि के लिए लोगों को 12 से 240 घंटे दें।')),
+    reopenDays: between(1, 30, say('Let people reopen a complaint for 1 to 30 days.', 'शिकायत दोबारा खोलने के लिए 1 से 30 दिन दें।')),
     sla: z
-      .record(z.string(), z.object({ respond: between(5, 2880, 'Respond within 5 minutes to 48 working hours.'), resolve: between(30, 14_400, 'Fix within 30 minutes to 240 working hours.') }))
-      .refine((s) => Object.keys(s).every((k) => CATEGORIES.some((c) => c.id === k)), 'One of the complaint types is not known.')
-      .refine((s) => Object.values(s).every((v) => v.respond <= v.resolve), 'The time to respond cannot be longer than the time to fix.'),
+      .record(z.string(), z.object({ respond: between(5, 2880, say('Respond within 5 minutes to 48 working hours.', 'जवाब का समय 5 मिनट से 48 काम के घंटों के बीच रखें।')), resolve: between(30, 14_400, say('Fix within 30 minutes to 240 working hours.', 'ठीक करने का समय 30 मिनट से 240 काम के घंटों के बीच रखें।')) }))
+      .refine((s) => Object.keys(s).every((k) => CATEGORIES.some((c) => c.id === k)), say('One of the complaint types is not known.', 'शिकायत का एक प्रकार पहचाना नहीं गया।'))
+      .refine((s) => Object.values(s).every((v) => v.respond <= v.resolve), say('The time to respond cannot be longer than the time to fix.', 'जवाब का समय ठीक करने के समय से ज़्यादा नहीं हो सकता।')),
   }),
   billing: z
     .object({
       fixedPaisePerSqft: perSqft,
-      servicePct: z.number().min(0, 'The management fee cannot be below 0%.').max(50, 'The management fee can be 50% at most.'),
+      servicePct: z.number().min(0, say('The management fee cannot be below 0%.', 'मैनेजमेंट फ़ीस 0% से कम नहीं हो सकती।')).max(50, say('The management fee can be 50% at most.', 'मैनेजमेंट फ़ीस 50% तक ही हो सकती है।')),
       capitalPaisePerSqft: perSqft,
       commonPowerPaise: perFlat,
       waterPaise: perFlat,
       gst: z.enum(['always', 'above_7500', 'none']),
-      issueDay: between(1, 28, 'Bills can go out on any day from the 1st to the 28th.'),
-      dueDays: between(1, 60, 'Give people 1 to 60 days to pay.'),
-      lateMonthlyPct: z.number().min(0, 'Late interest cannot be below 0%.').max(100, 'That late interest is too high.'),
+      issueDay: between(1, 28, say('Bills can go out on any day from the 1st to the 28th.', 'बिल 1 से 28 तारीख के बीच किसी भी दिन भेज सकते हैं।')),
+      dueDays: between(1, 60, say('Give people 1 to 60 days to pay.', 'भुगतान के लिए लोगों को 1 से 60 दिन दें।')),
+      lateMonthlyPct: z.number().min(0, say('Late interest cannot be below 0%.', 'देरी का ब्याज 0% से कम नहीं हो सकता।')).max(100, say('That late interest is too high.', 'देरी का यह ब्याज बहुत ज़्यादा है।')),
       // A GST invoice number may have sixteen characters, and `/26-27/00042` takes twelve of them.
-      prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,4}$/, 'Use 2 to 4 letters or digits before the bill number.'),
-      upiId: z.string().trim().max(130, 'A UPI ID looks like name@bank.').refine((s) => s === '' || /^[\w.-]{2,64}@[a-z][a-z0-9]{1,63}$/i.test(s), 'A UPI ID looks like name@bank.'),
+      prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,4}$/, say('Use 2 to 4 letters or digits before the bill number.', 'बिल नंबर से पहले 2 से 4 अक्षर या अंक रखें।')),
+      upiId: z.string().trim().max(130, UPI_ID).refine((s) => s === '' || /^[\w.-]{2,64}@[a-z][a-z0-9]{1,63}$/i.test(s), UPI_ID),
       payee: f.line(60),
       bank: z
         .object({
-          account: z.string().max(40, 'Check the account number.').transform((s) => s.replace(/\D/g, '')).refine(looksLikeAccount, 'An account number has 9 to 18 digits.'),
-          ifsc: z.string().trim().toUpperCase().max(20, 'Check the IFSC.').refine(looksLikeIfsc, 'An IFSC has 11 characters, such as SBIN0001234.'),
+          account: z.string().max(40, say('Check the account number.', 'अकाउंट नंबर फिर से देखें।')).transform((s) => s.replace(/\D/g, '')).refine(looksLikeAccount, say('An account number has 9 to 18 digits.', 'अकाउंट नंबर में 9 से 18 अंक होते हैं।')),
+          ifsc: z.string().trim().toUpperCase().max(20, say('Check the IFSC.', 'IFSC फिर से देखें।')).refine(looksLikeIfsc, say('An IFSC has 11 characters, such as SBIN0001234.', 'IFSC में 11 अक्षर और अंक होते हैं, जैसे SBIN0001234।')),
         })
         .nullish(),
     })
-    .refine((b) => !(b.upiId || b.bank) || b.payee, { message: 'Enter the name on the account, so people know who they are paying.', path: ['payee'] }),
+    .refine((b) => !(b.upiId || b.bank) || b.payee, { message: say('Enter the name on the account, so people know who they are paying.', 'अकाउंट का नाम लिखें, ताकि लोगों को पता हो कि पैसा किसे जा रहा है।'), path: ['payee'] }),
   emergency: z
-    .array(z.object({ label: f.need('a name for each emergency number', 40), phone: z.string().max(40, 'Check the emergency numbers. Each needs 3 to 12 digits.').transform(digits).refine((s) => /^\d{3,12}$/.test(s), 'Check the emergency numbers. Each needs 3 to 12 digits.') }))
-    .min(1, 'Keep at least one emergency number.')
-    .max(12, 'Twelve emergency numbers at most.'),
+    .array(z.object({ label: f.need('a name for each emergency number', 'हर इमरजेंसी नंबर का नाम लिखें।', 40), phone: z.string().max(40, EMERGENCY).transform(digits).refine((s) => /^\d{3,12}$/.test(s), EMERGENCY) }))
+    .min(1, say('Keep at least one emergency number.', 'कम से कम एक इमरजेंसी नंबर रखें।'))
+    .max(12, say('Twelve emergency numbers at most.', 'बारह इमरजेंसी नंबर तक जोड़ सकते हैं।')),
   site: z
-    .object({ lat: z.number().min(-90, OFF_THE_MAP).max(90, OFF_THE_MAP), lng: z.number().min(-180, OFF_THE_MAP).max(180, OFF_THE_MAP), radiusMetres: between(0, 5000, 'Enter a distance up to 5,000 metres. Use 0 to turn the check off.') })
-    .refine((s) => !s.radiusMetres || s.lat !== 0 || s.lng !== 0, 'Mark where the society is before turning on the attendance check.'),
+    .object({ lat: z.number().min(-90, OFF_THE_MAP).max(90, OFF_THE_MAP), lng: z.number().min(-180, OFF_THE_MAP).max(180, OFF_THE_MAP), radiusMetres: between(0, 5000, say('Enter a distance up to 5,000 metres. Use 0 to turn the check off.', '5,000 मीटर तक की दूरी लिखें। जांच बंद करने के लिए 0 लिखें।')) })
+    .refine((s) => !s.radiusMetres || s.lat !== 0 || s.lng !== 0, say('Mark where the society is before turning on the attendance check.', 'हाज़िरी की जांच चालू करने से पहले नक्शे पर सोसाइटी की जगह चुनें।')),
   features: z.object({ wellbeing: z.boolean(), childExit: z.boolean() }),
   retention: z
-    .object({ visitorPhotoDays: between(7, 180, 'Keep visitor photos for 7 to 180 days.'), visitorLogDays: between(30, 365, 'Keep visitor names for 30 to 365 days.') })
-    .refine((r) => r.visitorPhotoDays <= r.visitorLogDays, 'Photos cannot be kept longer than the names they belong to.'),
-  holdBookingsAfterDays: between(0, 365, 'Enter days up to a year. Use 0 to never pause bookings.').refine((d) => d === 0 || d >= 15, 'Wait at least 15 days before pausing bookings.'),
+    .object({ visitorPhotoDays: between(7, 180, say('Keep visitor photos for 7 to 180 days.', 'मेहमानों की फ़ोटो 7 से 180 दिन तक रखें।')), visitorLogDays: between(30, 365, say('Keep visitor names for 30 to 365 days.', 'मेहमानों के नाम 30 से 365 दिन तक रखें।')) })
+    .refine((r) => r.visitorPhotoDays <= r.visitorLogDays, say('Photos cannot be kept longer than the names they belong to.', 'फ़ोटो को नाम से ज़्यादा दिन नहीं रख सकते।')),
+  holdBookingsAfterDays: between(0, 365, say('Enter days up to a year. Use 0 to never pause bookings.', 'एक साल तक के दिन लिखें। बुकिंग कभी न रोकनी हो तो 0 लिखें।')).refine((d) => d === 0 || d >= 15, say('Wait at least 15 days before pausing bookings.', 'बुकिंग रोकने से पहले कम से कम 15 दिन रुकें।')),
 } satisfies { [K in keyof SocietySettings]: z.ZodType<SocietySettings[K]> }
 
 const onOff = (v: boolean) => (v ? 'on' : 'off')
@@ -655,11 +659,11 @@ export const settingChanges = (before: SocietySettings, after: SocietySettings) 
 /** What the law and the agreement allow. Once people are being billed, a rise has to leave a trace they can read. */
 function checkBilling(before: BillingRules, after: BillingRules, state: string, locked: boolean, consent: string) {
   const cap = lateInterestCap(state)
-  if (after.lateMonthlyPct > cap) throw refuse(cap === 1 ? 'In Maharashtra, late interest can be 1% a month at most, which is 12% a year.' : 'Late interest can be 1.5% a month at most, which is 18% a year.')
+  if (after.lateMonthlyPct > cap) throw cap === 1 ? refuse('In Maharashtra, late interest can be 1% a month at most, which is 12% a year.', 'महाराष्ट्र में देरी का ब्याज महीने का 1% तक ही हो सकता है, यानी साल का 12%।') : refuse('Late interest can be 1.5% a month at most, which is 18% a year.', 'देरी का ब्याज महीने का 1.5% तक ही हो सकता है, यानी साल का 18%।')
   if (!locked) return
-  if (after.fixedPaisePerSqft !== before.fixedPaisePerSqft) throw refuse('Change the upkeep rate from Bills, under Rates. Residents are shown the reason there.')
+  if (after.fixedPaisePerSqft !== before.fixedPaisePerSqft) throw refuse('Change the upkeep rate from Bills, under Rates. Residents are shown the reason there.', 'रखरखाव का रेट "बिल" के अंदर "रेट" में बदलें। वहां निवासियों को कारण भी दिखता है।')
   if ((after.servicePct > before.servicePct || after.capitalPaisePerSqft > before.capitalPaisePerSqft) && !consent)
-    throw refuse("A higher management fee or repairs reserve needs the committee's consent. Note when they agreed.")
+    throw refuse("A higher management fee or repairs reserve needs the committee's consent. Note when they agreed.", 'मैनेजमेंट फ़ीस या मरम्मत फंड बढ़ाने के लिए कमेटी की सहमति चाहिए। लिखें कि वे कब माने।')
 }
 
 /** Whether the rates are out in the open: bills have gone out at them, or a change has been announced. */
@@ -723,7 +727,7 @@ export const societyRouter = router({
   facade: allow('society.dashboard').input(z.object({ lens: z.enum(LENSES) })).query(async ({ ctx, input: { lens } }) => {
     const { db, society, me, platform } = ctx
     const lenses = lensesFor(me)
-    if (!lenses.includes(lens)) throw forbid()
+    if (!lenses.includes(lens)) throw notAllowed()
     const [list, flats, shade] = await Promise.all([
       db.select({ id: towers.id, name: towers.name, floors: towers.floors, perFloor: towers.perFloor }).from(towers).where(eq(towers.societyId, society.id)).orderBy(asc(towers.sort), asc(towers.name)),
       db

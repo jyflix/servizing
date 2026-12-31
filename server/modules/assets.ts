@@ -6,9 +6,10 @@ import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import type { LiveEvent } from '@shared/live'
 import { PERMISSIONS, type Role } from '@shared/roles'
+import { inHindi, say } from '@shared/say'
 import type { CheckItem, CheckResult } from '@shared/settings'
 import { lastDays } from '@shared/sla'
-import { addDays, daysBetween, fmtDate, istDay, startOfDay } from '@shared/time'
+import { addDays, dateHi, daysBetween, fmtDate, istDay, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
 import { ASSET_KINDS, isAnswered, isFine, problemText, READING_KINDS, type AssetKind, type ReadingKind } from '@shared/upkeep'
 import { audit } from '../core/audit'
@@ -43,9 +44,12 @@ const OFFICE: Role[] = ['supervisor', 'admin']
 const AUDIENCE = [...new Set([...PERMISSIONS['asset.view'], ...PERMISSIONS['society.dashboard']])]
 
 const { day } = f
-const optionalDay = z.string().nullable().default(null).transform((d) => d || null).refine((d) => d === null || day.safeParse(d).success, 'Pick a date.')
+const optionalDay = z.string().nullable().default(null).transform((d) => d || null).refine((d) => d === null || day.safeParse(d).success, f.PICK_A_DATE)
+const HELPLINE = say('Check the phone number.', 'फ़ोन नंबर फिर से देखें।')
 /** Helplines and landlines too, so looser than a mobile number. */
-const helpline = z.string().trim().max(40, 'Check the phone number.').transform((s) => s.replace(/(?!^\+)\D/g, '')).refine((s) => s === '' || /^\+?\d{3,14}$/.test(s), 'Check the phone number.')
+const helpline = z.string().trim().max(40, HELPLINE).transform((s) => s.replace(/(?!^\+)\D/g, '')).refine((s) => s === '' || /^\+?\d{3,14}$/.test(s), HELPLINE)
+/** What stands on record for a check that went with its machine. */
+const TAKEN_AWAY = say('The equipment was taken out of use.', 'मशीन काम से हटा दी गई।')
 
 /** Lists fetch one row more than they show, which is how they know there is more. */
 const page = <T>(found: T[], size: number) => ({ items: found.slice(0, size), more: found.length > size })
@@ -73,7 +77,7 @@ async function checkFiles(ctx: InSociety, what: 'photo' | 'scan', ids: string[])
   // Everyone who may see the equipment can open a scan once it hangs on a licence, so it has to be this person's own upload and not somebody else's paper.
   const fits = what === 'photo' ? eq(files.kind, 'upkeep') : and(eq(files.kind, 'document'), eq(files.ownerId, ctx.me.userId))
   const found = await ctx.db.select({ id: files.id }).from(files).where(and(inArray(files.id, ids), eq(files.societyId, ctx.society.id), fits))
-  if (found.length < new Set(ids).size) throw refuse(`We could not find that ${what}. Please add it again.`)
+  if (found.length < new Set(ids).size) throw what === 'photo' ? refuse('We could not find that photo. Please add it again.', 'वह फ़ोटो नहीं मिली। दोबारा जोड़ें।') : refuse('We could not find that scan. Please add it again.', 'वह स्कैन नहीं मिला। दोबारा जोड़ें।')
 }
 async function checkCrew(ctx: InSociety, userId: string) {
   const [m] = await ctx.db
@@ -81,7 +85,7 @@ async function checkCrew(ctx: InSociety, userId: string) {
     .from(memberships)
     .where(and(eq(memberships.userId, userId), eq(memberships.societyId, ctx.society.id), eq(memberships.status, 'active'), inArray(memberships.role, PERMISSIONS['upkeep.work'])))
     .limit(1)
-  if (!m) throw refuse('Choose someone from the maintenance crew.')
+  if (!m) throw refuse('Choose someone from the maintenance crew.', 'मेंटेनेंस टीम में से किसी को चुनें।')
 }
 
 /** LIFT-1, LIFT-2: short enough to read out over the phone when the label will not scan. */
@@ -133,8 +137,8 @@ function brief(ctx: InSociety, w: WorkRow) {
   const today = istDay(ctx.platform.now())
   const open = w.status === 'due' || w.status === 'in_progress'
   return {
-    ...row, open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText),
-    back: handedBackAt && { by, at: handedBackAt, reason: handedBackReason, mine: handedBackBy === ctx.me.userId },
+    ...row, note: ctx.t(w.note, inHindi(w.note) ?? w.note), open, daysLeft: daysBetween(today, w.dueOn), late: open && w.dueOn < today, mine: w.assigneeId === ctx.me.userId, canDo: open && mayDo(ctx, w), checkCount: checklist.length, problems: failedIn(w).map(problemText),
+    back: handedBackAt && { by, byId: handedBackBy, at: handedBackAt, reason: handedBackReason, mine: handedBackBy === ctx.me.userId },
   }
 }
 /** The numbers read off a machine in one check, for the line that shows a slow leak weeks before it is a fault. */
@@ -161,12 +165,16 @@ async function findWork(ctx: InSociety, id: string) {
 /** The same, for someone about to start it or hand it in. */
 async function findMyWork(ctx: InSociety, id: string) {
   const w = await findWork(ctx, id)
-  if (!mayDo(ctx, w)) throw forbid(`This needs another skill: ${SKILLS[skillOf(w)].en}. Ask your supervisor to give it to you.`)
+  if (!mayDo(ctx, w)) throw forbid(`This needs another skill: ${SKILLS[skillOf(w)].en}. Ask your supervisor to give it to you.`, `यह दूसरे का काम है: ${SKILLS[skillOf(w)].hi}। सुपरवाइज़र से कहें कि यह आपको दें।`)
   return w
 }
 
-const takenBy = (w: WorkRow) =>
-  conflict(w.status === 'skipped' ? 'This was skipped, so there is nothing left to do.' : `${w.assignee ?? 'Someone else'} has already ${w.status === 'done' ? 'finished' : 'started'} this.`)
+function takenBy({ status, assignee }: WorkRow) {
+  if (status === 'skipped') return conflict('This was skipped, so there is nothing left to do.', 'यह जांच छोड़ दी गई है, इसलिए करने को कुछ नहीं बचा।')
+  return status === 'done'
+    ? conflict(`${assignee ?? 'Someone else'} has already finished this.`, `${assignee ?? 'किसी और'} ने यह पहले ही पूरी कर दी है।`)
+    : conflict(`${assignee ?? 'Someone else'} has already started this.`, `${assignee ?? 'किसी और'} ने यह पहले ही शुरू कर दी है।`)
+}
 
 /**
  * Turns plans that fall due within a week into work for the crew, once for each plan and date.
@@ -216,7 +224,7 @@ async function closeWork(tx: Db, w: WorkRow, now: Date, set: Partial<typeof work
 function judge(checklist: CheckItem[], given: { id: string; ok?: boolean; value?: number; note: string; photoId?: string }[]): CheckResult[] {
   const answers = new Map(given.map((a) => [a.id, a]))
   const left = checklist.filter((item) => !isAnswered(item, answers.get(item.id))).map((item) => item.label)
-  if (left.length) throw refuse(`Please answer every item. Still to do: ${left.slice(0, 3).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}.`)
+  if (left.length) throw refuse(`Please answer every item. Still to do: ${left.slice(0, 3).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}.`, `हर चीज़ का जवाब दें। अभी ${left.length} का जवाब बाकी है।`)
   return checklist.map((item) => {
     const a = answers.get(item.id)!
     const ok = isFine(item, a)
@@ -265,17 +273,17 @@ async function outcome(ctx: InSociety, id: string) {
 
 // ── Plans ──────────────────────────────────────────────────────────────
 /** What a gauge can show. Anything past this is a slip of the finger, and would stand in a complaint as 1e+300. */
-const gauge = z.number().min(-100_000_000, 'That reading is too small.').max(100_000_000, 'That reading is too large.')
+const gauge = z.number().min(-100_000_000, say('That reading is too small.', 'यह नंबर बहुत छोटा है।')).max(100_000_000, say('That reading is too large.', 'यह नंबर बहुत बड़ा है।'))
 const planInput = z.object({
   id: f.id.optional(),
   assetId: f.id.nullable().default(null),
-  title: f.need('what has to be done', 80),
-  everyDays: z.number().int('Enter whole days.').min(1, 'Once a day is the most often.').max(3650, 'Ten years is the longest gap.'),
+  title: f.need('what has to be done', 'लिखें कि क्या करना है।', 80),
+  everyDays: z.number().int(say('Enter whole days.', 'पूरे दिन लिखें।')).min(1, say('Once a day is the most often.', 'दिन में एक बार से ज़्यादा नहीं हो सकता।')).max(3650, say('Ten years is the longest gap.', 'दस साल से लंबा अंतर नहीं हो सकता।')),
   skill: z.enum(Object.keys(SKILLS) as [Skill, ...Skill[]]).default('multi_skill'),
   checklist: z
-    .array(z.object({ id: z.string().max(40).optional(), label: f.need('what to check', 100), kind: z.enum(['tick', 'number']), unit: f.line(12).nullish(), min: gauge.nullish(), max: gauge.nullish() }))
-    .min(1, 'Add at least one thing to check.')
-    .max(40, 'Forty checks at most. Split a longer list into two plans.'),
+    .array(z.object({ id: z.string().max(40).optional(), label: f.need('what to check', 'लिखें कि क्या देखना है।', 100), kind: z.enum(['tick', 'number']), unit: f.line(12).nullish(), min: gauge.nullish(), max: gauge.nullish() }))
+    .min(1, say('Add at least one thing to check.', 'जांच की कम से कम एक लाइन जोड़ें।'))
+    .max(40, say('Forty checks at most. Split a longer list into two plans.', 'चालीस लाइनों तक जोड़ सकते हैं। लंबी सूची को दो प्लान में बांटें।')),
   assigneeId: f.id.nullable().default(null),
   nextOn: day,
   active: z.boolean().default(true),
@@ -285,7 +293,7 @@ const planInput = z.object({
 function tidyChecklist(items: z.output<typeof planInput>['checklist']): CheckItem[] {
   const used = new Set<string>()
   return items.map(({ id: given, label, kind, unit, min: low, max: high }) => {
-    if (kind === 'number' && low != null && high != null && low > high) throw refuse(`For "${label}", the lowest value is above the highest.`)
+    if (kind === 'number' && low != null && high != null && low > high) throw refuse(`For "${label}", the lowest value is above the highest.`, `"${label}" में सबसे कम वाला नंबर सबसे ज़्यादा वाले से बड़ा है।`)
     const id = given && !used.has(given) ? given : newId('chk')
     used.add(id)
     return kind === 'tick' ? { id, label, kind } : { id, label, kind, unit: unit || undefined, min: low ?? undefined, max: high ?? undefined }
@@ -351,7 +359,7 @@ async function describe(ctx: InSociety, which: SQL) {
 
 const assetInput = z.object({
   id: f.id.optional(),
-  name: f.need('a name', 60),
+  name: f.need('a name', 'नाम लिखें।', 60),
   kind: z.enum(assets.kind.enumValues),
   place: f.line(80).default(''),
   make: f.line(60).default(''),
@@ -360,7 +368,7 @@ const assetInput = z.object({
   installedOn: optionalDay,
   warrantyTill: optionalDay,
   vendorId: f.id.nullable().default(null),
-  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{0,20}$/, 'Use only letters, numbers and dashes in the code.').default(''),
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{0,20}$/, say('Use only letters, numbers and dashes in the code.', 'कोड में सिर्फ़ अंग्रेज़ी अक्षर, अंक और डैश रखें।')).default(''),
   note: f.line(300).default(''),
 })
 /** Lists show what is in use. Asking for the archived ones shows only those. */
@@ -414,9 +422,9 @@ export const assetsRouter = router({
     return found
   }),
   /** What the label on the machine opens. */
-  byCode: allow('asset.view').input(z.object({ code: z.string().trim().toUpperCase().min(1, 'Enter the code on the label.').max(40) })).query(async ({ ctx, input }) => {
+  byCode: allow('asset.view').input(z.object({ code: z.string().trim().toUpperCase().min(1, say('Enter the code on the label.', 'प्लेट का कोड लिखें।')).max(40) })).query(async ({ ctx, input }) => {
     const found = await describe(ctx, eq(assets.code, input.code))
-    if (!found) throw refuse('No equipment here has this code. Check the label and try again.')
+    if (!found) throw refuse('No equipment here has this code. Check the label and try again.', 'यहां इस कोड की कोई मशीन नहीं है। प्लेट देखकर फिर कोशिश करें।')
     return found
   }),
 
@@ -424,15 +432,15 @@ export const assetsRouter = router({
     const { db, society, me, platform } = ctx
     const { id, ...fields } = input
     const before = id ? await findAsset(ctx, id) : null
-    if (fields.installedOn && fields.warrantyTill && fields.warrantyTill < fields.installedOn) throw refuse('The warranty must end after the installation date.')
+    if (fields.installedOn && fields.warrantyTill && fields.warrantyTill < fields.installedOn) throw refuse('The warranty must end after the installation date.', 'वारंटी की तारीख मशीन लगने के बाद की होनी चाहिए।')
     if (fields.vendorId) await findVendor(ctx, fields.vendorId)
     const code = fields.code || before?.code || (await freeCode(db, society.id, fields.kind))
     const [clash] = await db.select({ name: assets.name }).from(assets).where(and(eq(assets.societyId, society.id), eq(assets.code, code), before ? ne(assets.id, before.id) : undefined))
-    if (clash) throw refuse(`${clash.name} already has the code ${code}. Choose another.`)
+    if (clash) throw refuse(`${clash.name} already has the code ${code}. Choose another.`, `कोड ${code} पहले से ${clash.name} का है। कोई और चुनें।`)
     const [saved] = before
       ? await db.update(assets).set({ ...fields, code }).where(eq(assets.id, before.id)).returning({ id: assets.id })
       : await db.insert(assets).values({ ...fields, code, id: newId('ast'), societyId: society.id, createdAt: platform.now() }).onConflictDoNothing().returning({ id: assets.id })
-    if (!saved) throw conflict('Someone else has just used this code. Please save again.')
+    if (!saved) throw conflict('Someone else has just used this code. Please save again.', 'किसी और ने अभी यह कोड ले लिया है। फिर से सेव करें।')
     await audit(db, me, before ? 'asset.edit' : 'asset.add', 'asset', saved.id, before ? `${me.name} changed the details of ${fields.name}` : `${me.name} added ${fields.name} (${code}) to the equipment register`)
     refresh(ctx, society)
     return { id: saved.id, code }
@@ -443,7 +451,7 @@ export const assetsRouter = router({
     .input(z.object({ assetId: f.id, status: z.enum(assets.status.enumValues), note: f.line(300).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me } = ctx
-      if (input.status === 'running' && !me.can('asset.manage')) throw forbid('Your supervisor has to check it before it is marked as running.')
+      if (input.status === 'running' && !me.can('asset.manage')) throw forbid('Your supervisor has to check it before it is marked as running.', '"चल रही है" लिखने से पहले सुपरवाइज़र को इसे देखना होगा।')
       const asset = await findAsset(ctx, input.assetId)
       if (input.note !== undefined) await db.update(assets).set({ note: input.note }).where(eq(assets.id, asset.id))
       const [changed] = await db.update(assets).set({ status: input.status }).where(and(eq(assets.id, asset.id), ne(assets.status, input.status))).returning({ id: assets.id })
@@ -473,7 +481,7 @@ export const assetsRouter = router({
         const [asset] = await tx.update(assets).set({ archivedAt }).where(and(eq(assets.id, id), eq(assets.societyId, society.id))).returning({ name: assets.name })
         if (asset && archived) {
           await tx.update(upkeepPlans).set({ active: false }).where(and(eq(upkeepPlans.societyId, society.id), eq(upkeepPlans.assetId, id)))
-          await tx.update(workOrders).set({ status: 'skipped', note: 'The equipment was taken out of use.', doneAt: now }).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assetId, id), inArray(workOrders.status, OPEN_WORK)))
+          await tx.update(workOrders).set({ status: 'skipped', note: TAKEN_AWAY, doneAt: now }).where(and(eq(workOrders.societyId, society.id), eq(workOrders.assetId, id), inArray(workOrders.status, OPEN_WORK)))
         }
         return asset?.name
       })
@@ -493,7 +501,7 @@ export const assetsRouter = router({
     const today = istDay(now)
     const { id: known, ...fields } = input
     const asset = fields.assetId ? await findAsset(ctx, fields.assetId) : null
-    if (fields.active && asset?.archivedAt) throw refuse(`${asset.name} has been taken out of use. Bring it back first.`)
+    if (fields.active && asset?.archivedAt) throw refuse(`${asset.name} has been taken out of use. Bring it back first.`, `${asset.name} काम से हटाई जा चुकी है। पहले उसे वापस लाएं।`)
     if (fields.assigneeId) await checkCrew(ctx, fields.assigneeId)
     const plan = { ...fields, checklist: tidyChecklist(fields.checklist) }
     const id = known ?? newId('pln')
@@ -501,9 +509,9 @@ export const assetsRouter = router({
       const [old] = known ? await tx.select().from(upkeepPlans).where(and(eq(upkeepPlans.id, known), eq(upkeepPlans.societyId, society.id))).for('update') : []
       if (known && !old) throw notFound('upkeep plan')
       // An overdue plan may be edited without touching its date. Any other date in the past is a slip.
-      if (plan.active && plan.nextOn < today && !(old?.active && old.nextOn === plan.nextOn)) throw refuse('Pick today or a later date for the next service.')
+      if (plan.active && plan.nextOn < today && !(old?.active && old.nextOn === plan.nextOn)) throw refuse('Pick today or a later date for the next service.', 'अगली जांच के लिए आज या आगे की तारीख चुनें।')
       const [begun] = await tx.select({ status: workOrders.status }).from(workOrders).where(and(eq(workOrders.planId, id), eq(workOrders.dueOn, plan.nextOn), ne(workOrders.status, 'due'))).limit(1)
-      if (plan.active && begun && begun.status !== 'in_progress') throw refuse(`This was already done or skipped for ${fmtDate(plan.nextOn)}. Pick a later date.`)
+      if (plan.active && begun && begun.status !== 'in_progress') throw refuse(`This was already done or skipped for ${fmtDate(plan.nextOn)}. Pick a later date.`, `${dateHi(fmtDate(plan.nextOn))} की जांच हो चुकी है या छोड़ी जा चुकी है। आगे की तारीख चुनें।`)
       if (old) await tx.update(upkeepPlans).set(plan).where(eq(upkeepPlans.id, id))
       else await tx.insert(upkeepPlans).values({ ...plan, id, societyId: society.id, createdAt: now })
       const waiting = and(eq(workOrders.planId, id), eq(workOrders.status, 'due'))
@@ -530,7 +538,7 @@ export const assetsRouter = router({
     .query(async ({ ctx, input }) => {
       const today = istDay(ctx.platform.now())
       const from = input.from ?? (input.status === 'open' ? undefined : addDays(today, -30))
-      if (from && input.to && input.to < from) throw refuse('The last day must come after the first.')
+      if (from && input.to && input.to < from) throw refuse('The last day must come after the first.', 'आखिरी दिन पहले दिन के बाद का होना चाहिए।')
       const here = and(eq(workOrders.societyId, ctx.society.id), forMe(ctx))
       const found = await selectWork(ctx.db)
         .where(
@@ -609,7 +617,7 @@ export const assetsRouter = router({
    * Cannot be done just now: a locked door, no power. It stays open and is again what the plan made of it, and whoever runs the place
    * hears who could not do it and why. Said twice, or tried again after the network dropped, it is still said once.
    */
-  handBack: allow('upkeep.work').input(z.object({ workId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
+  handBack: allow('upkeep.work').input(z.object({ workId: f.id, reason: f.need('the reason', 'कारण लिखें।', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const w = await findMyWork(ctx, input.workId)
     const [back] = await db
@@ -645,12 +653,16 @@ export const assetsRouter = router({
       refresh(ctx, society)
     } else if (after.status !== 'due') throw takenBy(after)
     // Two people deciding at once: the first answer stands, and the other one learns what it was.
-    else if (assigneeId !== undefined && after.assigneeId !== assigneeId) throw conflict(`This is back on the list already, ${after.assignee ? `with ${after.assignee}` : 'for anyone of the trade'}.`)
+    else if (assigneeId !== undefined && after.assigneeId !== assigneeId) {
+      throw after.assignee
+        ? conflict(`This is back on the list already, with ${after.assignee}.`, `यह पहले ही सूची में वापस आ गई है और ${after.assignee} के पास है।`)
+        : conflict('This is back on the list already, for anyone of the trade.', 'यह पहले ही सूची में वापस आ गई है। इस काम वाला कोई भी इसे कर सकता है।')
+    }
     return full(ctx, after)
   }),
 
   /** Will not be done this time. The reason is kept, and the plan moves on to its next date. */
-  skipWork: allow('asset.manage').input(z.object({ workId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
+  skipWork: allow('asset.manage').input(z.object({ workId: f.id, reason: f.need('the reason', 'कारण लिखें।', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const w = await findWork(ctx, input.workId)
     if (!(await db.transaction((tx) => closeWork(tx, w, platform.now(), { status: 'skipped', note: input.reason })))) throw takenBy(await findWork(ctx, w.id))
@@ -678,14 +690,14 @@ export const assetsRouter = router({
   saveVendor: allow('asset.manage')
     .input(
       z.object({
-        id: f.id.optional(), name: f.need('the company name', 80), service: f.need('what they do', 80), contact: f.line(80).default(''), phone: helpline.default(''), contractFrom: optionalDay, contractTo: optionalDay,
-        yearlyPaise: z.number().int('Enter a whole amount.').min(0, 'Enter an amount.').max(1_00_00_000_00, 'That amount is too large.').default(0), note: f.line(300).default(''),
+        id: f.id.optional(), name: f.need('the company name', 'कंपनी का नाम लिखें।', 80), service: f.need('what they do', 'लिखें कि वे क्या काम करते हैं।', 80), contact: f.line(80).default(''), phone: helpline.default(''), contractFrom: optionalDay, contractTo: optionalDay,
+        yearlyPaise: z.number().int(say('Enter a whole amount.', 'पूरी रकम लिखें।')).min(0, say('Enter an amount.', 'रकम लिखें।')).max(1_00_00_000_00, say('That amount is too large.', 'यह रकम बहुत बड़ी है।')).default(0), note: f.line(300).default(''),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const { id: known, ...fields } = input
-      if (fields.contractFrom && fields.contractTo && fields.contractTo < fields.contractFrom) throw refuse('The contract must end after it starts.')
+      if (fields.contractFrom && fields.contractTo && fields.contractTo < fields.contractFrom) throw refuse('The contract must end after it starts.', 'कॉन्ट्रैक्ट खत्म होने की तारीख शुरू होने के बाद की होनी चाहिए।')
       if (known) await findVendor(ctx, known)
       const id = known ?? newId('vnd')
       if (known) await db.update(vendors).set(fields).where(eq(vendors.id, id))
@@ -708,11 +720,11 @@ export const assetsRouter = router({
   }),
   /** A renewal is the same licence with a new end date, so its warnings start again by themselves. */
   saveLicence: allow('asset.manage')
-    .input(z.object({ id: f.id.optional(), title: f.need('the name of the licence', 80), authority: f.line(80).default(''), number: f.line(60).default(''), issuedOn: optionalDay, expiresOn: day, fileId: f.id.nullable().default(null), note: f.line(300).default('') }))
+    .input(z.object({ id: f.id.optional(), title: f.need('the name of the licence', 'लाइसेंस का नाम लिखें।', 80), authority: f.line(80).default(''), number: f.line(60).default(''), issuedOn: optionalDay, expiresOn: day, fileId: f.id.nullable().default(null), note: f.line(300).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const { id: known, ...fields } = input
-      if (fields.issuedOn && fields.expiresOn < fields.issuedOn) throw refuse('The licence must end after the day it was issued.')
+      if (fields.issuedOn && fields.expiresOn < fields.issuedOn) throw refuse('The licence must end after the day it was issued.', 'लाइसेंस खत्म होने की तारीख जारी होने के बाद की होनी चाहिए।')
       const [before] = known ? await db.select().from(compliances).where(and(eq(compliances.id, known), eq(compliances.societyId, society.id))) : []
       if (known && !before) throw notFound('licence')
       if (fields.fileId && fields.fileId !== before?.fileId) await checkFiles(ctx, 'scan', [fields.fileId])
@@ -749,16 +761,16 @@ export const assetsRouter = router({
   }),
   /** One figure a day for each kind. Writing it again corrects it, and the correction is on record. */
   logReading: allow('upkeep.work', 'asset.manage')
-    .input(z.object({ kind: z.enum(readings.kind.enumValues), value: z.number('Enter the reading.').min(0, 'A reading cannot be below zero.').max(100_000_000, 'That reading is too large.'), day: day.optional(), note: f.line(160).default('') }))
+    .input(z.object({ kind: z.enum(readings.kind.enumValues), value: z.number(say('Enter the reading.', 'मीटर का नंबर लिखें।')).min(0, say('A reading cannot be below zero.', 'नंबर 0 से कम नहीं हो सकता।')).max(100_000_000, say('That reading is too large.', 'यह नंबर बहुत बड़ा है।')), day: day.optional(), note: f.line(160).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const now = platform.now()
       const today = istDay(now)
       const on = input.day ?? today
-      if (on > today) throw refuse('That day has not come yet.')
-      if (on < addDays(today, -29)) throw refuse('You can fill in the last thirty days only.')
-      const { en, unit, most } = READING_KINDS[input.kind]
-      if (most !== undefined && input.value > most) throw refuse(`${en} cannot be more than ${most} ${unit}. Please check the figure.`)
+      if (on > today) throw refuse('That day has not come yet.', 'वह दिन अभी नहीं आया है।')
+      if (on < addDays(today, -29)) throw refuse('You can fill in the last thirty days only.', 'सिर्फ़ पिछले तीस दिनों के नंबर भर सकते हैं।')
+      const { en, hi, unit, unitHi, most } = READING_KINDS[input.kind]
+      if (most !== undefined && input.value > most) throw refuse(`${en} cannot be more than ${most} ${unit}. Please check the figure.`, `${hi} ${most} ${unitHi} से ज़्यादा नहीं हो सकता। नंबर फिर से देखें।`)
       const row = { value: input.value, note: input.note, byUserId: me.userId }
       const replaced = await db.transaction(async (tx) => {
         const [added] = await tx.insert(readings).values({ ...row, id: newId('rdg'), societyId: society.id, kind: input.kind, day: on, createdAt: now }).onConflictDoNothing().returning({ id: readings.id })

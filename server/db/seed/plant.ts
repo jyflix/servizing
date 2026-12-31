@@ -245,8 +245,8 @@ export function stockUp(soc: Soc): void {
   for (const { key, ...it } of STORE) {
     const id = `itm_gul_${key}`
     const move = (delta: number, reason: 'bought' | 'corrected' | 'given', note: string, createdAt: Date) => rows.stockMoves.push({ id: soc.newId('mov'), societyId: soc.id, itemId: id, delta, reason, byUserId: anil.userId, note, createdAt })
-    const [every, qty, why] = COUNTER[key] ?? [Infinity, 0, '']
-    for (let day = 3; day < 98; day += every) move(-qty, 'given', why, clock.at(-day, '09:40'))
+    const daily = COUNTER[key]
+    if (daily) for (let day = 3; day < 98; day += daily[0]) move(-daily[1], 'given', daily[2], clock.at(-day, '09:40'))
     const used = rows.stockMoves.filter((m) => m.itemId === id)
     const before = used.filter((m) => m.createdAt! < boughtOn).reduce((n, m) => n - m.delta, 0)
     const after = used.reduce((n, m) => n - m.delta, 0) - before

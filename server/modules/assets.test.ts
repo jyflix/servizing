@@ -412,9 +412,10 @@ describe('doing the work', () => {
     const [mine, theirs] = [await photo(), await photo(1, (await w.society('NEE')).id)]
     const gone = 'We could not find that photo. Please add it again.'
     expect(await message(raju.api.assets.finishWork({ workId, results: GOOD, photoId: theirs }))).toBe(gone)
-    expect(await message(raju.api.assets.finishWork({ workId, results: [{ id: 'bell', ok: false, photoId: mine }, { id: 'oil', value: 3, photoId: theirs }] }))).toBe(gone)
+    expect(await message(raju.api.assets.finishWork({ workId, results: [{ id: 'bell', ok: false, photoId: mine }, { id: 'oil', value: 1.2, photoId: theirs }] }))).toBe(gone)
     expect(await complaints()).toEqual([])
-    expect(await raju.api.assets.finishWork({ workId, results: GOOD, photoId: mine })).toMatchObject({ photoId: mine, checks: [{ photoId: null }, { photoId: null }] })
+    // One that came up while the answer was being put right belongs to nothing.
+    expect(await raju.api.assets.finishWork({ workId, results: GOOD.map((r) => ({ ...r, photoId: mine })), photoId: mine })).toMatchObject({ photoId: mine, checks: [{ photoId: null }, { photoId: null }] })
   })
   it('keeps a picture with every answer that is not right, and the complaint has them all for whoever comes to mend it', async () => {
     const { workId } = await liftDue({ checklist: [BELL, { id: 'door', label: 'Doors', kind: 'tick' }, OIL] })

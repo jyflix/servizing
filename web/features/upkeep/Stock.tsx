@@ -50,7 +50,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
   const q = useQuery(api.stock.items.queryOptions())
   const [id, setId] = useParam('item')
   const [text, setText] = useFind()
-  const [shelf, setShelf] = useState<string>('all')
+  const [onShelf, setShelf] = useParam('shelf')
   const [move, setMove] = useState<MoveAsk | null>(null)
   const [add, setAdd] = useState(false)
   const [buy, setBuy] = useState(false)
@@ -58,6 +58,8 @@ function Shelves({ onGone }: { onGone: () => void }) {
   const [lows, setLows] = useState(FEW)
   const runs = me.can('stock.manage')
   const items = useMemo(() => [...(q.data?.items ?? [])].sort(byNeed), [q.data])
+  // A shelf that is not there, from an old link, shows the whole room.
+  const shelf = items.some((x) => x.category === onShelf) ? onShelf! : 'all'
   const low = items.filter((x) => x.low)
   const find = plain(useSettled(text, 120))
   const list = items.filter((x) => (shelf === 'all' || x.category === shelf) && (!find || [x.name, item(x.name)].some((s) => plain(s).includes(find))))
@@ -86,7 +88,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
             )}
             <div className="space-y-3">
               <SearchInput value={text} onChange={(v) => { setText(v); setShown(PAGE) }} placeholder={t('Find an item', 'सामान खोजें')} className="min-[900px]:max-w-96" />
-              {shelves.length > 1 && <Chips label={t('Shelf', 'शेल्फ़')} scroll value={shelf} onChange={(v) => { setShelf(v); setShown(PAGE) }} options={[{ value: 'all', label: t('Everything', 'सब') }, ...shelves]} />}
+              {shelves.length > 1 && <Chips label={t('Shelf', 'शेल्फ़')} scroll value={shelf} onChange={(v) => { setShelf(v === 'all' ? null : v); setShown(PAGE) }} options={[{ value: 'all', label: t('Everything', 'सब') }, ...shelves]} />}
             </div>
             {rest.length ? (
               <>
@@ -101,7 +103,7 @@ function Shelves({ onGone }: { onGone: () => void }) {
         )}
       </Await>
       <ItemPanel item={open} missing={id !== null && !open && !q.isPending} onClose={() => setId(null)} onMove={ask} />
-      <MoveSheet ask={move} items={items} inPanel={open !== null} onClose={() => setMove(null)} />
+      <MoveSheet ask={move} items={items} onClose={() => setMove(null)} />
       <ItemForm open={add} onClose={() => setAdd(false)} onSaved={setId} />
       <BuyList open={buy} items={low} onClose={() => setBuy(false)} />
     </Page>
@@ -126,7 +128,7 @@ function ShelfRows({ items, runs, onOpen, onMove }: { items: Item[]; runs: boole
   const wide = useWide()
   const { t, item, counted } = useUpkeepWords()
   return (
-    <ul className="card ruled overflow-clip">
+    <ul className="card @container ruled overflow-clip">
       {items.map((x) => {
         const state = levelOf(x)
         const s = shelfOf(x.category)
@@ -141,11 +143,11 @@ function ShelfRows({ items, runs, onOpen, onMove }: { items: Item[]; runs: boole
         return (
           <li key={x.id} className="flex items-center gap-3 pr-3 min-[900px]:gap-5 min-[900px]:pr-4">
             {wide ? (
-              <button type="button" onClick={() => onOpen(x.id)} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(8rem,1fr)_6.5rem_5.5rem] items-center gap-6 px-5 py-2.5 text-left hover:bg-slab/45">
+              <button type="button" onClick={() => onOpen(x.id)} className="grid min-h-[4.25rem] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(5rem,0.7fr)_5.5rem] items-center gap-4 px-5 py-2.5 text-left hover:bg-slab/45 @min-[44rem]:grid-cols-[minmax(0,1.3fr)_minmax(8rem,1fr)_6.5rem_5.5rem] @min-[44rem]:gap-6">
                 <span className="flex min-w-0 items-center gap-3.5"><s.icon size={23} weight="duotone" className="shrink-0 text-ink-3" aria-hidden /><span className="min-w-0"><span className="line-clamp-2 font-[650] leading-snug">{item(x.name)}</span><span className="block text-ink-3 t-small">{t(s.en, s.hi)}</span></span></span>
                 <Level item={x} />
                 {count}
-                <span className="text-right text-ink-2 t-num">{x.pricePaise ? rupees(x.pricePaise) : ''}</span>
+                <span className="hidden text-right text-ink-2 t-num @min-[44rem]:block">{x.pricePaise ? rupees(x.pricePaise) : ''}</span>
               </button>
             ) : (
               <button type="button" onClick={() => onOpen(x.id)} className="min-w-0 flex-1 py-3 pl-4 text-left active:opacity-70">

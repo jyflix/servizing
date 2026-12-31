@@ -22,7 +22,14 @@ test('somebody new starts duty, is put on the roster, asks for leave and gets it
   await plumber.call('me.update', { lang: 'en' })
   await plumber.open('/crew/duty')
 
+  // Nobody starts from two kilometres away. At the gate it works at once.
+  const { society } = await plumber.read<{ society: { site: { lat: number; lng: number } } }>('me.get')
+  const at = (north: number) => plumber.context.setGeolocation({ latitude: society.site.lat + north, longitude: society.site.lng })
+  await at(0.02)
   await phone.getByRole('button', { name: 'Start duty' }).click()
+  await expect(phone.getByText('You are 2.2 km away')).toBeVisible()
+  await at(0)
+  await phone.getByRole('button', { name: 'Try again' }).click()
   await expect(phone.getByText(/^On duty since \d/)).toBeVisible()
   await expect(office.getByRole('listitem').filter({ hasText: name })).toContainText(/Since \d/)
 

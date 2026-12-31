@@ -10,7 +10,7 @@ import { Avatar } from '@/ui/Avatar'
 import { Lamp } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { statusWords } from './face'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
 import { firstOf, holdWords, inWords, jobTitle, type Item } from './words'
 

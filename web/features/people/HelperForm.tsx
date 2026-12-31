@@ -36,7 +36,7 @@ export function HelperFormSheet({ open, onClose, helper, onSaved }: { open: bool
     setTimeout(() => setMade(null), 300)
   }
   return (
-    <Sheet open={open} onClose={close} title={made ? t(`The card for ${first(made.name)}`, `${first(made.name)} का कार्ड`) : helper ? t(`About ${first(helper.name)}`, `${first(helper.name)} की जानकारी`) : t('Register a helper', 'नया सहायक')} sub={made ? t('Write the code on a card, or print it. It works at once.', 'कोड कार्ड पर लिखें या प्रिंट करें। यह अभी से चलेगा।') : undefined} width={520}>
+    <Sheet careful={Boolean(helper)} open={open} onClose={close} title={made ? t(`The card for ${first(made.name)}`, `${first(made.name)} का कार्ड`) : helper ? t(`About ${first(helper.name)}`, `${first(helper.name)} की जानकारी`) : t('Register a helper', 'नया सहायक')} sub={made ? t('Write the code on a card, or print it. It works at once.', 'कोड कार्ड पर लिखें या प्रिंट करें। यह अभी से चलेगा।') : undefined} width={520}>
       <AnimatePresence mode="wait" initial={false}>
         {made ? (
           <motion.div key="made" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.lively} className="pb-2">

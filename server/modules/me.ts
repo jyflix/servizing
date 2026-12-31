@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { deviceOf } from '@shared/devices'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
+import { say } from '@shared/say'
 import { MUTABLE_TOPICS } from '@shared/settings'
 import { limit } from '../core/limit'
 import { touch } from '../core/notify'
@@ -74,8 +75,8 @@ export const meRouter = router({
 
   switchTo: signedIn.input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
     const [m] = await ctx.db.select().from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active')))
-    if (!m) throw forbid('You no longer have that role.')
-    if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number to use your other roles.')
+    if (!m) throw forbid('You no longer have that role.', 'यह भूमिका अब आपके पास नहीं है।')
+    if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number to use your other roles.', 'आप जुड़ने के लिंक से आए हैं। दूसरी भूमिका के लिए साइन आउट करें, फिर अपने मोबाइल नंबर से साइन इन करें।')
     await ctx.db.update(sessions).set({ membershipId: m.id }).where(eq(sessions.id, ctx.sessionId))
     // The other tabs share this session, so they change with it, and stop hearing what was meant for the role before.
     touch(ctx, ctx.me?.orgId ?? m.orgId, null, ['me'], { userIds: [ctx.user.id] })
@@ -105,12 +106,12 @@ export const meRouter = router({
   }),
 
   update: signedIn
-    .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email('Check the email address.').max(120, 'Keep the email address under 120 characters.')]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).max(MUTABLE_TOPICS.length).optional() }))
+    .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email(say('Check the email address.', 'ईमेल फिर से देखें।')).max(120, say('Keep the email address under 120 characters.', 'ईमेल 120 अक्षरों से छोटा रखें।'))]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).max(MUTABLE_TOPICS.length).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { muted, email, ...rest } = input
       if (rest.photoId) {
         const [mine] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, rest.photoId), eq(files.ownerId, ctx.user.id), eq(files.kind, 'avatar')))
-        if (!mine) throw refuse('That photo did not upload properly. Please add it again.')
+        if (!mine) throw refuse('That photo did not upload properly. Please add it again.', 'फ़ोटो ठीक से नहीं पहुंची। दोबारा जोड़ें।')
       }
       await ctx.db
         .update(users)
@@ -137,7 +138,7 @@ export const meRouter = router({
   }),
 
   subscribePush: signedIn.input(z.object({ endpoint: z.url().max(1000), p256dh: z.string().max(200), auth: z.string().max(100) })).mutation(async ({ ctx, input }) => {
-    if (!input.endpoint.startsWith('https://')) throw refuse('This browser gave an address we cannot use.')
+    if (!input.endpoint.startsWith('https://')) throw refuse('This browser gave an address we cannot use.', 'इस ब्राउज़र पर अलर्ट चालू नहीं हो सकते।')
     const createdAt = ctx.platform.now()
     await ctx.db
       .insert(pushSubscriptions)
@@ -153,12 +154,12 @@ export const meRouter = router({
   }),
   /** "Test my gate alert": rings this person's own phones and nobody else's. */
   testAlert: signedIn.mutation(async ({ ctx }) => {
-    if (!ctx.platform.sendPush) throw conflict('Phone alerts are not set up on this server yet.')
-    limit(`test-alert:${ctx.user.id}`, 10, 3600, 'That is enough testing for now. Try again in an hour.')
+    if (!ctx.platform.sendPush) throw conflict('Phone alerts are not set up on this server yet.', 'इस सर्वर पर फ़ोन के अलर्ट अभी चालू नहीं हैं।')
+    limit(`test-alert:${ctx.user.id}`, 10, 3600, 'That is enough testing for now. Try again in an hour.', 'अभी के लिए इतनी जांच काफ़ी है। एक घंटे बाद फिर करें।')
     const subs = await ctx.db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, ctx.user.id))
-    if (!subs.length) throw refuse('Alerts are off on this phone. Turn them on first.')
+    if (!subs.length) throw refuse('Alerts are off on this phone. Turn them on first.', 'इस फ़ोन पर अलर्ट बंद हैं। पहले उन्हें चालू करें।')
     const results = await Promise.all(
-      subs.map((s) => ctx.platform.sendPush!(s, { title: 'Test: someone is at the gate', body: 'If you can see this, gate alerts reach you.', link: '/', kind: 'test', tag: 'test' }, { urgent: true, ttlSeconds: 60 })),
+      subs.map((s) => ctx.platform.sendPush!(s, { title: ctx.t('Test: someone is at the gate', 'जांच: गेट पर कोई है'), body: ctx.t('If you can see this, gate alerts reach you.', 'यह दिख रहा है तो गेट के अलर्ट आप तक पहुंचते हैं।'), link: '/', kind: 'test', tag: 'test' }, { urgent: true, ttlSeconds: 60 })),
     )
     return { reached: results.filter((r) => r === 'sent').length, devices: subs.length }
   }),

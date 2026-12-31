@@ -45,5 +45,5 @@ test('the plumber takes a job from his first page and has it signed with the cod
   for (const digit of closeCode) await crew.getByRole('dialog').getByRole('button', { name: digit, exact: true }).click()
   await expect(crew.getByText('निवासी ने पुष्टि कर दी')).toBeVisible()
   await crew.getByRole('button', { name: 'मेरे काम पर वापस' }).click()
-  await expect(crew.getByRole('button', { name: /^आज .* काम पूरे?$/ })).toBeVisible()
+  await expect(crew.getByRole('button', { name: /^आज .* काम पूर[ाे]$/ })).toBeVisible()
 })

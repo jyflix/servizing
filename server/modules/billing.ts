@@ -5,7 +5,8 @@ import { AGE_BUCKETS, ageBucket, GST_PCT, paymentLabels, YEARLY_RISE_CAP_PCT, ty
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { plural, rupees, type Paise } from '@shared/money'
-import { addDays, addMonths, daysBetween, fmtDate, fmtMonth, istDay, MINUTE, startOfDay } from '@shared/time'
+import { say, type Pair } from '@shared/say'
+import { addDays, addMonths, dateHi, daysBetween, fmtDate, fmtMonth, istDay, MINUTE, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { liveSocieties, type Job } from '../core/jobs'
 import { limit } from '../core/limit'
@@ -27,16 +28,16 @@ const paying = { amountPaise: f.money, method: z.enum(METHODS), reference: f.lin
 const inWords = (p: { amountPaise: Paise; method: PaymentMethod; unit: string; paidOn: string }) => `${rupees(p.amountPaise)} by ${p.method === 'upi' ? 'UPI' : paymentLabels[p.method].toLowerCase()} from ${p.unit}, paid on ${fmtDate(p.paidOn)}`
 
 /** What each way of paying leaves behind, for us to match with the bank. */
-const REFERENCE: Record<Exclude<PaymentMethod, 'cash'>, { looks: RegExp; ask: string }> = {
-  upi: { looks: /^\d{12}$/, ask: 'A UPI reference has 12 digits. Look for "UTR" or "UPI transaction ID" in your payment app.' },
-  bank: { looks: /^[A-Z0-9]{6,30}$/, ask: 'Enter the reference (UTR) the bank gave for this transfer.' },
-  card: { looks: /^[A-Z0-9]{4,30}$/, ask: 'Enter the approval code from the card slip.' },
-  cheque: { looks: /^(?=.*\d{6})[A-Z0-9]{6,30}$/, ask: 'Enter the six-digit cheque number.' },
+const REFERENCE: Record<Exclude<PaymentMethod, 'cash'>, { looks: RegExp; ask: Pair }> = {
+  upi: { looks: /^\d{12}$/, ask: ['A UPI reference has 12 digits. Look for "UTR" or "UPI transaction ID" in your payment app.', 'UPI रेफ़रेंस में 12 अंक होते हैं। अपने पेमेंट ऐप में "UTR" या "UPI transaction ID" देखें।'] },
+  bank: { looks: /^[A-Z0-9]{6,30}$/, ask: ['Enter the reference (UTR) the bank gave for this transfer.', 'इस ट्रांसफ़र पर बैंक से मिला रेफ़रेंस (UTR) लिखें।'] },
+  card: { looks: /^[A-Z0-9]{4,30}$/, ask: ['Enter the approval code from the card slip.', 'कार्ड की पर्ची पर छपा अप्रूवल कोड लिखें।'] },
+  cheque: { looks: /^(?=.*\d{6})[A-Z0-9]{6,30}$/, ask: ['Enter the six-digit cheque number.', 'छह अंकों का चेक नंबर लिखें।'] },
 }
 /** References are kept without spaces or dashes, so the same one typed two ways is still the same. */
 function cleanReference(method: PaymentMethod, typed: string): string {
   const reference = typed.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (method !== 'cash' && !REFERENCE[method].looks.test(reference)) throw refuse(REFERENCE[method].ask)
+  if (method !== 'cash' && !REFERENCE[method].looks.test(reference)) throw refuse(...REFERENCE[method].ask)
   return reference
 }
 
@@ -51,9 +52,12 @@ async function refuseRepeat(tx: Db, ctx: InSociety, method: PaymentMethod, refer
     .where(and(eq(payments.societyId, ctx.society.id), eq(payments.reference, reference), ne(payments.status, 'rejected')))
     .limit(1)
   if (!used) return
-  if (ctx.me.can('payment.record')) throw conflict(`This reference is already on ${rupees(used.amountPaise)} from ${used.unit}, paid ${fmtDate(used.paidOn)}.${method === 'cheque' || method === 'card' ? " If this is another bank's, add the bank's name to it." : ''}`)
-  if (!ctx.me.unitIds.includes(used.unitId)) throw conflict('This reference has already been used. Check the number, or ask the office.')
-  throw conflict(used.status === 'submitted' ? 'You have already told us about this payment. We are checking it.' : 'This payment is already on your account.')
+  if (ctx.me.can('payment.record')) {
+    const [bank, bankHi] = method === 'cheque' || method === 'card' ? [" If this is another bank's, add the bank's name to it.", ' यह किसी और बैंक का है तो साथ में बैंक का नाम भी लिखें।'] : ['', '']
+    throw conflict(`This reference is already on ${rupees(used.amountPaise)} from ${used.unit}, paid ${fmtDate(used.paidOn)}.${bank}`, `यह रेफ़रेंस ${used.unit} के ${rupees(used.amountPaise)} पर पहले से है, जो ${dateHi(fmtDate(used.paidOn))} को दिए गए थे।${bankHi}`)
+  }
+  if (!ctx.me.unitIds.includes(used.unitId)) throw conflict('This reference has already been used. Check the number, or ask the office.', 'यह नंबर पहले इस्तेमाल हो चुका है। नंबर जांचें, या ऑफिस से पूछें।')
+  throw used.status === 'submitted' ? conflict('You have already told us about this payment. We are checking it.', 'यह भुगतान आप पहले ही बता चुके हैं। हम जांच रहे हैं।') : conflict('This payment is already on your account.', 'यह भुगतान आपके खाते में पहले से है।')
 }
 
 /** The screens that show this flat's money, and the offices that look after it. */
@@ -65,8 +69,8 @@ const toFlat = (ctx: InSociety, unitId: string) => ({ orgId: ctx.society.orgId, 
 async function takeBack(ctx: InSociety, p: PaymentRow, reason: string, { bounced, chargePaise = 0 }: { bounced: boolean; chargePaise?: Paise }) {
   const { db, society, me, platform } = ctx
   const now = platform.now()
-  if (p.status === 'submitted') throw refuse('This payment has not been confirmed yet. Reject it instead.')
-  if (!p.receiptNo) throw refuse('This payment was never accepted, so there is nothing to take back.')
+  if (p.status === 'submitted') throw refuse('This payment has not been confirmed yet. Reject it instead.', 'इस भुगतान की अभी पुष्टि नहीं हुई है। इसे नामंज़ूर करें।')
+  if (!p.receiptNo) throw refuse('This payment was never accepted, so there is nothing to take back.', 'यह भुगतान कभी मंज़ूर नहीं हुआ था, इसलिए वापस लेने को कुछ नहीं है।')
   await db.transaction(async (tx) => {
     await lockFlats(tx, society.id, [p.unitId])
     const [done] = await tx
@@ -74,7 +78,7 @@ async function takeBack(ctx: InSociety, p: PaymentRow, reason: string, { bounced
       .set({ status: 'rejected', decidedBy: me.userId, decidedAt: now, note: [p.note, reason].filter(Boolean).join('. ') })
       .where(and(eq(payments.id, p.id), eq(payments.status, 'confirmed')))
       .returning({ id: payments.id })
-    if (!done) throw conflict('This payment has already been taken back.')
+    if (!done) throw conflict('This payment has already been taken back.', 'यह भुगतान पहले ही वापस लिया जा चुका है।')
     await tx
       .update(invoices)
       .set({ status: 'part_paid' })
@@ -173,7 +177,7 @@ export const billingRouter = router({
       ...bill,
       flat,
       billedTo: billed?.name ?? null,
-      lines: await linesFor(db, row.id, lines, since),
+      lines: await linesFor(ctx, row.id, lines, since),
       subtotalPaise,
       gstPaise,
       gstBasis: gstPaise ? `${GST_PCT}% of ${rupees(sumOf(lines, (l) => (l.taxable ? l.amountPaise : 0)))}` : gst === 'above_7500' ? 'None: the month is within ₹7,500' : '',
@@ -190,17 +194,17 @@ export const billingRouter = router({
   /** "I have paid." It counts once the office has matched it with the bank. */
   claim: allow('bill.own').input(z.object({ unitId: f.id.optional(), ...paying, paidOn: f.day, photoId: f.id.nullable().default(null) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
-    limit(`claim:${me.userId}`, 20, 3600, 'That is a lot of payments in one hour. Please wait a while, or call the office.')
+    limit(`claim:${me.userId}`, 20, 3600, 'That is a lot of payments in one hour. Please wait a while, or call the office.', 'एक घंटे में बहुत सारे भुगतान हो गए। थोड़ी देर बाद कोशिश करें, या ऑफिस को फ़ोन करें।')
     const now = platform.now()
-    if (!input.unitId && me.unitIds.length > 1) throw refuse('Choose which flat this payment is for.')
+    if (!input.unitId && me.unitIds.length > 1) throw refuse('Choose which flat this payment is for.', 'चुनें कि यह भुगतान किस फ्लैट का है।')
     const unitId = input.unitId ?? me.unitIds[0]!
     if (!me.unitIds.includes(unitId)) throw notFound('flat')
-    if (input.method === 'cash') throw refuse('Cash is recorded at the office when you pay it there. Ask for your receipt.')
+    if (input.method === 'cash') throw refuse('Cash is recorded at the office when you pay it there. Ask for your receipt.', 'नकद ऑफिस में देने पर वहीं दर्ज होता है। अपनी रसीद मांग लें।')
     checkPastDay(input.paidOn, istDay(now))
     const reference = cleanReference(input.method, input.reference)
     if (input.photoId) {
       const [photo] = await db.select({ id: files.id }).from(files).where(and(eq(files.id, input.photoId), eq(files.ownerId, me.userId), eq(files.kind, 'payment')))
-      if (!photo) throw refuse('We could not find that picture. Please add it again.')
+      if (!photo) throw refuse('We could not find that picture. Please add it again.', 'वह फ़ोटो नहीं मिली। दोबारा जोड़ें।')
     }
     const id = newId('pay')
     await db.transaction(async (tx) => {
@@ -393,10 +397,11 @@ export const billingRouter = router({
   /** One flat's account, for the desk taking a payment. */
   account: allow('bill.view', 'payment.record').input(z.object({ unitId: f.id })).query(({ ctx, input }) => accountOf(ctx, input.unitId)),
 
-  preview: allow('bill.manage').input(z.object({ month: monthInput })).query(({ ctx, input }) => {
+  preview: allow('bill.manage').input(z.object({ month: monthInput })).query(async ({ ctx, input }) => {
     const today = istDay(ctx.platform.now())
     checkMonth(input.month, today)
-    return previewMonth(ctx.db, ctx.society, input.month, today)
+    const plan = await previewMonth(ctx.db, ctx.society, input.month, today)
+    return { ...plan, blocked: plan.blocked && ctx.t(...plan.blocked) }
   }),
 
   /** Sends out a month's bills. Running it again only adds flats that have none. */
@@ -426,7 +431,7 @@ export const billingRouter = router({
   }),
 
   /** Bills are never edited. A wrong one is cancelled, its money goes back to the flat, and the month can be billed again, without what was called off since. */
-  voidInvoice: allow('bill.manage').input(z.object({ invoiceId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
+  voidInvoice: allow('bill.manage').input(z.object({ invoiceId: f.id, reason: f.need('the reason', 'कारण लिखें।', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const now = platform.now()
     const bill = await findBill(ctx, input.invoiceId)
@@ -438,7 +443,7 @@ export const billingRouter = router({
         .set({ status: 'void', paidPaise: 0, latePaise: 0, period: sql`${invoices.period} || '-void-' || ${invoices.id}` })
         .where(and(eq(invoices.id, bill.id), ne(invoices.status, 'void')))
         .returning({ id: invoices.id })
-      if (!done) throw conflict('This bill is already cancelled.')
+      if (!done) throw conflict('This bill is already cancelled.', 'यह बिल पहले ही रद्द हो चुका है।')
       const back = await tx.delete(allocations).where(eq(allocations.invoiceId, bill.id)).returning({ amountPaise: allocations.amountPaise })
       const off = await freeCharges(tx, bill.id, me.userId, now)
       await settle(tx, society, now, [bill.unitId])
@@ -471,7 +476,7 @@ export const billingRouter = router({
           .from(payments)
           .where(and(eq(payments.unitId, unitId), eq(payments.method, 'cash'), eq(payments.amountPaise, input.amountPaise), eq(payments.status, 'confirmed'), eq(payments.decidedBy, me.userId), gt(payments.createdAt, new Date(now.getTime() - 30_000))))
           .limit(1)
-        if (twin) throw conflict(`You have just recorded ${rupees(input.amountPaise)} in cash from ${unit}. If they paid twice, wait half a minute and record it again.`)
+        if (twin) throw conflict(`You have just recorded ${rupees(input.amountPaise)} in cash from ${unit}. If they paid twice, wait half a minute and record it again.`, `आपने अभी ${unit} के ${rupees(input.amountPaise)} नकद दर्ज किए हैं। उन्होंने दो बार दिए हैं तो आधा मिनट रुककर फिर दर्ज करें।`)
       }
       const [receiptNo] = await takeNumbers(tx, society, 'receipt', today)
       await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'confirmed', receiptNo: receiptNo!, paidOn, decidedBy: me.userId, decidedAt: now, note: input.note, createdAt: now })
@@ -489,7 +494,7 @@ export const billingRouter = router({
     const { db, society, me, platform } = ctx
     const now = platform.now()
     const p = await findPayment(ctx, input.paymentId)
-    if (input.decision === 'reject' && !input.reason) throw refuse('Say what is wrong, so the resident can put it right.')
+    if (input.decision === 'reject' && !input.reason) throw refuse('Say what is wrong, so the resident can put it right.', 'लिखें कि क्या गलत है, ताकि निवासी उसे ठीक कर सकें।')
     const receiptNo = await db.transaction(async (tx) => {
       await lockFlats(tx, society.id, [p.unitId])
       const ok = input.decision === 'confirm'
@@ -499,7 +504,7 @@ export const billingRouter = router({
         .set({ status: ok ? 'confirmed' : 'rejected', receiptNo: receipt ?? null, decidedBy: me.userId, decidedAt: now, note: input.reason })
         .where(and(eq(payments.id, p.id), eq(payments.status, 'submitted')))
         .returning({ claimedBy: payments.submittedBy })
-      if (!done) throw conflict(p.decidedBy ? `${p.decidedBy} has already checked this payment.` : 'Someone else has just checked this payment.')
+      if (!done) throw p.decidedBy ? conflict(`${p.decidedBy} has already checked this payment.`, `${p.decidedBy} ने यह भुगतान पहले ही जांच लिया है।`) : conflict('Someone else has just checked this payment.', 'किसी और ने अभी यह भुगतान जांच लिया है।')
       if (ok) await settle(tx, society, now, [p.unitId])
       await audit(tx, me, ok ? 'payment.confirm' : 'payment.reject', 'payment', p.id, ok ? `${me.name} confirmed ${inWords(p)}, receipt ${receipt}${done.claimedBy === me.userId ? ', which they had claimed themselves' : ''}` : `${me.name} did not accept ${inWords(p)}: ${input.reason}`)
       return receipt ?? null
@@ -511,25 +516,25 @@ export const billingRouter = router({
   }),
 
   /** A cheque came back from the bank. */
-  bounce: allow('bill.manage').input(z.object({ paymentId: f.id, reason: f.need('what the bank said', 160), chargePaise: f.money.optional() })).mutation(async ({ ctx, input }) => {
+  bounce: allow('bill.manage').input(z.object({ paymentId: f.id, reason: f.need('what the bank said', 'लिखें कि बैंक ने क्या कहा।', 160), chargePaise: f.money.optional() })).mutation(async ({ ctx, input }) => {
     const p = await findPayment(ctx, input.paymentId)
-    if (p.method !== 'cheque') throw refuse('Only a cheque can come back. To undo another payment, cancel its receipt.')
+    if (p.method !== 'cheque') throw refuse('Only a cheque can come back. To undo another payment, cancel its receipt.', 'सिर्फ़ चेक वापस आ सकता है। किसी और भुगतान को हटाना हो तो उसकी रसीद रद्द करें।')
     return takeBack(ctx, p, input.reason, { bounced: true, chargePaise: input.chargePaise })
   }),
   /** A payment that was recorded by mistake: the wrong flat, the wrong amount. */
-  cancelPayment: allow('bill.manage').input(z.object({ paymentId: f.id, reason: f.need('the reason', 160) })).mutation(async ({ ctx, input }) => {
+  cancelPayment: allow('bill.manage').input(z.object({ paymentId: f.id, reason: f.need('the reason', 'कारण लिखें।', 160) })).mutation(async ({ ctx, input }) => {
     return takeBack(ctx, await findPayment(ctx, input.paymentId), input.reason, { bounced: false })
   }),
 
   /** Reminds the flats named, or every flat that is overdue. Nobody hears twice in a day, or while we are still checking what they paid. */
-  remind: allow('bill.manage').input(z.object({ unitIds: z.array(f.id).min(1, 'Choose a flat.').max(500).optional() })).mutation(async ({ ctx, input }) => {
+  remind: allow('bill.manage').input(z.object({ unitIds: z.array(f.id).min(1, say('Choose a flat.', 'फ्लैट चुनें।')).max(500).optional() })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const now = platform.now()
     const today = istDay(now)
     // Who has heard today is read from the inbox, which is only full at the end. So one person sends at a time.
     const sending = `remind:${society.id}`
     const [mine] = await db.insert(appState).values({ key: sending, value: me.userId, updatedAt: now }).onConflictDoUpdate({ target: appState.key, set: { value: me.userId, updatedAt: now }, setWhere: lt(appState.updatedAt, new Date(now.getTime() - 2 * MINUTE)) }).returning({ key: appState.key })
-    if (!mine) throw conflict('Reminders are going out right now. Please look again in a moment.')
+    if (!mine) throw conflict('Reminders are going out right now. Please look again in a moment.', 'याद दिलाने के संदेश अभी जा रहे हैं। थोड़ी देर में फिर देखें।')
     try {
       const late = (await flatsOwing(db, society, today, input.unitIds)).filter((u) => u.overduePaise > 0)
       const ids = late.map((u) => u.unitId)
@@ -579,7 +584,7 @@ export const billingRouter = router({
     return { items: list.slice(0, PAGE).map((c) => ({ ...c, basis: chargeBasis(c) })), more: list.length > PAGE }
   }),
   addCharge: allow('bill.manage')
-    .input(z.object({ unitId: f.id, label: f.need('what it is for', 80), amountPaise: f.money, source: z.enum(['fine', 'other']).default('other'), taxable: z.boolean().optional() }))
+    .input(z.object({ unitId: f.id, label: f.need('what it is for', 'लिखें कि यह किस लिए है।', 80), amountPaise: f.money, source: z.enum(['fine', 'other']).default('other'), taxable: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const { unitId, unit } = await findFlat(ctx, input.unitId)
@@ -593,7 +598,7 @@ export const billingRouter = router({
       tellFlat(ctx, unitId)
       return { id }
     }),
-  waiveCharge: allow('bill.manage').input(z.object({ chargeId: f.id, reason: f.need('the reason', 160) })).mutation(async ({ ctx, input }) => {
+  waiveCharge: allow('bill.manage').input(z.object({ chargeId: f.id, reason: f.need('the reason', 'कारण लिखें।', 160) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const [c] = await db
       .select({ unitId: charges.unitId, unit: units.label, label: charges.label, amountPaise: charges.amountPaise, waivedAt: charges.waivedAt, number: invoices.number })
@@ -602,10 +607,10 @@ export const billingRouter = router({
       .leftJoin(invoices, eq(invoices.id, charges.invoiceId))
       .where(and(eq(charges.id, input.chargeId), eq(charges.societyId, society.id)))
     if (!c) throw notFound('charge')
-    if (c.number) throw refuse(`This is already on bill ${c.number}. Cancel that bill first, then let this go.`)
+    if (c.number) throw refuse(`This is already on bill ${c.number}. Cancel that bill first, then let this go.`, `यह बिल ${c.number} में जुड़ चुका है। पहले वह बिल रद्द करें, फिर इसे माफ़ करें।`)
     await db.transaction(async (tx) => {
       const [done] = await tx.update(charges).set({ waivedAt: platform.now(), waivedBy: me.userId }).where(and(eq(charges.id, input.chargeId), isNull(charges.invoiceId), isNull(charges.waivedAt))).returning({ id: charges.id })
-      if (!done) throw conflict(c.waivedAt ? 'This has already been let go.' : 'This has just gone onto a bill. Please look again.')
+      if (!done) throw c.waivedAt ? conflict('This has already been let go.', 'यह पहले ही माफ़ हो चुका है।') : conflict('This has just gone onto a bill. Please look again.', 'यह अभी एक बिल में जुड़ गया है। कृपया फिर से देखें।')
       await audit(tx, me, 'charge.waive', 'charge', input.chargeId, `${me.name} let go ${rupees(c.amountPaise)} from ${c.unit} (${c.label}): ${input.reason}`)
     })
     tellFlat(ctx, c.unitId)
@@ -614,14 +619,14 @@ export const billingRouter = router({
 
   /** A new upkeep rate, on the record. A rise above the yearly cap needs the committee's consent in writing. */
   changeRates: allow('bill.manage')
-    .input(z.object({ perSqftPaise: z.number().int('Enter the rate in whole paise.').min(1, 'Enter the new rate.').max(100_00, 'Enter a rate up to ₹100 a square foot.'), effectiveOn: f.day, reason: f.need('the reason', 300), consentNote: f.line(500).default('') }))
+    .input(z.object({ perSqftPaise: z.number().int(say('Enter the rate in whole paise.', 'रेट पूरे पैसों में लिखें।')).min(1, say('Enter the new rate.', 'नया रेट लिखें।')).max(100_00, say('Enter a rate up to ₹100 a square foot.', '₹100 प्रति वर्ग फुट तक का रेट लिखें।')), effectiveOn: f.day, reason: f.need('the reason', 'कारण लिखें।', 300), consentNote: f.line(500).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, me, platform } = ctx
       const now = platform.now()
       const today = istDay(now)
       const { perSqftPaise: after, effectiveOn } = input
-      if (effectiveOn < `${today.slice(0, 7)}-01`) throw refuse('Choose a date from this month on. Bills that have gone out do not change.')
-      if (daysBetween(today, effectiveOn) > 366) throw refuse('Choose a date within a year.')
+      if (effectiveOn < `${today.slice(0, 7)}-01`) throw refuse('Choose a date from this month on. Bills that have gone out do not change.', 'इसी महीने की या आगे की तारीख चुनें। जो बिल जा चुके हैं वे नहीं बदलते।')
+      if (daysBetween(today, effectiveOn) > 366) throw refuse('Choose a date within a year.', 'एक साल के अंदर की तारीख चुनें।')
       const month = firstMonthFrom(effectiveOn)
       const change = await db.transaction(async (tx) => {
         // The same lock as issuing bills, so a month is billed either wholly before a change or wholly after it.
@@ -629,14 +634,20 @@ export const billingRouter = router({
         const newest = society.settings.billing.fixedPaisePerSqft
         const history = await rateHistory(tx, society.id)
         const last = history.at(-1)
-        if (last && effectiveOn < last.effectiveOn) throw refuse(`A change from ${fmtDate(last.effectiveOn)} is already agreed. Choose that day or a later one.`)
-        if (after === newest) throw refuse(`The rate is already ${rupees(newest)} a sq ft.`)
+        if (last && effectiveOn < last.effectiveOn) throw refuse(`A change from ${fmtDate(last.effectiveOn)} is already agreed. Choose that day or a later one.`, `${dateHi(fmtDate(last.effectiveOn))} से बदलाव पहले ही तय है। वही दिन या उसके बाद का दिन चुनें।`)
+        if (after === newest) throw refuse(`The rate is already ${rupees(newest)} a sq ft.`, `रेट पहले से ${rupees(newest)} प्रति वर्ग फुट है।`)
         const [sent] = await tx.select({ month: max(invoices.period) }).from(invoices).where(and(eq(invoices.societyId, society.id), ne(invoices.status, 'void'), gte(invoices.period, month), lt(invoices.period, 'a')))
-        if (sent?.month) throw refuse(`Bills for ${fmtMonth(sent.month)} have already gone out at the old rate. Choose ${fmtDate(`${addMonths(sent.month, 1)}-01`)} or later.`)
+        if (sent?.month) {
+          const free = fmtDate(`${addMonths(sent.month, 1)}-01`)
+          throw refuse(`Bills for ${fmtMonth(sent.month)} have already gone out at the old rate. Choose ${free} or later.`, `${dateHi(fmtMonth(sent.month))} के बिल पुराने रेट पर जा चुके हैं। ${dateHi(free)} या उसके बाद की तारीख चुनें।`)
+        }
         const yearAgo = rateOn(history, newest, aYearBefore(effectiveOn))
         const rise = risePct(yearAgo, after)
         if (after * 100 > yearAgo * (100 + YEARLY_RISE_CAP_PCT) && !input.consentNote)
-          throw refuse(`This is ${rise}% above the ${rupees(yearAgo, { always2: true })} charged a year earlier. A rise above ${YEARLY_RISE_CAP_PCT}% needs the committee's consent. Write down when and how they agreed.`)
+          throw refuse(
+            `This is ${rise}% above the ${rupees(yearAgo, { always2: true })} charged a year earlier. A rise above ${YEARLY_RISE_CAP_PCT}% needs the committee's consent. Write down when and how they agreed.`,
+            `यह एक साल पहले के ${rupees(yearAgo, { always2: true })} से ${rise}% ज़्यादा है। ${YEARLY_RISE_CAP_PCT}% से ज़्यादा बढ़ाने के लिए कमेटी की सहमति चाहिए। लिखें कि वे कब और कैसे माने।`,
+          )
         await tx.insert(rateChanges).values({ id: newId('rat'), societyId: society.id, effectiveOn, beforePaisePerSqft: newest, afterPaisePerSqft: after, reason: input.reason, consentNote: input.consentNote, createdBy: me.userId, createdAt: now })
         await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,fixedPaisePerSqft}', to_jsonb(${after}::int))` }).where(eq(societies.id, society.id))
         await audit(tx, me, 'rates.change', 'society', society.id, `${me.name} changed the upkeep rate from ${rupees(newest)} to ${rupees(after)} a sq ft from ${fmtDate(effectiveOn, { year: true })}: ${input.reason}`, { before: newest, after, effectiveOn, consentNote: input.consentNote })

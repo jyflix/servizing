@@ -110,7 +110,7 @@ test('the office sees who was told that a complaint is late, and the admin hears
   await desk.getByRole('button', { name: /^D-204/ }).click()
   await desk.getByRole('searchbox', { name: /^Tap, fan/ }).fill('blocked')
   await desk.getByRole('button', { name: /^Drain or toilet blocked/ }).click()
-  await desk.getByRole('button', { name: 'Send and print the slip' }).click()
+  await desk.getByRole('button', { name: 'Send the complaint' }).click()
   await expect(desk.getByText(/took this over the phone$/)).toBeVisible()
   const number = (await desk.getByRole('heading', { name: /^Complaint #\d+$/ }).innerText()).replace(/\D/g, '')
 

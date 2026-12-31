@@ -15,7 +15,6 @@ import { Button, IconButton } from '@/ui/Button'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
 import { Page } from '@/ui/Page'
-import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { BackLine, GiveOnceSheet, usePutBack } from './HandedBack'
 import { HeadAction } from './HeadAction'
@@ -24,7 +23,7 @@ import { PlanSheet, type PlanAsk } from './PlanSheet'
 import { PlanStrip } from './PlanStrip'
 import { SkipSheet } from './SkipSheet'
 import { keptOf, linesOf, type PlanLine } from './strip'
-import { WhoPicker } from './WhoPicker'
+import { WhoSheet } from './WhoPicker'
 import { first, nameOf, useUpkeepWords, whereOf, type Plan, type Work } from './words'
 
 const WEEK = 7
@@ -122,7 +121,7 @@ function Headline({ now, returned, lines, from, today, whole }: { now: Work[]; r
   const words = useUpkeepWords()
   const { t, due } = words
   const late = now.filter((w) => w.late)
-  const todays = now.length - late.length
+  const todays = now.filter((w) => !w.late && !w.back).length
   const { kept, of } = keptOf(lines, from, today)
   const next = lines.map((l) => l.next).filter((d): d is string => Boolean(d)).sort()[0]
   const [only] = late
@@ -132,7 +131,7 @@ function Headline({ now, returned, lines, from, today, whole }: { now: Work[]; r
         {late.length === 1 ? t(`One check is ${due(only!.daysLeft)}`, `एक जांच में ${due(only!.daysLeft)}`) : late.length ? t(`${late.length} checks are late`, `${late.length} जांच में देर हो गई`) : todays ? (todays === 1 ? t('One check to do today', 'आज एक जांच करनी है') : t(`${todays} checks to do today`, `आज ${todays} जांच करनी हैं`)) : t('Nothing is late', 'कोई जांच बाकी नहीं')}
       </h2>
       <p className="mt-2 text-lg text-ink-2">
-        {[returned ? t(`${returned === 1 ? 'One' : returned} could not be done and ${returned === 1 ? 'needs' : 'need'} an answer`, `${returned === 1 ? 'एक' : returned} नहीं हो पाई, जवाब चाहिए`) : '', late.length && todays ? t(`${todays} more ${todays === 1 ? 'is' : 'are'} due today`, `आज ${todays} और करनी हैं`) : !now.length && next ? t(`The next one is ${due(daysBetween(today, next))}`, `अगली ${due(daysBetween(today, next))}`) : '', whole && of > 9 ? t(`${kept} of ${of} in the last ${daysBetween(from, today)} days were done on their day`, `पिछले ${daysBetween(from, today)} दिनों की ${of} में से ${kept} अपने दिन पर हुईं`) : ''].filter(Boolean).join(t('. ', '। '))}
+        {[returned ? t(`${returned === 1 ? 'One' : returned} could not be done and ${returned === 1 ? 'needs' : 'need'} an answer`, returned === 1 ? 'एक नहीं हो पाई, जवाब चाहिए' : `${returned} नहीं हो पाईं, जवाब चाहिए`) : '', late.length && todays ? t(`${todays} more ${todays === 1 ? 'is' : 'are'} due today`, `आज ${todays} और करनी हैं`) : !now.length && next ? t(`The next one is ${due(daysBetween(today, next))}`, `अगली ${due(daysBetween(today, next))}`) : '', whole && of > 9 ? t(`${kept} of ${of} in the last ${daysBetween(from, today)} days were done on their day`, `पिछले ${daysBetween(from, today)} दिनों की ${of} में से ${kept} अपने दिन पर हुईं`) : ''].filter(Boolean).join(t('. ', '। '))}
       </p>
     </div>
   )
@@ -198,26 +197,23 @@ function Needed({ list, plans }: { list: Work[]; plans: Plan[] }) {
 
 /** Naming somebody for this check, and for the ones after it: that is how plans work. */
 function GiveSheet({ work, plan, onClose }: { work: Work | null; plan: Plan | null; onClose: () => void }) {
+  const api = useApi()
   const words = useUpkeepWords()
   const { t } = words
-  const [kept, setKept] = useState(plan)
-  if (plan && plan !== kept) setKept(plan)
+  const [p, setKept] = useState(plan)
+  if (plan && plan !== p) setKept(plan)
+  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('Given', 'दे दी'), onDone: onClose })
+  if (!p) return null
   return (
-    <Sheet open={Boolean(work && plan)} onClose={onClose} title={t('Who does it?', 'कौन करेगा?')} sub={kept ? t(`${nameOf(kept, words)}. This one, and every one after it.`, `${nameOf(kept, words)}। यह और इसके बाद की सब।`) : undefined}>
-      {kept && <Give key={kept.id} plan={kept} onDone={onClose} />}
-    </Sheet>
-  )
-}
-function Give({ plan: p, onDone }: { plan: Plan; onDone: () => void }) {
-  const api = useApi()
-  const { t } = useUpkeepWords()
-  const [who, setWho] = useState(p.assigneeId)
-  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets'], feel: 'yes', done: t('Given', 'दे दी'), onDone })
-  return (
-    <div className="space-y-4 pb-2">
-      <WhoPicker skill={p.skill as Skill} value={who} onChange={setWho} />
-      <Button size="l" full busy={save.busy} disabled={who === p.assigneeId} onClick={() => void save.run({ id: p.id, assetId: p.assetId, title: p.title, everyDays: p.everyDays, skill: p.skill as Skill, checklist: p.checklist, assigneeId: who, nextOn: p.nextOn, active: p.active })}>{t('Give it', 'दें')}</Button>
-    </div>
+    <WhoSheet
+      open={Boolean(work && plan)}
+      onClose={onClose}
+      sub={t(`${nameOf(p, words)}. This one, and every one after it.`, `${nameOf(p, words)}। यह और इसके बाद की सब।`)}
+      skill={p.skill as Skill}
+      now={p.assigneeId}
+      busy={save.busy}
+      onGive={(who) => void save.run({ id: p.id, assetId: p.assetId, title: p.title, everyDays: p.everyDays, skill: p.skill as Skill, checklist: p.checklist, assigneeId: who, nextOn: p.nextOn, active: p.active })}
+    />
   )
 }
 

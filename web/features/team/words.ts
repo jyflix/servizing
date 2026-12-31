@@ -54,7 +54,7 @@ export function useDays() {
     span: (from: string, to: string) => (from === to ? dayWord(from, lang) : t(`${dayWord(from, lang)} to ${dayWord(to, lang)}`, `${dayWord(from, lang)} से ${dayWord(to, lang)}`)),
     shift: (s: RosterShift) => pick(shiftFace[s]),
     /** `Morning shift`, or `Day off`. */
-    shiftLong: (s: RosterShift) => (s === 'OFF' ? t('Day off', 'छुट्टी का दिन') : t(`${shiftFace[s].en} shift`, `${shiftFace[s].hi} की शिफ्ट`)),
+    shiftLong: (s: RosterShift) => (s === 'OFF' ? t('Day off', 'छुट्टी का दिन') : t(`${shiftFace[s].en} shift`, s === 'G' ? 'जनरल शिफ्ट' : `${shiftFace[s].hi} की शिफ्ट`)),
     hours: (s: RosterShift) => (s === 'OFF' ? '' : shiftHours(s, lang)),
     /** Minutes as `7 h 45 min`. */
     mins: (n: number) => words.length(n * 60_000),

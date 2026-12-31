@@ -36,6 +36,7 @@ export function HandoverSheet({ handover, onClose, onEdit, society }: { handover
   const h = kept
   return (
     <Sheet
+      careful
       open={Boolean(handover)}
       onClose={onClose}
       kind="side"

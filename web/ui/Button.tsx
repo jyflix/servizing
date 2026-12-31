@@ -73,6 +73,8 @@ export function IconButton({ icon: I, label, tone = 'plain', size = 44, badge, c
       style={{ width: size, height: size }}
       className={cx(
         'relative grid shrink-0 place-items-center rounded-full text-ink transition-[transform,background-color] duration-100 active:scale-90 disabled:opacity-40',
+        // A button drawn smaller than a fingertip still answers to one.
+        size < 44 && "before:absolute before:left-1/2 before:top-1/2 before:size-11 before:-translate-1/2 before:content-['']",
         tone === 'slab' ? 'bg-slab hover:bg-slab-2' : tone === 'card' ? 'bg-card shadow-lift' : 'hover:bg-slab',
         className,
       )}

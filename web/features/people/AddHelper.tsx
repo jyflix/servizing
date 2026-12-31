@@ -7,7 +7,8 @@ import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
-import { Chips, Field, Input } from '@/ui/Form'
+import { FlatChoice } from '@/ui/FlatChoice'
+import { Field, Input } from '@/ui/Form'
 import { CodeInput } from '@/ui/Keypad'
 import { Sheet } from '@/ui/Sheet'
 import { PoliceCheck } from './helperBits'
@@ -89,7 +90,7 @@ function LinkForm({ onMade }: { onMade: (h: Linked) => void }) {
   return (
     <form className="space-y-6 pb-2" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void send() }}>
       <CodeInput label={t('Code on their card', 'कार्ड का कोड')} length={6} value={code} onChange={(v) => { setCode(v); link.reset() }} shake={shake} error={link.error} autoFocus />
-      {homes.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={setUnitId} options={homes.map((h) => ({ value: h.unitId, label: h.label }))} /></Field>}
+      {homes.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><FlatChoice label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={setUnitId} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} /></Field>}
       <Field label={t('Usually comes at', 'आमतौर पर कब आते हैं')} hint={t('You can leave this empty.', 'इसे खाली छोड़ सकते हैं।')}><Input type="time" value={usualAt} onChange={(e) => setUsualAt(e.target.value)} /></Field>
       <Button type="submit" size="l" full after={ArrowRight} busy={link.busy} disabled={code.length !== 6 || !unitId}>{t('Add to my list', 'मेरी सूची में जोड़ें')}</Button>
       <p className="t-small text-ink-3">{t('No card yet? Send them to the main gate with an ID. The guard registers them in two minutes.', 'कार्ड नहीं है? उन्हें पहचान पत्र के साथ मेन गेट भेजें। गार्ड दो मिनट में रजिस्टर कर देगा।')}</p>

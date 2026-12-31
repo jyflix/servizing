@@ -18,7 +18,7 @@ export function EditSociety({ society, open, onClose }: { society: Society; open
   const save = useAct(api.org.updateSociety.mutationOptions(), { touch: ['org'], done: 'Saved', onDone: onClose })
   const taken = useTaken(society.id)
   return (
-    <Sheet open={open} onClose={onClose} kind="side" title={society.name} sub={`Code ${society.code}. The code and the flats cannot change once bills carry them.`} width={500}>
+    <Sheet careful open={open} onClose={onClose} kind="side" title={society.name} sub={`Code ${society.code}. The code and the flats cannot change once bills carry them.`} width={500}>
       {/* The address is only told inside the society, so this one question is asked there. */}
       <ApiProvider societyId={society.id}>
         <Load>{(now) => <Fields now={now} society={society} taken={taken.trees} busy={save.busy} onSave={(c) => void save.run(c)} />}</Load>

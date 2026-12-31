@@ -344,7 +344,7 @@ export async function settleLate(tx: Db, society: Pick<Society, 'id'>, now: Date
 
 /** A day money changed hands: not still to come, and not a slip of the year. */
 export function checkPastDay(day: string, today: string): string {
-  if (day > today) throw refuse('That date has not come yet.')
-  if (daysBetween(day, today) > 366) throw refuse('That date is more than a year ago. Check the year.')
+  if (day > today) throw refuse('That date has not come yet.', 'वह तारीख अभी नहीं आई है।')
+  if (daysBetween(day, today) > 366) throw refuse('That date is more than a year ago. Check the year.', 'वह तारीख एक साल से ज़्यादा पुरानी है। साल फिर से देखें।')
   return day
 }

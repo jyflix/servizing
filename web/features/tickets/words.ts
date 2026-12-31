@@ -112,7 +112,7 @@ export const safety: Record<string, Both[]> = {
     { en: 'Do not touch the spot. Keep water away.', hi: 'उस जगह को न छुएं। पानी दूर रखें।' },
   ],
   'plumbing.burst': [
-    { en: 'Close the main valve, near the kitchen or the bathroom door.', hi: 'मेन वॉल्व बंद करें, रसोई या बाथरूम के पास।' },
+    { en: 'Close the main valve, near the kitchen or the bathroom door.', hi: 'मेन वाल्व बंद करें, रसोई या बाथरूम के पास।' },
     { en: 'If water is near a socket, switch off the power.', hi: 'पानी सॉकेट के पास हो तो बिजली बंद करें।' },
   ],
   'lift.trapped': [
@@ -132,6 +132,3 @@ export const starWords: Both[] = [
   { en: 'Good', hi: 'अच्छा' },
   { en: 'Excellent', hi: 'बहुत बढ़िया' },
 ]
-
-/** The labels on a bill carry the complaint's number. On the complaint itself that is noise. */
-export const plainLabel = (label: string): string => label.replace(/, complaint #\d+$/, '').replace(/ × /, ' at ')

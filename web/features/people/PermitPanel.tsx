@@ -33,7 +33,7 @@ export function PermitPanel({ permit, all, missing, onClose }: { permit: Permit 
   const [kept, setKept] = useState(permit)
   if (permit && permit !== kept) setKept(permit)
   return (
-    <Sheet open={Boolean(permit) || missing} onClose={onClose} title={missing ? 'Permit not found' : 'Permit'} kind="side" width={480}>
+    <Sheet careful open={Boolean(permit) || missing} onClose={onClose} title={missing ? 'Permit not found' : 'Permit'} kind="side" width={480}>
       {missing ? <Empty compact icon={HouseLine} title="This permit is not on the list">It may be older than the list goes back. Scroll down and choose Show older.</Empty> : kept && <Body key={kept.id} permit={kept} all={all} />}
     </Sheet>
   )
@@ -109,6 +109,7 @@ export function RefuseSheet({ permit, undo, onClose }: { permit: Permit | null; 
   const busy = refuse.busy || cancel.busy
   return (
     <Sheet
+      careful
       open={Boolean(permit)}
       onClose={onClose}
       title={undo ? 'Take the approval back?' : 'Say no, and why'}

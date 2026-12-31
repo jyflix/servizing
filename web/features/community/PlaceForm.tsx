@@ -60,9 +60,9 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
   }
 
   return (
-    <form className="min-w-0 space-y-7" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <div className="card overflow-hidden min-[900px]:grid min-[900px]:grid-cols-[15rem_minmax(0,1fr)]">
-        <Plan kind={v.kind} className="h-36 w-full min-[900px]:h-full" />
+    <form className="@container min-w-0 space-y-7" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <div className="card overflow-hidden @min-[38rem]:grid @min-[38rem]:grid-cols-[15rem_minmax(0,1fr)]">
+        <Plan kind={v.kind} className="h-36 w-full @min-[38rem]:h-full" />
         <div className="p-5">
           <p className="t-heading">{v.name || 'A new place'}</p>
           <p className="mt-1.5 leading-relaxed text-ink-2" aria-live="polite">{inWords(v)}</p>
@@ -70,7 +70,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
       </div>
       {!place && (
         <Field label="What is it?">
-          <div className="grid grid-cols-3 gap-2.5 min-[600px]:grid-cols-5 min-[1200px]:grid-cols-7" role="radiogroup" aria-label="Kind of place">
+          <div className="grid grid-cols-3 gap-2.5 @min-[34rem]:grid-cols-5 @min-[50rem]:grid-cols-7" role="radiogroup" aria-label="Kind of place">
             {(Object.keys(placeKinds) as Kind[]).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={v.kind === k} onClick={() => pickKind(k)} className={cx('overflow-hidden rounded-xl pb-1.5 text-center transition-transform active:scale-95 t-small', v.kind === k ? 'bg-enamel font-[680] text-white shadow-[0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1px_var(--line)]')}>
                 <Plan kind={k} className="mb-1.5 block aspect-[8/5] w-full" />{placeKinds[k]}
@@ -79,11 +79,11 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
           </div>
         </Field>
       )}
-      <div className="grid gap-5 min-[640px]:grid-cols-2">
+      <div className="grid gap-5 @min-[34rem]:grid-cols-2">
         <Field label="Name"><Input value={v.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} autoComplete="off" /></Field>
         <Field label="Where it is" optional><Input value={v.place} maxLength={80} onChange={(e) => set({ place: e.target.value })} placeholder="Clubhouse, first floor" autoComplete="off" /></Field>
       </div>
-      <div className="grid grid-cols-2 gap-5 min-[640px]:grid-cols-3">
+      <div className="grid grid-cols-2 gap-5 @min-[34rem]:grid-cols-3">
         <Field label="Opens"><Input type="time" value={v.opensAt} onChange={(e) => set({ opensAt: e.target.value })} /></Field>
         <Field label="Closes"><Input type="time" value={v.closesAt} onChange={(e) => set({ closesAt: e.target.value })} /></Field>
         <Field label="One booking is" className="max-[639px]:col-span-2">

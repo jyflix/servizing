@@ -56,12 +56,14 @@ for (const who of EVERYONE) {
   })
 }
 
-test('every message a person has received opens a real page', async ({ as }) => {
+test('every kind of message a person has received opens a real page', async ({ as }) => {
   test.setTimeout(180_000)
   for (const who of EVERYONE) {
     const person = await as(who)
     const { items } = await person.read<{ items: { link: string }[] }>('me.notifications', {})
-    for (const link of new Set(items.map((i) => i.link).filter(Boolean)))
+    // One of each kind: what tells two complaints apart is the end of the address.
+    const kinds = new Map(items.filter((i) => i.link).map((i) => [i.link.replace(/_\w+/g, ''), i.link]))
+    for (const link of kinds.values())
       await test.step(`${who} opens ${link}`, async () => {
         await person.open(link)
         await expect.soft(person.page.locator('main'), `${who} opens ${link}`).not.toContainText(FAILED)

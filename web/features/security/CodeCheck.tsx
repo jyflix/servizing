@@ -1,4 +1,4 @@
-import { UsersThree, WarningCircle } from '@phosphor-icons/react'
+import { UsersThree } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { PERMIT_KINDS } from '@shared/security'
 import { useApi, type Out } from '@/lib/api'
@@ -81,13 +81,7 @@ function Digits({ permit: p, onRight, onClose }: { permit: Permit; onRight: (p: 
     )
   return (
     <div className="space-y-5 pb-2">
-      {wrong && (
-        <p role="alert" className="flex items-center gap-3 rounded-control bg-stop px-4 py-3.5 text-lg font-[700] leading-snug text-white">
-          <WarningCircle size={28} weight="fill" className="shrink-0" aria-hidden />
-          {wrong}
-        </p>
-      )}
-      <CodeWindows value={code} length={6} shake={shake} />
+      <CodeWindows value={code} length={6} shake={shake} wrong={wrong} />
       <Keypad size="l" value={code} onChange={(v) => { if (!check.busy) { setCode(v); if (v) setWrong(null) } }} length={6} onFull={(v) => void look(v)} />
     </div>
   )

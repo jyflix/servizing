@@ -13,9 +13,16 @@ export interface Column<T> {
   sort?: (row: T) => string | number | null
   align?: 'left' | 'right'
   width?: string
+  /**
+   * Left out when the table has less than this many rem to itself: 46 is a tablet lying down, 60 a laptop with the page zoomed in.
+   * For what can be spared, because the page behind the row says it too.
+   */
+  room?: keyof typeof ROOM
   /** On phones each row becomes a card. `title` leads it, `end` sits at the right, `hide` leaves it out. */
   phone?: 'title' | 'end' | 'hide'
 }
+
+const ROOM = { 46: '@max-[46rem]:hidden', 60: '@max-[60rem]:hidden' } as const
 
 export interface Order {
   key: string
@@ -130,14 +137,14 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
   }
   return (
     // The line round the card is drawn once more on top, because a head that stays in sight has to cover what runs under it.
-    <div className={cx('card', fits ? 'relative overflow-clip after:pointer-events-none after:absolute after:inset-0 after:z-[11] after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--line)]' : 'overflow-x-auto')}>
+    <div className={cx('card @container', fits ? 'relative overflow-clip after:pointer-events-none after:absolute after:inset-0 after:z-[11] after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--line)]' : 'overflow-x-auto')}>
       <table ref={table} className="w-full border-collapse text-[0.9375rem]">
         <thead>
           <tr>
             {columns.map((c) => {
               const on = sort?.key === c.key
               return (
-                <th key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('whitespace-nowrap px-4 py-3 t-small font-[600] text-ink-3 first:pl-5 last:pr-5', fits && 'sticky top-[calc(4rem+var(--strip,0px))] z-10 bg-card shadow-[inset_0_-1px_0_var(--line)] print:static', c.align === 'right' ? 'text-right' : 'text-left')}>
+                <th key={c.key} style={{ width: c.width }} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className={cx('whitespace-nowrap px-3 py-3 t-small font-[600] text-ink-3 first:pl-4 last:pr-4 @min-[46rem]:px-4 @min-[46rem]:first:pl-5 @min-[46rem]:last:pr-5', c.room && ROOM[c.room], fits && 'sticky top-[calc(4rem+var(--strip,0px))] z-10 bg-card shadow-[inset_0_-1px_0_var(--line)] print:static', c.align === 'right' ? 'text-right' : 'text-left')}>
                   {c.sort ? (
                     <button type="button" onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.align === 'right' ? -1 : 1 })} className={cx('inline-flex items-center gap-1 rounded-md hover:text-ink', on && 'text-ink')}>
                       {c.head}
@@ -163,7 +170,7 @@ export function Table<T>({ rows, columns, rowKey, onRow, initialSort, empty, lim
                 className={cx('border-t border-line', onRow && 'cursor-pointer hover:bg-slab/45 focus-visible:bg-slab/60', selected === key && 'bg-enamel-soft hover:bg-enamel-soft')}
               >
                 {columns.map((c) => (
-                  <td key={c.key} className={cx('px-4 py-3 align-middle first:pl-5 last:pr-5', c.align === 'right' && 'text-right t-num')}>
+                  <td key={c.key} className={cx('px-3 py-3 align-middle first:pl-4 last:pr-4 @min-[46rem]:px-4 @min-[46rem]:first:pl-5 @min-[46rem]:last:pr-5', c.room && ROOM[c.room], c.align === 'right' && 'text-right t-num')}>
                     {c.cell(r)}
                   </td>
                 ))}

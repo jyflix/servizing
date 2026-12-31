@@ -6,10 +6,11 @@ import { categoryOf, subOf } from '@shared/catalog'
 import * as f from '@shared/forms'
 import { share } from '@shared/money'
 import type { Permission } from '@shared/roles'
+import { say } from '@shared/say'
 import { addDays, DAY, daysBetween, endOfDay, hhmmOf, istDay, istMinutes, startOfDay } from '@shared/time'
 import { OPEN_STATUSES, statusShort } from '@shared/tickets'
 import { audit } from '../core/audit'
-import { allow, forbid, router, type InSociety } from '../core/trpc'
+import { allow, notAllowed, router, type InSociety } from '../core/trpc'
 import { schema } from '../db/client'
 import { asShown, withMoney } from './billing.books'
 import { countIf, deadline, flatAnswered, inOneVisit, instant, inTime, rang, realDay, shortDay } from './society'
@@ -24,8 +25,8 @@ const MOST_DAYS = 366
 /** Two days, first and last, both counted. */
 const period = z
   .object({ from: realDay, to: realDay })
-  .refine((p) => p.from <= p.to, 'The first day has to come before the last.')
-  .refine((p) => daysBetween(p.from, p.to) < MOST_DAYS, 'Choose a year at most.')
+  .refine((p) => p.from <= p.to, say('The first day has to come before the last.', 'पहला दिन आखिरी दिन से पहले का होना चाहिए।'))
+  .refine((p) => daysBetween(p.from, p.to) < MOST_DAYS, say('Choose a year at most.', 'एक साल तक ही चुन सकते हैं।'))
 type Period = z.output<typeof period>
 /** From the first moment of the first day to the last moment of the last, in India. */
 const span = (p: Period) => ({ from: startOfDay(p.from), to: endOfDay(p.to) })
@@ -312,7 +313,7 @@ export const reportsRouter = router({
     const { db, society, me, platform } = ctx
     const { report, from, to } = input
     const { needs, head, read }: Table = TABLES[report]
-    if (!me.can(needs)) throw forbid()
+    if (!me.can(needs)) throw notAllowed()
     const found = await read(ctx, input)
     const kept = found.slice(0, MOST_ROWS)
     const today = istDay(platform.now())

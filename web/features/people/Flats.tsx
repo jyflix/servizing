@@ -159,7 +159,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
     ...(lens === 'owing' ? [{ key: 'owes', head: 'Owes', sort: (f: FlatLine) => -(owes.get(f.id)?.level ?? 0), cell: (f: FlatLine) => <span className="inline-flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: OWES[owes.get(f.id)?.level ?? 1] }} aria-hidden />{owes.get(f.id)?.reason}</span> }] : []),
     ...(beside && lens === 'owing' ? [] : [{ key: 'phone', head: 'Mobile', phone: 'end' as const, cell: (f: FlatLine) => <span className="whitespace-nowrap text-ink-2 t-num">{f.primary?.phone ? fmtPhone(f.primary.phone) : ''}</span> }]),
     ...(beside ? [] : [
-      { key: 'app', head: 'App', phone: 'hide' as const, sort: (f: FlatLine) => Number(f.onApp), cell: (f: FlatLine) => <span className="text-ink-2">{f.occupancy === 'vacant' ? '' : f.onApp ? 'Uses it' : 'Not yet'}</span> },
+      { key: 'app', head: 'App', room: 46 as const, phone: 'hide' as const, sort: (f: FlatLine) => Number(f.onApp), cell: (f: FlatLine) => <span className="text-ink-2">{f.occupancy === 'vacant' ? '' : f.onApp ? 'Uses it' : 'Not yet'}</span> },
       { key: 'size', head: 'Size', align: 'right' as const, phone: 'hide' as const, sort: (f: FlatLine) => f.areaSqft, cell: (f: FlatLine) => <span className="whitespace-nowrap text-ink-2">{f.layout}, {count(f.areaSqft)} sq ft</span> },
     ]),
   ]

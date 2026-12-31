@@ -35,7 +35,7 @@ const columns: Column<Owing>[] = [
     key: 'age', head: 'How old', sort: (u) => u.daysLate,
     cell: (u) => (u.daysLate ? <Status tone={u.bucket > 2 ? 'stop' : 'bay'} bare>{plural(u.daysLate, 'day')} late</Status> : <span className="text-ink-2">Due {fmtDate(u.oldestDueOn)}</span>),
   },
-  { key: 'told', head: 'Last reminded', sort: (u) => u.remindedAt?.getTime() ?? 0, cell: (u) => (u.checkingPaise ? <span className="font-[600] text-bay-text">Says {rupees(u.checkingPaise)} is paid</span> : <span className="text-ink-2">{u.remindedAt ? <><span className="min-[900px]:hidden">Reminded </span>{istDay(u.remindedAt) === istDay() ? 'Today' : fmtDate(u.remindedAt)}</> : u.overduePaise ? <>Never<span className="min-[900px]:hidden"> reminded</span></> : ''}</span>) },
+  { key: 'told', head: 'Last reminded', room: 46, sort: (u) => u.remindedAt?.getTime() ?? 0, cell: (u) => (u.checkingPaise ? <span className="font-[600] text-bay-text">Says {rupees(u.checkingPaise)} is paid</span> : <span className="text-ink-2">{u.remindedAt ? <><span className="min-[900px]:hidden">Reminded </span>{istDay(u.remindedAt) === istDay() ? 'Today' : fmtDate(u.remindedAt)}</> : u.overduePaise ? <>Never<span className="min-[900px]:hidden"> reminded</span></> : ''}</span>) },
 ]
 
 const remindColumn = (onRemind: (u: Owing) => void): Column<Owing> => ({ key: 'act', head: '', align: 'right', cell: (u) => canRemind(u) && <RemindOne onClick={() => onRemind(u)} unit={u.unit} /> })

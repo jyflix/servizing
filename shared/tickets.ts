@@ -56,6 +56,11 @@ export const statusShort: Record<TicketStatus, string> = {
   new: 'New', assigned: 'Assigned', accepted: 'Accepted', on_the_way: 'On the way', in_progress: 'In progress', on_hold: 'On hold', resolved: 'Resolved', closed: 'Closed', cancelled: 'Cancelled',
 }
 
+/** The same in Hindi, in the words of the pages. */
+export const statusHi: Record<TicketStatus, string> = {
+  new: 'किसी को सौंपा जाना है', assigned: 'सौंपा गया', accepted: 'मान लिया', on_the_way: 'रास्ते में', in_progress: 'काम चल रहा है', on_hold: 'रुका हुआ', resolved: 'काम हो गया', closed: 'बंद', cancelled: 'रद्द',
+}
+
 /** The five stops a resident sees. */
 export const TRACK = ['Raised', 'Assigned', 'On the way', 'Work started', 'Fixed'] as const
 export const trackIndex = (s: TicketStatus): number =>

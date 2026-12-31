@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { addDays, istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
 import { useBase } from '@/app/base'
-import { useSociety } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
 import { placeHi } from '@/features/gate/placeWords'
 import { useApiClient } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -17,12 +17,13 @@ import { firstDay, isPaused, onDay, priceShort, reason, useHere, whole, type Pla
 /** How many days to look through before saying "fully booked". */
 const LOOK = 4
 
-/** The first time this flat could really take, asked for a day at a time and no further than needed. */
+/** The first time this flat could really take, asked for a day at a time and no further than needed. Not asked for an owner who has let the flat. */
 export function useNextFree(a: Place) {
   const client = useApiClient()
+  const lives = useMe().homes.some((h) => h.status === 'active' && h.livesHere)
   return useQuery({
     queryKey: [['amenities', 'nextFree'], { input: { amenityId: a.id }, type: 'query' }],
-    enabled: a.status === 'open',
+    enabled: a.status === 'open' && lives,
     staleTime: 60_000,
     queryFn: async (): Promise<{ at: Date | null; why: string | null }> => {
       const today = istDay()
@@ -45,7 +46,7 @@ function NextFree({ place: a, next }: { place: Place; next: ReturnType<typeof us
   if (a.status === 'closed') return <span className="text-stop-text">{t('Closed for now', 'अभी बंद है')}</span>
   if (a.myNext?.status === 'confirmed' && !a.shared) return <span className="text-enamel-text"><Lamp tone="enamel" className="mr-1.5 -translate-y-px" />{whole(t(`Yours ${onDay(day(a.myNext.startsAt))}, ${time(a.myNext.startsAt)}`, `आपकी: ${day(a.myNext.startsAt)}, ${time(a.myNext.startsAt)}`))}</span>
   if (a.shared && a.openNow && a.freeNow > 0) return <span className="text-go-text"><Lamp tone="go" className="mr-1.5 -translate-y-px" />{t(`Open now, room for ${a.freeNow}`, `अभी खुला है, ${a.freeNow} की जगह`)}</span>
-  if (!next.data) return <span className="text-ink-3">{next.isError ? a.hours : ' '}</span>
+  if (!next.data) return <span className="text-ink-3">{next.isError || !next.isLoading ? t(a.hours, a.hours.replace(' to ', ' से ')) : ' '}</span>
   if (next.data.at) return <span>{whole(t(`Free ${onDay(day(next.data.at))}, ${time(next.data.at)}`, `खाली: ${day(next.data.at)}, ${time(next.data.at)}`))}</span>
   if (isPaused(next.data.why)) return <span className="text-bay-text">{t('On hold for your flat', 'आपके फ्लैट के लिए रुकी है')}</span>
   if (next.data.why) return <span className="line-clamp-2">{reason(next.data.why, t)}</span>

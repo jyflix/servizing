@@ -10,10 +10,9 @@ import { useGo } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { IconButton } from '@/ui/Button'
 import { Await } from '@/ui/Feedback'
+import { PANEL } from './board'
 import { useGlimpse } from './glimpse'
 import { isMissing, NotHere, TicketBody, TicketSkeleton } from './TicketBody'
-
-export const PANEL = '28.5rem'
 
 /**
  * A complaint opened beside the board. Nothing is dimmed, so the next card is one click away and the panel simply turns to it.

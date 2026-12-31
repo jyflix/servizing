@@ -69,7 +69,7 @@ export function HistoryButtons({ d, onCopy, copying }: { d: RosterDraft; onCopy:
     <div className="flex shrink-0 items-center gap-1">
       <IconButton icon={ArrowUUpLeft} label={t('Undo', 'वापस')} disabled={!d.canUndo} onClick={d.undo} />
       <IconButton icon={ArrowUUpRight} label={t('Redo', 'फिर करें')} disabled={!d.canRedo} onClick={d.redo} />
-      <Button size="s" tone="line" icon={CopySimple} busy={copying} onClick={onCopy} className="ml-1.5 whitespace-nowrap">{t('Copy last week', 'पिछला हफ़्ता दोहराएं')}</Button>
+      <Button size="s" tone="line" icon={CopySimple} busy={copying} onClick={onCopy} title={t('Copy last week', 'पिछला हफ़्ता दोहराएं')} className="ml-1.5 whitespace-nowrap max-[1059px]:!gap-0"><span className="max-[1059px]:sr-only">{t('Copy last week', 'पिछला हफ़्ता दोहराएं')}</span></Button>
     </div>
   )
 }

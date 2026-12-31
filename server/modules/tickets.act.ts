@@ -5,6 +5,7 @@ import { HOLD_REASONS } from '@shared/catalog'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
 import type { MessageKind, MessageParams } from '@shared/messages'
+import { say, type Pair } from '@shared/say'
 import { heldAfterResume } from '@shared/sla'
 import { DAY, fmtDayName, fmtTime } from '@shared/time'
 import { isOpen, TICKET_FLOW, type Priority, type TicketAction, type TicketStatus } from '@shared/tickets'
@@ -21,6 +22,8 @@ const { tickets, ticketEvents, ticketPhotos, ticketFollowers, users, memberships
 type EventKind = (typeof ticketEvents.$inferSelect)['kind']
 export type PhotoStage = (typeof ticketPhotos.$inferSelect)['stage']
 
+/** Another person was quicker with the same complaint. */
+export const CHANGED: Pair = ['Someone else has just changed this complaint. Please look again.', 'किसी और ने अभी इस शिकायत में कुछ बदला है। कृपया फिर से देखें।']
 const CODE_TRIES = 5
 /** What the `heldMs` column can hold, a little under 25 days. */
 const MAX_HELD = 2_147_483_647
@@ -31,7 +34,7 @@ const PHOTO_STAGE: Partial<Record<TicketAction, PhotoStage>> = { resolve: 'after
 
 /** `assign` is not here: it needs a person, and has its own call. */
 const ACTIONS = ['accept', 'decline', 'travel', 'start', 'hold', 'resume', 'resolve', 'close', 'reopen', 'cancel'] as const satisfies readonly TicketAction[]
-export const photoIds = z.array(f.id).max(6, 'Six photos at most in one go.')
+export const photoIds = z.array(f.id).max(6, say('Six photos at most in one go.', 'एक बार में छह फ़ोटो तक जोड़ सकते हैं।'))
 export const actInput = z.object({
   ticketId: f.id,
   action: z.enum(ACTIONS),
@@ -62,7 +65,7 @@ export async function ownPhotos(ctx: InSociety, ids: string[]): Promise<string[]
   const wanted = [...new Set(ids)]
   if (!wanted.length) return wanted
   const found = await ctx.db.select({ id: files.id }).from(files).where(and(inArray(files.id, wanted), eq(files.kind, 'ticket'), eq(files.societyId, ctx.society.id), eq(files.ownerId, ctx.user.id)))
-  if (found.length !== wanted.length) throw refuse('A photo did not upload properly. Please add it again.')
+  if (found.length !== wanted.length) throw refuse('A photo did not upload properly. Please add it again.', 'एक फ़ोटो ठीक से नहीं पहुंची। उसे दोबारा जोड़ें।')
   return wanted
 }
 
@@ -103,7 +106,7 @@ async function move(ctx: InSociety, t: Ticket, m: Move): Promise<void> {
       .set({ ...m.set, status: m.closes ? 'closed' : m.to, updatedAt: now })
       .where(and(unchanged(ctx, t), inArray(tickets.status, [...TICKET_FLOW[m.action].from])))
       .returning({ id: tickets.id })
-    if (!moved) throw conflict('Someone else has just changed this complaint. Please look again.')
+    if (!moved) throw conflict(...CHANGED)
     await addEvent(ctx, tx, t.id, STORY[m.action], { note: m.note, data: m.data })
     if (m.closes) await addEvent(ctx, tx, t.id, 'closed', { data: { withCode: true }, createdAt: new Date(now.getTime() + 1) })
     if (m.photos) await addPhotos(ctx, tx, t.id, m.photos.ids, m.photos.stage)
@@ -118,11 +121,11 @@ const offHold = (t: Ticket, now: Date) => (t.heldAt ? { heldAt: null, holdReason
 
 /** A right code is the resident's word that the work is done. Guessing is cut off quickly and leaves a trace. */
 async function checkCode(ctx: InSociety, t: Ticket, code: string): Promise<void> {
-  if (!t.unitId) throw refuse('There is no code for shared areas. The helpdesk will confirm this job.')
-  limit(`close-code:${t.id}`, CODE_TRIES, DAY / 1000, 'Too many wrong codes. Finish the job without a code, and the resident can confirm it in the app.')
+  if (!t.unitId) throw refuse('There is no code for shared areas. The helpdesk will confirm this job.', 'साझा जगहों के काम में कोड नहीं होता। इसकी पुष्टि हेल्पडेस्क करेगा।')
+  limit(`close-code:${t.id}`, CODE_TRIES, DAY / 1000, 'Too many wrong codes. Finish the job without a code, and the resident can confirm it in the app.', 'कई बार गलत कोड डाला गया। काम बिना कोड के पूरा करें, निवासी ऐप में पुष्टि कर देंगे।')
   if (code === t.closeCode) return
   await audit(ctx.db, ctx.me, 'ticket.wrong_code', 'ticket', t.id, `${ctx.me.name} entered a wrong closing code for complaint #${t.number}, ${whereOf(t)}`)
-  throw refuse('That code is not right. Ask the resident to open this complaint in their app and read it to you.')
+  throw refuse('That code is not right. Ask the resident to open this complaint in their app and read it to you.', 'कोड सही नहीं है। निवासी से कहें कि ऐप में यह शिकायत खोलकर कोड पढ़कर बताएं।')
 }
 
 /** The crew may have heard the old code, so it must never work a second time. */
@@ -153,21 +156,21 @@ async function prepare(ctx: InSociety, t: Ticket, input: ActInput): Promise<Step
     case 'start':
       return { set: { ...responded, ...began, visits: sql`${tickets.visits} + 1` } }
     case 'hold':
-      if (!input.holdReason) throw refuse('Say what the job is waiting for.')
-      if (input.until && input.until <= now) throw refuse('Choose a time that is still to come.')
+      if (!input.holdReason) throw refuse('Say what the job is waiting for.', 'बताएं कि काम क्यों रुका है।')
+      if (input.until && input.until <= now) throw refuse('Choose a time that is still to come.', 'आगे का समय चुनें।')
       return { set: { ...responded, heldAt: now, holdReason: input.holdReason }, data: { reason: input.holdReason, until: input.until?.toISOString() ?? null } }
     case 'resume':
       // Work that went on hold before anyone started it starts here.
       return { set: { ...offHold(t, now), ...began, visits: sql`${tickets.visits} + case when ${tickets.startedAt} is null then 1 else 0 end` } }
     case 'resolve':
-      if (!input.note) throw refuse('Write what you did, so the resident knows.')
-      if (!input.photoIds.length && !(await hasAfterPhoto(ctx, t))) throw refuse('Add a photo of the finished work.')
+      if (!input.note) throw refuse('Write what you did, so the resident knows.', 'लिखें कि क्या किया, ताकि निवासी को पता चले।')
+      if (!input.photoIds.length && !(await hasAfterPhoto(ctx, t))) throw refuse('Add a photo of the finished work.', 'पूरे हुए काम की फ़ोटो जोड़ें।')
       if (!input.code) return { set: { resolvedAt: now, fixNote: input.note } }
       await checkCode(ctx, t, input.code)
       return { set: { resolvedAt: now, fixNote: input.note, closedAt: now, closedWithCode: true }, closes: true }
     case 'close': {
       if (t.unitId === null || isServed(ctx, t)) return { set: { closedAt: now } }
-      if (!input.note) throw refuse('Write how you know it is fixed. The resident has not confirmed it yet.')
+      if (!input.note) throw refuse('Write how you know it is fixed. The resident has not confirmed it yet.', 'लिखें कि आपको कैसे पता कि यह ठीक हो गया। निवासी ने अभी पुष्टि नहीं की है।')
       return { set: { closedAt: now }, data: { byOffice: true }, audit: `${me.name} closed ${what} without the resident's confirmation: ${input.note}` }
     }
     case 'reopen':
@@ -182,7 +185,7 @@ async function prepare(ctx: InSociety, t: Ticket, input: ActInput): Promise<Step
       }
     case 'cancel': {
       if (actorsOf(ctx, t).includes('owner')) return {}
-      if (!input.note) throw refuse('Say why it is being cancelled. The person who raised it will see this.')
+      if (!input.note) throw refuse('Say why it is being cancelled. The person who raised it will see this.', 'रद्द करने का कारण लिखें। शिकायत करने वाले को यह दिखेगा।')
       return { audit: `${me.name} cancelled ${what}: ${input.note}` }
     }
   }
@@ -230,7 +233,7 @@ export async function act(ctx: InSociety, input: ActInput): Promise<void> {
   const t = await findTicket(ctx, input.ticketId)
   const { action, note } = input
   const to = mustAllow(ctx, t, action)
-  if (input.code && action !== 'resolve') throw refuse('The code is only for finishing a job.')
+  if (input.code && action !== 'resolve') throw refuse('The code is only for finishing a job.', 'यह कोड सिर्फ़ काम पूरा करने के लिए है।')
   const photos = { ids: await ownPhotos(ctx, input.photoIds), stage: PHOTO_STAGE[action] ?? ('before' as const) }
   await move(ctx, t, { ...(await prepare(ctx, t, input)), action, to, note, photos })
   await tellAbout(ctx, t, input)
@@ -249,7 +252,7 @@ export async function assign(ctx: InSociety, input: { ticketId: string; userId: 
     .where(and(eq(memberships.userId, input.userId), eq(memberships.societyId, society.id), eq(memberships.status, 'active'), inArray(memberships.role, WORKERS)))
     .limit(1)
   if (!person) throw notFound('crew member')
-  if (person.id === t.assigneeId) throw conflict(`${person.name} already has this job.`)
+  if (person.id === t.assigneeId) throw conflict(`${person.name} already has this job.`, `यह काम पहले से ${person.name} के पास है।`)
   await move(ctx, t, { action: 'assign', to, note: input.note, set: { ...offHold(t, platform.now()), assigneeId: person.id }, data: { to: person.name, toUserId: person.id } })
   const job = { number: t.number, title: t.title, where: whereOf(t) }
   await tell(ctx, t, { userIds: [person.id] }, 'ticket_assigned', job, work(t))
@@ -267,8 +270,8 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
   const t = await findTicket(ctx, input.ticketId)
   const { priority, note } = input
   if (t.priority === priority) return
-  if (!isOpen(t.status)) throw conflict('This complaint is already finished.')
-  if (priority === 'emergency' && t.status === 'on_hold') throw refuse('Take this job off hold first. An emergency cannot wait.')
+  if (!isOpen(t.status)) throw conflict('This complaint is already finished.', 'यह शिकायत पहले ही पूरी हो चुकी है।')
+  if (priority === 'emergency' && t.status === 'on_hold') throw refuse('Take this job off hold first. An emergency cannot wait.', 'पहले यह रुका हुआ काम फिर शुरू करें। इमरजेंसी में इंतज़ार नहीं कर सकते।')
   const now = platform.now()
   const promised = promisedTimes(t.clockFrom, { ...t, priority }, society.settings)
   await db.transaction(async (tx) => {
@@ -284,7 +287,7 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
       .set({ priority, ...times, escalation, updatedAt: now })
       .where(and(unchanged(ctx, t), eq(tickets.status, t.status)))
       .returning({ id: tickets.id })
-    if (!changed) throw conflict('Someone else has just changed this complaint. Please look again.')
+    if (!changed) throw conflict(...CHANGED)
     await addEvent(ctx, tx, t.id, 'priority', { note, data: { from: t.priority, to: priority, late: escalation > 1 } })
     await audit(tx, me, 'ticket.priority', 'ticket', t.id, `${me.name} changed complaint #${t.number} (${t.title}) from ${t.priority} to ${priority}${note ? `: ${note}` : ''}`)
   })

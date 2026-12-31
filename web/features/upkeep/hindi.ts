@@ -149,7 +149,7 @@ export const nameHi = (name: string): string => swap(name, NAMES)
 /** What stands in a store room, and the sizes that go with it. A size nobody has thought of here still reads right: `LED bulb, 12 watt`. */
 const ITEMS: [RegExp, string][] = [
   // water
-  [/\bbasin waste pipe\b/gi, 'बेसिन का वेस्ट पाइप'], [/\btap washer\b/gi, 'टैप वॉशर'], [/\bangle valve\b/gi, 'एंगल वाल्व'], [/\bball valve\b/gi, 'बॉल वाल्व'], [/\bflush valve\b/gi, 'फ़्लश वाल्व'], [/\bhealth faucet\b/gi, 'हेल्थ फ़ॉसेट'], [/\bthread seal tape\b/gi, 'टेफ़लॉन टेप'], [/\bwater pipe\b/gi, 'पानी का पाइप'], [/\bmixer cartridge\b/gi, 'मिक्सर कार्ट्रिज'],
+  [/\bbasin waste pipe\b/gi, 'बेसिन का वेस्ट पाइप'], [/\btap washer\b/gi, 'टैप वॉशर'], [/\bangle valve\b/gi, 'एंगल वाल्व'], [/\bball valve\b/gi, 'बॉल वाल्व'], [/\bflush valve\b/gi, 'फ्लश वाल्व'], [/\bhealth faucet\b/gi, 'हेल्थ फ़ॉसेट'], [/\bthread seal tape\b/gi, 'टेफ़लॉन टेप'], [/\bwater pipe\b/gi, 'पानी का पाइप'], [/\bmixer cartridge\b/gi, 'मिक्सर कार्ट्रिज'],
   // power
   [/\bled batten\b/gi, 'LED बैटन'], [/\bled bulb\b/gi, 'LED बल्ब'], [/\btube light\b/gi, 'ट्यूब लाइट'], [/\bfan capacitor\b/gi, 'पंखे का कैपेसिटर'], [/\bfan regulator\b/gi, 'पंखे का रेगुलेटर'], [/\bgeyser thermostat\b/gi, 'गीज़र का थर्मोस्टेट'], [/\bcopper wire\b/gi, 'तांबे का तार'], [/\bswitch\b/gi, 'स्विच'], [/\bsocket\b/gi, 'सॉकेट'],
   // wood, paint and cement
@@ -174,5 +174,23 @@ export function problemHi(text: string): string {
     return `${phraseHi(number[1]!)}: ${number[2]}${number[3] ?? ''}, होना चाहिए ${range}`
   }
   const tick = /^(.*): not OK$/.exec(text)
-  return tick ? `${phraseHi(tick[1]!)}: ठीक नहीं` : text
+  if (tick) return `${phraseHi(tick[1]!)}: ठीक नहीं`
+  return text.replace(/^(\d+) problems found$/, '$1 चीज़ें ठीक नहीं')
+}
+
+/**
+ * The title or the text of a complaint that a check has led to. The server writes both in English, and whoever is sent to mend it may
+ * read only Hindi. A complaint in somebody's own words comes back as it is.
+ */
+export function raisedHi(text: string): string {
+  const [top = '', ...found] = text.split('\n')
+  const said = /^(.+) found this during "(.+)"\.$/.exec(top)
+  if (said) return [`${said[1]} को यह "${phraseHi(said[2]!)}" में मिला।`, ...found.map((line) => {
+    const noted = /^(.*(?:, should be .*|: not OK)) \((.+)\)$/.exec(line)
+    return noted ? `${problemHi(noted[1]!)} (${phraseHi(noted[2]!)})` : problemHi(line)
+  })].join('\n')
+  // `Borewell pump: 2 problems found`, or the one problem by name after a comma.
+  const title = /^(.+)(: )(\d+ problems found)$/.exec(text) ?? /^([^,]+)(, )(.+)$/.exec(text)
+  const hi = title && problemHi(title[3]!)
+  return title && hi !== title[3] ? `${nameHi(phraseHi(title[1]!))}${title[2]}${hi}` : text
 }

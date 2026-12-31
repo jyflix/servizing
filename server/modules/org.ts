@@ -6,13 +6,14 @@ import { newId, secretToken, sha256 } from '@shared/ids'
 import type { Area } from '@shared/live'
 import { plural, rupeesShort, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
+import { say } from '@shared/say'
 import { defaultSettings, type SocietySettings } from '@shared/settings'
 import { lateInterestCap, STATES } from '@shared/states'
 import { addDays, DAY, daysBetween, endOfDay, fmtDate, fmtDuration, fmtMonth, istDay, istMonth } from '@shared/time'
 import { audit } from '../core/audit'
 import type { Me } from '../core/context'
 import { notify, touch } from '../core/notify'
-import { allowOrg, conflict, forbid, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
+import { allowOrg, conflict, notAllowed, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { settleLate } from './billing.books'
 import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, tally } from './society'
@@ -122,13 +123,13 @@ const ATTENTION_SIZE = 20
 
 // ── A new society ────────────────────────────────────────────────────
 const profile = {
-  name: f.need("the society's name", 80),
+  name: f.need("the society's name", 'सोसाइटी का नाम लिखें।', 80),
   kind: z.enum(societies.kind.enumValues),
   tree: z.enum(Object.keys(TREES) as [TreeId, ...TreeId[]]),
-  city: f.need('the city', 60),
-  state: z.enum(STATES, 'Choose the state.'),
+  city: f.need('the city', 'शहर का नाम लिखें।', 60),
+  state: z.enum(STATES, say('Choose the state.', 'राज्य चुनें।')),
   address: f.line(200),
-  pincode: z.string().trim().regex(/^(\d{6})?$/, 'A PIN code has six digits.'),
+  pincode: z.string().trim().regex(/^(\d{6})?$/, say('A PIN code has six digits.', 'पिन कोड में छह अंक होते हैं।')),
 }
 const whole = (min: number, max: number, message: string) => z.number(message).int(message).min(min, message).max(max, message)
 const MOST_FLATS = 3000
@@ -136,25 +137,25 @@ const newSociety = z.object({
   ...profile,
   address: profile.address.default(''),
   pincode: profile.pincode.default(''),
-  code: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'The short code is three letters, such as GUL.'),
+  code: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, say('The short code is three letters, such as GUL.', 'छोटा कोड तीन अक्षरों का होता है, जैसे GUL।')),
   towers: z
     .array(
       z.object({
         name: z
           .string()
           .trim()
-          .regex(/^[A-Z0-9][A-Z0-9 ]{0,11}$/i, 'Name each tower with letters and numbers, such as A or T2.')
+          .regex(/^[A-Z0-9][A-Z0-9 ]{0,11}$/i, say('Name each tower with letters and numbers, such as A or T2.', 'हर टावर का नाम अक्षरों और अंकों में लिखें, जैसे A या T2।'))
           .transform((s) => (s.length <= 3 ? s.toUpperCase() : s)),
-        floors: whole(1, 60, 'A tower can have 1 to 60 floors.'),
-        perFloor: whole(1, 40, 'A floor can have 1 to 40 flats.'),
-        layout: f.need('the kind of flat, such as 2 BHK', 20).default('2 BHK'),
-        area: whole(150, 20_000, 'Enter the flat area in square feet, from 150 to 20,000.'),
+        floors: whole(1, 60, say('A tower can have 1 to 60 floors.', 'टावर में 1 से 60 मंज़िलें हो सकती हैं।')),
+        perFloor: whole(1, 40, say('A floor can have 1 to 40 flats.', 'एक मंज़िल पर 1 से 40 फ्लैट हो सकते हैं।')),
+        layout: f.need('the kind of flat, such as 2 BHK', 'फ्लैट किस तरह का है लिखें, जैसे 2 BHK।', 20).default('2 BHK'),
+        area: whole(150, 20_000, say('Enter the flat area in square feet, from 150 to 20,000.', 'फ्लैट का साइज़ वर्ग फुट में लिखें, 150 से 20,000 तक।')),
       }),
     )
-    .min(1, 'Add at least one tower.')
-    .max(40, 'Forty towers at most.')
-    .refine((t) => new Set(t.map((x) => x.name.toLowerCase())).size === t.length, 'Two towers have the same name.')
-    .refine((t) => t.reduce((n, x) => n + x.floors * x.perFloor, 0) <= MOST_FLATS, `A society can have ${MOST_FLATS.toLocaleString('en-IN')} flats at most. Set up a second one for the rest.`),
+    .min(1, say('Add at least one tower.', 'कम से कम एक टावर जोड़ें।'))
+    .max(40, say('Forty towers at most.', 'चालीस टावर तक जोड़ सकते हैं।'))
+    .refine((t) => new Set(t.map((x) => x.name.toLowerCase())).size === t.length, say('Two towers have the same name.', 'दो टावर का नाम एक ही है।'))
+    .refine((t) => t.reduce((n, x) => n + x.floors * x.perFloor, 0) <= MOST_FLATS, say(`A society can have ${MOST_FLATS.toLocaleString('en-IN')} flats at most. Set up a second one for the rest.`, `एक सोसाइटी में ${MOST_FLATS.toLocaleString('en-IN')} फ्लैट तक हो सकते हैं। बाकी के लिए दूसरी सोसाइटी बनाएं।`)),
   admin: z.object({ name: f.personName, phone: f.phone }),
 })
 
@@ -264,7 +265,7 @@ const HANDOVERS_SHOWN = 100
 /** Head office across all its societies, or one society's own office. */
 const handoverOffice = signedIn.use(({ ctx, next }) => {
   const { me, member } = ctx
-  if (!me || !member || !(me.can('org.view') || me.can('people.manage')) || (me.role !== 'hq' && !ctx.society)) throw forbid()
+  if (!me || !member || !(me.can('org.view') || me.can('people.manage')) || (me.role !== 'hq' && !ctx.society)) throw notAllowed()
   return next({ ctx: { ...ctx, me, member } })
 })
 /** Every society of the builder for head office, or the one it has entered. Everyone else sees their own. */
@@ -394,7 +395,7 @@ export const orgRouter = router({
       const [made] = await tx.insert(societies).values({ id, orgId: me.orgId, ...about, settings, status: 'onboarding', createdAt: now }).onConflictDoNothing().returning({ id: societies.id })
       if (!made) {
         const [taken] = await tx.select({ name: societies.name }).from(societies).where(and(eq(societies.orgId, me.orgId), eq(societies.code, input.code)))
-        throw conflict(`${taken?.name ?? 'Another society'} already uses the code ${input.code}. Choose another one.`)
+        throw conflict(`${taken?.name ?? 'Another society'} already uses the code ${input.code}. Choose another one.`, `कोड ${input.code} पहले से ${taken?.name ?? 'दूसरी सोसाइटी'} का है। कोई और चुनें।`)
       }
       for (const [sort, { name, floors, perFloor, layout, area }] of blocks.entries()) {
         const towerId = newId('twr')
@@ -445,10 +446,10 @@ export const orgRouter = router({
     const { db, me, platform } = ctx
     const society = await findSociety(ctx, input.societyId)
     const [admin] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.societyId, society.id), eq(memberships.role, 'admin'), eq(memberships.status, 'active'))).limit(1)
-    if (!admin) throw refuse(`${society.name} needs an admin before it goes live. Invite one first.`)
+    if (!admin) throw refuse(`${society.name} needs an admin before it goes live. Invite one first.`, `${society.name} को चालू करने से पहले एक एडमिन चाहिए। पहले किसी को बुलाएं।`)
     const liveOn = istDay(platform.now())
     const [done] = await db.update(societies).set({ status: 'live', liveOn }).where(and(eq(societies.id, society.id), eq(societies.status, 'onboarding'))).returning({ id: societies.id })
-    if (!done) throw conflict(`${society.name} is already live.`)
+    if (!done) throw conflict(`${society.name} is already live.`, `${society.name} पहले से चालू है।`)
     await audit(db, { ...me, societyId: society.id }, 'society.live', 'society', society.id, `${me.name} took ${society.name} live`)
     touch(ctx, me.orgId, society.id, ['society', 'me'])
     tellHeadOffice(ctx)
@@ -460,7 +461,7 @@ export const orgRouter = router({
     .input(
       z.object({
         everySociety: z.boolean().default(false), societyIds: z.array(f.id).max(500).default([]),
-        kind: z.enum(notices.kind.enumValues), title: f.need('a title', 120), body: f.need('the notice', 4000), audience: z.enum(notices.audience.enumValues).default('residents'),
+        kind: z.enum(notices.kind.enumValues), title: f.need('a title', 'टाइटल लिखें।', 120), body: f.need('the notice', 'सूचना लिखें।', 4000), audience: z.enum(notices.audience.enumValues).default('residents'),
         pinned: z.boolean().default(false), needsAck: z.boolean().default(false), startsAt: z.date().optional(), venue: f.line(120).default(''), rsvp: z.boolean().default(false), fileId: f.id.optional(), expiresAt: z.date().optional(),
       }),
     )
@@ -468,13 +469,13 @@ export const orgRouter = router({
       const { db, me, platform } = ctx
       const now = platform.now()
       const { everySociety, societyIds, startsAt = null, fileId = null, ...words } = input
-      if (!everySociety && !societyIds.length) throw refuse('Choose at least one society.')
-      if (!startsAt && (input.kind === 'event' || input.kind === 'meeting')) throw refuse('Choose the day and time it starts.')
-      if (!startsAt && input.rsvp) throw refuse('Add a start time, so people know what they are saying yes to.')
-      if (startsAt && startsAt <= now) throw refuse('That start time has already passed.')
+      if (!everySociety && !societyIds.length) throw refuse('Choose at least one society.', 'कम से कम एक सोसाइटी चुनें।')
+      if (!startsAt && (input.kind === 'event' || input.kind === 'meeting')) throw refuse('Choose the day and time it starts.', 'शुरू होने का दिन और समय चुनें।')
+      if (!startsAt && input.rsvp) throw refuse('Add a start time, so people know what they are saying yes to.', 'शुरू होने का समय लिखें, ताकि लोगों को पता हो कि कब आना है।')
+      if (startsAt && startsAt <= now) throw refuse('That start time has already passed.', 'शुरू होने का वह समय निकल चुका है।')
       const expiresAt = input.expiresAt ?? (startsAt ? endOfDay(istDay(startsAt)) : null)
-      if (expiresAt && expiresAt <= now) throw refuse('Choose an end date that is still ahead.')
-      if (expiresAt && startsAt && expiresAt < startsAt) throw refuse('This notice would come down before it starts. Choose a later end date.')
+      if (expiresAt && expiresAt <= now) throw refuse('Choose an end date that is still ahead.', 'आखिरी तारीख आगे की चुनें।')
+      if (expiresAt && startsAt && expiresAt < startsAt) throw refuse('This notice would come down before it starts. Choose a later end date.', 'यह सूचना शुरू होने से पहले ही हट जाएगी। आखिरी तारीख और आगे की चुनें।')
       const to = await db.select({ id: societies.id, name: societies.name }).from(societies).where(and(eq(societies.orgId, me.orgId), everySociety ? undefined : inArray(societies.id, societyIds))).orderBy(asc(societies.name))
       if (!to.length || (!everySociety && to.length !== new Set(societyIds).size)) throw notFound('society')
 
@@ -485,7 +486,7 @@ export const orgRouter = router({
         if (fileId) {
           // An upload belongs to the society head office was in at the time. It has to open in all of them.
           const [file] = await tx.update(files).set({ societyId: null }).where(and(eq(files.id, fileId), eq(files.orgId, me.orgId), eq(files.ownerId, me.userId), eq(files.kind, 'document'))).returning({ id: files.id })
-          if (!file) throw refuse('We could not find the attached file. Please add it again.')
+          if (!file) throw refuse('We could not find the attached file. Please add it again.', 'साथ लगाई फ़ाइल नहीं मिली। उसे दोबारा जोड़ें।')
         }
         await tx.insert(notices).values(copies.map((c) => ({ ...words, ...c, orgId: me.orgId, startsAt, fileId, expiresAt, createdBy: me.userId, createdAt: now })))
         await audit(tx, me, 'notice.broadcast', 'notice', copies[0]!.id, `${me.name} sent "${input.title}" to ${names}`, { societyIds: to.map((s) => s.id), noticeIds: copies.map((c) => c.id) })
@@ -570,13 +571,14 @@ export const orgRouter = router({
       const { db, me, platform } = ctx
       const today = istDay(platform.now())
       const { id: given, unitId, ownerPhone = '', ...rest } = input
-      if (Math.abs(daysBetween(today, input.possessionOn)) > 3 * 365) throw refuse('Check the possession date. It is years away.')
+      if (Math.abs(daysBetween(today, input.possessionOn)) > 3 * 365) throw refuse('Check the possession date. It is years away.', 'कब्ज़े की तारीख फिर से देखें। वह कई साल दूर है।')
       const [flat] = await db.select({ id: units.id, label: units.label, societyId: units.societyId }).from(units).innerJoin(societies, eq(societies.id, units.societyId)).where(and(eq(units.id, unitId), inReach(ctx)))
       if (!flat) throw notFound('flat')
+      const taken = () => conflict(`${flat.label} already has a handover. Open that one instead.`, `${flat.label} का हैंडओवर पहले से है। उसी को खोलें।`)
       const before = given ? await findHandover(ctx, given) : null
       const [other] = await db.select({ id: handovers.id }).from(handovers).where(eq(handovers.unitId, flat.id))
-      if (other && other.id !== given) throw conflict(`${flat.label} already has a handover. Open that one instead.`)
-      if (before && before.unitId !== flat.id && before.steps.keys) throw refuse(`The keys of ${before.unit} have been given, so this handover cannot move to another flat.`)
+      if (other && other.id !== given) throw taken()
+      if (before && before.unitId !== flat.id && before.steps.keys) throw refuse(`The keys of ${before.unit} have been given, so this handover cannot move to another flat.`, `${before.unit} की चाबियां दी जा चुकी हैं, इसलिए यह हैंडओवर दूसरे फ्लैट पर नहीं जा सकता।`)
       const id = given ?? newId('hnd')
       const values = { ...rest, ownerPhone, unitId: flat.id, societyId: flat.societyId }
       const day = (d: string) => fmtDate(d, { year: true })
@@ -587,7 +589,7 @@ export const orgRouter = router({
         if (before) await tx.update(handovers).set(values).where(eq(handovers.id, id))
         else {
           const [made] = await tx.insert(handovers).values({ id, ...values, createdAt: platform.now() }).onConflictDoNothing().returning({ id: handovers.id })
-          if (!made) throw conflict(`${flat.label} already has a handover. Open that one instead.`)
+          if (!made) throw taken()
         }
         await audit(tx, { ...me, societyId: flat.societyId }, 'handover.save', 'handover', id, words)
       })
@@ -600,7 +602,7 @@ export const orgRouter = router({
     const { db, me, platform } = ctx
     const today = istDay(platform.now())
     const on = input.on ?? today
-    if (input.done && on > today) throw refuse('That day has not come yet.')
+    if (input.done && on > today) throw refuse('That day has not come yet.', 'वह दिन अभी नहीं आया है।')
     const h = await findHandover(ctx, input.handoverId)
     const { label } = STEPS.find((s) => s.id === input.step)!
     await db.transaction(async (tx) => {

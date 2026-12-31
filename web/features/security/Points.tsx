@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Reorder, useDragControls } from 'motion/react'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { DAY, HOUR } from '@shared/time'
+import { useKeptFields } from '@/features/people/fields'
 import { sayError, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -12,7 +13,7 @@ import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
-import { Field, Input, useFields } from '@/ui/Form'
+import { Field, Input } from '@/ui/Form'
 import { Lamp } from '@/ui/Lamp'
 import { Menu } from '@/ui/Menu'
 import { Confirm, Sheet } from '@/ui/Sheet'
@@ -203,7 +204,7 @@ function EditSheet({ point, onClose, onPrint }: { point: Point | 'new' | null; o
   const [kept, setKept] = useState(point)
   if (point && point !== kept) setKept(point)
   return (
-    <Sheet open={Boolean(point)} onClose={onClose} title={kept === 'new' ? t('A new point', 'नया पॉइंट') : t('Rename the point', 'पॉइंट का नाम बदलें')} width={460}>
+    <Sheet careful={kept !== 'new'} open={Boolean(point)} onClose={onClose} title={kept === 'new' ? t('A new point', 'नया पॉइंट') : t('Rename the point', 'पॉइंट का नाम बदलें')} width={460}>
       {kept && <EditForm key={kept === 'new' ? 'new' : kept.id} point={kept === 'new' ? null : kept} onDone={onClose} onPrint={onPrint} />}
     </Sheet>
   )
@@ -211,7 +212,7 @@ function EditSheet({ point, onClose, onPrint }: { point: Point | 'new' | null; o
 function EditForm({ point, onDone, onPrint }: { point: Point | null; onDone: () => void; onPrint: (p: Point) => void }) {
   const api = useApi()
   const { t } = useWords()
-  const f = useFields({ name: point?.name ?? '', place: point?.place ?? '' })
+  const f = useKeptFields(`point-${point?.id ?? 'new'}`, { name: point?.name ?? '', place: point?.place ?? '' }, point !== null)
   const save = useOnce(api.security.saveCheckpoint.mutationOptions(), { touch: ['security'], quiet: true, feel: 'yes' })
   return (
     <form
@@ -221,6 +222,7 @@ function EditForm({ point, onDone, onPrint }: { point: Point | null; onDone: () 
         if (save.busy || !f.v.name.trim()) return
         void save.run({ id: point?.id, name: f.v.name, place: f.v.place }).then((out) => {
           if (!out) return
+          f.sent()
           onDone()
           // A new point is no use without its sticker, and a renamed one still carries the old name on the wall.
           if (!point || point.name !== f.v.name.trim()) onPrint({ id: out.id, code: out.code, name: f.v.name.trim(), place: f.v.place.trim(), sort: 0, active: true, last: null })

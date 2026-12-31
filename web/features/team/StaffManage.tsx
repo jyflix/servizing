@@ -42,7 +42,7 @@ export function StaffMenu({ person: p, staff }: { person: Person; staff: Staff[]
           { label: t(`Bring ${first(p.name)} back`, `${first(p.name)} को वापस लाएं`), icon: ArrowUUpLeft, hidden: !gone, onClick: () => setOpen('restore') },
         ]}
       />
-      <Sheet open={open === 'change'} onClose={close} kind="side" title={t(`Change ${first(p.name)}`, `${first(p.name)} की जानकारी`)}>
+      <Sheet careful open={open === 'change'} onClose={close} kind="side" title={t(`Change ${first(p.name)}`, `${first(p.name)} की जानकारी`)}>
         <ChangeForm person={p} staff={staff} onDone={close} />
       </Sheet>
       <SuspendSheet person={p} open={open === 'suspend'} onClose={close} />

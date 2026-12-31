@@ -21,6 +21,7 @@ import { Plate } from '@/ui/Plate'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { allBeingChecked, Due } from './Due'
 import { OpenedBills } from './OpenedBill'
+import { lineName } from './lines'
 import { Passbook } from './Passbook'
 import { useChosenInView } from './hooks'
 import { PaySheet, type PayStep } from './PaySheet'
@@ -195,7 +196,7 @@ function NextBill({ data: d }: { data: MyBillsData }) {
         {byJob(d.nextBill).map((job) => {
           const first = job[0]!
           const number = /,? complaint (#\d+)$/.exec(first.label)
-          const bare = (c: Coming) => c.label.replace(/,? complaint #\d+$/, '')
+          const bare = (c: Coming) => lineName(c.label, t, true)
           return (
             <Row
               key={first.id}

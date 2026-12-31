@@ -7,7 +7,7 @@ import { addDays, istDay, istMinutes, MINUTE, minutesOf } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useNow, useWide } from '@/lib/hooks'
+import { useMedia, useNow } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button, IconButton } from '@/ui/Button'
@@ -22,6 +22,8 @@ import { UNDO_MS } from './useHeld'
 import { jobTitle, markFace, startsAt, useDays } from './words'
 
 const QUICK: readonly DayStatus[] = ['present', 'late', 'leave', 'absent']
+/** Room for a whole line of the register beside the menu: a name, two times and four answers. */
+const useSheet = () => useMedia('(min-width: 1000px)')
 const roleOrder = ['guard', 'technician', 'supervisor', 'helpdesk', 'accountant', 'admin']
 
 /** The book for one day. Whoever nobody can vouch for comes first, each with four answers one tap away. */
@@ -43,7 +45,7 @@ export function AttendanceDay({ day, onDay }: { day: string; onDay: (day: string
 
 function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) {
   const { t } = useDays()
-  const wide = useWide()
+  const wide = useSheet()
   const me = useMe()
   const now = useNow(60_000)
   const isToday = book.day === istDay()
@@ -116,8 +118,8 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
       {!ask.length && !night && <p className="flex items-center gap-3 rounded-card bg-go-soft px-4 py-3.5 font-[620] text-go-text"><CheckCircle size={26} weight="duotone" className="shrink-0" aria-hidden />{settledWords}</p>}
       {wide ? (
         // One page of the register: the same columns from top to bottom, with a line where the kind of person changes.
-        <div className="card overflow-clip pb-1">
-          <div className={cx(COLUMNS, 'px-4 pb-1 pt-3 t-small text-ink-3')}><span>{t('Name', 'नाम')}</span><span>{t('Shift', 'शिफ्ट')}</span><span>{t('Came', 'आए')}</span><span>{t('Left', 'गए')}</span></div>
+        <div className="card @container overflow-clip pb-1">
+          <div className={cx(COLUMNS, 'px-4 pb-1 pt-3 t-small text-ink-3')}><span>{t('Name', 'नाम')}</span><span>{t('Shift', 'शिफ्ट')}</span><span>{t('Came', 'आए')}<span className={UNDER}>{t(', left', ', गए')}</span></span><span className={BESIDE}>{t('Left', 'गए')}</span></div>
           {groups.map(([title, people, asks]) => (
             <section key={title}>
               <h2 className={cx('flex items-baseline gap-2 border-t border-line px-4 pb-1.5 pt-3.5 t-heading', asks && 'bg-bay-soft/60')}>{title}<span className="font-[500] text-ink-3 t-num">{count(people, asks)}</span>{asks && <span className="ml-auto">{allHere}</span>}</h2>
@@ -137,10 +139,13 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
 const named = (list: readonly string[], and: string, more: string): string =>
   list.length > 3 ? `${list.slice(0, 2).join(', ')} ${and} ${list.length - 2} ${more}` : [list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(` ${and} `)
 
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_8rem_5.5rem_5.5rem_21rem_2.75rem] items-center gap-3'
+/** With less room, when they left stands under when they came. */
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_5.25rem_4.75rem_17rem_2.75rem] items-center gap-3 @min-[62rem]:grid-cols-[minmax(0,1fr)_8rem_5.5rem_5.5rem_21rem_2.75rem]'
+const UNDER = '@min-[62rem]:hidden'
+const BESIDE = 'hidden @min-[62rem]:block'
 
 function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; needs?: boolean; onOpen: () => void }) {
-  const wide = useWide()
+  const wide = useSheet()
   const me = useMe()
   const { t, time, shift, lang, mins } = useDays()
   const held = marks.held[r.userId]
@@ -173,8 +178,8 @@ function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; 
       <div className={cx(COLUMNS, 'relative px-4 py-2')}>
         {who([jobTitle(r, lang), status === 'half_day' && t('half day', 'आधा दिन'), by, guess && t('counts as absent for now', 'अभी गैरहाज़िर माना गया')].filter(Boolean).join(', '))}
         <span className="t-label text-ink-2">{plan}{starts && <span className="block t-small text-ink-3">{t(`from ${starts}`, `${starts} से`)}</span>}</span>
-        <span className="t-label t-num">{r.inAt && time(r.inAt)}{r.lateBy > 0 && <span className="block t-small text-bay-text">+{mins(r.lateBy)}</span>}</span>
-        <span className="t-label t-num">{r.outAt && time(r.outAt)}</span>
+        <span className="t-label t-num">{r.inAt && time(r.inAt)}{r.lateBy > 0 && <span className="block t-small text-bay-text">+{mins(r.lateBy)}</span>}{r.outAt && <span className={cx('block text-ink-3', UNDER)}>{time(r.outAt)}</span>}</span>
+        <span className={cx('t-label t-num', BESIDE)}>{r.outAt && time(r.outAt)}</span>
         {said || (mine ? <span className="t-small text-ink-3">{t('The admin keeps yours', 'आपकी एडमिन लिखते हैं')}</span> : <Quick value={status} onPick={tap} name={r.name} quiet={!needs} />)}
         {!mine && <IconButton icon={PencilSimple} label={t(`Times and note for ${r.name}`, `${r.name} का समय और नोट`)} onClick={onOpen} className="text-ink-3 hover:text-ink" />}
         {burn}
@@ -213,7 +218,7 @@ export function MarkWord({ status }: { status: DayStatus }) {
 function Quick({ value, onPick, name, spread, quiet }: { value: DayStatus | null; onPick: (s: DayStatus) => void; name: string; spread?: boolean; quiet?: boolean }) {
   const { pick, t } = useDays()
   return (
-    <div role="group" aria-label={t(`Mark ${name}`, `${name} की हाज़िरी`)} className={cx('grid grid-cols-4 gap-1.5', spread ? 'mt-3' : 'w-[21rem] shrink-0')}>
+    <div role="group" aria-label={t(`Mark ${name}`, `${name} की हाज़िरी`)} className={cx('grid grid-cols-4 gap-1.5', spread && 'mt-3')}>
       {QUICK.map((s) => {
         const on = value === s
         return (

@@ -8,7 +8,7 @@ import { Spinner } from '@/ui/Button'
 import { BackButton } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import type { Spot } from './DraftSlip'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import type { Problem } from './raise'
 import { safety } from './words'
 

@@ -107,7 +107,7 @@ export function Record({ order: w, here, passed }: { order: Order; here: string;
             ))}
           </ul>
         )}
-        {skipped && w.back && <p className="flex items-start gap-3 px-1 text-ink-2"><HandPalm size={24} weight="duotone" className="shrink-0" aria-hidden /><span className="min-w-0">{t(`${back} could not do it on ${date(istDay(w.back.at))}: ${say(w.back.reason)}`, `${date(istDay(w.back.at))} को ${back} नहीं कर पाए: ${say(w.back.reason)}`)}</span></p>}
+        {skipped && w.back && <p className="flex items-start gap-3 px-1 text-ink-2"><HandPalm size={24} weight="duotone" className="shrink-0" aria-hidden /><span className="min-w-0">{w.back.reason === w.note ? t(`${back} handed it back on ${date(istDay(w.back.at))}`, `${date(istDay(w.back.at))} को ${back} ने वापस की थी`) : t(`${back} could not do it on ${date(istDay(w.back.at))}: ${say(w.back.reason)}`, `${date(istDay(w.back.at))} को ${back} नहीं कर पाए: ${say(w.back.reason)}`)}</span></p>}
         {!skipped && w.note && <p className="border-l-[3px] border-slab-2 pl-3.5 text-[1.0625rem] [overflow-wrap:anywhere]">{w.note}</p>}
         {w.photoId && <Photo id={w.photoId} alt={t(`Photo of ${w.asset ?? w.title}`, `${nameOf(w, words)} की फ़ोटो`)} className="aspect-[4/3] w-full" />}
       </div>

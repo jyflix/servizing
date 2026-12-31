@@ -57,7 +57,7 @@ export function Documents() {
         empty={<Empty icon={Files} title={t('No documents yet', 'अभी कोई दस्तावेज़ नहीं')} action={add || undefined}>{manage ? 'Put up the by-laws, minutes and certificates people ask for, and choose who may see each one.' : t('The rules, minutes of meetings and certificates will be kept here.', 'नियम, बैठकों का ब्योरा और प्रमाणपत्र यहां रखे जाएंगे।')}</Empty>}
       >
         {() => (
-          <div className={wide ? 'grid grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] items-start gap-7' : undefined}>
+          <div className={wide ? 'grid grid-cols-[18rem_minmax(0,1fr)] items-start gap-7 min-[1280px]:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]' : undefined}>
             <div className="space-y-4">
               {items.length > 8 && <SearchInput value={search} onChange={setSearch} placeholder={t('Find a paper', 'कागज़ खोजें')} />}
               {filled.length ? (
@@ -121,7 +121,7 @@ function Pane({ paper: d, onGone }: { paper: Paper; onGone: () => void }) {
         <h2 className="t-title [overflow-wrap:anywhere]">{d.title}</h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="min-w-0 flex-1 basis-64 text-ink-2 t-label">{about(d, t)}</p>
-          <div className="flex items-center gap-2"><FileActions got={file} name={d.fileName ?? d.title} size="s" /><Remove paper={d} onGone={onGone} /></div>
+          <div className="flex flex-wrap items-center gap-2"><FileActions got={file} name={d.fileName ?? d.title} size="s" /><Remove paper={d} onGone={onGone} /></div>
         </div>
       </header>
       <div className="card overflow-hidden p-2"><FileView file={asFile(d)} got={file} failed={failed} retry={retry} className="h-[calc(100dvh-12.5rem)] min-h-96" /></div>

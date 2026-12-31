@@ -1,5 +1,6 @@
 import { Buildings, CurrencyInr, GearSix, IdentificationCard, Kanban, UsersFour, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { count } from '@shared/money'
+import type { Permission } from '@shared/roles'
 import { istDay } from '@shared/time'
 import type { Out } from '@/lib/api'
 
@@ -22,9 +23,13 @@ export const partOf = (action: string): Part => {
   return (Object.keys(parts) as Part[]).find((p) => (parts[p].of as string[]).includes(first)) ?? 'settings'
 }
 
-/** Where the thing itself can be seen, from the role's own home. Null when it has no page, or is gone for good. */
-export function pageOf({ entity, entityId: id, action }: Entry): string | null {
+/** Books that a society keeps to itself. Head office reads what was done in them, and has no page of them to open. */
+const own: Record<string, Permission> = { stock: 'stock.use', user: 'attendance.manage', roster: 'attendance.manage', leave: 'attendance.manage', helper: 'helper.manage', booking: 'booking.manage' }
+
+/** Where the thing itself can be seen, from the role's own home. Null when it has no page, is gone for good, or is not for this reader. */
+export function pageOf({ entity, entityId: id, action }: Pick<Entry, 'entity' | 'entityId' | 'action'>, may: (p: Permission) => boolean): string | null {
   if (action.endsWith('.remove') && entity !== 'unit') return null
+  if (own[entity] && !may(own[entity])) return null
   const pages: Record<string, string> = {
     ticket: `/complaints/${id}`, expense: `/expenses?id=${id}`, payment: `/payments?id=${id}`, invoice: `/bills/${id}`, visit: `/gate-log?visit=${id}`, unit: `/people/${id}`, membership: `/team/${id}`, leave: `/leaves?id=${id}`,
     notice: `/notices/${id}`, poll: '/polls', document: '/documents', booking: `/bookings?booking=${id}`, amenity: '/bookings/setup', licence: `/licences?id=${id}`, vendor: `/vendors?id=${id}`, asset: `/equipment/${id}`, work_order: `/upkeep/${id}`, upkeep_plan: `/upkeep?plan=${id}`,

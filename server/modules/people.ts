@@ -5,9 +5,11 @@ import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural } from '@shared/money'
 import { PERMISSIONS } from '@shared/roles'
+import { inHindi, say, type Pair } from '@shared/say'
 import { OPEN_STATUSES } from '@shared/tickets'
 import { DAY, endOfDay, fmtDate, istDay } from '@shared/time'
 import { audit } from '../core/audit'
+import type { Ctx } from '../core/context'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
@@ -36,6 +38,7 @@ const SHOWN = { past: 20, passes: 40, tickets: 40 }
 const MAX_HOUSEHOLD = 15
 const MAX_VEHICLES = 10
 const relationWords: Record<Relation, string> = { owner: 'an owner', tenant: 'a tenant', family: 'family' }
+const relationHi: Record<Relation, string> = { owner: 'मालिक', tenant: 'किरायेदार', family: 'परिवार के सदस्य' }
 /** People without a phone have no account. */
 const real = (userIds: readonly (string | null)[]): string[] => userIds.filter((id) => id !== null)
 
@@ -258,7 +261,7 @@ interface Newcomer {
   requestId?: string
 }
 /** `already` means the person was on the flat's list before; `ok` then says a number was added to them. */
-type Added = { ok: true; id: string; userId: string | null; already: boolean } | { ok: false; reason: string; already: boolean }
+type Added = { ok: true; id: string; userId: string | null; already: boolean } | { ok: false; reason: Pair; already: boolean }
 
 /** Adds people to flats, each one fully or not at all, and says for each what happened. Call it inside `changeFlats`. */
 async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flats: readonly Flat[], newcomers: readonly Newcomer[]): Promise<{ added: Added[]; lettings: Letting[] }> {
@@ -266,6 +269,7 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
   const labels = new Map(flats.map((u) => [u.id, u.label]))
   const lists = groupBy<Pick<Resident, 'id' | 'unitId' | 'name' | 'phone' | 'status' | 'livesHere'>>(roll, (r) => r.unitId)
   const answered: string[] = []
+  const alreadyIn = (name: string, unitId: string): Pair => [`${name} is already listed in ${labels.get(unitId)}.`, `${name} का नाम ${labels.get(unitId)} में पहले से है।`]
 
   const plans = newcomers.map((n) => {
     const list = lists.get(n.unitId) ?? []
@@ -273,11 +277,12 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
     const twin = list.find((r) => r.status === 'active' && n.phone && r.phone === n.phone)
     if (twin) {
       const already = sameName(twin.name, n.name)
-      return { ok: false as const, already, reason: already ? `${twin.name} is already listed in ${labels.get(n.unitId)}.` : `${twin.name} already has this number in ${labels.get(n.unitId)}. Leave it blank for anyone who shares it.` }
+      const shares: Pair = [`${twin.name} already has this number in ${labels.get(n.unitId)}. Leave it blank for anyone who shares it.`, `${labels.get(n.unitId)} में यह नंबर पहले से ${twin.name} का है। जो यही नंबर चलाते हैं, उनके लिए इसे खाली छोड़ें।`]
+      return { ok: false as const, already, reason: already ? alreadyIn(twin.name, n.unitId) : shares }
     }
     // The same name with a number on only one side is the same person, listed before they had the app.
     const known = list.find((r) => r.status === 'active' && (!n.phone || !r.phone) && sameName(r.name, n.name) && r.livesHere === (n.livesHere ?? r.livesHere))
-    if (known && !n.phone) return { ok: false as const, already: true, reason: `${known.name} is already listed in ${labels.get(n.unitId)}.` }
+    if (known && !n.phone) return { ok: false as const, already: true, reason: alreadyIn(known.name, n.unitId) }
     const id = known?.id ?? asked[0]?.id ?? newId('res')
     // Someone may have asked twice. One answer settles it.
     answered.push(...asked.map((r) => r.id).filter((r) => r !== id))
@@ -325,7 +330,7 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
 async function addOne(tx: Db, ctx: InSociety, roll: readonly Resident[], flats: readonly Flat[], newcomer: Newcomer) {
   const { added, lettings } = await addPeople(tx, ctx, roll, flats, [newcomer])
   const [one] = added
-  if (!one!.ok) throw conflict(one!.reason)
+  if (!one!.ok) throw conflict(...one!.reason)
   return { id: one!.id, userId: one!.userId, already: one!.already, unit: flats[0]!.label, lettings }
 }
 
@@ -348,8 +353,8 @@ const changeWords = {
 } as const
 
 function checkRole(p: { relation: Relation; child: boolean; primary: boolean; livesHere?: boolean }) {
-  if (p.relation === 'tenant' && p.livesHere === false) throw refuse('A tenant lives in the flat. If they have left, record that they moved out.')
-  if (p.primary && (p.child || p.livesHere === false)) throw refuse('The main contact must be an adult who lives in the flat.')
+  if (p.relation === 'tenant' && p.livesHere === false) throw refuse('A tenant lives in the flat. If they have left, record that they moved out.', 'किरायेदार फ्लैट में ही रहते हैं। वे जा चुके हैं तो उनका घर छोड़ना दर्ज करें।')
+  if (p.primary && (p.child || p.livesHere === false)) throw refuse('The main contact must be an adult who lives in the flat.', 'मुख्य संपर्क ऐसे बड़े व्यक्ति हों जो फ्लैट में रहते हों।')
 }
 
 /** My own people: those who live there with me, or the family of an owner who, like me, lives elsewhere. */
@@ -369,7 +374,7 @@ type VehicleInput = z.output<z.ZodObject<typeof vehicleInput>>
 async function putVehicle(ctx: InSociety, input: VehicleInput & { slot?: string }) {
   const { society, me, platform } = ctx
   const office = me.can('people.manage')
-  if (!input.number && input.kind !== 'cycle') throw refuse('Enter the vehicle number.')
+  if (!input.number && input.kind !== 'cycle') throw refuse('Enter the vehicle number.', 'गाड़ी नंबर लिखें।')
   const name = input.number ? f.fmtVehicle(input.number) : 'A cycle'
   const { id = newId('veh'), unitId, ...details } = input
   await ctx.db.transaction(async (tx) => {
@@ -384,14 +389,19 @@ async function putVehicle(ctx: InSociety, input: VehicleInput & { slot?: string 
         .innerJoin(units, eq(units.id, vehicles.unitId))
         .where(and(eq(vehicles.societyId, society.id), eq(vehicles.number, input.number), ne(vehicles.id, id)))
         .limit(1)
-      if (same) throw conflict(same.unitId === unitId ? `${name} is already on the list.` : office ? `${name} is already registered to ${same.unit}.` : `${name} is already registered in the society. Please ask the office.`)
+      if (same)
+        throw same.unitId === unitId
+          ? conflict(`${name} is already on the list.`, `${name} सूची में पहले से है।`)
+          : office
+            ? conflict(`${name} is already registered to ${same.unit}.`, `${name} पहले से ${same.unit} के नाम पर है।`)
+            : conflict(`${name} is already registered in the society. Please ask the office.`, `${name} सोसाइटी में पहले से दर्ज है। कृपया ऑफिस से पूछें।`)
     }
     if (input.id) {
       const [saved] = await tx.update(vehicles).set(details).where(and(eq(vehicles.id, id), eq(vehicles.unitId, unitId), eq(vehicles.societyId, society.id))).returning({ id: vehicles.id })
       if (!saved) throw notFound('vehicle')
     } else {
       const [listed] = await tx.select({ n: count() }).from(vehicles).where(eq(vehicles.unitId, unitId))
-      if (!office && listed!.n >= MAX_VEHICLES) throw refuse(`A flat can list ${MAX_VEHICLES} vehicles here. Please ask the office to add more.`)
+      if (!office && listed!.n >= MAX_VEHICLES) throw refuse(`A flat can list ${MAX_VEHICLES} vehicles here. Please ask the office to add more.`, `यहां एक फ्लैट की ${MAX_VEHICLES} गाड़ियां जुड़ सकती हैं। और जोड़ने के लिए ऑफिस से कहें।`)
       await tx.insert(vehicles).values({ ...details, id, societyId: society.id, unitId, createdAt: platform.now() })
     }
     await audit(tx, me, 'vehicle.save', 'vehicle', id, `${me.name} ${input.id ? 'changed' : 'added'} ${name} for ${unit.label}`)
@@ -410,6 +420,8 @@ async function dropVehicle(ctx: InSociety, vehicleId: string, unitIds?: string[]
   return { ok: true }
 }
 
+const SIZE = say('Check the area.', 'फ्लैट का साइज़ फिर से देखें।')
+
 // ── Reading a sheet ──────────────────────────────────────────────────
 /** One cell of a pasted sheet. Anything goes in; each row is judged on its own later. */
 const cell = z
@@ -423,27 +435,30 @@ interface SheetRow {
   relation: string
 }
 
-/** The flat a row names, or what is wrong with it. */
-function flatOfRow(flats: readonly { id: string; label: string }[]) {
+/** The flat a row names, or what is wrong with it, in the language of whoever pasted it. */
+function flatOfRow(flats: readonly { id: string; label: string }[], t: Ctx['t']) {
   const find = flatFinder(flats)
   return (written: string) => {
     const close = find(written)
-    if (close.length > 1) return `${written.toUpperCase()} could be ${orList(close.map((u) => u.label))}. Write it with the dash.`
-    return close[0] ?? `There is no flat ${written.toUpperCase()}.`
+    if (close.length > 1) return t(`${written.toUpperCase()} could be ${orList(close.map((u) => u.label))}. Write it with the dash.`, `${written.toUpperCase()} कौन सा है: ${orList(close.map((u) => u.label), 'hi')}? इसे डैश के साथ लिखें।`)
+    return close[0] ?? t(`There is no flat ${written.toUpperCase()}.`, `${written.toUpperCase()} नाम का कोई फ्लैट नहीं है।`)
   }
 }
 
 /** One row as a person, or in plain words what is wrong with it. */
-function readRow(row: SheetRow, findFlat: ReturnType<typeof flatOfRow>): Newcomer | string {
-  if (!row.flat) return 'The flat is missing.'
+function readRow(row: SheetRow, findFlat: ReturnType<typeof flatOfRow>, t: Ctx['t']): Newcomer | string {
+  if (!row.flat) return t('The flat is missing.', 'फ्लैट नहीं लिखा है।')
   const flat = findFlat(row.flat)
   if (typeof flat === 'string') return flat
   const name = f.personName.safeParse(row.name)
-  if (!name.success) return row.name ? name.error.issues[0]!.message : 'The name is missing.'
+  if (!name.success) {
+    const { message } = name.error.issues[0]!
+    return row.name ? t(message, inHindi(message) ?? message) : t('The name is missing.', 'नाम नहीं लिखा है।')
+  }
   const phone = f.optionalPhone.safeParse(row.phone)
-  if (!phone.success) return `${row.phone} is not a 10-digit mobile number.`
+  if (!phone.success) return t(`${row.phone} is not a 10-digit mobile number.`, `${row.phone} 10 अंकों का मोबाइल नंबर नहीं है।`)
   const relation = RELATIONS.find((r) => row.relation.toLowerCase().startsWith(r))
-  if (!relation) return row.relation ? `"${row.relation}" is not owner, tenant or family.` : 'Say if they are an owner, a tenant or family.'
+  if (!relation) return row.relation ? t(`"${row.relation}" is not owner, tenant or family.`, `"${row.relation}" की जगह owner, tenant या family लिखें।`) : t('Say if they are an owner, a tenant or family.', 'लिखें कि वे owner, tenant या family हैं।')
   return { unitId: flat.id, name: name.data, phone: phone.data || null, relation, child: false, senior: false, movedInOn: null }
 }
 
@@ -510,7 +525,7 @@ export const peopleRouter = router({
 
   /** The flat's own details: its size, and the phone to call in a home where nobody uses the app. */
   saveFlat: allow('people.manage')
-    .input(z.object({ unitId: f.id, layout: f.need('the layout', 30), areaSqft: z.number().int('Enter a whole number.').min(100, 'Check the area.').max(20_000, 'Check the area.'), homePhone: f.optionalPhone, callFirst: z.boolean() }))
+    .input(z.object({ unitId: f.id, layout: f.need('the layout', 'लिखें कि फ्लैट कैसा है, जैसे 2 BHK।', 30), areaSqft: z.number().int(say('Enter a whole number.', 'पूरी संख्या लिखें।')).min(100, SIZE).max(20_000, SIZE), homePhone: f.optionalPhone, callFirst: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me } = ctx
       const { unitId, layout, areaSqft, callFirst } = input
@@ -518,8 +533,8 @@ export const peopleRouter = router({
       if (!before) throw notFound('flat')
       const homePhone = input.homePhone ?? before.homePhone
       const resized = areaSqft !== before.areaSqft
-      if (resized && !me.can('society.settings')) throw forbid('Bills are worked out from the area, so only the society admin can change it.')
-      if (callFirst && !homePhone) throw refuse('Add the phone the guard should call.')
+      if (resized && !me.can('society.settings')) throw forbid('Bills are worked out from the area, so only the society admin can change it.', 'बिल फ्लैट के साइज़ से बनता है, इसलिए इसे सिर्फ़ सोसाइटी एडमिन बदल सकते हैं।')
+      if (callFirst && !homePhone) throw refuse('Add the phone the guard should call.', 'वह नंबर लिखें जिस पर गार्ड फ़ोन करे।')
       await db.update(units).set({ layout, areaSqft, homePhone, callFirst }).where(eq(units.id, unitId))
       await audit(db, me, 'flat.save', 'unit', unitId, `${me.name} changed ${before.label}'s details${resized ? `: ${before.areaSqft} sq ft is now ${areaSqft} sq ft, from the next bill` : ''}`)
       tell(ctx, [unitId])
@@ -527,7 +542,7 @@ export const peopleRouter = router({
     }),
 
   /** Finds a flat, a person or a vehicle from whatever the caller was told. */
-  search: allow('people.view').input(z.object({ query: z.string().trim().min(2, 'Type at least two letters or digits.').max(60) })).query(async ({ ctx, input }) => {
+  search: allow('people.view').input(z.object({ query: z.string().trim().min(2, say('Type at least two letters or digits.', 'कम से कम दो अक्षर या अंक लिखें।')).max(60) })).query(async ({ ctx, input }) => {
     const { db, society, me } = ctx
     const MOST = 12
     const phone = phoneFor(ctx)
@@ -595,12 +610,12 @@ export const peopleRouter = router({
   decideRequest: allow('people.manage').input(z.object({ residentId: f.id, answer: z.enum(['approve', 'reject']), reason: f.line(200).default('') })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const approve = input.answer === 'approve'
-    if (!approve && !input.reason) throw refuse('Say why, so that they know what to do next.')
+    if (!approve && !input.reason) throw refuse('Say why, so that they know what to do next.', 'कारण लिखें, ताकि उन्हें पता चले कि आगे क्या करना है।')
     const [row] = await db.select({ unitId: residents.unitId }).from(residents).where(and(eq(residents.id, input.residentId), eq(residents.societyId, society.id)))
     if (!row) throw notFound('request. Someone may have answered it already')
     const done = await changeFlats(ctx, [row.unitId], async (tx, roll, flats) => {
       const asked = roll.find((r) => r.id === input.residentId && r.status === 'pending')
-      if (!asked) throw conflict('This request has already been answered.')
+      if (!asked) throw conflict('This request has already been answered.', 'इस अर्ज़ी का जवाब पहले ही दिया जा चुका है।')
       const unit = flats[0]!.label
       if (approve) {
         const joined = await addOne(tx, ctx, roll, flats, { ...asked, requestId: asked.id, livesHere: undefined, primary: undefined, movedInOn: istDay(platform.now()) })
@@ -668,7 +683,7 @@ export const peopleRouter = router({
         let userId = before.userId
         if (after.phone !== before.phone) {
           const twin = after.phone && roll.find((r) => r.id !== before.id && r.status === 'active' && r.phone === after.phone)
-          if (twin) throw conflict(`${twin.name} already has this number in ${unit}.`)
+          if (twin) throw conflict(`${twin.name} already has this number in ${unit}.`, `${unit} में यह नंबर पहले से ${twin.name} का है।`)
           userId = (after.phone && (await openAccounts(tx, ctx, [after])).get(after.phone)) || null
           // If they had also asked to join this flat from that number, this answers it.
           if (after.phone) await tx.delete(residents).where(and(eq(residents.unitId, unitId), eq(residents.status, 'pending'), eq(residents.phone, after.phone)))
@@ -693,15 +708,15 @@ export const peopleRouter = router({
     }),
 
   /** One person or a whole family leaves a flat together. */
-  moveOut: allow('people.manage').input(z.object({ unitId: f.id, residentIds: z.array(f.id).min(1, 'Choose who is leaving.').max(40), on: day.optional() })).mutation(async ({ ctx, input }) => {
+  moveOut: allow('people.manage').input(z.object({ unitId: f.id, residentIds: z.array(f.id).min(1, say('Choose who is leaving.', 'चुनें कि कौन जा रहा है।')).max(40), on: day.optional() })).mutation(async ({ ctx, input }) => {
     const { me, platform } = ctx
     const today = istDay(platform.now())
     const on = input.on ?? today
-    if (on > today) throw refuse('That day has not come yet. Record the move on the day it happens.')
+    if (on > today) throw refuse('That day has not come yet. Record the move on the day it happens.', 'वह दिन अभी नहीं आया है। जिस दिन जाएं, उसी दिन दर्ज करें।')
     const done = await changeFlats(ctx, [input.unitId], async (tx, roll, flats) => {
       const leaving = roll.filter((r) => r.status === 'active' && input.residentIds.includes(r.id))
-      if (leaving.length < new Set(input.residentIds).size) throw conflict('Some of them have already left this flat. Refresh the page and try again.')
-      if (leaving.some((r) => r.movedInOn && r.movedInOn > on)) throw refuse('That is before they moved in. Please check the date.')
+      if (leaving.length < new Set(input.residentIds).size) throw conflict('Some of them have already left this flat. Refresh the page and try again.', 'इनमें से कुछ लोग यह फ्लैट पहले ही छोड़ चुके हैं। पेज दोबारा खोलकर फिर कोशिश करें।')
+      if (leaving.some((r) => r.movedInOn && r.movedInOn > on)) throw refuse('That is before they moved in. Please check the date.', 'यह दिन उनके आने से पहले का है। तारीख फिर से देखें।')
       await seeOff(tx, ctx, input.unitId, leaving, on)
       const unit = flats[0]!.label
       const names = leaving.map((r) => r.name)
@@ -723,7 +738,7 @@ export const peopleRouter = router({
     return changeFlats(ctx, [unitId], async (tx, roll, flats) => {
       const person = inFlat(roll, input.residentId)
       const { name, phone } = person
-      if (!phone) throw refuse(`Add a mobile number for ${name} first.`)
+      if (!phone) throw refuse(`Add a mobile number for ${name} first.`, `पहले ${name} का मोबाइल नंबर जोड़ें।`)
       const userId = (await openAccounts(tx, ctx, [person])).get(phone)!
       if (userId !== person.userId) await tx.update(residents).set({ userId }).where(eq(residents.id, person.id))
       const hats = await tx.select().from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.status, 'active')))
@@ -731,7 +746,10 @@ export const peopleRouter = router({
       // The link signs in as the person, with every hat they wear. Nobody may make one that opens more than they can open themselves.
       const others = hats.filter((h) => h.id !== mine.id)
       const tooMuch = me.can('staff.manage') ? others.some((h) => h.role === 'hq' || h.orgId !== society.orgId || (me.role !== 'hq' && h.societyId !== society.id)) : others.length > 0 || mine.committee
-      if (tooMuch) throw refuse(`${name}'s sign-in opens more than this flat. Ask them to sign in with their own number, or ask ${me.can('staff.manage') ? 'head office' : 'the society admin'} to make the link.`)
+      if (tooMuch) {
+        const [who, whoHi] = me.can('staff.manage') ? ['head office', 'मुख्यालय'] : ['the society admin', 'सोसाइटी एडमिन']
+        throw refuse(`${name}'s sign-in opens more than this flat. Ask them to sign in with their own number, or ask ${who} to make the link.`, `${name} के अकाउंट से इस फ्लैट के अलावा और भी खुलता है। उनसे अपने नंबर से साइन इन करने को कहें, या लिंक ${whoHi} से बनवाएं।`)
+      }
       // An earlier link may have gone to the wrong chat, so it reads as expired from this moment.
       await tx.update(invites).set({ expiresAt: new Date(now.getTime() - 1) }).where(and(eq(invites.membershipId, mine.id), isNull(invites.usedAt), gte(invites.expiresAt, now)))
       await tx.insert(invites).values({ id: newId('inv'), tokenHash, userId, membershipId: mine.id, createdBy: me.userId, expiresAt, createdAt: now })
@@ -746,13 +764,13 @@ export const peopleRouter = router({
    * with the reason. Pasting the same sheet again adds nobody twice.
    */
   importResidents: allow('people.manage')
-    .input(z.object({ rows: z.array(z.object({ flat: cell, name: cell, phone: cell, relation: cell })).min(1, 'There are no rows to add.').max(500, 'Add 500 rows at most in one go.') }))
+    .input(z.object({ rows: z.array(z.object({ flat: cell, name: cell, phone: cell, relation: cell })).min(1, say('There are no rows to add.', 'जोड़ने के लिए कोई लाइन नहीं है।')).max(500, say('Add 500 rows at most in one go.', 'एक बार में 500 लाइनों तक जोड़ सकते हैं।')) }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me } = ctx
       const all = await db.select({ id: units.id, label: units.label }).from(units).where(eq(units.societyId, society.id))
-      const findFlat = flatOfRow(all)
+      const findFlat = flatOfRow(all, ctx.t)
       const labels = new Map(all.map((u) => [u.id, u.label]))
-      const rows = input.rows.map((typed, i) => ({ row: i + 1, ...typed, person: readRow(typed, findFlat) }))
+      const rows = input.rows.map((typed, i) => ({ row: i + 1, ...typed, person: readRow(typed, findFlat, ctx.t) }))
       const good = rows.flatMap((r) => (typeof r.person === 'string' ? [] : [r.person]))
       const { added, lettings } = good.length
         ? await changeFlats(ctx, good.map((p) => p.unitId), async (tx, roll, flats) => {
@@ -774,7 +792,7 @@ export const peopleRouter = router({
       return {
         added: joined.map(({ row, id, name, phone, relation, unitId, already }) => ({ row, id, unitId, unit: labels.get(unitId)!, name, phone, relation, already })),
         /** `already` marks people who were listed before, so nothing needs fixing. */
-        rejected: done.flatMap((r) => (r.result.ok ? [] : [{ ...r.typed, reason: r.result.reason, already: r.result.already }])),
+        rejected: done.flatMap((r) => (r.result.ok ? [] : [{ ...r.typed, reason: typeof r.result.reason === 'string' ? r.result.reason : ctx.t(...r.result.reason), already: r.result.already }])),
       }
     }),
 
@@ -782,7 +800,7 @@ export const peopleRouter = router({
   setCommittee: allow('society.settings').input(z.object({ residentId: f.id, on: z.boolean() })).mutation(async ({ ctx, input }) => {
     const { db, society, me } = ctx
     const person = await findPerson(ctx, input.residentId)
-    if (!person.userId || person.child) throw refuse(`${person.name} must be an adult with a mobile number to sit on the committee.`)
+    if (!person.userId || person.child) throw refuse(`${person.name} must be an adult with a mobile number to sit on the committee.`, `कमेटी में आने के लिए ज़रूरी है कि ${person.name} बड़े हों और उनका मोबाइल नंबर दर्ज हो।`)
     await db.update(memberships).set({ committee: input.on }).where(and(eq(memberships.userId, person.userId), eq(memberships.societyId, society.id), eq(memberships.role, 'resident')))
     await audit(db, me, 'people.committee', 'resident', person.id, `${me.name} ${input.on ? 'put' : 'took'} ${person.name} (${person.unit}) ${input.on ? 'on' : 'off'} the managing committee`)
     tell(ctx, [], [person.userId])
@@ -817,10 +835,10 @@ export const peopleRouter = router({
   addFamily: allow('gate.approve').input(z.object({ unitId: f.id, name: f.personName, phone: f.optionalPhone, child: z.boolean().default(false), senior: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
     const { me } = ctx
     if (!me.unitIds.includes(input.unitId)) throw notFound('flat')
-    limit(`family:${me.userId}`, 20, 3600, 'That is a lot of people in one hour. Please ask the office to add the rest.')
+    limit(`family:${me.userId}`, 20, 3600, 'That is a lot of people in one hour. Please ask the office to add the rest.', 'एक घंटे में बहुत सारे लोग जुड़ चुके हैं। बाकी को जोड़ने के लिए ऑफिस से कहें।')
     const joined = await changeFlats(ctx, [input.unitId], async (tx, roll, flats) => {
       const { mine, household } = householdOf(ctx, roll)
-      if (household.length >= MAX_HOUSEHOLD) throw refuse(`A flat can list ${MAX_HOUSEHOLD} people here. Please ask the office to add more.`)
+      if (household.length >= MAX_HOUSEHOLD) throw refuse(`A flat can list ${MAX_HOUSEHOLD} people here. Please ask the office to add more.`, `यहां एक फ्लैट में ${MAX_HOUSEHOLD} लोग जुड़ सकते हैं। और जोड़ने के लिए ऑफिस से कहें।`)
       // A family shares one history at the gate, so everyone in it counts from the day it moved in.
       const one = await addOne(tx, ctx, roll, flats, { ...input, phone: input.phone || null, relation: 'family', livesHere: mine.livesHere, movedInOn: mine.movedInOn ?? istDay(mine.createdAt) })
       await audit(tx, me, 'family.add', 'resident', one.id, `${me.name} added ${input.name} to their family in ${one.unit}`)
@@ -838,8 +856,8 @@ export const peopleRouter = router({
       const { mine, household } = householdOf(ctx, roll)
       const them = household.find((r) => r.id === person.id)
       if (!them) throw notFound('person')
-      if (them.id === mine.id) throw refuse('You cannot remove yourself. If you are moving out, please tell the office.')
-      if (them.relation !== 'family') throw refuse(`${them.name} is ${relationWords[them.relation]} here. Only the office can remove them.`)
+      if (them.id === mine.id) throw refuse('You cannot remove yourself. If you are moving out, please tell the office.', 'आप खुद को नहीं हटा सकते। घर छोड़ रहे हैं तो ऑफिस को बताएं।')
+      if (them.relation !== 'family') throw refuse(`${them.name} is ${relationWords[them.relation]} here. Only the office can remove them.`, `${them.name} यहां ${relationHi[them.relation]} हैं। उन्हें सिर्फ़ ऑफिस हटा सकता है।`)
       await seeOff(tx, ctx, person.unitId, [them], istDay(platform.now()))
       await audit(tx, me, 'family.remove', 'resident', them.id, `${me.name} removed ${them.name} from their family in ${person.unit}`)
       return them

@@ -151,7 +151,7 @@ export function Details({ flat }: { flat: Flat }) {
       <div className="card p-4">
         <Facts items={[['Layout', flat.layout], ['Area', `${count(flat.areaSqft)} sq ft`], ['Keys given', flat.handedOverOn ? fmtDate(flat.handedOverOn, { year: true }) : 'Not yet'], ['Phone at home', flat.homePhone ? fmtPhone(flat.homePhone) : null], ['At the gate', flat.occupancy === 'vacant' ? null : flat.callFirst ? 'The guard phones them, not the app' : 'The app rings them']]} />
       </div>
-      <Sheet open={edit} onClose={() => setEdit(false)} title={`About ${flat.label}`} width={460}><DetailsForm flat={flat} onDone={() => setEdit(false)} /></Sheet>
+      <Sheet careful open={edit} onClose={() => setEdit(false)} title={`About ${flat.label}`} width={460}><DetailsForm flat={flat} onDone={() => setEdit(false)} /></Sheet>
     </Section>
   )
 }

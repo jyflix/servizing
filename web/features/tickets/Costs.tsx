@@ -2,12 +2,13 @@ import { subOf } from '@shared/catalog'
 import { rupees } from '@shared/money'
 import { isOpen } from '@shared/tickets'
 import { X } from '@phosphor-icons/react'
+import { lineName, partHi } from '@/features/money/lines'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { Section } from '@/ui/Surface'
 import { useKeep } from './acts'
-import { plainLabel, type Detail } from './words'
+import type { Detail } from './words'
 
 /**
  * What the flat will pay, line by line, while the work is still going on. Nothing turns up on a bill that was not here first.
@@ -21,7 +22,7 @@ export function Costs({ ticket: x, title = true }: { ticket: Detail; title?: boo
   // Shared areas and builder defects cost the flat nothing; the parts still matter to whoever did the work.
   const free = !x.unitId || x.defect
   const labour = subOf(x.category, x.sub)?.labourPaise
-  const lines = x.charges.map((c) => ({ id: c.id, label: plainLabel(c.label), paise: c.amountPaise, state: c.state }))
+  const lines = x.charges.map((c) => ({ id: c.id, label: lineName(c.label, t, true), paise: c.amountPaise, state: c.state }))
   const parts = free ? x.parts.filter((p) => !lines.some((l) => l.id === p.id)) : []
   const due = lines.filter((l) => l.state !== 'waived')
   const total = due.reduce((sum, l) => sum + l.paise, 0)
@@ -33,7 +34,7 @@ export function Costs({ ticket: x, title = true }: { ticket: Detail; title?: boo
       {(lines.length > 0 || parts.length > 0) && (
         <ul className="ruled -my-1">
           {parts.map((p) => (
-            <Line key={p.id} label={`${p.name}, ${p.qty} ${p.unit}`} onUndo={x.canAddParts ? () => void undo.run({ ticketId: x.id, id: p.id }) : undefined} busy={undo.busy} />
+            <Line key={p.id} label={t(`${p.name}, ${p.qty} ${p.unit}`, partHi(`${p.name}, ${p.qty} ${p.unit}`))} onUndo={x.canAddParts ? () => void undo.run({ ticketId: x.id, id: p.id }) : undefined} busy={undo.busy} />
           ))}
           {lines.map((l) => (
             <Line key={l.id} label={l.label} paise={l.paise} off={l.state === 'waived'} onUndo={x.canAddParts && l.state === 'next_bill' ? () => void undo.run({ ticketId: x.id, id: l.id }) : undefined} busy={undo.busy} />

@@ -58,7 +58,7 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
         for (const v of list) if (v.decidedVia === 'override' && v.decidedBy) guards.set(first(v.decidedBy), (guards.get(first(v.decidedBy)) ?? 0) + 1)
         const who = [...guards].sort((a, b) => b[1] - a[1]).map(([name, n]) => t(`${n} by ${name}`, `${name} ने ${n}`)).join(', ')
         return (
-          <section className="overflow-clip rounded-card bg-bay-soft">
+          <section className="@container overflow-clip rounded-card bg-bay-soft">
             <header className="flex flex-wrap items-baseline gap-x-3 px-4 pb-2.5 pt-4 md:px-5">
               <h2 className="t-heading">{t('Let in without an answer', 'बिना जवाब अंदर आए')}<span className="ml-2 font-[500] text-ink-2 t-num">{list.length}</span></h2>
               <p className="t-label text-ink-2">{t('in the last 7 days', 'पिछले 7 दिनों में')}{who && `: ${who}`}</p>
@@ -82,10 +82,11 @@ function Case({ visit: v, on, onOpen }: { visit: Visit; on: boolean; onOpen: () 
     <li className="border-t border-bay/40">
       <button type="button" onClick={onOpen} className={cx('flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-100 hover:bg-bay/10 md:px-5', on && 'bg-bay/20')}>
         <span className="w-[4.25rem] shrink-0"><Plate label={v.unit} size="s" /></span>
-        <span className="grid min-w-0 flex-1 gap-x-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_11.5rem] min-[900px]:items-center">
-          <span className="truncate font-[660]">{visitorName(v)}</span>
+        {/* Three beside each other where there is room, else who it was on the left and the rest in two lines. */}
+        <span className="grid min-w-0 flex-1 gap-x-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @min-[34rem]:items-center @min-[50rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_13.5rem]">
+          <span className="truncate font-[660] @min-[34rem]:row-span-2 @min-[50rem]:row-span-1">{visitorName(v)}</span>
           <span className={cx('min-w-0 [overflow-wrap:anywhere]', v.flaggedAt ? 'font-[640] text-stop-text' : 'text-ink')}>{v.flaggedAt ? `${t('The flat says this was not theirs', 'फ्लैट ने कहा उनके नहीं थे')}${v.flagNote ? `: ${v.flagNote}` : ''}` : reasonOf(v, t)}</span>
-          <span className="t-small text-ink-2 min-[900px]:text-right">{v.guard && `${first(v.guard)}, `}{day(v.createdAt)}, {time(v.createdAt)}</span>
+          <span className="t-small text-ink-2 @min-[34rem]:col-start-2 @min-[50rem]:col-start-auto @min-[50rem]:text-right">{v.guard && `${first(v.guard)}, `}{day(v.createdAt)}, {time(v.createdAt)}</span>
         </span>
         <CaretRight size={16} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
       </button>

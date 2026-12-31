@@ -5,8 +5,9 @@ import { useAct, useApi } from '@/lib/api'
 import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
-import { Choice, Field, Input, Switch, useFields } from '@/ui/Form'
+import { Choice, Field, Input, Switch } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
+import { useKeptFields } from './fields'
 import { NumberPlate, vehicleIcon, type VehicleLine } from './plates'
 import { vehicleWords, type VehicleKind } from './words'
 
@@ -19,7 +20,7 @@ export function VehicleSheet({ open, onClose, unitId, unit, vehicle, office }: {
   const [kept, setKept] = useState(vehicle)
   if (open && vehicle !== kept) setKept(vehicle)
   return (
-    <Sheet open={open} onClose={onClose} title={kept ? t('Change the vehicle', 'गाड़ी बदलें') : t(`A vehicle for ${unit}`, `${unit} की गाड़ी`)} width={460}>
+    <Sheet careful={Boolean(kept)} open={open} onClose={onClose} title={kept ? t('Change the vehicle', 'गाड़ी बदलें') : t(`A vehicle for ${unit}`, `${unit} की गाड़ी`)} width={460}>
       <VehicleForm key={`${kept?.id}${open}`} unitId={unitId} vehicle={kept} office={office} onDone={onClose} />
     </Sheet>
   )
@@ -29,11 +30,10 @@ function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehi
   const api = useApi()
   const { t } = useWords()
   const small = useMedia('(max-width: 379px)')
-  const [kind, setKind] = useState<VehicleKind>(vehicle?.kind ?? 'car')
-  const [electric, setElectric] = useState(vehicle?.electric ?? false)
   const [ask, setAsk] = useState(false)
-  const f = useFields({ number: vehicle ? fmtVehicle(vehicle.number) : '', model: vehicle?.model ?? '', colour: vehicle?.colour ?? '', slot: vehicle?.slot ?? '' })
-  const said = { touch: ['people', 'gate'] as ('people' | 'gate')[], feel: 'yes' as const, quiet: true, done: vehicle ? t('Saved. The gate knows it.', 'सेव हो गया। गेट को पता है।') : t('Added. The gate knows it now.', 'जुड़ गई। गेट को पता है।'), onDone }
+  const f = useKeptFields(`vehicle-${vehicle?.id ?? unitId}`, { kind: vehicle?.kind ?? ('car' as VehicleKind), electric: vehicle?.electric ?? false, number: vehicle ? fmtVehicle(vehicle.number) : '', model: vehicle?.model ?? '', colour: vehicle?.colour ?? '', slot: vehicle?.slot ?? '' }, vehicle !== null)
+  const { kind, electric } = f.v
+  const said = { touch: ['people', 'gate'] as ('people' | 'gate')[], feel: 'yes' as const, quiet: true, done: vehicle ? t('Saved. The gate knows it.', 'सेव हो गया। गेट को पता है।') : t('Added. The gate knows it now.', 'जुड़ गई। गेट को पता है।'), onDone: () => { f.sent(); onDone() } }
   const mine = useAct(api.people.saveMyVehicle.mutationOptions(), said)
   const theirs = useAct(api.people.saveVehicle.mutationOptions(), said)
   const save = office ? theirs : mine
@@ -55,7 +55,7 @@ function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehi
       <div className="grid min-h-28 place-items-center rounded-card bg-[#7d8589] bg-[linear-gradient(90deg,transparent_0_13%,#f4f6f3_13%_14.500%,transparent_14.500%_85.500%,#f4f6f3_85.500%_87%,transparent_87%)] dark:bg-[#3b4448]">
         <NumberPlate number={cycle ? '' : plain || 'RJ00AA0000'} kind={kind} electric={electric} className={cycle || plain ? 'scale-125' : 'scale-125 opacity-35'} />
       </div>
-      <Choice<VehicleKind> label={t('Kind of vehicle', 'किस तरह की गाड़ी')} columns={small ? 2 : 4} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: <span className="text-[0.9375rem]">{k === 'bike' ? t('Bike', 'बाइक') : t(vehicleWords[k].en, vehicleWords[k].hi)}</span>, icon: vehicleIcon[k] }))} />
+      <Choice<VehicleKind> label={t('Kind of vehicle', 'किस तरह की गाड़ी')} columns={small ? 2 : 4} value={kind} onChange={(k) => f.set('kind', k)} options={KINDS.map((k) => ({ value: k, label: <span className="text-[0.9375rem]">{k === 'bike' ? t('Bike', 'बाइक') : t(vehicleWords[k].en, vehicleWords[k].hi)}</span>, icon: vehicleIcon[k] }))} />
       {!cycle && (
         <Field label={t('Number on the plate', 'प्लेट का नंबर')} error={save.error}>
           <Input {...f.bind('number')} onChange={(e) => { f.set('number', e.target.value); save.reset() }} autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={!vehicle} className="text-lg font-[680] uppercase tracking-[0.04em]" maxLength={15} />
@@ -67,7 +67,7 @@ function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehi
         <datalist id="vehicle-colours">{COLOURS.map(([en, hi]) => <option key={en} value={t(en, hi)}>{t(en, hi)}</option>)}</datalist>
       </div>
       {office && <Field label="Parking place" optional hint="Only the office can give a place."><Input {...f.bind('slot')} autoCapitalize="characters" autoComplete="off" maxLength={20} /></Field>}
-      {!cycle && <div className="card px-4 py-1"><Switch checked={electric} onChange={setElectric} label={t('It is electric', 'यह इलेक्ट्रिक है')} /></div>}
+      {!cycle && <div className="card px-4 py-1"><Switch checked={electric} onChange={(on) => f.set('electric', on)} label={t('It is electric', 'यह इलेक्ट्रिक है')} /></div>}
       {cycle && save.error && <p role="alert" className="t-label text-stop-text">{save.error}</p>}
       <Button type="submit" size="l" full busy={save.busy} disabled={!ready}>{vehicle ? t('Save', 'सेव करें') : t('Add the vehicle', 'गाड़ी जोड़ें')}</Button>
       {vehicle && <Button tone="ghost" full icon={Trash} className="text-stop-text" onClick={() => setAsk(true)}>{t('We no longer have it', 'यह अब हमारे पास नहीं है')}</Button>}

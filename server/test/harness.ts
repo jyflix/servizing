@@ -3,6 +3,7 @@ import { newId } from '@shared/ids'
 import type { LiveEvent } from '@shared/live'
 import type { Role } from '@shared/roles'
 import { defaultSettings, type SocietySettings } from '@shared/settings'
+import { setClockTo } from '@shared/time'
 import { Bus } from '../core/bus'
 import { createContext, type Services } from '../core/context'
 import { resetLimits } from '../core/limit'
@@ -52,6 +53,8 @@ export class World {
     const w = new World()
     w.db = await (opts.fresh ? freshDb() : (shared ??= freshDb()))
     w.bus.subscribe((e) => w.events.push(e))
+    // Dates in words name the year when it is not this one. Here this one is the world's, whatever the calendar on the wall says.
+    setClockTo(() => w.clock.getTime())
     resetLimits()
     if (opts.fresh) return w
     w.orgId = newId('org')

@@ -40,7 +40,7 @@ const columnsFor = (t: Say, date: (d: string) => string, own: boolean): Column<E
   { key: 'what', head: t('What', 'क्या'), sort: (e) => e.title.toLowerCase(), cell: (e) => <What e={e} />, phone: 'title' },
   { key: 'on', head: t('Date', 'तारीख'), sort: (e) => e.on, cell: (e) => <span className="whitespace-nowrap text-ink-2 t-num">{date(e.on)}</span> },
   { key: 'kind', head: t('Kind', 'किस तरह का'), sort: (e) => e.categoryLabel, cell: (e) => <span className="text-ink-2">{t(e.categoryLabel, categoryHi[e.category])}</span> },
-  ...(own ? [] : [{ key: 'by', head: 'Added by', sort: (e: Expense) => e.by, cell: (e: Expense) => <span className="text-ink-2">{firstName(e.by)}</span>, phone: 'hide' as const }]),
+  ...(own ? [] : [{ key: 'by', head: 'Added by', room: 46 as const, sort: (e: Expense) => e.by, cell: (e: Expense) => <span className="text-ink-2">{firstName(e.by)}</span>, phone: 'hide' as const }]),
   { key: 'state', head: t('State', 'स्थिति'), sort: (e) => e.status, cell: (e) => { const s = expenseState(e.status, t); return <Status tone={s.tone} bare>{s.words}</Status> } },
   { key: 'amount', head: t('Amount', 'रकम'), align: 'right', sort: (e) => e.amountPaise, cell: (e) => <span className={cx('font-[680] t-num', e.status === 'rejected' && 'font-[560] text-ink-3 line-through decoration-1')}>{rupees(e.amountPaise)}</span>, phone: 'end' },
 ]

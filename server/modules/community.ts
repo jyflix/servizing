@@ -5,12 +5,13 @@ import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { plural, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
+import { say, type Pair } from '@shared/say'
 import { nps, quarterOf } from '@shared/sla'
 import { endOfDay, istDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { sinceIn } from '../core/context'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
+import { allow, conflict, forbid, member, notAllowed, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { notices, noticeReads, polls, pollVotes, documents, pulses, files, compliances, notifications, residents, units, towers, users, memberships } = schema
@@ -167,7 +168,7 @@ async function mark(ctx: InSociety, noticeId: string, said: { ackAt?: Date; rsvp
 /** The upload behind a notice or document. It has to be this society's, and of the kind its readers are allowed to open. */
 async function ourFile(ctx: InSociety, fileId: string): Promise<string> {
   const [file] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, fileId), eq(files.societyId, ctx.society.id), eq(files.kind, 'document')))
-  if (!file) throw refuse('We could not find the attached file. Please add it again.')
+  if (!file) throw refuse('We could not find the attached file. Please add it again.', 'साथ लगाई फ़ाइल नहीं मिली। उसे दोबारा जोड़ें।')
   return file.id
 }
 
@@ -189,8 +190,13 @@ async function dropFile(db: Db, fileId: string | null) {
 
 // ── Polls ────────────────────────────────────────────────────────────
 /** Why this person cannot vote for this flat, or null. */
-const whyNoVote = (p: Pick<Poll, 'ownersOnly'>, h: Home): string | null =>
-  h.child ? 'A grown-up in the flat has to vote.' : p.ownersOnly && h.relation !== 'owner' ? `Only the owner of ${h.unit} can vote on this one.` : null
+const whyNoVote = (p: Pick<Poll, 'ownersOnly'>, h: Home): Pair | null =>
+  h.child
+    ? ['A grown-up in the flat has to vote.', 'वोट घर के किसी बड़े को देना है।']
+    : p.ownersOnly && h.relation !== 'owner'
+      ? [`Only the owner of ${h.unit} can vote on this one.`, `इस पर सिर्फ़ ${h.unit} के मालिक वोट दे सकते हैं।`]
+      : null
+const POLL_OVER: Pair = ['This poll has closed.', 'यह वोटिंग बंद हो चुकी है।']
 
 const selectPolls = (db: Db) => db.select({ ...getTableColumns(polls), by: users.name }).from(polls).innerJoin(users, eq(users.id, polls.createdBy))
 
@@ -227,14 +233,16 @@ async function showPolls(ctx: InSociety, list: Awaited<ReturnType<typeof selectP
       myFlats: homes.map((h) => {
         const why = whyNoVote(p, h)
         const since = sinceIn(ctx.me, h.unitId)
+        // The poll card knows each `why` by its English and says it in Hindi itself.
         // How the owner voted on a resolution is not the tenant's to see, and how the last family voted is not the next one's.
         const vote = why ? undefined : votes.find((v) => v.pollId === p.id && v.unitId === h.unitId && !(since && v.at < since))
-        return { unitId: h.unitId, unit: h.unit, optionId: vote?.optionId ?? null, votedBy: vote?.by ?? null, votedAt: vote?.at ?? null, canVote: open && !why, why: why ?? (open ? null : 'This poll has closed.') }
+        return { unitId: h.unitId, unit: h.unit, optionId: vote?.optionId ?? null, votedBy: vote?.by ?? null, votedAt: vote?.at ?? null, canVote: open && !why, why: why?.[0] ?? (open ? null : POLL_OVER[0]) }
       }),
     }
   })
 }
 
+const SCORES = say('Choose a number from 0 to 10.', '0 से 10 के बीच का नंबर चुनें।')
 const tellVoters = (ctx: InSociety) => touch(ctx, ctx.society.orgId, ctx.society.id, ['community'], { roles: ['resident', ...OFFICE] })
 
 export const communityRouter = router({
@@ -243,7 +251,7 @@ export const communityRouter = router({
   notices: member.input(z.object({ view: z.enum(['mine', 'all', 'archive']).default('mine'), before: z.date().optional() })).query(async ({ ctx, input }) => {
     const { view, before } = input
     const now = ctx.platform.now()
-    if (view !== 'mine' && !ctx.me.can('notice.publish')) throw forbid()
+    if (view !== 'mine' && !ctx.me.can('notice.publish')) throw notAllowed()
     const found = await selectNotices(ctx)
       .where(
         and(
@@ -284,18 +292,18 @@ export const communityRouter = router({
   /** "I have read and understood this." The first time counts. */
   ackNotice: member.input(z.object({ noticeId: f.id })).mutation(async ({ ctx, input }) => {
     const n = await findNotice(ctx, input.noticeId)
-    if (!n.mine) throw refuse('This notice was sent to other people, so there is nothing for you to confirm.')
-    if (!n.needsAck) throw refuse('This notice does not ask for a confirmation.')
+    if (!n.mine) throw refuse('This notice was sent to other people, so there is nothing for you to confirm.', 'यह सूचना दूसरों के लिए थी, इसलिए आपको पुष्टि नहीं करनी है।')
+    if (!n.needsAck) throw refuse('This notice does not ask for a confirmation.', 'इस सूचना में पुष्टि नहीं मांगी गई है।')
     if (!n.ackAt) await mark(ctx, n.id, { ackAt: ctx.platform.now() })
     return { ok: true }
   }),
 
   /** Coming or not, and how many. Can be changed until it starts. */
-  rsvp: member.input(z.object({ noticeId: f.id, answer: z.enum(['yes', 'no']), people: z.number().int().min(1, 'At least one person has to come.').max(20, 'Twenty people at most. Please call the office for a bigger group.').default(1) })).mutation(async ({ ctx, input }) => {
+  rsvp: member.input(z.object({ noticeId: f.id, answer: z.enum(['yes', 'no']), people: z.number().int().min(1, say('At least one person has to come.', 'कम से कम एक व्यक्ति होना चाहिए।')).max(20, say('Twenty people at most. Please call the office for a bigger group.', 'बीस लोगों तक लिख सकते हैं। इससे ज़्यादा हों तो ऑफिस को फ़ोन करें।')).default(1) })).mutation(async ({ ctx, input }) => {
     const n = await findNotice(ctx, input.noticeId)
-    if (!n.mine) throw refuse('This notice was sent to other people, so there is nothing for you to answer.')
-    if (!n.asksRsvp) throw refuse('This notice does not ask who is coming.')
-    if (!show(n, ctx.platform.now()).canAnswer) throw refuse('It is too late to answer, because this has already started or ended.')
+    if (!n.mine) throw refuse('This notice was sent to other people, so there is nothing for you to answer.', 'यह सूचना दूसरों के लिए थी, इसलिए आपको जवाब नहीं देना है।')
+    if (!n.asksRsvp) throw refuse('This notice does not ask who is coming.', 'इस सूचना में यह नहीं पूछा गया है कि कौन आएगा।')
+    if (!show(n, ctx.platform.now()).canAnswer) throw refuse('It is too late to answer, because this has already started or ended.', 'जवाब देने का समय निकल गया है। यह शुरू या खत्म हो चुका है।')
     await mark(ctx, n.id, { rsvp: input.answer, people: input.answer === 'yes' ? input.people : 1 })
     return { ok: true }
   }),
@@ -303,7 +311,7 @@ export const communityRouter = router({
   publish: allow('notice.publish')
     .input(
       z.object({
-        kind: z.enum(notices.kind.enumValues), title: f.need('a title', 120), body: f.need('the notice', 4000), audience: z.enum(notices.audience.enumValues).default('residents'), towerId: f.id.optional(), pinned: z.boolean().default(false),
+        kind: z.enum(notices.kind.enumValues), title: f.need('a title', 'टाइटल लिखें।', 120), body: f.need('the notice', 'सूचना लिखें।', 4000), audience: z.enum(notices.audience.enumValues).default('residents'), towerId: f.id.optional(), pinned: z.boolean().default(false),
         needsAck: z.boolean().default(false), startsAt: z.date().optional(), venue: f.line(120).default(''), rsvp: z.boolean().default(false), fileId: f.id.optional(), expiresAt: z.date().optional(),
       }),
     )
@@ -311,16 +319,16 @@ export const communityRouter = router({
       const { db, society, me, platform } = ctx
       const { startsAt, audience } = input
       const now = platform.now()
-      if (!startsAt && (input.kind === 'event' || input.kind === 'meeting')) throw refuse('Choose the day and time it starts.')
-      if (!startsAt && input.rsvp) throw refuse('Add a start time, so people know what they are saying yes to.')
-      if (startsAt && startsAt <= now) throw refuse('That start time has already passed.')
+      if (!startsAt && (input.kind === 'event' || input.kind === 'meeting')) throw refuse('Choose the day and time it starts.', 'शुरू होने का दिन और समय चुनें।')
+      if (!startsAt && input.rsvp) throw refuse('Add a start time, so people know what they are saying yes to.', 'शुरू होने का समय लिखें, ताकि लोगों को पता हो कि कब आना है।')
+      if (startsAt && startsAt <= now) throw refuse('That start time has already passed.', 'शुरू होने का वह समय निकल चुका है।')
       // Something with a date comes down by itself at the end of that day.
       const expiresAt = input.expiresAt ?? (startsAt ? endOfDay(istDay(startsAt)) : null)
-      if (expiresAt && expiresAt <= now) throw refuse('Choose an end date that is still ahead.')
-      if (expiresAt && startsAt && expiresAt < startsAt) throw refuse('This notice would come down before it starts. Choose a later end date.')
+      if (expiresAt && expiresAt <= now) throw refuse('Choose an end date that is still ahead.', 'आखिरी तारीख आगे की चुनें।')
+      if (expiresAt && startsAt && expiresAt < startsAt) throw refuse('This notice would come down before it starts. Choose a later end date.', 'यह सूचना शुरू होने से पहले ही हट जाएगी। आखिरी तारीख और आगे की चुनें।')
       const [tower] = input.towerId ? await db.select({ id: towers.id, name: towers.name }).from(towers).where(and(eq(towers.id, input.towerId), eq(towers.societyId, society.id))) : []
       if (input.towerId && !tower) throw notFound('tower')
-      if (tower && audience === 'staff') throw refuse('A staff notice goes to all staff. Leave the tower out.')
+      if (tower && audience === 'staff') throw refuse('A staff notice goes to all staff. Leave the tower out.', 'स्टाफ़ की सूचना सारे स्टाफ़ को जाती है। टावर न चुनें।')
       const id = newId('ntc')
       const fileId = input.fileId ? await ourFile(ctx, input.fileId) : null
       await db.insert(notices).values({ ...input, id, orgId: society.orgId, societyId: society.id, towerId: tower?.id ?? null, fileId, expiresAt, createdBy: me.userId, createdAt: now })
@@ -362,7 +370,7 @@ export const communityRouter = router({
     const { db, society, me } = ctx
     const [n] = await db.select().from(notices).where(and(ofThisSociety(ctx), eq(notices.id, input.noticeId)))
     if (!n) throw notFound('notice')
-    if (!n.societyId && !me.can('org.manage')) throw forbid('Head office sent this notice, so only head office can remove it.')
+    if (!n.societyId && !me.can('org.manage')) throw forbid('Head office sent this notice, so only head office can remove it.', 'यह सूचना मुख्यालय ने भेजी है, इसलिए इसे सिर्फ़ मुख्यालय हटा सकता है।')
     await db.transaction(async (tx) => {
       await tx.delete(notices).where(eq(notices.id, n.id))
       await tx.delete(notifications).where(and(eq(notifications.kind, 'notice'), eq(sql`${notifications.data}->>'noticeId'`, n.id)))
@@ -395,10 +403,10 @@ export const communityRouter = router({
       const [poll] = await tx.select().from(polls).where(and(eq(polls.id, input.pollId), eq(polls.societyId, society.id))).for('share')
       if (!poll) throw notFound('poll')
       const now = platform.now()
-      if (poll.closesAt <= now) throw refuse('This poll has closed.')
+      if (poll.closesAt <= now) throw refuse(...POLL_OVER)
       const why = whyNoVote(poll, home)
-      if (why) throw refuse(why)
-      if (!poll.options.some((o) => o.id === input.optionId)) throw refuse('Choose one of the answers shown.')
+      if (why) throw refuse(...why)
+      if (!poll.options.some((o) => o.id === input.optionId)) throw refuse('Choose one of the answers shown.', 'दिखाए गए जवाबों में से एक चुनें।')
       const said = { optionId: input.optionId, userId: me.userId, createdAt: now }
       await tx.insert(pollVotes).values({ pollId: poll.id, unitId: home.unitId, ...said }).onConflictDoUpdate({ target: [pollVotes.pollId, pollVotes.unitId], set: said })
     })
@@ -407,12 +415,12 @@ export const communityRouter = router({
   }),
 
   createPoll: allow('poll.manage')
-    .input(z.object({ question: f.need('the question', 200), detail: f.line(2000).default(''), options: z.array(f.need('an answer', 80)).min(2, 'Give at least two answers.').max(8, 'Eight answers at most.'), ownersOnly: z.boolean().default(false), hideUntilClosed: z.boolean().default(false), closesAt: z.date() }))
+    .input(z.object({ question: f.need('the question', 'सवाल लिखें।', 200), detail: f.line(2000).default(''), options: z.array(f.need('an answer', 'जवाब लिखें।', 80)).min(2, say('Give at least two answers.', 'कम से कम दो जवाब लिखें।')).max(8, say('Eight answers at most.', 'आठ जवाब तक लिख सकते हैं।')), ownersOnly: z.boolean().default(false), hideUntilClosed: z.boolean().default(false), closesAt: z.date() }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const now = platform.now()
-      if (input.closesAt <= now) throw refuse('Choose a closing time that is still ahead.')
-      if (new Set(input.options.map((o) => o.toLowerCase())).size !== input.options.length) throw refuse('Two of the answers are the same.')
+      if (input.closesAt <= now) throw refuse('Choose a closing time that is still ahead.', 'बंद होने का समय आगे का चुनें।')
+      if (new Set(input.options.map((o) => o.toLowerCase())).size !== input.options.length) throw refuse('Two of the answers are the same.', 'दो जवाब एक जैसे हैं।')
       const id = newId('pol')
       await db.insert(polls).values({ ...input, id, societyId: society.id, options: input.options.map((label, i) => ({ id: `o${i + 1}`, label })), createdBy: me.userId, createdAt: now })
       const people = await peopleFor(ctx, { audience: input.ownersOnly ? 'owners' : 'residents', towerId: null })
@@ -430,7 +438,7 @@ export const communityRouter = router({
     const [closed] = await db.update(polls).set({ closesAt: now }).where(and(mine, gt(polls.closesAt, now))).returning({ id: polls.id })
     const [poll] = await showPolls(ctx, await selectPolls(db).where(mine))
     if (!poll) throw notFound('poll')
-    if (!closed) throw conflict('This poll has already closed.')
+    if (!closed) throw conflict('This poll has already closed.', 'यह वोटिंग पहले ही बंद हो चुकी है।')
     await audit(db, me, 'poll.close', 'poll', poll.id, `${me.name} closed the poll "${poll.question}" early, with ${plural(poll.flatsVoted, 'flat')} voting`)
     tellVoters(ctx)
     return poll
@@ -450,7 +458,7 @@ export const communityRouter = router({
   }),
 
   addDocument: allow('document.manage')
-    .input(z.object({ title: f.need('a title', 120), category: z.enum(documents.category.enumValues), fileId: f.id, audience: z.enum(documents.audience.enumValues).default('residents') }))
+    .input(z.object({ title: f.need('a title', 'टाइटल लिखें।', 120), category: z.enum(documents.category.enumValues), fileId: f.id, audience: z.enum(documents.audience.enumValues).default('residents') }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const id = newId('doc')
@@ -485,13 +493,13 @@ export const communityRouter = router({
     return { quarter, due: !answer && settled, asksFrom: settled ? null : istDay(asksAt), answer: answer ?? null }
   }),
 
-  answerPulse: member.input(z.object({ score: z.number().int().min(0, 'Choose a number from 0 to 10.').max(10, 'Choose a number from 0 to 10.'), comment: f.line(500).default('') })).mutation(async ({ ctx, input }) => {
+  answerPulse: member.input(z.object({ score: z.number().int().min(0, SCORES).max(10, SCORES), comment: f.line(500).default('') })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const home = me.lives[0]
-    if (!home) throw forbid('This question is for people who live here.')
+    if (!home) throw forbid('This question is for people who live here.', 'यह सवाल यहां रहने वालों के लिए है।')
     const id = newId('pls')
     const [saved] = await db.insert(pulses).values({ id, societyId: society.id, userId: me.userId, quarter: quarterOf(platform.now()), ...input, createdAt: platform.now() }).onConflictDoNothing().returning({ id: pulses.id })
-    if (!saved) throw conflict('You have already answered this quarter. Thank you.')
+    if (!saved) throw conflict('You have already answered this quarter. Thank you.', 'आप इस तिमाही का जवाब दे चुके हैं। धन्यवाद।')
     if (input.score <= UNHAPPY) {
       const [flat] = await db.select({ label: units.label }).from(units).where(eq(units.id, home.unitId))
       await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['admin'] }, kind: 'low_score', params: { score: input.score, unit: flat!.label }, link: `/pulse?id=${id}`, data: { pulseId: id } })
@@ -501,7 +509,7 @@ export const communityRouter = router({
   }),
 
   /** The score by quarter, and what people said in one of them. Only those who call back see who said it; everyone else reads it without a name. */
-  pulseResults: allow('society.dashboard').input(z.object({ quarter: z.string().regex(/^\d{4}-Q[1-4]$/, 'Choose a quarter.').optional() })).query(async ({ ctx, input }) => {
+  pulseResults: allow('society.dashboard').input(z.object({ quarter: z.string().regex(/^\d{4}-Q[1-4]$/, say('Choose a quarter.', 'तिमाही चुनें।')).optional() })).query(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const groups = await db
       .select({ quarter: pulses.quarter, score: pulses.score, n: count(), notCalled: sql`count(*) filter (where ${pulses.followedUpAt} is null)`.mapWith(Number) })
@@ -558,7 +566,7 @@ export const communityRouter = router({
     const [answer] = await db.select({ score: pulses.score, name: users.name, calledBy: caller.name }).from(pulses).innerJoin(users, eq(users.id, pulses.userId)).leftJoin(caller, eq(caller.id, pulses.followedUpBy)).where(it)
     if (!answer) throw notFound('answer')
     const [done] = await db.update(pulses).set({ followedUpBy: me.userId, followedUpAt: platform.now(), followUpNote: input.note }).where(and(it, isNull(pulses.followedUpAt))).returning({ id: pulses.id })
-    if (!done) throw conflict(`${answer.calledBy ?? 'Someone else'} has already called them back.`)
+    if (!done) throw conflict(`${answer.calledBy ?? 'Someone else'} has already called them back.`, `${answer.calledBy ?? 'किसी और'} ने उन्हें पहले ही फ़ोन कर लिया है।`)
     await audit(db, me, 'pulse.followup', 'pulse', input.pulseId, `${me.name} called ${answer.name} back about a score of ${answer.score} out of 10${input.note ? `: ${input.note}` : ''}`)
     touch(ctx, society.orgId, society.id, ['community'], { roles: ['supervisor', 'accountant', ...OFFICE] })
     return { ok: true }

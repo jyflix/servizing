@@ -7,27 +7,25 @@ import { audit } from '../core/audit'
 import { touch } from '../core/notify'
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { addEvent } from './tickets.act'
+import { addEvent, CHANGED } from './tickets.act'
 import { refreshScreens } from './tickets.create'
 import { actorsOf, canCharge, findTicket, labourFor, type Ticket } from './tickets.view'
 
 const { tickets, ticketEvents, stockItems, stockMoves, charges } = schema
-const CHANGED = 'Someone else has just changed this complaint. Please look again.'
-const ON_A_BILL = 'This is already on a bill. Ask Accounts to take it off.'
 /** Parts and labour that have not been taken back. */
 const standing = sql`coalesce(${ticketEvents.data} ->> 'undone', '') <> 'true'`
 
 async function findWork(ctx: InSociety, id: string): Promise<Ticket> {
   const t = await findTicket(ctx, id)
-  if (!actorsOf(ctx, t).some((a) => a !== 'owner')) throw forbid('This job is not with you.')
-  if (!canCharge(ctx, t)) throw refuse(isOpen(t.status) ? 'Start the job first, then add what you use.' : 'This job is finished, so its parts and labour cannot change.')
+  if (!actorsOf(ctx, t).some((a) => a !== 'owner')) throw forbid('This job is not with you.', 'यह काम आपके पास नहीं है।')
+  if (!canCharge(ctx, t)) throw isOpen(t.status) ? refuse('Start the job first, then add what you use.', 'पहले काम शुरू करें, फिर जो लगे वह जोड़ें।') : refuse('This job is finished, so its parts and labour cannot change.', 'यह काम पूरा हो चुका है, इसलिए पुर्ज़े और मज़दूरी अब नहीं बदल सकते।')
   return t
 }
 
 /** Holds the complaint still while stock and money move, so it cannot be finished, given away or marked as a defect halfway through. */
 async function holdStill(tx: Db, t: Ticket): Promise<{ defect: boolean }> {
   const [row] = await tx.select({ status: tickets.status, assigneeId: tickets.assigneeId, defect: tickets.defect }).from(tickets).where(eq(tickets.id, t.id)).for('update')
-  if (!row || row.assigneeId !== t.assigneeId || (row.status !== 'in_progress' && row.status !== 'on_hold')) throw conflict(CHANGED)
+  if (!row || row.assigneeId !== t.assigneeId || (row.status !== 'in_progress' && row.status !== 'on_hold')) throw conflict(...CHANGED)
   return { defect: row.defect }
 }
 
@@ -54,7 +52,7 @@ export async function addPart(ctx: InSociety, input: { ticketId: string; itemId:
     if (!item) {
       const [short] = await tx.select().from(stockItems).where(mine)
       if (!short) throw notFound('part')
-      throw refuse(short.qty ? `Only ${short.qty} ${short.unit} of ${short.name} left in the store.` : `${short.name} is out of stock. Ask your supervisor.`)
+      throw short.qty ? refuse(`Only ${short.qty} ${short.unit} of ${short.name} left in the store.`, `स्टोर में ${short.name} बस ${short.qty} ${short.unit} है।`) : refuse(`${short.name} is out of stock. Ask your supervisor.`, `स्टोर में ${short.name} खत्म है। सुपरवाइज़र से कहें।`)
     }
     const amountPaise = t.unitId && !defect ? item.pricePaise * input.qty : 0
     const words = `${item.name}, ${input.qty} ${item.unit}`
@@ -69,17 +67,17 @@ export async function addPart(ctx: InSociety, input: { ticketId: string; itemId:
 export async function addLabour(ctx: InSociety, input: { ticketId: string }): Promise<void> {
   const { me, society, platform } = ctx
   const t = await findWork(ctx, input.ticketId)
-  if (!t.unitId) throw refuse('Work in shared areas is not charged to anyone.')
-  if (t.defect) throw refuse('The builder pays for this job, so there is no labour to charge.')
+  if (!t.unitId) throw refuse('Work in shared areas is not charged to anyone.', 'साझा जगहों के काम का पैसा किसी से नहीं लिया जाता।')
+  if (t.defect) throw refuse('The builder pays for this job, so there is no labour to charge.', 'इस काम का खर्च बिल्डर देगा, इसलिए मज़दूरी नहीं जुड़ेगी।')
   const amountPaise = labourFor(t)
-  if (!amountPaise) throw refuse('There is no labour charge for this kind of job.')
+  if (!amountPaise) throw refuse('There is no labour charge for this kind of job.', 'इस तरह के काम की मज़दूरी नहीं लगती।')
   const id = newId('evt')
   const what = subOf(t.category, t.sub)!.en
   await ctx.db.transaction(async (tx) => {
     const { defect } = await holdStill(tx, t)
-    if (defect) throw conflict(CHANGED)
+    if (defect) throw conflict(...CHANGED)
     const [already] = await tx.select({ id: ticketEvents.id }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, t.id), eq(ticketEvents.kind, 'part'), sql`${ticketEvents.data} ->> 'labour' = 'true'`, standing)).limit(1)
-    if (already) throw conflict('Labour has already been added to this job.')
+    if (already) throw conflict('Labour has already been added to this job.', 'इस काम में मज़दूरी पहले ही जुड़ चुकी है।')
     await tx.insert(charges).values({ id, societyId: society.id, unitId: t.unitId!, source: 'ticket', sourceId: t.id, label: `Labour for "${what}", complaint #${t.number}`, amountPaise, createdBy: me.userId, createdAt: platform.now() })
     await addEvent(ctx, tx, t.id, 'part', { id, note: `Labour, ${rupees(amountPaise)}`, data: { labour: true, amountPaise } })
   })
@@ -97,7 +95,7 @@ export async function removePart(ctx: InSociety, input: { ticketId: string; id: 
     const [charge] = await tx.select({ id: charges.id }).from(charges).where(eq(charges.id, entry.id))
     if (charge) {
       const [gone] = await tx.delete(charges).where(and(eq(charges.id, entry.id), isNull(charges.invoiceId))).returning({ id: charges.id })
-      if (!gone) throw refuse(ON_A_BILL)
+      if (!gone) throw refuse('This is already on a bill. Ask Accounts to take it off.', 'यह बिल में जुड़ चुका है। हटवाने के लिए अकाउंट्स में कहें।')
     }
     const { itemId, qty, name, unit } = (entry.data ?? {}) as { itemId?: string; qty?: number; name?: string; unit?: string }
     if (itemId && qty) {
@@ -105,7 +103,7 @@ export async function removePart(ctx: InSociety, input: { ticketId: string; id: 
       await tx.insert(stockMoves).values({ id: newId('mov'), societyId: society.id, itemId, delta: qty, reason: 'returned', ticketId: t.id, byUserId: me.userId, note: 'Added to a job by mistake', createdAt: platform.now() })
     }
     await tx.update(ticketEvents).set({ data: { ...entry.data, undone: true } }).where(eq(ticketEvents.id, entry.id))
-    await addEvent(ctx, tx, t.id, 'part', { note: itemId ? `Took back ${name}, ${qty} ${unit}` : 'Took back the labour charge', data: { undone: true, removed: entry.id } })
+    await addEvent(ctx, tx, t.id, 'part', { note: itemId ? `Took back ${name}, ${qty} ${unit}` : 'Took back the labour charge', data: { undone: true, removed: entry.id, hi: itemId ? `वापस किया: ${name}, ${qty} ${unit}` : 'मज़दूरी हटाई' } })
   })
   refresh(ctx, t, true)
 }
@@ -132,7 +130,7 @@ export async function setDefect(ctx: InSociety, input: { ticketId: string; defec
   const now = platform.now()
   await ctx.db.transaction(async (tx) => {
     const [changed] = await tx.update(tickets).set({ defect: input.defect, updatedAt: now }).where(and(eq(tickets.id, t.id), eq(tickets.defect, t.defect))).returning({ id: tickets.id })
-    if (!changed) throw conflict(CHANGED)
+    if (!changed) throw conflict(...CHANGED)
     const open = and(eq(charges.source, 'ticket'), eq(charges.sourceId, t.id), isNull(charges.invoiceId))
     let waived: string[] = []
     if (input.defect) waived = (await tx.update(charges).set({ waivedAt: now, waivedBy: me.userId }).where(and(open, isNull(charges.waivedAt))).returning({ id: charges.id })).map((c) => c.id)
@@ -140,7 +138,10 @@ export async function setDefect(ctx: InSociety, input: { ticketId: string; defec
       const ids = (await lastDefect(tx, t.id)).waived
       if (ids.length) await tx.update(charges).set({ waivedAt: null, waivedBy: null }).where(and(open, inArray(charges.id, ids)))
     }
-    await addEvent(ctx, tx, t.id, 'comment', { note: input.defect ? 'The builder pays for this one under the defect period. Nothing is charged to the flat.' : 'This is ordinary maintenance after all, not a builder defect.', data: { defect: input.defect, waived } })
+    await addEvent(ctx, tx, t.id, 'comment', {
+      note: input.defect ? 'The builder pays for this one under the defect period. Nothing is charged to the flat.' : 'This is ordinary maintenance after all, not a builder defect.',
+      data: { defect: input.defect, waived, hi: input.defect ? 'यह निर्माण की खराबी है, इसका खर्च बिल्डर देगा। फ्लैट से कुछ नहीं लिया जाएगा।' : 'यह निर्माण की खराबी नहीं, सामान्य मेंटेनेंस है।' },
+    })
     await audit(tx, me, 'ticket.defect', 'ticket', t.id, `${me.name} ${input.defect ? 'marked' : 'unmarked'} complaint #${t.number} (${t.title}) as a builder defect`)
   })
   refresh(ctx, t, false)

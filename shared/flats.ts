@@ -29,7 +29,7 @@ export function flatFinder<F extends { label: string }>(flats: readonly F[]): (w
 }
 
 /** `A-301, B-301 or C-301`, and never more than four of them. */
-export const orList = (labels: readonly string[]): string => {
-  const some = labels.length > 4 ? [...labels.slice(0, 3), 'another'] : labels
-  return some.length < 2 ? some.join('') : `${some.slice(0, -1).join(', ')} or ${some.at(-1)}`
+export const orList = (labels: readonly string[], lang: 'en' | 'hi' = 'en'): string => {
+  const some = labels.length > 4 ? [...labels.slice(0, 3), lang === 'hi' ? 'कोई और' : 'another'] : labels
+  return some.length < 2 ? some.join('') : `${some.slice(0, -1).join(', ')} ${lang === 'hi' ? 'या' : 'or'} ${some.at(-1)}`
 }

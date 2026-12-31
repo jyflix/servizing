@@ -97,14 +97,14 @@ function NextTag({ on }: { on: string }) {
 }
 
 /** Handed in, or handed back, without a signal. It is safe, and it goes by itself. */
-export function Kept({ name, back, busy, onLeave, onAgain }: { name: string; back: boolean; /** It is on its way this very moment. */ busy: boolean; onLeave: () => void; /** The door has been opened after all, before anybody was told. */ onAgain: () => void }) {
+export function Kept({ name, back, busy, loose, onLeave, onAgain }: { name: string; back: boolean; /** It is on its way this very moment. */ busy: boolean; /** The phone had no room for it. */ loose: boolean; onLeave: () => void; /** The door has been opened after all, before anybody was told. */ onAgain: () => void }) {
   const { t } = useUpkeepWords()
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 py-8 text-center" role="status">
       <span className="grid size-24 place-items-center rounded-[34%] bg-bay-soft text-bay-text"><CellSignalSlash size={52} weight="duotone" aria-hidden /></span>
       <div>
-        <h2 className="t-title">{t('Kept on this phone', 'फ़ोन में सुरक्षित है')}</h2>
-        <p className="mx-auto mt-2 max-w-[30ch] text-lg text-ink-2">{back ? t(`There is no signal here. Your supervisor is told about ${name} by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की खबर नेटवर्क आते ही सुपरवाइज़र को अपने आप चली जाएगी।`) : t(`There is no signal here. The check of ${name} goes in by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की जांच नेटवर्क आते ही अपने आप चली जाएगी।`)}</p>
+        <h2 className="t-title">{loose ? t('Keep the app open', 'ऐप खुला रखें') : t('Kept on this phone', 'फ़ोन में सुरक्षित है')}</h2>
+        <p className="mx-auto mt-2 max-w-[30ch] text-lg text-ink-2">{back ? t(`There is no signal here. Your supervisor is told about ${name} by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की खबर नेटवर्क आते ही सुपरवाइज़र को अपने आप चली जाएगी।`) : t(`There is no signal here. The check of ${name} goes in by itself as soon as there is.`, `यहां नेटवर्क नहीं है। ${name} की जांच नेटवर्क आते ही अपने आप चली जाएगी।`)} {loose && t('This phone is full, so please do not close the app before that.', 'फ़ोन भरा है, इसलिए तब तक ऐप बंद न करें।')}</p>
       </div>
       <div className="w-full space-y-2.5">
         <Button size="xl" full onClick={onLeave}>{t('Carry on', 'आगे बढ़ें')}</Button>

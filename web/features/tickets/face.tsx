@@ -8,7 +8,7 @@ import { useMorphRow } from '@/lib/nav'
 import { Lamp, type Tone } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Row, Tile } from '@/ui/Surface'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
 import { titleOf } from './words'
 

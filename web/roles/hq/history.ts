@@ -1,26 +1,14 @@
-import { Barricade, Buildings, CalendarCheck, CurrencyInr, FileText, Gauge, Key, Lifebuoy, Megaphone, NotePencil, Package, UserCircle, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
+import { Key, type Icon } from '@phosphor-icons/react'
 import { plural } from '@shared/money'
+import { can } from '@shared/roles'
 import { istDay } from '@shared/time'
+import { pageOf as pageInside, partOf, parts } from '@/features/society/history'
 import type { Out } from '@/lib/api'
 
 export type Entry = Out['org']['audit']['items'][number]
 
-const icons: [RegExp, Icon][] = [
-  [/^(gate|parcel|patrol|checkpoint|incident)\./, Barricade],
-  [/^(payment|bill|charge|expense|rates)\./, CurrencyInr],
-  [/^(ticket)\./, Wrench],
-  [/^(upkeep|asset|reading|licence|vendor)\./, Gauge],
-  [/^stock\./, Package],
-  [/^(notice|poll|pulse)\./, Megaphone],
-  [/^(document|report)\./, FileText],
-  [/^(amenity|booking)\./, CalendarCheck],
-  [/^handover\./, Key],
-  [/^(society|admin|settings)\./, Buildings],
-  [/^(staff|leave|roster|attendance)\./, UsersThree],
-  [/^(people|family|flat|vehicle|helper|permit)\./, UserCircle],
-  [/^care\./, Lifebuoy],
-]
-export const iconOf = (action: string): Icon => icons.find(([r]) => r.test(action))?.[1] ?? NotePencil
+/** The same picture as in the society's own history. Handovers are head office's work and have one of their own. */
+export const iconOf = (e: Entry): Icon => (e.entity === 'handover' ? Key : parts[partOf(e.action)].icon)
 
 /** Things that happen by the dozen. Three or more by one person on one day are told in one line. */
 const often: Partial<Record<string, (n: number, who: string) => string>> = {
@@ -74,18 +62,13 @@ export function tell(items: readonly Entry[], folded: boolean): Day[] {
   return days
 }
 
-/** The page where the thing itself can be seen, where there is one. */
+/** The page where the thing itself can be seen, where there is one: head office's own, or the one inside its society. */
 export function pageOf(e: Entry): string | null {
   if (e.entity === 'handover' && e.entityId) return `/hq/handovers?id=${e.entityId}`
+  if (e.action === 'admin.invite') return '/hq/people'
   if (!e.societyId) return e.action === 'notice.broadcast' ? '/hq/broadcast' : null
   const inside = `/hq/society/${e.societyId}`
-  if (e.entity === 'ticket' && e.entityId) return `${inside}/complaints/${e.entityId}`
-  if (e.entity === 'payment' && e.entityId) return `${inside}/payments?id=${e.entityId}`
-  if (e.entity === 'expense' && e.entityId) return `${inside}/expenses?id=${e.entityId}`
-  if (e.entity === 'incident' && e.entityId) return `${inside}/incidents?id=${e.entityId}`
-  if (e.entity === 'invoice' && e.entityId) return `${inside}/bills/${e.entityId}`
-  if (e.action === 'rates.change') return `${inside}/rates`
-  if (e.action === 'admin.invite') return '/hq/people'
   if (e.action === 'society.create' || e.action === 'society.live' || e.action === 'society.update') return inside
-  return null
+  const page = pageInside(e, (p) => can('hq', p))
+  return page && inside + page
 }

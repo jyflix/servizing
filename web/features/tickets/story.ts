@@ -1,6 +1,7 @@
 import { holdWords, inWords, reasonIn, type Detail, type StoryEvent } from './words'
 import { roleInfo, type Role } from '@shared/roles'
 import type { Priority } from '@shared/tickets'
+import { partHi } from '@/features/money/lines'
 import { priorityWords } from './face'
 
 type T = (en: string, hi: string) => string
@@ -63,8 +64,8 @@ export function lineOf(e: StoryEvent, x: Pick<Detail, 'source' | 'unitId'>, word
     case 'photo':
       return { text: Number(d.count) > 1 ? t(`${who} added ${Number(d.count)} photos`, `${who} ने ${Number(d.count)} फ़ोटो जोड़ीं`) : t(`${who} added a photo`, `${who} ने फ़ोटो जोड़ी`), tone: 'quiet' }
     case 'part':
-      if (d.removed) return { text: note ?? '', tone: 'quiet' }
-      return { text: d.labour ? t(`Labour added: ${(note ?? '').replace(/^Labour, /, '')}`, `मज़दूरी जोड़ी: ${(note ?? '').replace(/^Labour, /, '')}`) : t(`Used ${note ?? ''}`, `लगाया: ${note ?? ''}`), tone: 'quiet', struck: d.undone === true }
+      if (d.removed) return { text: t(note ?? '', partHi(typeof d.hi === 'string' ? d.hi : (note ?? ''))), tone: 'quiet' }
+      return { text: d.labour ? t(`Labour added: ${(note ?? '').replace(/^Labour, /, '')}`, `मज़दूरी जोड़ी: ${(note ?? '').replace(/^Labour, /, '')}`) : t(`Used ${note ?? ''}`, `लगाया: ${partHi(note ?? '')}`), tone: 'quiet', struck: d.undone === true }
     case 'rated':
       return { text: t(`${who} gave ${Number(d.stars)} of 5 stars`, `${who} ने 5 में से ${Number(d.stars)} स्टार दिए`), note, tone: Number(d.stars) >= 4 ? 'good' : undefined }
     case 'priority': {

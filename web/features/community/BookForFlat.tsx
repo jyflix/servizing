@@ -33,17 +33,25 @@ interface Flat {
 export function BookForFlat({ start, places, onClose, onBooked }: { start: Start | null; places: Place[]; onClose: () => void; onBooked: (day: string) => void }) {
   const [kept, setKept] = useState(start)
   const [n, setN] = useState(0)
+  // Whose booking it is stays until it is made. The place and the hour are where the calendar was tapped.
+  const [caller, setCaller] = useState<Caller>(nobody)
   if (start && start !== kept) {
     setKept(start)
     setN(n + 1)
   }
-  return <Sheet open={Boolean(start)} onClose={onClose} kind="side" width={620} title="Book for a flat">{kept && <Form key={n} start={kept} places={places.filter((a) => a.status === 'open')} onDone={(day) => { onClose(); onBooked(day) }} />}</Sheet>
+  return <Sheet open={Boolean(start)} onClose={onClose} kind="side" width={620} title="Book for a flat">{kept && <Form key={n} start={kept} caller={caller} onCaller={(change) => setCaller((c) => ({ ...c, ...change }))} places={places.filter((a) => a.status === 'open')} onDone={(day) => { setCaller(nobody); onClose(); onBooked(day) }} />}</Sheet>
 }
 
-function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone: (day: string) => void }) {
+interface Caller {
+  flat: Flat | null
+  note: string
+}
+const nobody: Caller = { flat: null, note: '' }
+
+function Form({ start, caller: { flat, note }, onCaller, places, onDone }: { start: Start; caller: Caller; onCaller: (change: Partial<Caller>) => void; places: Place[]; onDone: (day: string) => void }) {
   const api = useApi()
   const today = istDay()
-  const [flat, setFlat] = useState<Flat | null>(null)
+  const setFlat = (f: Flat | null) => onCaller({ flat: f })
   const [placeId, setPlaceId] = useState(start.place?.id ?? places[0]?.id ?? '')
   const place = places.find((a) => a.id === placeId)
   // A place whose last time of today has begun is looked at from tomorrow.
@@ -51,7 +59,6 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
   const [day, setDay] = useState(start.at ? start.day : startOn(place, start.day))
   const [picked, setPicked] = useState<number[]>(start.at ? [start.at.getTime()] : [])
   const [people, setPeople] = useState(start.place?.shared ? 1 : 2)
-  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const q = useQuery(api.amenities.slots.queryOptions({ amenityId: placeId, day, unitId: flat?.id }, { enabled: Boolean(place), placeholderData: keepPreviousData }))
   const book = useAct(api.amenities.bookFor.mutationOptions(), { touch: ['amenities', 'billing'], feel: 'yes' })
@@ -106,7 +113,7 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
         )}
         <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
           <div><p className="mb-1.5 t-label">How many people</p>{place && forCrowds(place.kind) ? <Input inputMode="numeric" aria-label="How many people" value={people ? String(people) : ''} onChange={(e) => setPeople(Math.min(500, Number(e.target.value.replace(/\D/g, ''))))} className="!w-28" /> : <Stepper label="People" value={people} onChange={setPeople} max={place?.shared ? place.capacity : 30} />}</div>
-          <Field label="Note" optional className="min-w-52 flex-1"><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Birthday lunch" /></Field>
+          <Field label="Note" optional className="min-w-52 flex-1"><Input value={note} maxLength={200} onChange={(e) => onCaller({ note: e.target.value })} placeholder="Birthday lunch" /></Field>
         </div>
       </div>
       <Button size="l" full tone={missing ? 'slab' : 'enamel'} disabled={Boolean(missing)} busy={busy} onClick={() => void send()}>

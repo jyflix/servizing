@@ -45,7 +45,7 @@ describe('the order of the plans', () => {
     expect(linesOf(plans, work, TODAY, UNTIL).map((l) => l.key)).toEqual(['worse', 'bad', 'today', 'soon', 'later'])
   })
   it('puts what somebody could not do above everything else, until it is answered', () => {
-    const back = { by: 'Raju', at: atTime(TODAY, '10:40'), reason: 'The room is locked', mine: false }
+    const back = { by: 'Raju', byId: 'u1', at: atTime(TODAY, '10:40'), reason: 'The room is locked', mine: false }
     const plans = [plan('worse', 7, '2026-12-20'), plan('locked', 7, TODAY), plan('left out', 7, '2027-01-07')]
     const work = [order('worse', '2026-12-20', 'due'), { ...order('locked', TODAY, 'due'), back }, { ...order('left out', TODAY, 'skipped'), back }]
     const lines = linesOf(plans, work, TODAY, UNTIL)

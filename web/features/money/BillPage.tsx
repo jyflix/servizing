@@ -1,4 +1,4 @@
-import { CurrencyInr, ListNumbers, PaperPlaneTilt, Prohibit } from '@phosphor-icons/react'
+import { CurrencyInr, LinkBreak, ListNumbers, PaperPlaneTilt, Prohibit } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -10,7 +10,7 @@ import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useMorph, useParam } from '@/lib/nav'
 import { ButtonLink } from '@/ui/Button'
-import { Await, Skeleton } from '@/ui/Feedback'
+import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
 import { ActionBar, Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
@@ -29,11 +29,18 @@ export function BillPage() {
   const api = useApi()
   const q = useQuery(api.billing.invoice.queryOptions({ invoiceId: id }))
   const resident = useMe().active.role === 'resident'
+  const gone = (q.error?.data as { code?: string } | null)?.code === 'NOT_FOUND'
   return (
     <Page title={<span className="flex items-center gap-3">{t('Bill', 'बिल')}{q.data && !resident && <Plate label={q.data.unit} />}</span>} back={`${base}/bills`} wide={resident || 72} className={resident ? '!max-w-6xl' : undefined} actions={q.data && <OfficeMenu bill={q.data} />}>
-      <Await query={q} skeleton={<Skeleton className="h-[34rem] max-w-3xl rounded-none" />}>
-        {(b) => <Document bill={b} />}
-      </Await>
+      {gone ? (
+        <Empty icon={LinkBreak} title={t('We could not find this bill', 'यह बिल नहीं मिला')} action={<ButtonLink tone="slab" to={`${base}/bills`}>{t('See all bills', 'सभी बिल देखें')}</ButtonLink>}>
+          {resident ? t('The link may be old, or for another flat.', 'लिंक पुराना हो सकता है, या किसी और फ्लैट का है।') : t('The link may be old, or for another society.', 'लिंक पुराना हो सकता है, या किसी और सोसाइटी का है।')}
+        </Empty>
+      ) : (
+        <Await query={q} skeleton={<Skeleton className="h-[34rem] max-w-3xl rounded-none" />}>
+          {(b) => <Document bill={b} />}
+        </Await>
+      )}
     </Page>
   )
 }

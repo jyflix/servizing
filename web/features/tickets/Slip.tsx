@@ -11,7 +11,7 @@ import { spring } from '@/motion/tokens'
 import { Stamp } from '@/ui/Moments'
 import { Plate } from '@/ui/Plate'
 import { CategoryIcon } from './face'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import { crewWords, inWords, titleOf } from './words'
 
 /** Torn along the perforation, above and below. */

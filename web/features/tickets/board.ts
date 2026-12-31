@@ -2,6 +2,9 @@ import type { TicketStatus } from '@shared/tickets'
 import { dueOf } from './clock'
 import type { Item } from './words'
 
+/** How wide a complaint opens beside the board. */
+export const PANEL = '28.5rem'
+
 export type Lane = 'new' | 'going' | 'hold' | 'check'
 interface LaneInfo {
   id: Lane

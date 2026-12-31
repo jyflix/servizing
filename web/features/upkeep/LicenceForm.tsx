@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { addDays, daysBetween, istDay } from '@shared/time'
+import { useKeptFields } from '@/features/people/fields'
 import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
-import { Field, Input, Textarea, useFields } from '@/ui/Form'
+import { Field, Input, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { ScanPicker, type Scan } from './scans'
 import { SheetFoot } from './SheetFoot'
@@ -23,7 +24,7 @@ export function LicenceForm({ open, licence, renew, have = [], onClose, onSaved 
     if (open) setRound(round + 1)
   }
   return (
-    <Sheet open={open} onClose={onClose} kind="side" width={500} title={!licence ? t('Add a licence', 'लाइसेंस जोड़ें') : renew ? t('Add the new one', 'नया वाला जोड़ें') : t('Change the details', 'जानकारी बदलें')} sub={licence && renew ? licence.title : undefined}>
+    <Sheet careful={Boolean(licence)} open={open} onClose={onClose} kind="side" width={500} title={!licence ? t('Add a licence', 'लाइसेंस जोड़ें') : renew ? t('Add the new one', 'नया वाला जोड़ें') : t('Change the details', 'जानकारी बदलें')} sub={licence && renew ? licence.title : undefined}>
       <Form key={round} licence={licence} renew={renew} have={have} onDone={(id) => { onClose(); onSaved?.(id) }} />
     </Sheet>
   )
@@ -33,18 +34,18 @@ function Form({ licence: x, renew, have, onDone }: { licence?: Licence; renew?: 
   const api = useApi()
   const { t, due, dated } = useUpkeepWords()
   const today = istDay()
-  const [scan, setScan] = useState<Scan | null>(x?.fileId && !renew ? { id: x.fileId, name: '' } : null)
   // Most run a year from the day the old one ends, or from today when that day has passed.
   const next = x ? inAYear(x.expiresOn >= today ? x.expiresOn : today) : ''
-  const f = useFields({ title: x?.title ?? '', authority: x?.authority ?? '', number: x?.number ?? '', issuedOn: renew ? today : (x?.issuedOn ?? ''), expiresOn: renew ? next : (x?.expiresOn ?? ''), note: x?.note ?? '' })
+  const f = useKeptFields(`licence-${x?.id ?? 'new'}`, { scan: (x?.fileId && !renew ? { id: x.fileId, name: '' } : null) as Scan | null, title: x?.title ?? '', authority: x?.authority ?? '', number: x?.number ?? '', issuedOn: renew ? today : (x?.issuedOn ?? ''), expiresOn: renew ? next : (x?.expiresOn ?? ''), note: x?.note ?? '' }, Boolean(x))
   const { v } = f
-  const save = useAct(api.assets.saveLicence.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (renew ? t(`Renewed. It holds for ${r.daysLeft} days.`, `नया हो गया। ${r.daysLeft} दिन चलेगा।`) : x ? t('Saved', 'सेव हो गया') : t('On the wall. You are told 60, 30 and 7 days before it ends.', 'जोड़ दिया। खत्म होने से 60, 30 और 7 दिन पहले खबर मिलेगी।')), onDone: (r) => onDone(r.id) })
+  const { scan } = v
+  const save = useAct(api.assets.saveLicence.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (renew ? t(`Renewed. It holds for ${r.daysLeft} days.`, `नया हो गया। ${r.daysLeft} दिन चलेगा।`) : x ? t('Saved', 'सेव हो गया') : t('On the wall. You are told 60, 30 and 7 days before it ends.', 'जोड़ दिया। खत्म होने से 60, 30 और 7 दिन पहले खबर मिलेगी।')), onDone: (r) => { f.sent(); onDone(r.id) } })
   const missing = !v.title.trim() ? t('Say what it is', 'क्या है, लिखें') : !v.expiresOn ? t('Write its last day', 'आखिरी तारीख लिखें') : v.issuedOn && v.expiresOn < v.issuedOn ? t('It ends before it was given', 'तारीखें उल्टी हैं') : renew && x && v.expiresOn <= x.expiresOn ? t('The new one has to end later', 'नया वाला बाद में खत्म होना चाहिए') : null
   const left = v.expiresOn ? daysBetween(today, v.expiresOn) : null
   const ideas = USUAL.filter((u) => !have.some((h) => h.toLowerCase().includes(u.toLowerCase().split(',')[0]!)))
   return (
     <form className="space-y-6 pb-2" onSubmit={(e) => { e.preventDefault(); if (!missing && !save.busy) void save.run({ id: x?.id, title: v.title.trim(), authority: v.authority, number: v.number, issuedOn: v.issuedOn || null, expiresOn: v.expiresOn, fileId: scan?.id ?? null, note: v.note }) }}>
-      <ScanPicker value={scan} onChange={setScan} tall={renew || !x} prompt={renew ? t('Photo or PDF of the new paper', 'नए कागज़ की फ़ोटो या PDF') : undefined} />
+      <ScanPicker value={scan} onChange={(s) => f.set('scan', s)} tall={renew || !x} prompt={renew ? t('Photo or PDF of the new paper', 'नए कागज़ की फ़ोटो या PDF') : undefined} />
       {!renew && (
         <Field label={t('What it is', 'क्या है')}><Input {...f.bind('title')} maxLength={80} autoComplete="off" /></Field>
       )}

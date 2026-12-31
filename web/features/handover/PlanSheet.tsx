@@ -6,7 +6,7 @@ import { ApiProvider, useAct, useApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
-import { Chips, Field, Input, PhoneInput, Select, useFields } from '@/ui/Form'
+import { Chips, Field, Input, PhoneInput, Select } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import type { Handover } from './words'
@@ -20,6 +20,8 @@ export interface Place {
 export function PlanSheet({ open, onClose, editing, societies, start }: { open: boolean; onClose: () => void; editing: Handover | null; /** Head office chooses among these. Null inside one society. */ societies: Place[] | null; start?: string | null }) {
   const id = useId()
   const [busy, setBusy] = useState(false)
+  // Kept while the sheet is shut, so that a tap beside it costs nothing. A handover that exists starts from what is saved.
+  const [fresh, setFresh] = useState<Draft>(empty)
   // The buttons stay in view however long the form gets, so they stand outside it and name it.
   const footer = (
     <div className={editing ? '' : 'grid grid-cols-2 gap-2.5'}>
@@ -28,43 +30,61 @@ export function PlanSheet({ open, onClose, editing, societies, start }: { open: 
     </div>
   )
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? `Handing over ${editing.unit}` : 'Plan a handover'} sub={editing ? undefined : 'The checklist starts by itself, ninety days before the keys.'} width={520} footer={footer}>
-      <PlanForm key={editing?.id ?? 'new'} id={id} editing={editing} societies={societies} start={start ?? null} onBusy={setBusy} onClose={onClose} />
+    <Sheet careful={Boolean(editing)} open={open} onClose={onClose} title={editing ? `Handing over ${editing.unit}` : 'Plan a handover'} sub={editing ? undefined : 'The checklist starts by itself, ninety days before the keys.'} width={520} footer={footer}>
+      {editing ? <EditForm key={editing.id} id={id} editing={editing} societies={societies} onBusy={setBusy} onClose={onClose} /> : <PlanForm id={id} editing={null} draft={{ ...fresh, society: fresh.society || (start ?? '') || (societies?.length === 1 ? societies[0]!.id : '') }} onDraft={setFresh} societies={societies} onBusy={setBusy} onClose={onClose} />}
     </Sheet>
   )
 }
 const NEXT = 'next'
 
-function PlanForm({ id, editing: h, societies, start, onBusy, onClose }: { id: string; editing: Handover | null; societies: Place[] | null; start: string | null; onBusy: (busy: boolean) => void; onClose: () => void }) {
+interface Draft {
+  society: string
+  flat: { id: string; label: string } | null
+  ownerName: string
+  ownerPhone: string
+  possessionOn: string
+}
+const empty: Draft = { society: '', flat: null, ownerName: '', ownerPhone: '', possessionOn: '' }
+
+type FormProps = { id: string; societies: Place[] | null; onBusy: (busy: boolean) => void; onClose: () => void }
+function EditForm({ editing: h, ...rest }: FormProps & { editing: Handover }) {
+  const [draft, setDraft] = useState<Draft>({ society: h.societyId, flat: { id: h.unitId, label: h.unit }, ownerName: h.ownerName, ownerPhone: h.ownerPhone, possessionOn: h.possessionOn })
+  return <PlanForm {...rest} editing={h} draft={draft} onDraft={setDraft} />
+}
+
+function PlanForm({ id, editing: h, draft: v, onDraft, societies, onBusy, onClose }: FormProps & { editing: Handover | null; draft: Draft; onDraft: (d: Draft) => void }) {
   const api = useApi()
   const today = istDay()
-  const [society, setSociety] = useState(h?.societyId ?? start ?? (societies?.length === 1 ? societies[0]!.id : ''))
-  const [flat, setFlat] = useState<{ id: string; label: string } | null>(h ? { id: h.unitId, label: h.unit } : null)
-  const f = useFields({ ownerName: h?.ownerName ?? '', ownerPhone: h?.ownerPhone ?? '', possessionOn: h?.possessionOn ?? '' })
+  const { society, flat } = v
+  const set = (change: Partial<Draft>) => onDraft({ ...v, ...change })
+  const bind = (key: 'ownerName' | 'ownerPhone' | 'possessionOn') => ({ name: key, value: v[key], onChange: (e: { target: { value: string } }) => set({ [key]: e.target.value }) })
+  const setFlat = (f: Draft['flat']) => set({ flat: f })
   const [tried, setTried] = useState(false)
   const save = useAct(api.org.saveHandover.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true })
-  const badPhone = f.v.ownerPhone.trim() !== '' && !phoneRule.safeParse(f.v.ownerPhone).success
-  const bad = { flat: !flat, name: f.v.ownerName.trim().length < 2, phone: badPhone, day: !f.v.possessionOn }
+  const badPhone = v.ownerPhone.trim() !== '' && !phoneRule.safeParse(v.ownerPhone).success
+  const bad = { flat: !flat, name: v.ownerName.trim().length < 2, phone: badPhone, day: !v.possessionOn }
   const soon = [{ value: addDays(today, 7), label: 'In a week' }, { value: `${addMonths(today.slice(0, 7), 1)}-01`, label: 'First of next month' }, { value: addDays(today, 90), label: 'In 90 days' }]
   const submit = async (more: boolean) => {
     setTried(true)
     if (Object.values(bad).some(Boolean)) return
     onBusy(true)
-    const out = await save.run({ id: h?.id, unitId: flat!.id, ownerName: f.v.ownerName.trim(), ownerPhone: f.v.ownerPhone, possessionOn: f.v.possessionOn, note: h?.note ?? '' })
+    const out = await save.run({ id: h?.id, unitId: flat!.id, ownerName: v.ownerName.trim(), ownerPhone: v.ownerPhone, possessionOn: v.possessionOn, note: h?.note ?? '' })
     onBusy(false)
     if (!out) return
     toast(h ? `Saved for ${out.unit}` : `${out.unit} is planned for ${fmtDate(out.possessionOn)}`, { tone: 'good' })
-    if (!more) return onClose()
+    if (!more) {
+      if (!h) onDraft(empty)
+      return onClose()
+    }
     // The next family usually comes from the same list, with the same day.
-    setFlat(null)
-    f.reset({ ownerName: '', ownerPhone: '', possessionOn: f.v.possessionOn })
+    onDraft({ ...empty, society, possessionOn: v.possessionOn })
     setTried(false)
   }
   return (
     <form id={id} className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (!save.busy) void submit((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === NEXT) }}>
       {societies && !h && societies.length > 1 && (
         <Field label="Society">
-          <Select value={society} onChange={(e) => { setSociety(e.target.value); setFlat(null) }}>
+          <Select value={society} onChange={(e) => set({ society: e.target.value, flat: null })}>
             <option value="" disabled>Choose</option>
             {societies.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
@@ -73,12 +93,12 @@ function PlanForm({ id, editing: h, societies, start, onBusy, onClose }: { id: s
       {!h && (!societies || society) && (
         societies ? <ApiProvider key={society} societyId={society}><FlatField flat={flat} onPick={setFlat} error={tried && bad.flat} /></ApiProvider> : <FlatField flat={flat} onPick={setFlat} error={tried && bad.flat} />
       )}
-      <Field label="Owner" error={tried && bad.name ? "Enter the owner's name." : null}><Input {...f.bind('ownerName')} maxLength={80} autoComplete="off" /></Field>
-      <Field label="Mobile number" optional error={tried && bad.phone ? 'Enter a 10-digit mobile number.' : null}><PhoneInput {...f.bind('ownerPhone')} /></Field>
-      <Field label="Day the keys are given" error={tried && bad.day ? 'Pick a date.' : null} hint={f.v.possessionOn ? fmtWeekday(f.v.possessionOn) : undefined}>
-        <Input type="date" {...f.bind('possessionOn')} />
+      <Field label="Owner" error={tried && bad.name ? "Enter the owner's name." : null}><Input {...bind('ownerName')} maxLength={80} autoComplete="off" /></Field>
+      <Field label="Mobile number" optional error={tried && bad.phone ? 'Enter a 10-digit mobile number.' : null}><PhoneInput {...bind('ownerPhone')} /></Field>
+      <Field label="Day the keys are given" error={tried && bad.day ? 'Pick a date.' : null} hint={v.possessionOn ? fmtWeekday(v.possessionOn) : undefined}>
+        <Input type="date" {...bind('possessionOn')} />
       </Field>
-      {!h && <Chips label="Day the keys are given" value={f.v.possessionOn} onChange={(d) => f.set('possessionOn', d)} options={soon} className="-mt-1.5" />}
+      {!h && <Chips label="Day the keys are given" value={v.possessionOn} onChange={(d) => set({ possessionOn: d })} options={soon} className="-mt-1.5" />}
       {save.error && <p role="alert" className="rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}
     </form>
   )

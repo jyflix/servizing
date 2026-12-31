@@ -82,7 +82,7 @@ function LeaveLine({ leave: l }: { leave: Leave }) {
           <span className="font-[680] text-ink">{first(l.decidedBy)}:</span> {l.decisionNote || t('Please talk to me about it.', 'इस बारे में मुझसे बात करें।')}
         </p>
       )}
-      {l.status === 'pending' && <button type="button" onClick={() => setSure(true)} className="-mb-2 mt-0.5 min-h-10 t-label font-[660] text-enamel-text">{t('Take it back', 'वापस लें')}</button>}
+      {l.status === 'pending' && <button type="button" onClick={() => setSure(true)} className="-mb-2.5 min-h-11 t-label font-[660] text-enamel-text">{t('Take it back', 'वापस लें')}</button>}
       <Confirm open={sure} onClose={() => setSure(false)} tone="enamel" title={t('Take this request back?', 'यह अर्ज़ी वापस लें?')} body={span(l.fromDay, l.toDay)} yes={t('Take it back', 'वापस लें')} busy={back.busy} onYes={() => void back.run({ leaveId: l.id })} />
     </li>
   )

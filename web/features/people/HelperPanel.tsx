@@ -29,7 +29,7 @@ export function HelperPanel({ helper, missing, onClose }: { helper: Helper | nul
   const [kept, setKept] = useState(helper)
   if (helper && helper !== kept) setKept(helper)
   return (
-    <Sheet open={Boolean(helper) || missing} onClose={onClose} title={missing ? 'Not on the register' : (kept?.name ?? '')} sub={!missing && kept ? helperWords[kept.kind].en : undefined} kind="side" width={480}>
+    <Sheet careful open={Boolean(helper) || missing} onClose={onClose} title={missing ? 'Not on the register' : (kept?.name ?? '')} sub={!missing && kept ? helperWords[kept.kind].en : undefined} kind="side" width={480}>
       {missing ? <Empty compact icon={IdentificationCard} title="We could not find this helper">They may have been registered in another society. Search by name or card code.</Empty> : kept && <Body key={kept.id} helper={kept} />}
     </Sheet>
   )

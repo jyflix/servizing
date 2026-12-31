@@ -3,8 +3,9 @@ import { alias } from 'drizzle-orm/pg-core'
 import { subOf } from '@shared/catalog'
 import { maskPhone } from '@shared/forms'
 import { plural } from '@shared/money'
+import type { Pair } from '@shared/say'
 import { DAY, HOUR } from '@shared/time'
-import { isOpen, statusShort, TICKET_FLOW, ticketActions, type TicketAction, type TicketActor, type TicketStatus } from '@shared/tickets'
+import { isOpen, statusHi, statusShort, TICKET_FLOW, ticketActions, type TicketAction, type TicketActor, type TicketStatus } from '@shared/tickets'
 import { sinceIn } from '../core/context'
 import type { Audience } from '../core/notify'
 import { conflict, forbid, notFound, refuse, type InSociety } from '../core/trpc'
@@ -160,13 +161,16 @@ export function actorsOf(ctx: InSociety, t: Ticket): TicketActor[] {
 }
 
 /** The rules a status table cannot express, as what to tell the person. Null when nothing stands in the way. */
-function whyNot(ctx: InSociety, t: Ticket, action: TicketAction): string | null {
+function whyNot(ctx: InSociety, t: Ticket, action: TicketAction): Pair | null {
   const { me, society, platform } = ctx
-  if (action === 'close' && didTheWork(ctx, t)) return 'You cannot close your own work. Ask the resident to confirm it or read you their code. In shared areas the helpdesk confirms.'
-  if (action === 'close' && me.role === 'technician') return 'Only the resident or the helpdesk can close a job.'
-  if (action === 'hold' && t.priority === 'emergency') return 'An emergency cannot be put on hold. Call for more help instead.'
-  if (action === 'assign' && t.status === 'in_progress') return 'Work has already started. Put the job on hold before giving it to someone else.'
-  if (action === 'reopen' && t.closedAt && platform.now() > reopenUntil(ctx, t.closedAt)) return `This was closed more than ${plural(society.settings.helpdesk.reopenDays, 'day')} ago. Please raise a new complaint.`
+  if (action === 'close' && didTheWork(ctx, t)) return ['You cannot close your own work. Ask the resident to confirm it or read you their code. In shared areas the helpdesk confirms.', 'अपना किया काम आप खुद बंद नहीं कर सकते। निवासी से पुष्टि करने या कोड बताने को कहें। साझा जगहों में पुष्टि हेल्पडेस्क करता है।']
+  if (action === 'close' && me.role === 'technician') return ['Only the resident or the helpdesk can close a job.', 'काम को सिर्फ़ निवासी या हेल्पडेस्क बंद कर सकते हैं।']
+  if (action === 'hold' && t.priority === 'emergency') return ['An emergency cannot be put on hold. Call for more help instead.', 'इमरजेंसी को रोका नहीं जा सकता। मदद के लिए किसी और को बुलाएं।']
+  if (action === 'assign' && t.status === 'in_progress') return ['Work has already started. Put the job on hold before giving it to someone else.', 'काम शुरू हो चुका है। किसी और को देने से पहले इसे रोकें।']
+  if (action === 'reopen' && t.closedAt && platform.now() > reopenUntil(ctx, t.closedAt)) {
+    const { reopenDays } = society.settings.helpdesk
+    return [`This was closed more than ${plural(reopenDays, 'day')} ago. Please raise a new complaint.`, `इसे बंद हुए ${reopenDays} दिन से ज़्यादा हो गए। कृपया नई शिकायत करें।`]
+  }
   return null
 }
 const reopenUntil = (ctx: InSociety, closedAt: Date) => new Date(closedAt.getTime() + ctx.society.settings.helpdesk.reopenDays * DAY)
@@ -180,9 +184,14 @@ export function mustAllow(ctx: InSociety, t: Ticket, action: TicketAction): Tick
   const { by, from, to } = TICKET_FLOW[action]
   const actors = actorsOf(ctx, t)
   const why = actors.length ? whyNot(ctx, t, action) : null
-  if (why) throw refuse(why)
-  if (!actors.some((a) => by.includes(a))) throw forbid(by.includes('owner') ? 'Only the resident or the office can do that.' : by.includes('desk') ? 'Only the person who has this job, or the office, can do that.' : 'Only the person who has this job can do that.')
-  if (!from.includes(t.status)) throw conflict(`This complaint is "${statusShort[t.status]}" now, so that cannot be done.`)
+  if (why) throw refuse(...why)
+  if (!actors.some((a) => by.includes(a)))
+    throw by.includes('owner')
+      ? forbid('Only the resident or the office can do that.', 'यह सिर्फ़ निवासी या ऑफिस कर सकते हैं।')
+      : by.includes('desk')
+        ? forbid('Only the person who has this job, or the office, can do that.', 'यह सिर्फ़ वही कर सकते हैं जिनके पास यह काम है, या ऑफिस।')
+        : forbid('Only the person who has this job can do that.', 'यह सिर्फ़ वही कर सकते हैं जिनके पास यह काम है।')
+  if (!from.includes(t.status)) throw conflict(`This complaint is "${statusShort[t.status]}" now, so that cannot be done.`, `इस शिकायत पर अब "${statusHi[t.status]}" लिखा है, इसलिए यह नहीं हो सकता।`)
   return to
 }
 
@@ -190,6 +199,9 @@ export function mustAllow(ctx: InSociety, t: Ticket, action: TicketAction): Tick
 export const canCharge = (ctx: InSociety, t: Ticket): boolean => (t.status === 'in_progress' || t.status === 'on_hold') && actorsOf(ctx, t).some((a) => a !== 'owner') && ctx.me.can('ticket.work')
 export const labourFor = (t: Pick<Ticket, 'unitId' | 'defect' | 'category' | 'sub'>): number | null => (t.unitId && !t.defect ? (subOf(t.category, t.sub)?.labourPaise ?? null) : null)
 export const canRate = (ctx: InSociety, t: Ticket): boolean => isServed(ctx, t) && !didTheWork(ctx, t) && !ctx.me.can('ticket.work')
+
+/** What the app wrote into the story by itself carries its Hindi along. What people wrote stays as it is. */
+const inTheirWords = (ctx: InSociety, e: { note: string; data: Record<string, unknown> | null }): string => ctx.t(e.note, typeof e.data?.hi === 'string' ? e.data.hi : e.note)
 
 /** `Raju Kumar` to `Raju`, and `Md. Imran Khan` to `Md. Imran`. */
 const firstName = (name: string): string => /^((md|mohd|dr|smt|shri|mr|mrs|ms)\.?\s+)?\S+/i.exec(name)?.[0] ?? name
@@ -246,7 +258,7 @@ export async function ticketDetail(ctx: InSociety, id: string) {
     db.select({ at: ticketFollowers.createdAt }).from(ticketFollowers).where(and(eq(ticketFollowers.ticketId, id), eq(ticketFollowers.userId, me.userId))),
   ])
 
-  const story = events.slice(0, EVENTS_SHOWN).toReversed()
+  const story = events.slice(0, EVENTS_SHOWN).toReversed().map((e) => ({ ...e, note: inTheirWords(ctx, e) }))
   const lastReminder = events.find((e) => e.kind === 'reminded')?.createdAt
   const remindAgainAt = lastReminder && now.getTime() - lastReminder.getTime() < REMIND_EVERY ? new Date(lastReminder.getTime() + REMIND_EVERY) : null
   const labourAdded = events.some((e) => e.kind === 'part' && e.data?.labour === true && e.data?.undone !== true)

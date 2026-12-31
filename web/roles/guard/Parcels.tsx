@@ -107,20 +107,20 @@ function HandOverForm({ parcel, onDone }: { parcel: Parcel; onDone: () => void }
   const [shake, setShake] = useState(0)
   const [noCode, setNoCode] = useState(false)
   const [who, setWho] = useState('')
-  const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Handed over', 'दे दिया'), onDone })
+  const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], feel: 'yes', quiet: true, done: t('Handed over', 'दे दिया'), onDone })
   return (
     <div className="space-y-5 pb-2">
       {noCode ? (
         <>
-          <Field label={t('Who is taking it?', 'कौन ले जा रहा है?')} hint={t('Their name goes in the record.', 'नाम रिकॉर्ड में रहेगा।')}><Input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="off" autoFocus /></Field>
+          <Field label={t('Who is taking it?', 'कौन ले जा रहा है?')} hint={t('Their name goes in the record.', 'नाम रिकॉर्ड में रहेगा।')} error={give.error}><Input value={who} onChange={(e) => { setWho(e.target.value); if (give.error) give.reset() }} autoComplete="off" autoFocus /></Field>
           <Button size="xl" tone="bay" full busy={give.busy} disabled={who.trim().length < 2} onClick={() => void give.run({ parcelId: parcel.id, collectedBy: who, withoutCode: true })}>{t('Give without the code', 'बिना कोड के दें')}</Button>
-          <Button tone="ghost" full onClick={() => setNoCode(false)}>{t('They have the code', 'उनके पास कोड है')}</Button>
+          <Button tone="ghost" full onClick={() => { give.reset(); setNoCode(false) }}>{t('They have the code', 'उनके पास कोड है')}</Button>
         </>
       ) : (
         <>
-          <CodeWindows value={code} length={4} shake={shake} />
-          <Keypad value={code} onChange={setCode} length={4} onFull={(v) => void give.run({ parcelId: parcel.id, code: v, collectedBy: t('Household', 'घर के सदस्य') }).then((ok) => { if (!ok) { setShake((n) => n + 1); setCode('') } })} />
-          <Button tone="ghost" full onClick={() => setNoCode(true)}>{t('They do not have the code', 'उनके पास कोड नहीं है')}</Button>
+          <CodeWindows value={code} length={4} shake={shake} wrong={give.error} />
+          <Keypad value={code} onChange={(v) => { setCode(v); if (give.error) give.reset() }} length={4} onFull={(v) => void give.run({ parcelId: parcel.id, code: v, collectedBy: t('Household', 'घर के सदस्य') }).then((ok) => { if (!ok) { setShake((n) => n + 1); setCode('') } })} />
+          <Button tone="ghost" full onClick={() => { give.reset(); setNoCode(true) }}>{t('They do not have the code', 'उनके पास कोड नहीं है')}</Button>
         </>
       )}
       {give.busy && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={spring.base} className="flex items-center justify-center gap-2 t-label text-ink-2"><CheckCircle size={18} />{t('Checking', 'जांच रहे हैं')}</motion.p>}

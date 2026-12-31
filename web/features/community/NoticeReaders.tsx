@@ -126,8 +126,8 @@ function Readers({ stats: s, flats }: { stats: Stats; flats: Out['gate']['flats'
 
 const Figure = ({ n, of, words, lead }: { n: number; of?: number; words: string; lead?: boolean }) => (
   <span>
-    <span className={lead ? 'text-[2.5rem] t-figure t-num' : 'text-[1.625rem] t-figure t-num'}>{n}</span>
-    <span className="ml-1.5 text-ink-2">{of !== undefined && `of ${of} `}{words}</span>
+    <span className={lead ? 'text-[2.5rem] t-figure t-num' : 'text-[1.625rem] t-figure t-num'}>{n}</span>{' '}
+    <span className="ml-0.5 text-ink-2">{of !== undefined && `of ${of} `}{words}</span>
   </span>
 )
 

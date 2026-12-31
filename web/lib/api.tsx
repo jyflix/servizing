@@ -8,9 +8,11 @@ import type { AppRouter } from '@server/router'
 import type { Area } from '@shared/live'
 import { setClock } from './clock'
 import { haptic } from './haptics'
+import { sayHere } from './i18n'
+import { LATE, patiently } from './patience'
 import { refresh } from './refresh'
 import { authHeaders, session } from './session'
-import { toast } from './toast'
+import { dismiss, toast } from './toast'
 
 const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext<AppRouter>()
 
@@ -21,17 +23,15 @@ export type Out = inferRouterOutputs<AppRouter>
 export type In = inferRouterInputs<AppRouter>
 
 const code = (e: unknown) => (e instanceof TRPCClientError ? (e.data as { code?: string } | null)?.code : undefined)
-/** A sentence for people, whatever went wrong. */
+/** Why there was no answer at all. */
+export const sayUnreached = (): string =>
+  navigator.onLine
+    ? sayHere('We could not reach the society server. Please try again.', 'सोसाइटी के सर्वर से बात नहीं हो पाई। फिर कोशिश करें।')
+    : sayHere('You are offline. Try again when the signal is back.', 'इंटरनेट नहीं है। सिग्नल आने पर फिर कोशिश करें।')
+/** A sentence for people, whatever went wrong. What the server refuses comes in the language of the page already. */
 export function sayError(e: unknown): string {
-  // Said by whoever catches it, often outside a component, so the page itself has to tell the language.
-  const t = (en: string, hi: string) => (document.documentElement.lang === 'hi' ? hi : en)
-  if (e instanceof TRPCClientError) {
-    if (e.data) return e.message
-    return navigator.onLine
-      ? t('We could not reach the society server. Please try again.', 'सोसाइटी के सर्वर से बात नहीं हो पाई। फिर कोशिश करें।')
-      : t('You are offline. Try again when the signal is back.', 'इंटरनेट नहीं है। सिग्नल आने पर फिर कोशिश करें।')
-  }
-  return e instanceof Error && e.message ? e.message : t('Something went wrong. Please try again.', 'कुछ गड़बड़ हुई। फिर कोशिश करें।')
+  if (e instanceof TRPCClientError) return e.data ? e.message : sayUnreached()
+  return e instanceof Error && e.message ? e.message : sayHere('Something went wrong. Please try again.', 'कुछ गड़बड़ हुई। फिर कोशिश करें।')
 }
 export const isSignedOut = (e: unknown): boolean => code(e) === 'UNAUTHORIZED'
 
@@ -64,7 +64,9 @@ const makeClient = (societyId?: string) =>
         headers: () => authHeaders(societyId),
         fetch: async (url, init) => {
           const asked = Date.now()
-          const res = await session.transport.fetch(String(url), init as RequestInit)
+          const send = (signal?: AbortSignal | null) => session.transport.fetch(String(url), { ...(init as RequestInit), signal })
+          // A server inside the page is slow at times, but never out of reach.
+          const res = await (session.transport.virtual ? send(init?.signal as AbortSignal | null) : patiently(send, init as RequestInit))
           setClock(res.headers.get('date'), asked)
           return res
         },
@@ -123,6 +125,8 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
     if (going.current.has(tap)) return undefined
     going.current.add(tap)
     let rest = 0
+    let waiting: number | undefined
+    const tell = setTimeout(() => (waiting = toast(sayHere('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।'), { ms: 60_000 })), LATE)
     try {
       const out = await m.mutateAsync(input)
       rest = 350
@@ -137,6 +141,8 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
       if (!extra.quiet) toast(sayError(e), { tone: 'bad' })
       return undefined
     } finally {
+      clearTimeout(tell)
+      if (waiting) dismiss(waiting)
       setTimeout(() => going.current.delete(tap), rest)
     }
   }

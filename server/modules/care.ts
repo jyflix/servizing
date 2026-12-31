@@ -4,9 +4,10 @@ import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import type { Role } from '@shared/roles'
+import { inHindi, say, type Pair } from '@shared/say'
 import { lastDays } from '@shared/sla'
 import { addDays, atTime, endOfDay, HOUR, istDay, MINUTE, startOfDay } from '@shared/time'
-import { SOS_KINDS, type SosKind, type SosStatus } from '@shared/visits'
+import { SOS_KINDS, SOS_OUTCOMES, type SosKind, type SosStatus } from '@shared/visits'
 import { audit } from '../core/audit'
 import type { Services } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
@@ -35,6 +36,16 @@ const FORGOTTEN_MS = 6 * HOUR
 /** When residents on the morning list should have tapped by. */
 const CHECK_BY = '10:30'
 const LIST_CAP = 1000
+
+/** How an alert ended when nobody put it into words of their own. It goes on record in English. */
+const ENDS = {
+  takenBack: say('Cancelled by the person who raised it.', 'जिन्होंने दबाया था, उन्होंने ही रद्द किया।'),
+  drillStopped: say('The drill stopped because a real alert was raised.', 'असली अलर्ट आने पर अभ्यास रोक दिया गया।'),
+  followed: say('Closed when a new alert was raised.', 'नया अलर्ट आने पर बंद हुआ।'),
+  notWritten: say('Nobody wrote down how this ended.', 'यह दर्ज नहीं हुआ कि आखिर में क्या हुआ।'),
+  notAnswered: say('Nobody answered this alert.', 'इस अलर्ट का किसी ने जवाब नहीं दिया।'),
+}
+for (const [en, hi] of SOS_OUTCOMES) say(en, hi)
 
 // ── SOS ──────────────────────────────────────────────────────────────
 
@@ -89,6 +100,7 @@ const view = (ctx: InSociety, { orgId: _orgId, societyId: _societyId, ...a }: So
     ackPhone: a.ackPhone && masked ? f.maskPhone(a.ackPhone) : a.ackPhone,
     mine,
     cancelUntil: mine && OPEN.includes(a.status) ? new Date(a.createdAt.getTime() + CANCEL_MS) : null,
+    outcome: ctx.t(a.outcome, inHindi(a.outcome) ?? a.outcome),
     respondSeconds: secondsTo(a.createdAt, a.ackAt),
     endSeconds: secondsTo(a.createdAt, a.endedAt),
   }
@@ -119,6 +131,8 @@ async function alarm(s: Services, a: SosRow, again: boolean): Promise<number> {
   })
 }
 
+const ALREADY_OVER: Pair = ['This alert is already over.', 'यह अलर्ट पहले ही खत्म हो चुका है।']
+
 /** Ends an alert once, whoever gets there first, and tells everyone who was alarmed. */
 async function end(ctx: InSociety, id: string, set: PgUpdateSetSource<typeof sosAlerts>) {
   const { me } = ctx
@@ -128,7 +142,7 @@ async function end(ctx: InSociety, id: string, set: PgUpdateSetSource<typeof sos
     .where(and(eq(sosAlerts.id, id), eq(sosAlerts.societyId, ctx.society.id), inArray(sosAlerts.status, OPEN)))
     .returning({ id: sosAlerts.id })
   const a = await findSos(ctx, id)
-  if (!ended) throw conflict(a.endedBy ? `${a.endedBy} has already closed this alert.` : 'This alert is already over.')
+  if (!ended) throw a.endedBy ? conflict(`${a.endedBy} has already closed this alert.`, `${a.endedBy} ने यह अलर्ट पहले ही बंद कर दिया है।`) : conflict(...ALREADY_OVER)
   await tell(ctx, 'sos_end', a)
   await notify(ctx, {
     orgId: a.orgId, societyId: a.societyId, to: { ...household(a), roles: RESPONDERS, except: me.userId }, kind: 'sos_over', params: { unit: a.unit, outcome: a.outcome, drill: a.drill, falseAlarm: a.status === 'false_alarm' },
@@ -187,7 +201,7 @@ async function openAlert(ctx: InSociety, input: { kind: SosKind; unitId?: string
       return { id: open.id, ring: changed || age > MINUTE ? 'again' : null }
     }
     if (open) {
-      const outcome = open.drill && !input.drill ? 'The drill stopped because a real alert was raised.' : 'Closed when a new alert was raised.'
+      const outcome = open.drill && !input.drill ? ENDS.drillStopped : ENDS.followed
       await tx.update(sosAlerts).set({ status: 'resolved', endedBy: me.userId, endedAt: now, outcome }).where(eq(sosAlerts.id, open.id))
     }
     const id = newId('sos')
@@ -288,8 +302,8 @@ export const careRouter = router({
   cancelSos: allow('sos.raise').input(z.object({ alertId: f.id })).mutation(async ({ ctx, input }) => {
     const before = await findSos(ctx, input.alertId)
     if (before.userId !== ctx.me.userId) throw notFound('alert')
-    if (OPEN.includes(before.status) && ctx.platform.now().getTime() - before.createdAt.getTime() > CANCEL_MS) throw refuse('An alert can only be cancelled in the first minute. Someone will come to check: please tell them it was a mistake.')
-    const a = await end(ctx, before.id, { status: 'false_alarm', outcome: 'Cancelled by the person who raised it.' })
+    if (OPEN.includes(before.status) && ctx.platform.now().getTime() - before.createdAt.getTime() > CANCEL_MS) throw refuse('An alert can only be cancelled in the first minute. Someone will come to check: please tell them it was a mistake.', 'अलर्ट सिर्फ़ पहले एक मिनट में रद्द हो सकता है। कोई देखने आएगा: कृपया उन्हें बताएं कि गलती से दबा था।')
+    const a = await end(ctx, before.id, { status: 'false_alarm', outcome: ENDS.takenBack })
     await audit(ctx.db, ctx.me, 'care.cancel', 'sos', a.id, `${ctx.me.name} cancelled ${called(a)} at ${a.unit}: pressed by mistake`)
     return view(ctx, a)
   }),
@@ -328,8 +342,8 @@ export const careRouter = router({
       .returning({ id: sosAlerts.id })
     const a = await findSos(ctx, input.alertId)
     if (!first) {
-      if (a.status !== 'acknowledged') throw conflict('This alert is already over.')
-      if (a.ackById !== me.userId) throw conflict(`${a.ackBy} is already on the way.`)
+      if (a.status !== 'acknowledged') throw conflict(...ALREADY_OVER)
+      if (a.ackById !== me.userId) throw conflict(`${a.ackBy} is already on the way.`, `${a.ackBy} पहले से रास्ते में हैं।`)
       return view(ctx, a)
     }
     await tell(ctx, 'refresh', a)
@@ -342,7 +356,7 @@ export const careRouter = router({
   }),
 
   resolveSos: allow('sos.respond')
-    .input(z.object({ alertId: f.id, outcome: f.need('what happened', 300), falseAlarm: z.boolean().default(false) }))
+    .input(z.object({ alertId: f.id, outcome: f.need('what happened', 'लिखें कि क्या हुआ।', 300), falseAlarm: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => {
       const { me, platform } = ctx
       // Closing an alert nobody had answered is the first answer it got. Leaving it out would flatter the response times.
@@ -390,9 +404,9 @@ export const careRouter = router({
   myCheckIn: member.query(({ ctx }) => checkInState(ctx)),
   checkIn: member.mutation(async ({ ctx }) => {
     const { db, society, me, platform } = ctx
-    if (!society.settings.features.wellbeing) throw refuse('This society does not use the morning check-in.')
+    if (!society.settings.features.wellbeing) throw refuse('This society does not use the morning check-in.', 'इस सोसाइटी में सुबह का हालचाल चालू नहीं है।')
     const mine = await placesOnList(ctx)
-    if (!mine.length) throw refuse('The morning check-in is for senior residents. The helpdesk can add you to the list.')
+    if (!mine.length) throw refuse('The morning check-in is for senior residents. The helpdesk can add you to the list.', 'सुबह का हालचाल बुज़ुर्ग निवासियों के लिए है। हेल्पडेस्क आपको सूची में जोड़ सकता है।')
     const now = platform.now()
     await db
       .insert(wellbeingChecks)
@@ -470,7 +484,7 @@ export const careJobs: Job[] = [
         if (age <= FORGOTTEN_MS) continue
         const [closed] = await s.db
           .update(sosAlerts)
-          .set({ status: 'resolved', endedAt: now, outcome: a.ackBy ? 'Nobody wrote down how this ended.' : 'Nobody answered this alert.' })
+          .set({ status: 'resolved', endedAt: now, outcome: a.ackBy ? ENDS.notWritten : ENDS.notAnswered })
           .where(and(eq(sosAlerts.id, a.id), inArray(sosAlerts.status, OPEN)))
           .returning({ id: sosAlerts.id })
         if (closed) await tell(s, 'sos_end', a)
@@ -494,13 +508,13 @@ export const careJobs: Job[] = [
       for (const soc of using) {
         const waiting = missing.filter((m) => m.societyId === soc.id)
         if (!waiting.length) continue
-        const say = (role: Role) =>
+        const tellTheOffice = (role: Role) =>
           notify(s, {
             orgId: soc.orgId, societyId: soc.id, to: { roles: [role] }, kind: 'wellbeing', params: { count: waiting.length }, link: '/wellbeing',
             urgent: true, data: { residents: waiting.slice(0, 10).map((m) => ({ id: m.id, name: m.name, unit: m.unit })) },
           })
         // A society without a helpdesk still has somebody who must hear this.
-        if (!(await say('helpdesk'))) await say('admin')
+        if (!(await tellTheOffice('helpdesk'))) await tellTheOffice('admin')
       }
     },
   },

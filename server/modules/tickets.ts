@@ -5,6 +5,7 @@ import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { share } from '@shared/money'
 import type { Role } from '@shared/roles'
+import { say, type Pair } from '@shared/say'
 import { DAY, endOfDay, fmtTime, istDay, istMonth, startOfDay } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type TicketSource } from '@shared/tickets'
 import { touch } from '../core/notify'
@@ -38,6 +39,7 @@ const orderOf: Record<(typeof LIST_ORDERS)[number], SQL> = {
 }
 
 const one = z.object({ ticketId: f.id })
+const STARS = say('Choose one to five stars.', 'एक से पांच स्टार चुनें।')
 const paged = z.object({ page: z.number().int().min(0).max(1000).default(0) })
 const cut = <T>(rows: T[]) => ({ items: rows.slice(0, PAGE), more: rows.length > PAGE })
 const live = inArray(tickets.status, [...OPEN_STATUSES])
@@ -68,6 +70,7 @@ const sourceFor = (role: Role): TicketSource => (role === 'guard' ? 'guard' : ro
 
 const writesHere = (ctx: InSociety, t: Ticket) => actorsOf(ctx, t).length > 0 || ctx.me.can('ticket.viewAll') || ctx.me.can('ticket.work') || isMyFlat(ctx, t)
 const isOver = (t: Ticket) => t.status === 'closed' || t.status === 'cancelled'
+const OVER: Pair = ['This complaint is finished. Reopen it if the problem is still there.', 'यह शिकायत पूरी हो चुकी है। दिक्कत अब भी है तो इसे दोबारा खोलें।']
 
 export const ticketsRouter = router({
   // ── Reading ────────────────────────────────────────────────────────
@@ -233,19 +236,19 @@ export const ticketsRouter = router({
       const { db, me, society, platform } = ctx
       const category = CATEGORIES.find((c) => c.id === input.category)
       const sub = category?.subs.find((x) => x.id === input.sub)
-      if (!category || !sub) throw refuse('Choose what the problem is.')
+      if (!category || !sub) throw refuse('Choose what the problem is.', 'चुनें कि दिक्कत क्या है।')
       const forOthers = me.can('ticket.raiseForOthers')
       const [unit] = input.unitId ? await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id))) : []
       if (input.unitId && (!unit || (me.role === 'resident' && !me.unitIds.includes(unit.id)))) throw notFound('flat')
-      if (unit && !forOthers && me.role !== 'resident') throw forbid('You can report problems in shared areas. For a flat, ask the helpdesk.')
-      if (unit && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`)
-      if (!unit && category.where === 'home') throw refuse('Choose the flat.')
-      if (!unit && !input.place) throw refuse('Say where it is, such as "Tower A lobby".')
+      if (unit && !forOthers && me.role !== 'resident') throw forbid('You can report problems in shared areas. For a flat, ask the helpdesk.', 'आप साझा जगहों की दिक्कत बता सकते हैं। फ्लैट के लिए हेल्पडेस्क से कहें।')
+      if (unit && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`, `"${category.hi}" साझा जगह की शिकायत है। फ्लैट न चुनें, जगह बताएं।`)
+      if (!unit && category.where === 'home') throw refuse('Choose the flat.', 'फ्लैट चुनें।')
+      if (!unit && !input.place) throw refuse('Say where it is, such as "Tower A lobby".', 'बताएं कि कहां है, जैसे "टावर A की लॉबी"।')
       const now = platform.now()
       const { slot } = input
-      if (slot && slot.to <= slot.from) throw refuse('The end of the visit time must be after its start.')
-      if (slot && slot.to <= now) throw refuse('That visit time has already passed.')
-      if (slot && slot.from.getTime() > now.getTime() + 30 * DAY) throw refuse('Choose a visit time in the next 30 days.')
+      if (slot && slot.to <= slot.from) throw refuse('The end of the visit time must be after its start.', 'खत्म होने का समय शुरू होने के बाद का चुनें।')
+      if (slot && slot.to <= now) throw refuse('That visit time has already passed.', 'आने का वह समय निकल चुका है।')
+      if (slot && slot.from.getTime() > now.getTime() + 30 * DAY) throw refuse('Choose a visit time in the next 30 days.', 'आने का समय अगले 30 दिनों में से चुनें।')
       const usual = await contactFor(ctx, unit?.id ?? null)
       const { id } = await createTicket(ctx, {
         society, raisedBy: me.userId, role: me.role, unit: unit ?? null, place: input.place, category: category.id, sub: sub.id, title: input.title || sub.en, detail: input.detail, slot,
@@ -273,17 +276,17 @@ export const ticketsRouter = router({
   // ── The work ───────────────────────────────────────────────────────
   /** Every step but `assign`. What a caller may do depends on what they are to this complaint, not only on their role. */
   act: member.input(actInput).mutation(({ ctx, input }) => after(ctx, input.ticketId, act(ctx, input))),
-  addPart: allow('ticket.work').input(one.extend({ itemId: f.id, qty: z.number().int().min(1, 'Add at least one.').max(100, 'A hundred at most in one go.') })).mutation(({ ctx, input }) => after(ctx, input.ticketId, addPart(ctx, input))),
+  addPart: allow('ticket.work').input(one.extend({ itemId: f.id, qty: z.number().int().min(1, say('Add at least one.', 'कम से कम एक जोड़ें।')).max(100, say('A hundred at most in one go.', 'एक बार में सौ तक जोड़ सकते हैं।')) })).mutation(({ ctx, input }) => after(ctx, input.ticketId, addPart(ctx, input))),
   addLabour: allow('ticket.work').input(one).mutation(({ ctx, input }) => after(ctx, input.ticketId, addLabour(ctx, input))),
   removePart: allow('ticket.work').input(one.extend({ id: f.id })).mutation(({ ctx, input }) => after(ctx, input.ticketId, removePart(ctx, input))),
 
   // ── The conversation ───────────────────────────────────────────────
-  comment: member.input(one.extend({ note: f.need('your message', 1000), internal: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
+  comment: member.input(one.extend({ note: f.need('your message', 'अपनी बात लिखें।', 1000), internal: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
     const { db, me } = ctx
     const t = await findTicket(ctx, input.ticketId)
-    if (!writesHere(ctx, t)) throw forbid('Only the person who raised this and the staff can write here. You can follow it instead.')
-    if (input.internal && me.role === 'resident') throw forbid('Private notes are for staff only.')
-    if (isOver(t) && !input.internal) throw refuse('This complaint is finished. Reopen it if the problem is still there.')
+    if (!writesHere(ctx, t)) throw forbid('Only the person who raised this and the staff can write here. You can follow it instead.', 'यहां सिर्फ़ शिकायत करने वाले और स्टाफ़ लिख सकते हैं। आप इसे फ़ॉलो कर सकते हैं।')
+    if (input.internal && me.role === 'resident') throw forbid('Private notes are for staff only.', 'स्टाफ़ वाला नोट सिर्फ़ स्टाफ़ लिख सकता है।')
+    if (isOver(t) && !input.internal) throw refuse(...OVER)
     await addEvent(ctx, db, t.id, 'comment', { note: input.note, internal: input.internal })
     const params = { name: me.name, title: t.title, note: input.note }
     const crew = t.assigneeId ? [t.assigneeId] : []
@@ -297,11 +300,11 @@ export const ticketsRouter = router({
     return ticketDetail(ctx, t.id)
   }),
 
-  addPhoto: member.input(one.extend({ photoIds: photoIds.min(1, 'Add a photo.'), stage: z.enum(ticketPhotos.stage.enumValues).default('issue') })).mutation(async ({ ctx, input }) => {
+  addPhoto: member.input(one.extend({ photoIds: photoIds.min(1, say('Add a photo.', 'फ़ोटो जोड़ें।')), stage: z.enum(ticketPhotos.stage.enumValues).default('issue') })).mutation(async ({ ctx, input }) => {
     const t = await findTicket(ctx, input.ticketId)
     const actors = actorsOf(ctx, t)
-    if (!actors.length) throw forbid('Only the person who raised this and the people working on it can add photos.')
-    if (isOver(t)) throw refuse('This complaint is finished. Reopen it if the problem is still there.')
+    if (!actors.length) throw forbid('Only the person who raised this and the people working on it can add photos.', 'फ़ोटो सिर्फ़ शिकायत करने वाले और काम करने वाले जोड़ सकते हैं।')
+    if (isOver(t)) throw refuse(...OVER)
     // Before and after are the crew's proof of work, so only they can file a photo there.
     const stage = actors.some((a) => a !== 'owner') ? input.stage : 'issue'
     const ids = await ownPhotos(ctx, input.photoIds)
@@ -317,13 +320,13 @@ export const ticketsRouter = router({
   remind: member.input(one).mutation(async ({ ctx, input }) => {
     const { me, platform } = ctx
     const t = await findTicket(ctx, input.ticketId)
-    if (!actorsOf(ctx, t).includes('owner')) throw forbid('Only the person who raised this can send a reminder.')
-    if (!isOpen(t.status)) throw refuse('This has already been fixed. Reopen it if the problem is still there.')
+    if (!actorsOf(ctx, t).includes('owner')) throw forbid('Only the person who raised this can send a reminder.', 'याद सिर्फ़ शिकायत करने वाले दिला सकते हैं।')
+    if (!isOpen(t.status)) throw refuse('This has already been fixed. Reopen it if the problem is still there.', 'यह ठीक हो चुका है। दिक्कत अब भी है तो इसे दोबारा खोलें।')
     await ctx.db.transaction(async (tx) => {
       // Holding the row makes two people in one flat, tapping together, send one reminder.
       await tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, t.id)).for('update')
       const [last] = await tx.select({ at: ticketEvents.createdAt }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, t.id), eq(ticketEvents.kind, 'reminded'))).orderBy(desc(ticketEvents.createdAt)).limit(1)
-      if (last && platform.now().getTime() - last.at.getTime() < REMIND_EVERY) throw refuse(`A reminder went out at ${fmtTime(last.at)}. You can send the next one after ${fmtTime(last.at.getTime() + REMIND_EVERY)}.`)
+      if (last && platform.now().getTime() - last.at.getTime() < REMIND_EVERY) throw refuse(`A reminder went out at ${fmtTime(last.at)}. You can send the next one after ${fmtTime(last.at.getTime() + REMIND_EVERY)}.`, `${fmtTime(last.at)} पर याद दिला चुके हैं। अगली बार ${fmtTime(last.at.getTime() + REMIND_EVERY)} के बाद याद दिला सकते हैं।`)
       await addEvent(ctx, tx, t.id, 'reminded')
     })
     await tell(ctx, t, t.assigneeId ? { userIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { number: t.number, title: t.title, where: whereOf(t), name: me.name }, { must: true })
@@ -333,12 +336,12 @@ export const ticketsRouter = router({
 
   /** One answer per repair, from the people it was for. */
   rate: member
-    .input(one.extend({ stars: z.number().int().min(1, 'Choose one to five stars.').max(5, 'Choose one to five stars.'), note: f.line(300).default(''), thanks: z.enum(kudos.kind.enumValues).optional() }))
+    .input(one.extend({ stars: z.number().int().min(1, STARS).max(5, STARS), note: f.line(300).default(''), thanks: z.enum(kudos.kind.enumValues).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { me, society, platform } = ctx
       const t = await findTicket(ctx, input.ticketId)
-      if (!canRate(ctx, t)) throw forbid('Only the person this work was done for can rate it.')
-      if (t.status !== 'resolved' && t.status !== 'closed') throw refuse('You can rate this once it is fixed.')
+      if (!canRate(ctx, t)) throw forbid('Only the person this work was done for can rate it.', 'रेटिंग सिर्फ़ वही दे सकते हैं जिनके लिए काम हुआ।')
+      if (t.status !== 'resolved' && t.status !== 'closed') throw refuse('You can rate this once it is fixed.', 'काम ठीक होने के बाद रेटिंग दे सकते हैं।')
       const now = platform.now()
       const card = input.thanks && t.assigneeId ? { kind: input.thanks, toUserId: t.assigneeId } : null
       await ctx.db.transaction(async (tx) => {
@@ -347,7 +350,7 @@ export const ticketsRouter = router({
           .set({ rating: input.stars, ratingNote: input.note, updatedAt: now })
           .where(and(eq(tickets.id, t.id), isNull(tickets.rating), inArray(tickets.status, ['resolved', 'closed'])))
           .returning({ id: tickets.id })
-        if (!rated) throw conflict('This job has already been rated.')
+        if (!rated) throw conflict('This job has already been rated.', 'इस काम को रेटिंग मिल चुकी है।')
         await addEvent(ctx, tx, t.id, 'rated', { note: input.note, data: { stars: input.stars, thanks: card?.kind ?? null } })
         if (card) await tx.insert(kudos).values({ ...card, id: newId('kud'), societyId: society.id, fromUserId: me.userId, ticketId: t.id, note: input.note, createdAt: now })
       })
@@ -359,9 +362,9 @@ export const ticketsRouter = router({
   /** "Me too." The neighbour hears when it is fixed. */
   follow: member.input(one).mutation(async ({ ctx, input }) => {
     const t = await findTicket(ctx, input.ticketId)
-    if (!t.shared) throw refuse('Only problems in shared areas can be followed.')
-    if (t.raisedBy === ctx.me.userId) throw refuse('You raised this one, so you will hear about it anyway.')
-    if (isOver(t)) throw refuse('This complaint is finished. Raise a new one if the problem is back.')
+    if (!t.shared) throw refuse('Only problems in shared areas can be followed.', 'सिर्फ़ साझा जगहों की शिकायतें फ़ॉलो कर सकते हैं।')
+    if (t.raisedBy === ctx.me.userId) throw refuse('You raised this one, so you will hear about it anyway.', 'यह शिकायत आपकी ही है, इसकी खबर आपको वैसे भी मिलेगी।')
+    if (isOver(t)) throw refuse('This complaint is finished. Raise a new one if the problem is back.', 'यह शिकायत पूरी हो चुकी है। दिक्कत फिर आई है तो नई शिकायत करें।')
     await ctx.db.insert(ticketFollowers).values({ ticketId: t.id, userId: ctx.me.userId, createdAt: ctx.platform.now() }).onConflictDoNothing()
     return followed(ctx, t)
   }),

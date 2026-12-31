@@ -6,6 +6,7 @@ import { SKILLS, type Skill } from '@shared/catalog'
 import { addDays, istDay } from '@shared/time'
 import { ASSET_KINDS } from '@shared/upkeep'
 import { useBase } from '@/app/base'
+import { useKeptFields } from '@/features/people/fields'
 import { type In, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
@@ -30,7 +31,7 @@ export function PlanSheet({ ask, onClose }: { ask: PlanAsk | null; onClose: () =
   if (ask && ask !== kept?.ask) setKept({ ask, n: (kept?.n ?? 0) + 1 })
   const { query, machines } = useRegister({ enabled: Boolean(ask) })
   return (
-    <Sheet open={Boolean(ask)} onClose={onClose} kind="side" width={600} title={kept?.ask.plan ? t('Change the plan', 'प्लान बदलें') : t('Plan a check', 'जांच का प्लान')}>
+    <Sheet careful={Boolean(kept?.ask.plan)} open={Boolean(ask)} onClose={onClose} kind="side" width={600} title={kept?.ask.plan ? t('Change the plan', 'प्लान बदलें') : t('Plan a check', 'जांच का प्लान')}>
       {kept && (query.data ? <Form key={kept.n} ask={kept.ask} machines={machines} onDone={onClose} /> : <div className="space-y-4"><Skeleton className="h-14" /><Skeleton className="h-40" /></div>)}
     </Sheet>
   )
@@ -45,14 +46,17 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   const base = useBase()
   const today = istDay()
   const first = plan ? plan.assetId : ask.plan === null ? ask.assetId : undefined
-  /** A machine, `round` for a walk without one, or nothing chosen yet. */
-  const [about, setAbout] = useState<string>(first === undefined ? '' : (first ?? 'round'))
-  const [title, setTitle] = useState(plan?.title ?? '')
-  const [days, setDays] = useState(plan?.everyDays ?? 30)
-  const [skill, setSkill] = useState<Skill>((plan?.skill as Skill | undefined) ?? 'multi_skill')
-  const [who, setWho] = useState<string | null>(plan?.assigneeId ?? null)
-  const [next, setNext] = useState(plan ? (plan.active || plan.nextOn >= today ? plan.nextOn : today) : addDays(today, 1))
-  const [lines, setLines] = useState<LineDraft[]>(() => asLines(plan?.checklist ?? []))
+  const f = useKeptFields(`plan-${plan?.id ?? `new-${first ?? ''}`}`, {
+    /** A machine, `round` for a walk without one, or nothing chosen yet. */
+    about: first === undefined ? '' : (first ?? 'round'),
+    title: plan?.title ?? '',
+    days: plan?.everyDays ?? 30,
+    skill: (plan?.skill as Skill | undefined) ?? ('multi_skill' as Skill),
+    who: (plan?.assigneeId ?? null) as string | null,
+    next: plan ? (plan.active || plan.nextOn >= today ? plan.nextOn : today) : addDays(today, 1),
+    lines: useMemo<LineDraft[]>(() => asLines(plan?.checklist ?? []), [plan]),
+  }, plan !== null)
+  const { about, title, days, skill, who, next, lines } = f.v
   const [stop, setStop] = useState(false)
   const machine = machines.find((m) => m.id === about)
   const itsPage = `${base}/equipment/${about}`
@@ -65,15 +69,15 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
     queryClient.setQueriesData<{ items: Plan[] }>({ queryKey: [['assets', 'plans']] }, (d) => d && { ...d, items: d.items.map(put) })
     queryClient.setQueriesData<Detail>({ queryKey: [['assets', 'get']] }, (d) => d && { ...d, plans: d.plans.map(put) })
   }
-  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); onDone() } })
+  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); f.sent(); onDone() } })
 
   const take = (s: Starter) => {
     const its = forTowers(s, towers)
-    setTitle(its.title)
-    setDays(its.days)
-    setSkill(its.skill)
-    setWho(null)
-    setLines(asLines(its.checks))
+    f.set('title', its.title)
+    f.set('days', its.days)
+    f.set('skill', its.skill)
+    f.set('who', null)
+    f.set('lines', asLines(its.checks))
   }
   const send = () => void (save.busy || save.run({ id: plan?.id, assetId: about === 'round' ? null : about, title: title.trim(), everyDays: days, skill, checklist: lines.map((l) => ({ id: l.id, label: l.label.trim(), kind: l.kind, unit: l.unit, min: l.min, max: l.max })), assigneeId: who, nextOn: next, active: true }))
   // Stopping leaves the plan as it was saved, whatever has been typed above in the meantime.
@@ -92,7 +96,7 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
         </About>
       ) : (
         <Field label={t('For which machine?', 'किस मशीन के लिए?')}>
-          <Select value={about} onChange={(e) => setAbout(e.target.value)}>
+          <Select value={about} onChange={(e) => f.set('about', e.target.value)}>
             <option value="" disabled>{t('Choose', 'चुनें')}</option>
             <option value="round">{t('None, it is a round of the place', 'कोई नहीं, यह राउंड है')}</option>
             {KINDS.filter((k) => machines.some((m) => m.kind === k)).map((k) => (
@@ -120,28 +124,28 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
       )}
       {(plan || about) && (
         <>
-          <Field label={t('What has to be done', 'क्या करना है')}><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoComplete="off" placeholder={about === 'round' ? 'Leak round' : 'Monthly service'} /></Field>
+          <Field label={t('What has to be done', 'क्या करना है')}><Input value={title} onChange={(e) => f.set('title', e.target.value)} maxLength={80} autoComplete="off" placeholder={about === 'round' ? 'Leak round' : 'Monthly service'} /></Field>
           <div className="space-y-3">
             <p className="t-label">{t('How often', 'कितने दिन में')}</p>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('How often', 'कितने दिन में')}>
-              {RHYTHMS.map((r) => <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)} className={chip(days === r.days)}>{t(r.en, r.hi)}</button>)}
+              {RHYTHMS.map((r) => <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => f.set('days', r.days)} className={chip(days === r.days)}>{t(r.en, r.hi)}</button>)}
               <label className={cx('flex items-center gap-1.5 !pr-2', chip(custom))}>
                 {t('Every', 'हर')}
-                <input inputMode="numeric" value={custom ? String(days || '') : ''} onChange={(e) => setDays(Math.min(3650, Number(e.target.value.replace(/\D/g, '')) || 0))} aria-label={t('Days between two checks', 'दो जांच के बीच के दिन')} className="w-12 rounded-lg bg-slab px-1.5 py-1 text-center text-ink outline-none t-num focus:shadow-[inset_0_0_0_2px_var(--enamel-text)]" />
+                <input inputMode="numeric" value={custom ? String(days || '') : ''} onChange={(e) => f.set('days', Math.min(3650, Number(e.target.value.replace(/\D/g, '')) || 0))} aria-label={t('Days between two checks', 'दो जांच के बीच के दिन')} className="w-12 rounded-lg bg-slab px-1.5 py-1 text-center text-ink outline-none t-num focus:shadow-[inset_0_0_0_2px_var(--enamel-text)]" />
                 {t('days', 'दिन')}
               </label>
             </div>
           </div>
           <Field label={plan?.active ? t('Next one on', 'अगली कब') : t('First one on', 'पहली कब')} hint={days > 0 ? t(`${date(next)}, then ${often(days, t).toLowerCase()}. It comes up for the crew a week before.`, `${date(next)}, फिर ${often(days, t)}। एक हफ़्ता पहले टीम को दिखेगी।`) : undefined}>
-            <Input type="date" value={next} min={plan?.late ? plan.nextOn : today} onChange={(e) => e.target.value && setNext(e.target.value)} />
+            <Input type="date" value={next} min={plan?.late ? plan.nextOn : today} onChange={(e) => e.target.value && f.set('next', e.target.value)} />
           </Field>
           <div className="space-y-3">
-            <Field label={t('Which trade it needs', 'किसका काम है')}><Select value={skill} onChange={(e) => { setSkill(e.target.value as Skill); setWho(null) }}>{SKILL_LIST.map((s) => <option key={s} value={s}>{SKILLS[s][words.lang]}</option>)}</Select></Field>
-            <div><p className="mb-1.5 t-label">{t('Who it is given to', 'किसे दी जाए')}</p><WhoPicker key={skill} skill={skill} value={who} onChange={setWho} /></div>
+            <Field label={t('Which trade it needs', 'किसका काम है')}><Select value={skill} onChange={(e) => { f.set('skill', e.target.value as Skill); f.set('who', null) }}>{SKILL_LIST.map((s) => <option key={s} value={s}>{SKILLS[s][words.lang]}</option>)}</Select></Field>
+            <div><p className="mb-1.5 t-label">{t('Who it is given to', 'किसे दी जाए')}</p><WhoPicker key={skill} skill={skill} value={who} onChange={(id) => f.set('who', id)} /></div>
           </div>
           <div>
             <p className="mb-1.5 flex items-baseline justify-between t-label"><span>{t('What to check, in the order of the walk', 'क्या-क्या देखना है, इसी क्रम में')}</span><span className="text-ink-3 t-num">{lines.length}</span></p>
-            <ChecklistEditor lines={lines} onChange={setLines} />
+            <ChecklistEditor lines={lines} onChange={(l) => f.set('lines', l)} />
           </div>
         </>
       )}

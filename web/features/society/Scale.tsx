@@ -81,7 +81,7 @@ export function Scale({ data, only, onOnly, words }: { data: FacadeData; only: n
             key={`${data.lens}${l.level}`}
             type="button"
             aria-pressed={on}
-            aria-label={`${l.label}: ${count(l.flats)} flats. ${on ? 'Show all flats again' : 'Show only these'}`}
+            aria-label={`${l.label}: ${plural(l.flats, 'flat')}. ${on ? 'Show all flats again' : 'Show only these'}`}
             disabled={!l.flats}
             onClick={() => {
               haptic('tap')

@@ -70,7 +70,7 @@ export function PhotoPicker({ ids, onChange, kind, max = 4, label, prompt, onBus
           {ids.map((x) => (
             <motion.div key={x} layout initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={spring.lively} className="relative">
               <Photo id={x} alt={t('Your photo', 'आपकी फ़ोटो')} className="size-24" />
-              <button type="button" aria-label={t('Remove photo', 'फ़ोटो हटाएं')} onClick={() => onChange(ids.filter((y) => y !== x))} className="absolute -right-2 -top-2 grid size-8 place-items-center rounded-full bg-ink text-paper shadow-lift active:scale-90">
+              <button type="button" aria-label={t('Remove photo', 'फ़ोटो हटाएं')} onClick={() => onChange(ids.filter((y) => y !== x))} className="absolute -right-2 -top-2 grid size-8 place-items-center rounded-full bg-ink text-paper shadow-lift before:absolute before:-inset-1.5 before:content-[''] active:scale-90">
                 <Trash size={15} weight="bold" />
               </button>
             </motion.div>

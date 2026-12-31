@@ -23,7 +23,7 @@ const FORGOTTEN = 2 * HOUR
 
 const locate = () =>
   new Promise<GeolocationPosition>((ok, no) => {
-    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 20_000 })
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 })
     else no({ code: 2 })
   })
 

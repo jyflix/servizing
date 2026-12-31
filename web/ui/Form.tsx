@@ -18,7 +18,8 @@ export function Field({ label, hint, error, optional, children, className, end }
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <label htmlFor={id} className="t-label">
           {label}
-          {optional && <span className="ml-1.5 font-[450] text-ink-3">{t('optional', 'ज़रूरी नहीं')}</span>}
+          {/* The space is for whoever hears it: "What they said optional" is two things, not one word. */}
+          {optional && <> <span className="ml-0.5 font-[450] text-ink-3">{t('optional', 'ज़रूरी नहीं')}</span></>}
         </label>
         {end}
       </div>
@@ -100,7 +101,7 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, className
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         className="[&::-webkit-search-cancel-button]:hidden"
-        end={value ? <button type="button" aria-label={t('Clear', 'मिटाएं')} onClick={() => onChange('')} className="grid size-9 place-items-center rounded-full text-ink-3 hover:bg-slab"><X size={16} weight="bold" /></button> : undefined}
+        end={value ? <button type="button" aria-label={t('Clear', 'मिटाएं')} onClick={() => onChange('')} className="relative grid size-9 place-items-center rounded-full text-ink-3 before:absolute before:-inset-1 before:content-[''] hover:bg-slab"><X size={16} weight="bold" /></button> : undefined}
       />
     </div>
   )

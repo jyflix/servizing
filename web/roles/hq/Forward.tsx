@@ -1,10 +1,11 @@
 import { ArrowRight, CaretRight, CheckCircle, PencilSimple, RocketLaunch, UserPlus } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { memo, useState } from 'react'
+import { memo, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { count, plural } from '@shared/money'
 import { fmtDate } from '@shared/time'
+import { page } from '@/app/page'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -17,13 +18,15 @@ import { Menu } from '@/ui/Menu'
 import { Confirm } from '@/ui/Sheet'
 import { EditSociety } from './EditSociety'
 import { FirstSteps } from './FirstSteps'
-import { InviteSheet } from './InviteAdmin'
 import { compared, views, type MeasureId, type Portfolio, type Society, type View } from './measures'
 import { Stage, type From } from './Stage'
 import { Strip } from './Strip'
 import { FlagLine } from './Decisions'
 import { useWalking } from './way'
 import { kinds } from './words'
+
+/** It checks what is typed, and that takes as much code as the whole street. The street does not wait for it. */
+const InviteSheet = page(() => import('./InviteAdmin'), 'InviteSheet')
 
 /** The society that has been asked to step forward: who it is, what is wrong there, and how it stands against the others. */
 export const Forward = memo(function Forward({ society: s, portfolio, view, onView, from, still, onLanded }: { society: Society; portfolio: Portfolio; view: View; onView: (id: MeasureId) => void; from: From; still: boolean; onLanded: () => void }) {
@@ -127,7 +130,7 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
         </p>
       </div>
       <EditSociety society={s} open={edit} onClose={() => setEdit(false)} />
-      <InviteSheet society={invite ? { id: s.id, name: s.name } : null} onClose={() => setInvite(false)} />
+      <Suspense><InviteSheet society={invite ? { id: s.id, name: s.name } : null} onClose={() => setInvite(false)} /></Suspense>
     </article>
   )
 })

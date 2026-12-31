@@ -25,7 +25,7 @@ function comesDown(at: Date | null): string {
 const Title = ({ n }: { n: Item }) => {
   const face = noticeFace[n.kind]
   return (
-    <span className="flex items-start gap-3">
+    <span className="flex items-start gap-3 min-[900px]:min-w-52">
       <face.icon size={22} weight="duotone" className={`mt-0.5 shrink-0 ${n.kind === 'urgent' ? 'text-stop-text' : 'text-ink-3'}`} aria-label={face.en} />
       <span className="min-w-0">
         <span className="block font-[640] leading-snug [overflow-wrap:anywhere]">{n.title}{n.pinned && <PushPin size={14} weight="fill" className="ml-1.5 inline text-ink-3" aria-label="Kept at the top" />}</span>
@@ -39,8 +39,8 @@ const Count = ({ n, asked, strong }: { n: number | undefined; asked: boolean; st
 
 const columns = (past: boolean): Column<Item>[] => [
   { key: 'title', head: 'Notice', phone: 'title', cell: (n) => <Title n={n} /> },
-  { key: 'to', head: 'For', cell: (n) => <span className="whitespace-nowrap">{sentTo(n, english)}</span> },
-  { key: 'up', head: 'Put up', sort: (n) => n.createdAt.getTime(), cell: (n) => <span className="whitespace-nowrap">{fmtDayName(n.createdAt)}<span className="block text-ink-3 t-small max-[899px]:hidden">{n.fromHeadOffice ? 'Head office' : n.by}</span></span> },
+  { key: 'to', head: 'For', room: 46, cell: (n) => <span className="whitespace-nowrap">{sentTo(n, english)}</span> },
+  { key: 'up', head: 'Put up', room: 60, sort: (n) => n.createdAt.getTime(), cell: (n) => <span className="whitespace-nowrap">{fmtDayName(n.createdAt)}<span className="block text-ink-3 t-small max-[899px]:hidden">{n.fromHeadOffice ? 'Head office' : n.by}</span></span> },
   { key: 'read', head: 'Read by', align: 'right', sort: (n) => n.counts?.read ?? 0, cell: (n) => <><span className="min-[900px]:hidden">Read by </span><Count n={n.counts?.read} asked strong /></> },
   { key: 'ack', head: 'Confirmed', align: 'right', phone: 'hide', sort: (n) => (n.needsAck ? (n.counts?.acknowledged ?? 0) : -1), cell: (n) => <Count n={n.counts?.acknowledged} asked={n.needsAck} /> },
   { key: 'coming', head: 'Coming', align: 'right', phone: 'hide', sort: (n) => (n.asksRsvp ? (n.counts?.coming ?? 0) : -1), cell: (n) => <Count n={n.counts?.coming} asked={n.asksRsvp} /> },

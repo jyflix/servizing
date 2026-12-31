@@ -29,11 +29,11 @@ const en = (s: string) => s
 const columns: Column<OfficePayment>[] = [
   { key: 'on', head: 'Paid on', sort: (p) => p.paidOn, cell: (p) => <span className="whitespace-nowrap t-num">{fmtDate(p.paidOn)}</span> },
   { key: 'unit', head: 'Flat', sort: (p) => p.unit, cell: (p) => <Plate label={p.unit} size="s" />, phone: 'title' },
-  { key: 'from', head: 'From', sort: (p) => p.claimedBy ?? p.billedTo, cell: (p) => <span className="[overflow-wrap:anywhere]">{p.claimedBy ?? p.billedTo ?? ''}</span> },
+  { key: 'from', head: 'From', sort: (p) => p.claimedBy ?? p.billedTo, cell: (p) => <span className="[overflow-wrap:anywhere] min-[900px]:block min-[900px]:min-w-32">{p.claimedBy ?? p.billedTo ?? ''}</span> },
   { key: 'amount', head: 'Amount', align: 'right', sort: (p) => p.amountPaise, cell: (p) => <span className={p.status === 'rejected' ? 'text-ink-3 line-through decoration-1' : 'font-[660] t-num'}>{rupees(p.amountPaise)}</span>, phone: 'end' },
   { key: 'how', head: 'How', sort: (p) => p.method, cell: (p) => paymentLabels[p.method] },
-  { key: 'ref', head: 'Reference', cell: (p) => <span className="text-ink-2 [overflow-wrap:anywhere] t-num">{readable(p.reference)}</span>, phone: 'hide' },
-  { key: 'receipt', head: 'Receipt', sort: (p) => p.receiptNo, cell: (p) => <span className="whitespace-nowrap text-ink-2 t-num">{p.receiptNo ?? ''}</span>, phone: 'hide' },
+  { key: 'ref', head: 'Reference', room: 60, cell: (p) => <span className="text-ink-2 [overflow-wrap:anywhere] t-num">{readable(p.reference)}</span>, phone: 'hide' },
+  { key: 'receipt', head: 'Receipt', room: 46, sort: (p) => p.receiptNo, cell: (p) => <span className="whitespace-nowrap text-ink-2 t-num">{p.receiptNo ?? ''}</span>, phone: 'hide' },
   { key: 'state', head: 'State', sort: (p) => p.status, cell: (p) => { const s = paymentState(p, en); return <Status tone={s.tone} live={s.live} bare>{s.words}</Status> } },
 ]
 

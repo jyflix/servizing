@@ -8,6 +8,7 @@ import { sayError } from '@/lib/api'
 import { useSlow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useLiveState } from '@/lib/live'
+import { useLate } from '@/lib/patience'
 import { dismiss, useToasts } from '@/lib/toast'
 import { fade, spring } from '@/motion/tokens'
 import { Button } from './Button'
@@ -124,7 +125,7 @@ export function Toaster() {
             {x.tone === 'bad' && <WarningCircle size={22} weight="fill" className="shrink-0" aria-hidden />}
             <span className="pt-[0.08em]">{x.text}</span>
             {x.action && (
-              <button type="button" className="-my-1 -mr-1.5 ml-1 min-h-9 rounded-xl bg-white/15 px-3 font-[700]" onClick={() => { x.action!.run(); dismiss(x.id) }}>
+              <button type="button" className="relative -my-1 -mr-1.5 ml-1 min-h-9 rounded-xl bg-white/15 px-3 font-[700] before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-['']" onClick={() => { x.action!.run(); dismiss(x.id) }}>
                 {x.action.label}
               </button>
             )}
@@ -136,17 +137,18 @@ export function Toaster() {
   )
 }
 
-/** Says so when the live connection has been gone for a while. */
+/** Says so when the live connection has been gone for a while, or when an answer is long in coming. */
 export function OfflineBar() {
   const { t } = useWords()
   const away = useSlow(useLiveState() === 'offline', 2500)
+  const late = useLate()
   return (
     <AnimatePresence>
-      {away && (
+      {(away || late) && (
         <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={fade} className="overflow-hidden bg-bay text-bay-ink">
           <p className="flex items-center justify-center gap-2 px-4 py-2 t-label" role="status">
             <WifiSlash size={18} weight="bold" aria-hidden />
-            {t('No connection. Showing what we last knew.', 'नेटवर्क नहीं है। पुरानी जानकारी दिख रही है।')}
+            {away ? t('No connection. Showing what we last knew.', 'नेटवर्क नहीं है। पुरानी जानकारी दिख रही है।') : t('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।')}
           </p>
         </motion.div>
       )}

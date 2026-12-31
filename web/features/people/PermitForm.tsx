@@ -8,7 +8,8 @@ import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
-import { Chips, Field, Input, PhoneInput, Stepper, Switch, Textarea } from '@/ui/Form'
+import { FlatChoice } from '@/ui/FlatChoice'
+import { Field, Input, PhoneInput, Stepper, Switch, Textarea } from '@/ui/Form'
 import { useKeptFields } from './fields'
 import { sameLift } from './PermitPanel'
 import type { Permit } from './words'
@@ -35,7 +36,7 @@ export interface Draft {
 }
 
 /** One form for all four kinds. Each asks only for what it needs, and keeps what is merely useful folded away. `office` holds the open permits, to look for clashes. */
-export function PermitForm({ kind, flats, onDone, from, office }: { kind: PermitKind; flats: { id: string; label: string }[]; onDone: () => void; from?: Draft; office?: Permit[] }) {
+export function PermitForm({ kind, flats, onDone, from, office }: { kind: PermitKind; flats: { id: string; label: string }[]; onDone: (permitId: string) => void; from?: Draft; office?: Permit[] }) {
   const api = useApi()
   const { t } = useWords()
   const rule = PERMIT_KINDS[kind]
@@ -68,13 +69,13 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
     if (!out) return
     f.sent()
     if (office && atOnce) await approve.run({ permitId: out.id, approve: true })
-    onDone()
+    onDone(out.id)
   }
   const phone = <Field label={t('Their mobile', 'उनका मोबाइल')} optional><PhoneInput {...f.bind('contractorPhone')} autoComplete="off" /></Field>
   const people = <div className="flex items-center justify-between gap-4"><span className="t-label">{t('Workers coming', 'कितने लोग आएंगे')}</span><Stepper value={workers} onChange={(n) => f.set('workers', n)} min={0} max={100} label={t('Workers coming', 'कितने लोग आएंगे')} /></div>
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (!missing) void send() }}>
-      {flats.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => f.set('unitId', id)} options={flats.map((x) => ({ value: x.id, label: x.label }))} /></Field>}
+      {flats.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><FlatChoice label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => f.set('unitId', id)} flats={flats.map((x) => ({ unitId: x.id, unit: x.label }))} /></Field>}
       <div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
           <Field label={t('First day', 'पहला दिन')}><Input type="date" min={soonest} max={addDays(istDay(), 180)} value={f.v.fromDay} onChange={(e) => first(e.target.value)} required className="px-3" /></Field>

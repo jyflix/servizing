@@ -15,7 +15,7 @@ import { Plate } from '@/ui/Plate'
 import { useStep } from './acts'
 import { priorityWords } from './face'
 import { nextFor } from './NextStep'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
 import { holdWords, jobTitle, onWhen, type Job } from './words'
 

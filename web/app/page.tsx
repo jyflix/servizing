@@ -8,7 +8,8 @@ const ahead = new Set<() => Promise<unknown>>()
  */
 export function page<M, K extends keyof M & string>(load: () => Promise<M>, name: K) {
   ahead.add(load)
-  return lazy(async () => ({ default: (await load())[name] as ComponentType }))
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return lazy(async () => ({ default: (await load())[name] as M[K] & ComponentType<any> }))
 }
 
 let coming = 0

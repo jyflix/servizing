@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CATEGORIES } from '@shared/catalog'
 import { plural } from '@shared/money'
-import { fmtDate, istDay, istMonth } from '@shared/time'
+import { dateHi, fmtDate, istDay, istMonth } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
@@ -24,7 +24,7 @@ import { Sheet } from '@/ui/Sheet'
 import { Table, type Column, type Order } from '@/ui/Table'
 import { CategoryIcon, priorityWords, statusWords } from './face'
 import { LANES } from './board'
-import { placeHi } from './places'
+import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
 import { firstOf, jobTitle, type Item } from './words'
 
@@ -129,7 +129,7 @@ const columnsFor = (t: Say): Column<Item>[] => [
   { key: 'where', head: t('Where', 'कहां'), sort: (x) => x.unit ?? x.place, cell: (x) => (x.unit ? <Plate label={x.unit} size="s" /> : <span className="[overflow-wrap:anywhere]">{t(x.place, placeHi(x.place))}</span>), width: '9.5rem' },
   { key: 'status', head: t('Status', 'स्थिति'), sort: (x) => TICKET_STATUSES.indexOf(x.status), cell: (x) => <Status bare tone={statusWords[x.status].tone} live={statusWords[x.status].live}>{x.status === 'new' ? t('New', 'नई') : x.status === 'resolved' ? t('To confirm', 'पुष्टि बाकी') : t(statusWords[x.status].en, statusWords[x.status].hi)}</Status> },
   { key: 'who', head: t('With', 'किसके पास'), sort: (x) => x.assignee?.name ?? null, cell: (x) => (x.assignee ? <span className="flex items-center gap-2"><Avatar name={x.assignee.name} size={24} />{firstOf(x.assignee.name)}</span> : <span className="text-ink-3">{t('Nobody', 'कोई नहीं')}</span>) },
-  { key: 'raised', head: t('Raised', 'दर्ज'), sort: (x) => x.createdAt.getTime(), align: 'right', phone: 'hide', cell: (x) => <span className="whitespace-nowrap">{fmtDate(x.createdAt)}</span> },
+  { key: 'raised', head: t('Raised', 'दर्ज'), sort: (x) => x.createdAt.getTime(), align: 'right', phone: 'hide', cell: (x) => <span className="whitespace-nowrap">{t(fmtDate(x.createdAt), dateHi(fmtDate(x.createdAt)))}</span> },
   { key: 'time', head: t('Time', 'समय'), sort: (x) => x.dueAt.getTime(), align: 'right', phone: 'end', width: '7.5rem', cell: (x) => (x.status === 'cancelled' ? null : <TimeLeft ticket={x} bar={false} />) },
 ]
 
@@ -164,8 +164,8 @@ function Narrowed({ filters: f, rows }: { filters: ReturnType<typeof useFilters>
     ['priority', p && t(p.en, p.hi)],
     ['who', who && (who === 'nobody' ? t('With nobody yet', 'अभी किसी के पास नहीं') : t(`With ${rows.find((x) => x.assignee?.id === who)?.assignee?.name ?? 'one person'}`, `${rows.find((x) => x.assignee?.id === who)?.assignee?.name ?? 'एक व्यक्ति'} के पास`))],
     ['unit', f.get('unit') && t(`Flat ${rows.find((x) => x.unitId === f.get('unit'))?.unit ?? ''}`.trim(), `फ्लैट ${rows.find((x) => x.unitId === f.get('unit'))?.unit ?? ''}`.trim())],
-    ['from', f.get('from') && t(`From ${fmtDate(f.get('from'))}`, `${fmtDate(f.get('from'))} से`)],
-    ['to', f.get('to') && t(`To ${fmtDate(f.get('to'))}`, `${fmtDate(f.get('to'))} तक`)],
+    ['from', f.get('from') && t(`From ${fmtDate(f.get('from'))}`, `${dateHi(fmtDate(f.get('from')))} से`)],
+    ['to', f.get('to') && t(`To ${fmtDate(f.get('to'))}`, `${dateHi(fmtDate(f.get('to')))} तक`)],
   ]
   return set.map(([key, words]) => words && (
     <button key={key} type="button" onClick={() => f.set({ [key]: '' })} aria-label={t(`${words}, remove this filter`, `${words}, यह फ़िल्टर हटाएं`)} className="flex min-h-9 items-center gap-1.5 rounded-full bg-enamel-soft pl-3.5 pr-2.5 text-enamel-text transition-transform duration-100 t-label active:scale-95 max-[899px]:min-h-11">

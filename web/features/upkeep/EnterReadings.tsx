@@ -88,7 +88,7 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
   }
   const shown = text ?? (saved === null ? '' : String(saved))
   return (
-    <div className={cx('min-w-0 bg-card transition-colors', tall ? 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3' : 'px-4 pb-3 pt-3.5')}>
+    <div className={cx('min-w-0', tall ? 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3' : 'px-4 pb-3 pt-3.5')}>
       <label className={cx('min-w-0', tall && 'flex-1')} htmlFor={`meter-${r.kind}`}>
         <span className={cx('flex items-center gap-1.5 text-ink-2', tall ? 'text-[1.0625rem] font-[620] !text-ink' : 't-label')}><I size={tall ? 24 : 18} weight="duotone" className={cx('shrink-0', !tall && 'min-[1250px]:hidden')} aria-hidden /><span className={tall ? 'leading-tight' : 'truncate'}>{meter.name(r.kind)}</span></span>
         {tall && <span className="block pl-[1.875rem] text-ink-3 t-small">{before === null ? meter.unit(r.kind) : t(`yesterday ${meter.amount(r.kind, before)}`, `कल ${meter.amount(r.kind, before)}`)}</span>}

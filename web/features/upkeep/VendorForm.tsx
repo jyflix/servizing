@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { rupeesInWords } from '@shared/money'
 import { addDays, istDay } from '@shared/time'
+import { useKeptFields } from '@/features/people/fields'
 import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
-import { Field, Input, MoneyInput, Textarea, useFields } from '@/ui/Form'
+import { Field, Input, MoneyInput, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { SheetFoot } from './SheetFoot'
 import { useUpkeepWords, type Vendor } from './words'
@@ -21,7 +22,7 @@ export function VendorForm({ open, vendor, renew, onClose, onSaved }: { open: bo
     if (open) setRound(round + 1)
   }
   return (
-    <Sheet open={open} onClose={onClose} kind="side" width={520} title={!vendor ? t('Add a vendor', 'कंपनी जोड़ें') : renew ? t(`Renew with ${vendor.name}`, `${vendor.name} का कॉन्ट्रैक्ट आगे बढ़ाएं`) : t('Change the details', 'जानकारी बदलें')}>
+    <Sheet careful={Boolean(vendor)} open={open} onClose={onClose} kind="side" width={520} title={!vendor ? t('Add a vendor', 'कंपनी जोड़ें') : renew ? t(`Renew with ${vendor.name}`, `${vendor.name} का कॉन्ट्रैक्ट आगे बढ़ाएं`) : t('Change the details', 'जानकारी बदलें')}>
       <Form key={round} vendor={vendor} renew={renew} onDone={(id) => { onClose(); onSaved?.(id) }} />
     </Sheet>
   )
@@ -31,10 +32,9 @@ function Form({ vendor: x, renew, onDone }: { vendor?: Vendor; renew?: boolean; 
   const api = useApi()
   const { t } = useUpkeepWords()
   const from = renew ? (x?.contractTo && x.contractTo >= addDays(istDay(), -30) ? addDays(x.contractTo, 1) : istDay()) : (x?.contractFrom ?? '')
-  const f = useFields({ name: x?.name ?? '', service: x?.service ?? '', contact: x?.contact ?? '', phone: x?.phone ?? '', contractFrom: from, contractTo: renew ? yearFrom(from) : (x?.contractTo ?? ''), note: x?.note ?? '' })
-  const [yearly, setYearly] = useState<number | null>(x?.yearlyPaise || null)
-  const { v } = f
-  const save = useAct(api.assets.saveVendor.mutationOptions(), { touch: ['assets', 'society', 'expenses'], feel: 'yes', done: renew ? t('Renewed. You are told again before the new date.', 'बढ़ा दिया। नई तारीख से पहले फिर खबर मिलेगी।') : x ? t('Saved', 'सेव हो गया') : t('Added', 'जोड़ दी'), onDone: (r) => onDone(r.id) })
+  const f = useKeptFields(`vendor-${x?.id ?? 'new'}`, { yearly: x?.yearlyPaise || null, name: x?.name ?? '', service: x?.service ?? '', contact: x?.contact ?? '', phone: x?.phone ?? '', contractFrom: from, contractTo: renew ? yearFrom(from) : (x?.contractTo ?? ''), note: x?.note ?? '' }, Boolean(x))
+  const { yearly, ...v } = f.v
+  const save = useAct(api.assets.saveVendor.mutationOptions(), { touch: ['assets', 'society', 'expenses'], feel: 'yes', done: renew ? t('Renewed. You are told again before the new date.', 'बढ़ा दिया। नई तारीख से पहले फिर खबर मिलेगी।') : x ? t('Saved', 'सेव हो गया') : t('Added', 'जोड़ दी'), onDone: (r) => { f.sent(); onDone(r.id) } })
   const missing = !v.name.trim() ? t('Write the name of the company', 'कंपनी का नाम लिखें') : !v.service.trim() ? t('Say what they do', 'क्या काम करते हैं, लिखें') : v.contractFrom && v.contractTo && v.contractTo < v.contractFrom ? t('The contract ends before it starts', 'तारीखें उल्टी हैं') : null
   const contract = (
     <div className="space-y-4">
@@ -42,7 +42,7 @@ function Form({ vendor: x, renew, onDone }: { vendor?: Vendor; renew?: boolean; 
         <Field label={t('Contract from', 'कॉन्ट्रैक्ट कब से')}><Input type="date" {...f.bind('contractFrom')} onChange={(e) => { f.set('contractFrom', e.target.value); if (e.target.value && !v.contractTo) f.set('contractTo', yearFrom(e.target.value)) }} /></Field>
         <Field label={t('Contract till', 'कब तक')}><Input type="date" {...f.bind('contractTo')} min={v.contractFrom || undefined} /></Field>
       </div>
-      <Field label={t('Agreed for a year', 'साल का तय')} hint={yearly ? rupeesInWords(yearly) : renew ? undefined : t('Leave the dates and this empty for somebody you only call when needed.', 'जिन्हें सिर्फ़ ज़रूरत पर बुलाते हैं, उनके लिए तारीखें और यह खाली छोड़ें।')}><MoneyInput value={yearly} onChange={setYearly} /></Field>
+      <Field label={t('Agreed for a year', 'साल का तय')} hint={yearly ? rupeesInWords(yearly) : renew ? undefined : t('Leave the dates and this empty for somebody you only call when needed.', 'जिन्हें सिर्फ़ ज़रूरत पर बुलाते हैं, उनके लिए तारीखें और यह खाली छोड़ें।')}><MoneyInput value={yearly} onChange={(paise) => f.set('yearly', paise)} /></Field>
     </div>
   )
   return (

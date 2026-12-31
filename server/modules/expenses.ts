@@ -111,7 +111,7 @@ export const expensesRouter = router({
   ),
 
   add: allow('expense.create')
-    .input(z.object({ category: z.enum(expenses.category.enumValues), title: f.need('what it was for'), vendorId: f.id.optional(), amountPaise: f.money, on: f.day, billFileId: f.id.optional(), note: f.line(300).default('') }))
+    .input(z.object({ category: z.enum(expenses.category.enumValues), title: f.need('what it was for', 'लिखें कि यह किस लिए था।'), vendorId: f.id.optional(), amountPaise: f.money, on: f.day, billFileId: f.id.optional(), note: f.line(300).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const now = platform.now()
@@ -139,7 +139,7 @@ export const expensesRouter = router({
     const { db, society, me, platform } = ctx
     const e = await findExpense(ctx, input.expenseId)
     const ok = input.decision === 'approve'
-    if (!ok && !input.reason) throw refuse('Say why, so they can put it right.')
+    if (!ok && !input.reason) throw refuse('Say why, so they can put it right.', 'कारण लिखें, ताकि वे इसे ठीक कर सकें।')
     const what = `${rupees(e.amountPaise)} for ${e.title}`
     await db.transaction(async (tx) => {
       const [done] = await tx
@@ -147,7 +147,7 @@ export const expensesRouter = router({
         .set({ status: ok ? 'approved' : 'rejected', decidedBy: me.userId, decidedAt: platform.now(), note: ok ? e.note : addNote(e.note, `Not approved: ${input.reason}`) })
         .where(and(eq(expenses.id, e.id), eq(expenses.status, 'pending')))
         .returning({ id: expenses.id })
-      if (!done) throw conflict(e.decidedBy ? `${e.decidedBy} has already decided this.` : 'Someone else has just decided this.')
+      if (!done) throw e.decidedBy ? conflict(`${e.decidedBy} has already decided this.`, `${e.decidedBy} ने इसका जवाब पहले ही दे दिया है।`) : conflict('Someone else has just decided this.', 'किसी और ने अभी इसका जवाब दे दिया है।')
       if (ok) await audit(tx, me, 'expense.approve', 'expense', e.id, `${me.name} approved ${what}${e.createdBy === me.userId ? ', which they had added themselves' : ''}`)
       else await audit(tx, me, 'expense.reject', 'expense', e.id, `${me.name} did not approve ${what}: ${input.reason}`)
     })
@@ -160,11 +160,11 @@ export const expensesRouter = router({
   markPaid: allow('bill.manage').input(z.object({ expenseId: f.id, note: f.line(120).default('') })).mutation(async ({ ctx, input }) => {
     const { db, me } = ctx
     const e = await findExpense(ctx, input.expenseId)
-    if (e.status === 'pending') throw refuse('This has not been approved yet.')
-    if (e.status === 'rejected') throw refuse('This was not approved, so it cannot be paid.')
+    if (e.status === 'pending') throw refuse('This has not been approved yet.', 'यह अभी मंज़ूर नहीं हुआ है।')
+    if (e.status === 'rejected') throw refuse('This was not approved, so it cannot be paid.', 'यह मंज़ूर नहीं हुआ था, इसलिए इसका भुगतान नहीं हो सकता।')
     await db.transaction(async (tx) => {
       const [done] = await tx.update(expenses).set({ status: 'paid', note: addNote(e.note, input.note) }).where(and(eq(expenses.id, e.id), eq(expenses.status, 'approved'))).returning({ id: expenses.id })
-      if (!done) throw conflict('This is already marked as paid.')
+      if (!done) throw conflict('This is already marked as paid.', 'इसका भुगतान पहले ही दर्ज है।')
       await audit(tx, me, 'expense.paid', 'expense', e.id, `${me.name} paid ${rupees(e.amountPaise)} for ${e.title}${e.vendor ? ` to ${e.vendor}` : ''}${input.note ? ` (${input.note})` : ''}`)
     })
     await tell(ctx)

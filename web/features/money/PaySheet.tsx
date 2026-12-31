@@ -283,7 +283,7 @@ function ByHand({ way, unit }: { way: Exclude<Way, 'upi'>; unit: string }) {
     </Missing>
   ) : (
     <Missing>
-      {t(`Cash or cheque at the society office${helpdesk.hours ? `, ${helpdesk.hours}` : ''}. You get the receipt in your hand, and here at the same moment.`, `सोसाइटी ऑफिस में नकद या चेक${helpdesk.hours ? `, ${helpdesk.hours}` : ''}। रसीद हाथ में मिलेगी और उसी समय यहां भी।`)}
+      {t(`Cash or cheque at the society office${helpdesk.hours ? `, ${helpdesk.hours}` : ''}. You get the receipt in your hand, and here at the same moment.`, `सोसाइटी ऑफिस में नकद या चेक${helpdesk.hours ? `, ${helpdesk.hours.replace(' to ', ' से ')}` : ''}। रसीद हाथ में मिलेगी और उसी समय यहां भी।`)}
       <span className="mt-2 block">{t('Left a cheque in the box? Tell us its number with the button below.', 'चेक बॉक्स में डाला है? नीचे के बटन से उसका नंबर बताएं।')}</span>
     </Missing>
   )

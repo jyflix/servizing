@@ -2,11 +2,12 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
-import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
+import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, spanHi, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural, share } from '@shared/money'
 import { can, roleInfo, STAFF_ROLES, type Role } from '@shared/roles'
+import { inHindi, say } from '@shared/say'
 import { heldAfterResume } from '@shared/sla'
 import { addDays, atTime, DAY, daysBetween, daysInMonth, fmtTime, HOUR, istDay, istMonth, MINUTE, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
@@ -79,6 +80,18 @@ interface DayRow extends Duty {
 }
 type Worker = Pick<Staff, 'userId' | 'shift' | 'post'> & { since?: Date }
 
+/** What the app itself notes when somebody comes in. */
+const PUNCH_NOTES = {
+  dayOff: say('Came in on a day off', 'छुट्टी के दिन आए'),
+  onLeave: say('Came in while on leave', 'छुट्टी पर थे, फिर भी आए'),
+  nowhere: say('Location not shared', 'लोकेशन नहीं मिली'),
+}
+/** A note from the book for this reader: the app's own in their language, anybody else's as it was written. */
+function readNote(ctx: InSociety, note: string): string {
+  const hi = note.split('. ').map(inHindi)
+  return ctx.t(note, hi.every(Boolean) ? hi.join('। ') : note)
+}
+
 /** What was planned and what happened for these people, first day to last. Where nothing is rostered, their normal shift stands. */
 async function dutiesOf(ctx: InSociety, people: Worker[], from: string, to: string) {
   const { db, society } = ctx
@@ -101,7 +114,7 @@ async function dutiesOf(ctx: InSociety, people: Worker[], from: string, to: stri
     const a = book.get(`${userId} ${day}`)
     return {
       day, shift: r?.shift ?? p.shift, usual: p.shift, rostered: Boolean(r), post: r?.post || p.post,
-      status: a?.status ?? null, inAt: a?.inAt ?? null, outAt: a?.outAt ?? null, metres: a?.metres ?? null, note: a?.note ?? '', markedBy: a?.markedBy ?? null,
+      status: a?.status ?? null, inAt: a?.inAt ?? null, outAt: a?.outAt ?? null, metres: a?.metres ?? null, note: readNote(ctx, a?.note ?? ''), markedBy: a?.markedBy ?? null,
     }
   }
 }
@@ -201,7 +214,7 @@ async function returnJobs(db: Db, p: { userId: string; name: string; societyId: 
     await db.update(tickets).set(heldFor(heldAfterResume({ ...t, heldAt: t.heldAt }, now), t.resolveBy)).where(eq(tickets.id, t.id))
   }
   // `offHold` marks where a wait ended, for whoever adds up how long the job really stood still.
-  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, data: { offHold: t.heldAt !== null }, createdAt: now })))
+  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, data: { offHold: t.heldAt !== null, hi: `${p.name} अभी नहीं आ सकते, इसलिए यह काम किसी और को मिलेगा।` }, createdAt: now })))
   return theirs
 }
 
@@ -239,7 +252,7 @@ async function makeLink(db: Db, ctx: InSociety, userId: string, membershipId: st
 }
 
 const requireSkill = (role: Role, skills: string[]) => {
-  if (role === 'technician' && !skills.length) throw refuse('Choose at least one skill, so the right jobs reach them.')
+  if (role === 'technician' && !skills.length) throw refuse('Choose at least one skill, so the right jobs reach them.', 'कम से कम एक हुनर चुनें, ताकि सही काम उन तक पहुंचे।')
 }
 
 // ── Roster ───────────────────────────────────────────────────────────
@@ -342,7 +355,7 @@ export const teamRouter = router({
               .set({ ...hat, status: 'active' })
               .where(and(eq(memberships.userId, user!.id), eq(memberships.societyId, society.id), eq(memberships.role, hat.role), eq(memberships.status, 'suspended')))
               .returning({ id: memberships.id })
-        if (!back) throw conflict(`${known} is already on the team as ${role.label}.`)
+        if (!back) throw conflict(`${known} is already on the team as ${role.label}.`, `${known} टीम में पहले से हैं: ${role.labelHi}।`)
         const link = (await hasOtherRoles(tx, ctx, user!.id)) ? null : await makeLink(tx, ctx, user!.id, back.id)
         await audit(tx, ctx.me, 'staff.invite', 'membership', back.id, `${ctx.me.name} added ${known} to the team as ${role.label}`)
         return { id: back.id, userId: user!.id, name: known, phone, token: link?.token ?? null, expiresAt: link?.expiresAt ?? null }
@@ -354,8 +367,8 @@ export const teamRouter = router({
 
   reinvite: allow('staff.manage').input(z.object({ id: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findStaff(ctx, input.id)
-    if (p.status === 'suspended') throw refuse(`${p.name} is suspended. Restore them first.`)
-    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number.`)
+    if (p.status === 'suspended') throw refuse(`${p.name} is suspended. Restore them first.`, `${p.name} निलंबित हैं। पहले उन्हें वापस लाएं।`)
+    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number.`, `${p.name} कहीं और भी काम करते हैं, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें।`)
     const link = await ctx.db.transaction((tx) => makeLink(tx, ctx, p.userId, p.id))
     await audit(ctx.db, ctx.me, 'staff.reinvite', 'membership', p.id, `${ctx.me.name} made a new joining link for ${p.name}`)
     return { name: p.name, phone: p.phone, ...link }
@@ -380,16 +393,16 @@ export const teamRouter = router({
         to.post !== p.post && `post to ${to.post || 'none'}`,
       ].filter(Boolean)
       if (!changes.length) return { jobsReturned: 0 }
-      if (newRole && isMe) throw refuse('You cannot change your own role. Ask another admin or head office.')
+      if (newRole && isMe) throw refuse('You cannot change your own role. Ask another admin or head office.', 'आप अपनी भूमिका खुद नहीं बदल सकते। किसी और एडमिन या मुख्यालय से कहें।')
       if (newRole || input.skills) requireSkill(to.role, to.skills)
       if (newRole) {
         const [taken] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.userId, p.userId), eq(memberships.societyId, society.id), eq(memberships.role, to.role)))
-        if (taken) throw conflict(`${p.name} already has that role here.`)
+        if (taken) throw conflict(`${p.name} already has that role here.`, `${p.name} के पास यहां यह भूमिका पहले से है।`)
       }
       if (to.name !== p.name || to.phone !== p.phone) {
-        if (!isMe && (await hasOtherRoles(db, ctx, p.userId))) throw refuse(`${p.name} also has a role elsewhere, so only they can change their name or number.`)
+        if (!isMe && (await hasOtherRoles(db, ctx, p.userId))) throw refuse(`${p.name} also has a role elsewhere, so only they can change their name or number.`, `${p.name} कहीं और भी काम करते हैं, इसलिए अपना नाम या नंबर वे खुद ही बदल सकते हैं।`)
         const [other] = await db.select({ id: users.id }).from(users).where(eq(users.phone, to.phone))
-        if (other && other.id !== p.userId) throw conflict('That number already belongs to someone else.')
+        if (other && other.id !== p.userId) throw conflict('That number already belongs to someone else.', 'यह नंबर पहले से किसी और का है।')
       }
       const jobs = await db.transaction(async (tx) => {
         await tx.update(memberships).set({ role: to.role, title: to.title, skills: to.skills, shift: to.shift, post: to.post }).where(eq(memberships.id, p.id))
@@ -412,10 +425,10 @@ export const teamRouter = router({
     const { db, society, platform } = ctx
     const now = platform.now()
     const p = await findStaff(ctx, input.id)
-    if (p.userId === ctx.me.userId) throw refuse('You cannot suspend yourself. Ask another admin or head office.')
+    if (p.userId === ctx.me.userId) throw refuse('You cannot suspend yourself. Ask another admin or head office.', 'आप खुद को निलंबित नहीं कर सकते। किसी और एडमिन या मुख्यालय से कहें।')
     const jobs = await db.transaction(async (tx) => {
       const [done] = await tx.update(memberships).set({ status: 'suspended' }).where(and(eq(memberships.id, p.id), eq(memberships.status, 'active'))).returning({ id: memberships.id })
-      if (!done) throw conflict(`${p.name} is already suspended.`)
+      if (!done) throw conflict(`${p.name} is already suspended.`, `${p.name} पहले से निलंबित हैं।`)
       await tx.delete(sessions).where(eq(sessions.membershipId, p.id))
       await tx.update(invites).set({ expiresAt: now }).where(openLinks(p.id, now))
       await tx.update(upkeepPlans).set({ assigneeId: null }).where(and(eq(upkeepPlans.societyId, society.id), eq(upkeepPlans.assigneeId, p.userId)))
@@ -432,7 +445,7 @@ export const teamRouter = router({
   restore: allow('staff.manage').input(z.object({ id: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findStaff(ctx, input.id)
     const [done] = await ctx.db.update(memberships).set({ status: 'active' }).where(and(eq(memberships.id, p.id), eq(memberships.status, 'suspended'))).returning({ id: memberships.id })
-    if (!done) throw conflict(`${p.name} is already active.`)
+    if (!done) throw conflict(`${p.name} is already active.`, `${p.name} का अकाउंट पहले से चालू है।`)
     await audit(ctx.db, ctx.me, 'staff.restore', 'membership', p.id, `${ctx.me.name} restored ${p.name}`)
     tellTeam(ctx, [p.userId])
     return { ok: true }
@@ -460,43 +473,43 @@ export const teamRouter = router({
     const { db, society, platform } = ctx
     const now = platform.now()
     const d = await myDuty(ctx)
-    if (d.inAt) throw conflict(`You have already punched in, at ${fmtTime(d.inAt)}.`)
-    if (d.status && !AWAY.includes(d.status)) throw conflict(`${d.markedBy ?? 'Your supervisor'} has already marked you ${DAY_LABELS[d.status].en}.`)
+    if (d.inAt) throw conflict(`You have already punched in, at ${fmtTime(d.inAt)}.`, `आप ${fmtTime(d.inAt)} पर ड्यूटी शुरू कर चुके हैं।`)
+    if (d.status && !AWAY.includes(d.status)) throw conflict(`${d.markedBy ?? 'Your supervisor'} has already marked you ${DAY_LABELS[d.status].en}.`, `${d.markedBy ?? 'सुपरवाइज़र'} ने आज आपकी हाज़िरी में पहले ही "${DAY_LABELS[d.status].hi}" लिख दिया है।`)
     const opens = punchOpens(d)
-    if (d.shift !== 'OFF' && opens && now < opens) throw refuse(`Your shift is ${shiftHours(d.shift)}. You can punch in from ${fmtTime(opens)}. If you are standing in for someone, ask the supervisor to change the roster.`)
+    if (d.shift !== 'OFF' && opens && now < opens) throw refuse(`Your shift is ${shiftHours(d.shift)}. You can punch in from ${fmtTime(opens)}. If you are standing in for someone, ask the supervisor to change the roster.`, `आपकी शिफ्ट ${shiftHours(d.shift, 'hi')} तक है। ड्यूटी ${fmtTime(opens)} से शुरू कर सकते हैं। किसी की जगह आए हैं तो सुपरवाइज़र से रोस्टर बदलने को कहें।`)
 
     const { lat, lng, radiusMetres } = society.settings.site
     const here = input.lat != null && input.lng != null ? { lat: input.lat, lng: input.lng } : null
     // An admin who has not set the place yet leaves it at zero, which is a spot in the ocean.
     const metres = here && (lat !== 0 || lng !== 0) ? metresBetween({ lat, lng }, here) : null
-    if (radiusMetres > 0 && metres !== null && metres > radiusMetres) throw refuse(`You are ${fmtMetres(metres)} from ${society.name}. Punch in when you get here.`)
+    if (radiusMetres > 0 && metres !== null && metres > radiusMetres) throw refuse(`You are ${fmtMetres(metres)} from ${society.name}. Punch in when you get here.`, `आप ${society.name} से ${fmtMetres(metres)} दूर हैं। यहां पहुंचकर ड्यूटी शुरू करें।`)
 
     // Nobody was expecting someone on leave or on a day off, so they cannot be late.
     const dayOff = d.shift === 'OFF' || d.status === 'week_off'
     const onLeave = d.status === 'leave'
     const late = !dayOff && !onLeave && minutesLate(d, now) > 0
-    const note = [dayOff && 'Came in on a day off', onLeave && 'Came in while on leave', radiusMetres > 0 && !here && 'Location not shared'].filter(Boolean).join('. ')
+    const note = [dayOff && PUNCH_NOTES.dayOff, onLeave && PUNCH_NOTES.onLeave, radiusMetres > 0 && !here && PUNCH_NOTES.nowhere].filter(Boolean).join('. ')
     const punch = { status: late ? ('late' as const) : ('present' as const), inAt: now, outAt: null, metres, note, byUserId: null }
     const [saved] = await db
       .insert(attendance)
       .values({ id: newId('att'), societyId: society.id, userId: ctx.me.userId, day: d.day, ...punch })
       .onConflictDoUpdate({ target: oneDayEach, set: punch, setWhere: inArray(attendance.status, AWAY_STATUSES) })
       .returning({ id: attendance.id })
-    if (!saved) throw conflict('You have already punched in.')
+    if (!saved) throw conflict('You have already punched in.', 'आप ड्यूटी पहले ही शुरू कर चुके हैं।')
     tellTeam(ctx, [ctx.me.userId])
-    return showDay({ ...d, ...punch, markedBy: null }, now)
+    return showDay({ ...d, ...punch, note: readNote(ctx, note), markedBy: null }, now)
   }),
   punchOut: allow('attendance.mark').mutation(async ({ ctx }) => {
     const now = ctx.platform.now()
     const d = await myDuty(ctx)
-    if (d.outAt) throw conflict(`You have already punched out, at ${fmtTime(d.outAt)}.`)
-    if (!d.inAt) throw refuse('You have not punched in yet.')
+    if (d.outAt) throw conflict(`You have already punched out, at ${fmtTime(d.outAt)}.`, `आप ${fmtTime(d.outAt)} पर ड्यूटी खत्म कर चुके हैं।`)
+    if (!d.inAt) throw refuse('You have not punched in yet.', 'आपने अभी ड्यूटी शुरू नहीं की है।')
     const [saved] = await ctx.db
       .update(attendance)
       .set({ outAt: now })
       .where(and(eq(attendance.societyId, ctx.society.id), eq(attendance.userId, ctx.me.userId), eq(attendance.day, d.day), isNotNull(attendance.inAt), isNull(attendance.outAt)))
       .returning({ id: attendance.id })
-    if (!saved) throw conflict('You have already punched out.')
+    if (!saved) throw conflict('You have already punched out.', 'आप ड्यूटी पहले ही खत्म कर चुके हैं।')
     tellTeam(ctx, [ctx.me.userId])
     return showDay({ ...d, outAt: now }, now)
   }),
@@ -512,7 +525,7 @@ export const teamRouter = router({
 
   // ── The attendance book ────────────────────────────────────────────
   /** One day in detail, or a whole month as a grid. People who have left still show for days they worked. */
-  attendance: allow('attendance.manage').input(z.object({ day: day.optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month.').optional() })).query(async ({ ctx, input }) => {
+  attendance: allow('attendance.manage').input(z.object({ day: day.optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, say('Pick a month.', 'महीना चुनें।')).optional() })).query(async ({ ctx, input }) => {
     const { db, society, platform } = ctx
     const now = platform.now()
     const days = input.month ? daysOfMonth(input.month) : [input.day ?? istDay(now)]
@@ -550,8 +563,8 @@ export const teamRouter = router({
       const today = istDay(now)
       const [p] = await selectStaff(ctx, eq(memberships.userId, input.userId))
       if (!p) throw notFound('person')
-      if (!mayDecideFor(ctx, p.userId)) throw refuse('You cannot mark your own attendance. Ask the admin.')
-      if (input.day > today && input.status !== 'leave') throw refuse('That day has not come yet. Only leave can be marked ahead.')
+      if (!mayDecideFor(ctx, p.userId)) throw refuse('You cannot mark your own attendance. Ask the admin.', 'आप अपनी हाज़िरी खुद नहीं लिख सकते। एडमिन से कहें।')
+      if (input.day > today && input.status !== 'leave') throw refuse('That day has not come yet. Only leave can be marked ahead.', 'वह दिन अभी नहीं आया है। पहले से सिर्फ़ छुट्टी लिखी जा सकती है।')
       const before = (await dutiesOf(ctx, [p], input.day, input.day))(p.userId, input.day)
 
       const isAway = AWAY.includes(input.status)
@@ -561,10 +574,10 @@ export const teamRouter = router({
       const settle = (given: string | null | undefined, was: Date | null) => (isAway || given === null ? null : given === undefined ? was : at(given))
       const inAt = settle(input.inAt, before.inAt)
       let outAt = settle(input.outAt, before.outAt)
-      if (outAt && !inAt) throw refuse('Enter the time they came in as well.')
+      if (outAt && !inAt) throw refuse('Enter the time they came in as well.', 'आने का समय भी लिखें।')
       if (outAt && inAt && outAt <= inAt) outAt = new Date(outAt.getTime() + DAY)
-      if (outAt && inAt && outAt.getTime() - inAt.getTime() > 16 * HOUR) throw refuse('Check the times. That is more than sixteen hours at work.')
-      if ((inAt && inAt > now) || (outAt && outAt > now)) throw refuse('That time has not come yet.')
+      if (outAt && inAt && outAt.getTime() - inAt.getTime() > 16 * HOUR) throw refuse('Check the times. That is more than sixteen hours at work.', 'समय फिर से देखें। यह सोलह घंटे से ज़्यादा का काम है।')
+      if ((inAt && inAt > now) || (outAt && outAt > now)) throw refuse('That time has not come yet.', 'वह समय अभी नहीं आया है।')
 
       const entry = { status: input.status, inAt, outAt, note: input.note, byUserId: ctx.me.userId }
       const isAwayToday = input.day === today && (input.status === 'leave' || input.status === 'absent')
@@ -605,15 +618,15 @@ export const teamRouter = router({
   }),
 
   setRoster: allow('attendance.manage')
-    .input(z.object({ cells: z.array(z.object({ userId: f.id, day, shift: z.enum(roster.shift.enumValues), post: f.line(40).default('') })).min(1, 'Nothing has changed.').max(1000, 'Save one week at a time.') }))
+    .input(z.object({ cells: z.array(z.object({ userId: f.id, day, shift: z.enum(roster.shift.enumValues), post: f.line(40).default('') })).min(1, say('Nothing has changed.', 'कुछ बदला नहीं है।')).max(1000, say('Save one week at a time.', 'एक बार में एक हफ़्ता सेव करें।')) }))
     .mutation(async ({ ctx, input }) => {
       const { db, society, platform } = ctx
       const today = istDay(platform.now())
       // The last word on a cell wins when the same one was changed twice.
       const cells = [...new Map(input.cells.map((c) => [`${c.userId} ${c.day}`, c])).values()].sort((a, b) => (a.day < b.day ? -1 : 1))
       const [first, last] = [cells[0]!.day, cells.at(-1)!.day]
-      if (first < today) throw refuse(`${fmtSpan(first, first)} has passed. Correct the attendance for that day instead.`)
-      if (last > addDays(today, 92)) throw refuse('The roster can be planned three months ahead at most.')
+      if (first < today) throw refuse(`${fmtSpan(first, first)} has passed. Correct the attendance for that day instead.`, `${spanHi(first, first)} बीत चुका है। उस दिन की हाज़िरी ठीक करें।`)
+      if (last > addDays(today, 92)) throw refuse('The roster can be planned three months ahead at most.', 'रोस्टर तीन महीने आगे तक ही बन सकता है।')
       const people = new Map(once(await selectStaff(ctx, eq(memberships.status, 'active'))).map((p) => [p.userId, p]))
       if (cells.some((c) => !people.has(c.userId))) throw notFound('person')
       const duties = await dutiesOf(ctx, [...people.values()], first, last)
@@ -636,14 +649,14 @@ export const teamRouter = router({
     const { db, society, platform } = ctx
     const today = istDay(platform.now())
     const [source, target] = [weekOf(input.from), weekOf(input.to)]
-    if (source[0] === target[0]) throw refuse('Choose a different week to copy to.')
-    if (target[6]! < today) throw refuse('That week has passed.')
-    if (target[0]! > addDays(today, 92)) throw refuse('The roster can be planned three months ahead at most.')
+    if (source[0] === target[0]) throw refuse('Choose a different week to copy to.', 'कॉपी करने के लिए कोई दूसरा हफ़्ता चुनें।')
+    if (target[6]! < today) throw refuse('That week has passed.', 'वह हफ़्ता बीत चुका है।')
+    if (target[0]! > addDays(today, 92)) throw refuse('The roster can be planned three months ahead at most.', 'रोस्टर तीन महीने आगे तक ही बन सकता है।')
     const people = new Map(once(await selectStaff(ctx, eq(memberships.status, 'active'))).map((p) => [p.userId, p]))
     const planned = await db.select().from(roster).where(and(eq(roster.societyId, society.id), inArray(roster.userId, ['-', ...people.keys()]), gte(roster.day, source[0]!), lte(roster.day, source[6]!)))
-    if (!planned.length) throw refuse('Nothing is planned in that week, so there is nothing to copy.')
+    if (!planned.length) throw refuse('Nothing is planned in that week, so there is nothing to copy.', 'उस हफ़्ते में कुछ तय नहीं है, इसलिए कॉपी करने को कुछ नहीं है।')
     const cells = planned.map((c) => ({ ...c, id: newId('ros'), day: target[source.indexOf(c.day)]! })).filter((c) => c.day >= today)
-    if (!cells.length) throw refuse('The days planned in that week have already passed in this one, so there is nothing to copy.')
+    if (!cells.length) throw refuse('The days planned in that week have already passed in this one, so there is nothing to copy.', 'उस हफ़्ते में जो दिन तय थे, वे इस हफ़्ते बीत चुके हैं। कॉपी करने को कुछ नहीं बचा।')
     const added = await db.insert(roster).values(cells).onConflictDoNothing().returning({ userId: roster.userId, day: roster.day, shift: roster.shift, post: roster.post })
     if (added.length) {
       await audit(db, ctx.me, 'roster.copy', 'roster', null, `${ctx.me.name} copied the roster of ${fmtSpan(source[0]!, source[6]!)} to ${fmtSpan(target[0]!, target[6]!)}`)
@@ -654,15 +667,15 @@ export const teamRouter = router({
   }),
 
   // ── Leave ──────────────────────────────────────────────────────────
-  askLeave: allow('attendance.mark').input(z.object({ fromDay: day, toDay: day, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
+  askLeave: allow('attendance.mark').input(z.object({ fromDay: day, toDay: day, reason: f.need('the reason', 'कारण लिखें।', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, member, platform } = ctx
     const { fromDay, toDay } = input
     const now = platform.now()
     const today = istDay(now)
-    if (toDay < fromDay) throw refuse('The last day must be on or after the first day.')
-    if (fromDay < addDays(today, -7)) throw refuse('You can ask up to a week after the day. For older days, talk to your supervisor.')
-    if (toDay > addDays(today, 365)) throw refuse('Choose days within the next year.')
-    if (daysBetween(fromDay, toDay) >= 60) throw refuse('Ask for sixty days at most in one request.')
+    if (toDay < fromDay) throw refuse('The last day must be on or after the first day.', 'आखिरी दिन पहले दिन से पहले का नहीं हो सकता।')
+    if (fromDay < addDays(today, -7)) throw refuse('You can ask up to a week after the day. For older days, talk to your supervisor.', 'दिन बीतने के एक हफ़्ते बाद तक छुट्टी मांग सकते हैं। उससे पुराने दिनों के लिए सुपरवाइज़र से बात करें।')
+    if (toDay > addDays(today, 365)) throw refuse('Choose days within the next year.', 'एक साल के अंदर के दिन चुनें।')
+    if (daysBetween(fromDay, toDay) >= 60) throw refuse('Ask for sixty days at most in one request.', 'एक बार में साठ दिन तक की छुट्टी मांग सकते हैं।')
     const id = newId('lve')
     await db.transaction(async (tx) => {
       // A second tap waits here until the first is saved, and then sees it.
@@ -672,7 +685,7 @@ export const teamRouter = router({
         .from(leaves)
         .where(and(eq(leaves.societyId, society.id), eq(leaves.userId, ctx.me.userId), inArray(leaves.status, ['pending', 'approved']), lte(leaves.fromDay, toDay), gte(leaves.toDay, fromDay)))
         .limit(1)
-      if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`)
+      if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`, `${spanHi(clash.fromDay, clash.toDay)} की छुट्टी आप पहले ही मांग चुके हैं।`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
     await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ctx.me.role && LED.includes(ctx.me.role) ? ['supervisor', 'admin'] : ['admin'], except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `/leaves?id=${id}` })
@@ -685,7 +698,7 @@ export const teamRouter = router({
     const [gone] = await ctx.db.delete(leaves).where(and(mine, eq(leaves.status, 'pending'))).returning({ id: leaves.id })
     if (!gone) {
       const [decided] = await ctx.db.select({ id: leaves.id }).from(leaves).where(mine)
-      throw decided ? conflict('This leave has already been decided. Talk to your supervisor.') : notFound('leave request')
+      throw decided ? conflict('This leave has already been decided. Talk to your supervisor.', 'इस छुट्टी का जवाब दिया जा चुका है। सुपरवाइज़र से बात करें।') : notFound('leave request')
     }
     tellTeam(ctx, [ctx.me.userId])
     return { ok: true }
@@ -723,16 +736,16 @@ export const teamRouter = router({
     const today = istDay(now)
     const [leave] = await selectLeaves(ctx, eq(leaves.id, input.leaveId))
     if (!leave) throw notFound('leave request')
-    if (leave.status !== 'pending') throw conflict(`${leave.decidedBy ?? 'Someone'} has already decided this leave.`)
-    if (!mayDecideFor(ctx, leave.userId)) throw refuse('You cannot decide your own leave. Ask the admin.')
+    if (leave.status !== 'pending') throw conflict(`${leave.decidedBy ?? 'Someone'} has already decided this leave.`, `${leave.decidedBy ?? 'किसी'} ने इस छुट्टी का जवाब पहले ही दे दिया है।`)
+    if (!mayDecideFor(ctx, leave.userId)) throw refuse('You cannot decide your own leave. Ask the admin.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। एडमिन से कहें।')
     const asker = once(await selectStaff(ctx, eq(memberships.userId, leave.userId)))[0]
-    if (!mayDecideLeave(ctx, leave.userId, asker?.role)) throw refuse('The admin decides on this leave.')
-    if (!input.approve && !input.note) throw refuse('Say why, so they can plan around it.')
+    if (!mayDecideLeave(ctx, leave.userId, asker?.role)) throw refuse('The admin decides on this leave.', 'इस छुट्टी का जवाब एडमिन देंगे।')
+    if (!input.approve && !input.note) throw refuse('Say why, so they can plan around it.', 'कारण लिखें, ताकि वे योजना बना सकें।')
     const when = fmtSpan(leave.fromDay, leave.toDay)
     const startsNow = leave.fromDay <= today && today <= leave.toDay
     const jobs = await db.transaction(async (tx) => {
       const [done] = await tx.update(leaves).set({ status: input.approve ? 'approved' : 'rejected', decidedBy: ctx.me.userId, decidedAt: now, decisionNote: input.note }).where(and(eq(leaves.id, leave.id), eq(leaves.status, 'pending'))).returning({ id: leaves.id })
-      if (!done) throw conflict('Someone else has just decided this leave.')
+      if (!done) throw conflict('Someone else has just decided this leave.', 'किसी और ने अभी इस छुट्टी का जवाब दे दिया है।')
       await audit(tx, ctx.me, input.approve ? 'leave.approve' : 'leave.reject', 'leave', leave.id, `${ctx.me.name} ${input.approve ? 'approved' : 'did not approve'} leave for ${leave.name}, ${when}${input.note ? `: ${input.note}` : ''}`)
       if (!input.approve) return []
       const entry = { status: 'leave' as const, note: leave.reason, byUserId: ctx.me.userId }

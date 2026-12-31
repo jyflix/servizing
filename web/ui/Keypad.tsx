@@ -1,4 +1,4 @@
-import { Backspace } from '@phosphor-icons/react'
+import { Backspace, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
@@ -31,7 +31,7 @@ export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  const cell = cx('grid place-items-center rounded-2xl bg-card text-[1.75rem] font-[640] shadow-[inset_0_0_0_1px_var(--line),inset_0_-3px_0_rgb(0_0_0/0.06)] transition-[transform,background-color] duration-75 active:translate-y-px active:bg-slab t-num', size === 'l' ? 'h-[4.5rem] text-[2.1rem]' : 'h-16')
+  const cell = cx('grid place-items-center rounded-2xl bg-card text-[1.75rem] font-[640] shadow-[inset_0_0_0_1px_var(--line),inset_0_-3px_0_rgb(0_0_0/0.06)] transition-[transform,background-color] duration-75 active:translate-y-px active:bg-slab t-num', size === 'l' ? 'h-[min(4.5rem,9.6dvh)] text-[2.1rem]' : 'h-[min(4rem,9.6dvh)]')
   return (
     <div className="grid grid-cols-3 gap-2.5">
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => (
@@ -50,10 +50,22 @@ export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: {
   )
 }
 
-/** The digits typed so far, one window each. `shake` changes to say "wrong". */
-export function CodeWindows({ value, length, shake = 0, tone, className }: { value: string; length: number; shake?: number; tone?: 'plain' | 'good'; className?: string }) {
+/**
+ * The digits typed so far, one window each. `shake` changes to say "wrong", and `wrong` says why, in the place of the empty windows:
+ * no key moves under the thumb, and the first digit of the next try takes it away.
+ */
+export function CodeWindows({ value, length, shake = 0, wrong, tone, className }: { value: string; length: number; shake?: number; wrong?: string | null; tone?: 'plain' | 'good'; className?: string }) {
+  const { t } = useWords()
+  const moves = { initial: false as const, animate: shake ? { x: [0, -10, 9, -7, 5, 0] } : { x: 0 }, transition: { duration: 0.36 } }
+  if (wrong && !value)
+    return (
+      <motion.p key={shake} {...moves} role="alert" className="flex min-h-14 items-center gap-3 rounded-control bg-stop px-4 py-2 font-[680] leading-snug text-white">
+        <WarningCircle size={26} weight="fill" className="shrink-0" aria-hidden />
+        {wrong}
+      </motion.p>
+    )
   return (
-    <motion.div key={shake} initial={false} animate={shake ? { x: [0, -10, 9, -7, 5, 0] } : { x: 0 }} transition={{ duration: 0.36 }} className={cx('flex justify-center gap-2', className)} aria-label={`${value.length} of ${length} digits`} role="img">
+    <motion.div key={shake} {...moves} className={cx('flex justify-center gap-2', className)} aria-label={t(`${value.length} of ${length} digits`, `${length} में से ${value.length} अंक`)} role="img">
       {Array.from({ length }, (_, i) => (
         <span key={i} className={cx('relative grid h-14 w-11 place-items-center overflow-hidden rounded-xl bg-card text-[1.75rem] font-[700] shadow-[inset_0_0_0_1.5px_var(--slab-2)] t-num', i === value.length && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', tone === 'good' && 'bg-go-soft text-go-text shadow-none')}>
           <AnimatePresence initial={false} mode="popLayout">

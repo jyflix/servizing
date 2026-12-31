@@ -70,10 +70,11 @@ function Gatekeeper() {
     if (session.framed) return <Splash><p className="text-ink-2">This seat has been signed out. Reload the stage to start again.</p></Splash>
     return <Navigate to={status.data.setupNeeded ? '/setup' : status.data.demo ? '/demo' : '/login'} replace />
   }
-  if (me.isError && !signedOut)
+  // Only when nothing is known yet. If the answer from before is still here, a dropped line is no reason to take away what somebody is doing.
+  if (!me.data && me.isError && !signedOut)
     return (
       <LangProvider lang={door.lang}>
-        <Unreachable why={sayError(me.error)} busy={me.isFetching} retry={() => void me.refetch()} />
+        <Unreachable why={sayError(me.error)} busy={me.isFetching} retry={me.refetch} />
       </LangProvider>
     )
   if (!me.data) return <Splash />
@@ -101,12 +102,17 @@ function Gatekeeper() {
   )
 }
 
-function Unreachable({ why, busy, retry }: { why: string; busy: boolean; retry: () => void }) {
+function Unreachable({ why, busy, retry }: { why: string; busy: boolean; retry: () => unknown }) {
   const { t } = useWords()
+  // It goes on asking by itself: a tablet at the gate that was switched on before the router has nobody standing by to tap.
+  useEffect(() => {
+    const timer = busy ? undefined : setTimeout(retry, 6000)
+    return () => clearTimeout(timer)
+  }, [busy, retry])
   return (
     <Splash>
-      <p className="max-w-[34ch] font-[600]">{why}</p>
-      <Button icon={ArrowClockwise} onClick={retry} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
+      <p className="max-w-[34ch] font-[600]" role="alert">{why}</p>
+      <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
     </Splash>
   )
 }

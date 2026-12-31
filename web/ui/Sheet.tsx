@@ -1,5 +1,5 @@
 import { X } from '@phosphor-icons/react'
-import { AnimatePresence, motion, useDragControls, useIsPresent } from 'motion/react'
+import { AnimatePresence, motion, useAnimate, useDragControls, useIsPresent } from 'motion/react'
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '@/lib/cx'
@@ -12,6 +12,8 @@ export interface SheetProps {
   open: boolean
   onClose: () => void
   title?: ReactNode
+  /** Its name for a screen reader, when it shows no title. */
+  label?: string
   /** A line under the title. */
   sub?: ReactNode
   children: ReactNode
@@ -23,6 +25,8 @@ export interface SheetProps {
   width?: number
   /** Something that must be answered: no swipe, no tap outside. */
   firm?: boolean
+  /** For a form that starts from what is saved each time: once something has been typed, a tap beside it no longer throws that away. */
+  careful?: boolean
 }
 
 /** Rises from the bottom on a phone, opens in the middle (or at the side) on a wide screen. Traps focus and closes on Escape. */
@@ -30,7 +34,10 @@ export function Sheet({ open, ...rest }: SheetProps) {
   return createPortal(<AnimatePresence>{open && <Body {...rest} />}</AnimatePresence>, document.body)
 }
 
-function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, firm }: Omit<SheetProps, 'open'>) {
+/** Whether words somebody typed are still in it. A search is not lost by closing. */
+const holdsWords = (el: HTMLElement) => [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="search"]), textarea')].some((x) => x.value !== '')
+
+function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', width, firm, careful }: Omit<SheetProps, 'open'>) {
   const ref = useRef<HTMLDialogElement>(null)
   const wide = useWide()
   const { t } = useWords()
@@ -38,6 +45,12 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
   const id = useId()
   const side = wide && kind === 'side'
   const leaving = !useIsPresent()
+  const typed = useRef(false)
+  const [cross, play] = useAnimate<HTMLSpanElement>()
+  const beside = () => {
+    if (careful && typed.current && holdsWords(ref.current!)) void play(cross.current, { scale: [1, 1.35, 1] }, { duration: 0.32 })
+    else onClose()
+  }
 
   useLayoutEffect(() => {
     const d = ref.current!
@@ -60,13 +73,14 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
       ref={ref}
       data-leaving={leaving ? '' : undefined}
       aria-labelledby={title ? id : undefined}
+      aria-label={title ? undefined : label}
       onCancel={(e) => {
         e.preventDefault()
         if (!firm) onClose()
       }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-clip border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
     >
-      <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={firm ? undefined : onClose} />
+      <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={firm ? undefined : beside} />
       <div className={cx('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : wide ? 'items-center justify-center p-6' : 'items-end')}>
         <motion.div
           {...motionProps}
@@ -93,15 +107,15 @@ function Body({ onClose, title, sub, children, footer, kind = 'sheet', width, fi
             <div className="min-w-0 flex-1">
               {!wide && !firm && <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-slab-2" />}
               {title && (
-                <h2 id={id} className="t-title pr-2">
+                <h2 id={id} className="t-title pr-2 [overflow-wrap:anywhere]">
                   {title}
                 </h2>
               )}
               {sub && <p className="mt-1.5 t-label text-ink-2">{sub}</p>}
             </div>
-            {!firm && <IconButton icon={X} label={t('Close', 'बंद करें')} tone="slab" size={40} onClick={onClose} className={wide ? '-mr-1 -mt-1' : 'mt-3.5'} />}
+            {!firm && <span ref={cross} className={cx('shrink-0', wide ? '-mr-1 -mt-1' : 'mt-3.5')}><IconButton icon={X} label={t('Close', 'बंद करें')} tone="slab" size={40} onClick={onClose} /></span>}
           </header>
-          <div className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
+          <div onChange={(e) => (e.target as HTMLInputElement).type !== 'search' && (typed.current = true)} className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4', footer ? 'pb-4' : 'pb-safe')}>{children}</div>
           {footer && <footer className="shrink-0 border-t border-line bg-paper px-5 pt-3 pb-[calc(0.875rem+var(--safe-bottom))]">{footer}</footer>}
         </motion.div>
       </div>

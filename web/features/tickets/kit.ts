@@ -13,7 +13,7 @@ const tester: Pair = ['Tester', 'टेस्टर']
 const ladder: Pair = ['Ladder', 'सीढ़ी']
 const gloves: Pair = ['Gloves', 'दस्ताने']
 const wrench: Pair = ['Pipe wrench', 'पाइप रिंच']
-const tape: Pair = ['Thread tape', 'थ्रेड टेप']
+const tape: Pair = ['Thread tape', 'टेफ़लॉन टेप']
 const driver: Pair = ['Screwdriver', 'पेचकस']
 const torch: Pair = ['Torch', 'टॉर्च']
 const liftKey: Pair = ['Lift key', 'लिफ्ट की चाबी']
@@ -26,15 +26,15 @@ const kits: Record<string, Kit> = {
   'electrical.no_power': { bring: [tester, ['Spare MCB', 'नया एमसीबी'], torch], did: [['Reset the MCB', 'एमसीबी चालू किया'], ['Replaced the MCB', 'एमसीबी बदला'], wiring, ['Supply is back', 'सप्लाई आ गई']] },
   'electrical.switch': { bring: [tester, driver, ['Spare switch and socket', 'नया स्विच और सॉकेट']], did: [['Replaced the switch', 'स्विच बदला'], ['Replaced the socket', 'सॉकेट बदला'], ['Replaced the MCB', 'एमसीबी बदला'], wiring] },
   'electrical.light': { bring: [ladder, tester, ['Spare LED light', 'नई एलईडी लाइट']], did: [['Replaced the light', 'लाइट बदली'], ['Replaced the holder', 'होल्डर बदला'], wiring] },
-  'electrical.fan': { bring: [ladder, tester, ['Fan capacitor', 'पंखे का कंडेंसर']], did: [['Changed the capacitor', 'कंडेंसर बदला'], ['Changed the regulator', 'रेगुलेटर बदला'], ['Cleaned and oiled it', 'साफ़ करके तेल डाला'], ['Tightened the blades', 'पंखुड़ी कसी']] },
+  'electrical.fan': { bring: [ladder, tester, ['Fan capacitor', 'पंखे का कैपेसिटर']], did: [['Changed the capacitor', 'कैपेसिटर बदला'], ['Changed the regulator', 'रेगुलेटर बदला'], ['Cleaned and oiled it', 'साफ़ करके तेल डाला'], ['Tightened the blades', 'पंखुड़ी कसी']] },
   'electrical.geyser': { bring: [tester, ['Thermostat', 'थर्मोस्टेट'], ['Heating coil', 'हीटिंग कॉइल'], tape], did: [['Changed the thermostat', 'थर्मोस्टेट बदला'], ['Changed the coil', 'कॉइल बदली'], ['Cleaned the tank', 'टंकी साफ़ की'], ['Stopped the leak', 'लीकेज बंद किया']] },
   'electrical.bell': { bring: [tester, driver, ['Spare bell push', 'नया बेल बटन']], did: [['Changed the bell push', 'बेल बटन बदला'], wiring, ['Tested with the gate', 'गेट से बात करके जांचा']] },
 
-  'plumbing.burst': { bring: [wrench, ['Spare pipe', 'नया पाइप'], ['Repair clamp', 'क्लैंप'], ['Bucket and mop', 'बाल्टी और पोछा']], did: [['Closed the valve and stopped the water', 'वॉल्व बंद करके पानी रोका'], ['Replaced the pipe', 'पाइप बदला'], ['Fitted a clamp', 'क्लैंप लगाया']] },
-  'plumbing.no_water': { bring: [wrench, tape, ['Angle valve', 'एंगल वॉल्व']], did: [['Cleared the air from the line', 'लाइन से हवा निकाली'], ['Opened the valve', 'वॉल्व खोला'], ['Changed the valve', 'वॉल्व बदला'], ['Cleaned the filter', 'जाली साफ़ की']] },
+  'plumbing.burst': { bring: [wrench, ['Spare pipe', 'नया पाइप'], ['Repair clamp', 'क्लैंप'], ['Bucket and mop', 'बाल्टी और पोछा']], did: [['Closed the valve and stopped the water', 'वाल्व बंद करके पानी रोका'], ['Replaced the pipe', 'पाइप बदला'], ['Fitted a clamp', 'क्लैंप लगाया']] },
+  'plumbing.no_water': { bring: [wrench, tape, ['Angle valve', 'एंगल वाल्व']], did: [['Cleared the air from the line', 'लाइन से हवा निकाली'], ['Opened the valve', 'वाल्व खोला'], ['Changed the valve', 'वाल्व बदला'], ['Cleaned the filter', 'जाली साफ़ की']] },
   'plumbing.blocked': { bring: [['Drain machine', 'नाली मशीन'], ['Plunger', 'प्लंजर'], gloves], did: [['Cleared the blockage', 'जाम खोला'], ['Cleaned the trap', 'जाली और ट्रैप साफ़ किया'], ['Changed the drain cover', 'नाली की जाली बदली']] },
-  'plumbing.leak': { bring: [wrench, tape, ['Washers', 'वॉशर'], ['Angle valve', 'एंगल वॉल्व']], did: [['Changed the washer', 'वॉशर बदला'], joint, ['Changed the valve', 'वॉल्व बदला'], ['Changed the pipe', 'पाइप बदला']] },
-  'plumbing.flush': { bring: [['Flush valve kit', 'फ्लश वॉल्व किट'], driver, ['Washers', 'वॉशर']], did: [['Changed the flush valve', 'फ्लश वॉल्व बदला'], ['Set the float', 'फ्लोट सेट किया'], ['Cleaned the filter', 'जाली साफ़ की']] },
+  'plumbing.leak': { bring: [wrench, tape, ['Washers', 'वॉशर'], ['Angle valve', 'एंगल वाल्व']], did: [['Changed the washer', 'वॉशर बदला'], joint, ['Changed the valve', 'वाल्व बदला'], ['Changed the pipe', 'पाइप बदला']] },
+  'plumbing.flush': { bring: [['Flush valve kit', 'फ्लश वाल्व किट'], driver, ['Washers', 'वॉशर']], did: [['Changed the flush valve', 'फ्लश वाल्व बदला'], ['Set the float', 'फ्लोट सेट किया'], ['Cleaned the filter', 'जाली साफ़ की']] },
   'plumbing.fitting': { bring: [wrench, tape, ['Drill', 'ड्रिल मशीन']], did: [['Fitted the new one', 'नया लगाया'], ['Checked for leaks', 'लीकेज जांचा'], ['Gave back the old one', 'पुराना वापस दिया']] },
 
   'carpentry.lock': { bring: [driver, ['Spare lock', 'नया ताला'], ['Oil', 'तेल']], did: [['Replaced the lock', 'ताला बदला'], ['Fitted a new handle', 'नया हैंडल लगाया'], ['Oiled and aligned it', 'तेल डालकर सेट किया']] },
@@ -61,9 +61,9 @@ const kits: Record<string, Kit> = {
   'common_power.backup': { bring: [tester, ['Generator key', 'जनरेटर की चाबी']], did: [['Generator is running', 'जनरेटर चालू है'], ['Freed the changeover switch', 'चेंजओवर स्विच ठीक किया'], vendor] },
   'common_power.wires': { bring: [['Rubber gloves', 'रबर के दस्ताने'], tester, ['Junction box', 'जंक्शन बॉक्स']], did: [['Cut the power and made it safe', 'बिजली बंद करके सुरक्षित किया'], ['Closed the wires in a box', 'तार बॉक्स में बंद किए']] },
 
-  'water.tower_dry': { bring: [['Valve key', 'वॉल्व की चाबी'], torch], did: [['Started the pump', 'पंप चालू किया'], ['Filled the tank', 'टंकी भरी'], ['Opened the valve', 'वॉल्व खोला']] },
+  'water.tower_dry': { bring: [['Valve key', 'वाल्व की चाबी'], torch], did: [['Started the pump', 'पंप चालू किया'], ['Filled the tank', 'टंकी भरी'], ['Opened the valve', 'वाल्व खोला']] },
   'water.dirty': { bring: [gloves, ['Sample bottle', 'सैंपल की बोतल'], ['Chlorine', 'क्लोरीन']], did: [['Flushed the line', 'लाइन साफ़ की'], ['Washed the filter', 'फ़िल्टर धोया'], ['Tested clear', 'पानी साफ़ जांचा']] },
-  'water.pressure': { bring: [['Pressure gauge', 'प्रेशर गेज'], wrench], did: [['Set the pressure valve', 'प्रेशर वॉल्व सेट किया'], ['Cleaned the filter', 'जाली साफ़ की']] },
+  'water.pressure': { bring: [['Pressure gauge', 'प्रेशर गेज'], wrench], did: [['Set the pressure valve', 'प्रेशर वाल्व सेट किया'], ['Cleaned the filter', 'जाली साफ़ की']] },
   'water.sewage': { bring: [gloves, ['Gumboots', 'गमबूट'], ['Drain machine', 'नाली मशीन']], did: [['Cleared the line', 'लाइन खोली'], ['Washed the area', 'जगह धोई']] },
 
   'garden.play': { bring: [['Spanner', 'पाना'], ['Warning tape', 'चेतावनी टेप']], did: [['Repaired it', 'ठीक किया'], ['Covered the sharp edge', 'नुकीला किनारा ढका'], ['Closed it until the part comes', 'पुर्ज़ा आने तक बंद किया']] },

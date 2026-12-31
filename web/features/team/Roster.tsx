@@ -161,7 +161,7 @@ function Board() {
       </Await>
       <Confirm open={drop} onClose={() => setDrop(false)} title={t(`Discard ${plural(d.draft.size, 'change')}?`, `${d.draft.size} बदलाव हटाएं?`)} body={t('The roster goes back to how it was last saved.', 'रोस्टर पहले जैसा हो जाएगा।')} yes={t('Discard', 'हटाएं')} onYes={() => { d.clear(); setDrop(false) }} />
       <Confirm open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} title={t('Leave without saving?', 'बिना सेव किए जाएं?')} body={t(`${plural(d.draft.size, 'change')} to the roster ${d.draft.size === 1 ? 'is' : 'are'} not saved yet.`, `रोस्टर के ${d.draft.size} बदलाव अभी सेव नहीं हुए।`)} yes={t('Leave', 'जाएं')} onYes={() => blocker.proceed?.()} />
-      <span className="sr-only" aria-live="polite">{list.length ? t(`${list.length} things worth a look`, `${list.length} बातें ध्यान देने की`) : ''}</span>
+      <span className="sr-only" aria-live="polite">{list.length ? t(`${plural(list.length, 'thing')} worth a look`, `${list.length} ${list.length === 1 ? 'बात' : 'बातें'} ध्यान देने की`) : ''}</span>
     </Page>
   )
 }

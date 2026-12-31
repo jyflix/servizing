@@ -1,6 +1,6 @@
 import { fmtDate } from '@shared/time'
 import { cx } from '@/lib/cx'
-import { useWords } from '@/lib/i18n'
+import { dateHi, useWords } from '@/lib/i18n'
 import { Plate } from '@/ui/Plate'
 import { ThankArt } from './ThankArt'
 import { thanksFace, type Thanks } from './words'
@@ -30,7 +30,7 @@ export function ThankCard({ card: c, className }: { card: Card; className?: stri
         <div className="mt-4 flex items-end justify-between gap-3 border-t-2 border-dotted border-[#c9d2c7] pt-3">
           <p className="min-w-0 leading-tight">
             <span className="block truncate font-[700]">{c.from}</span>
-            <span className="mt-0.5 block truncate text-[0.8125rem] font-[500] text-[#47564d]">{c.title ? `${c.title}, ` : ''}{fmtDate(c.createdAt)}</span>
+            <span className="mt-0.5 line-clamp-2 text-[0.8125rem] font-[500] text-[#47564d]">{c.title ? `${c.title}, ` : ''}<span className="whitespace-nowrap">{t(fmtDate(c.createdAt), dateHi(fmtDate(c.createdAt)))}</span></span>
           </p>
           {c.unit && <Plate label={c.unit} size="s" />}
         </div>

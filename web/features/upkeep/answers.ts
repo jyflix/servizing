@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { CheckItem } from '@shared/settings'
 import { isAnswered, isFine } from '@shared/upkeep'
 import { useMe } from '@/app/me'
-import { sayError, useApiClient } from '@/lib/api'
+import { sayError, useApi, useApiClient } from '@/lib/api'
 import { now } from '@/lib/clock'
 import { upload } from '@/lib/files'
 import { useWords } from '@/lib/i18n'
@@ -51,6 +51,8 @@ export interface About {
 const SHELF = 'check-'
 const NONE: Answers = { given: {}, note: '', shot: null }
 const shelf = new Map<string, Answers>()
+/** Answers this phone had no room for, or was not allowed to keep. They last as long as the app is open. */
+const unsaved = new Set<string>()
 const outcomes = new Map<string, Outcome>()
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
@@ -61,6 +63,8 @@ const emit = () => listeners.forEach((l) => l())
 
 /** Phones are shared and lent. What one person has answered is never handed in under somebody else's name. */
 const slot = (who: string, id: string) => `${SHELF}${who}/${id}`
+/** Somebody who works in two societies is another one in each: a check of the first cannot be handed in to the second. */
+const useWho = () => useMe().active.id
 
 /** The picture of the whole machine stands beside those of the answers. */
 const WHOLE = '*'
@@ -88,6 +92,7 @@ function write(key: string, next: Answers | null) {
   const pictures = new Set(keptIn(read(key)))
   shelf.set(key, next ?? NONE)
   const text = next && JSON.stringify(next)
+  unsaved.delete(key)
   for (;;) {
     try {
       if (text) localStorage.setItem(key, text)
@@ -95,7 +100,9 @@ function write(key: string, next: Answers | null) {
       break
     } catch {
       // An answer matters more than a picture. When storage is blocked altogether, both are still in memory.
-      if (!makeRoom()) break
+      if (makeRoom()) continue
+      if (text) unsaved.add(key)
+      break
     }
   }
   for (const name of next ? keptIn(next) : []) pictures.delete(name)
@@ -105,11 +112,13 @@ function write(key: string, next: Answers | null) {
 }
 
 export function useAnswers(id: string) {
-  const key = slot(useMe().user.id, id)
+  const key = slot(useWho(), id)
   const answers = useSyncExternalStore(subscribe, () => read(key))
   return {
     answers,
     begun: Object.keys(answers.given).length > 0,
+    /** Whether closing the app would cost an answer or a photo. */
+    loose: unsaved.has(key) || places(answers).some((at) => shotAt(answers, at)?.loose),
     /** Takes in the photo of one answer, or of the whole machine, and lets go of it again. */
     snap: (check: string | null, file: Blob) => takePhoto(key, check ?? WHOLE, file),
     unsnap: (check: string | null) => write(key, withShot(read(key), check ?? WHOLE, null)),
@@ -158,7 +167,7 @@ function allWaiting(who: string): Waiting[] {
   return list
 }
 function useWaiting(): Waiting[] {
-  const who = useMe().user.id
+  const who = useWho()
   return useSyncExternalStore(subscribe, () => allWaiting(who))
 }
 
@@ -267,7 +276,7 @@ const CHANGED = ['assets', 'tickets', 'society'] as const
 export function useHandIn() {
   const client = useApiClient()
   const queryClient = useQueryClient()
-  const who = useMe().user.id
+  const who = useWho()
   return async (id: string, about: About): Promise<Sent> => {
     const out = await handOnce(client, who, id, about.back)
     const key = slot(who, id)
@@ -279,19 +288,25 @@ export function useHandIn() {
 }
 
 const RETRY = 10_000
-/** Sends what is waiting on this phone as soon as it can, from whichever page is open. */
+/** Goes on when the page that began it is left: nobody has to stay and wait. It ends when nothing is waiting any more. */
+let stop = () => {}
+/** Sends what is waiting on this phone as soon as it can, whichever page is open by then. */
 export function useOutbox() {
+  const api = useApi()
   const client = useApiClient()
   const queryClient = useQueryClient()
   const live = useLiveState()
   const { t } = useWords()
-  const who = useMe().user.id
+  const who = useWho()
   const waiting = useWaiting()
   const some = waiting.length > 0
   useEffect(() => {
     if (!some) return
+    stop()
     const flush = async () => {
-      for (const w of allWaiting(who)) {
+      const list = allWaiting(who)
+      if (!list.length || queryClient.getQueryData(api.me.get.queryKey())?.active?.id !== who) return stop()
+      for (const w of list) {
         const out = await handOnce(client, who, w.id, w.back)
         if (out === 'kept') return
         if (out !== 'in') {
@@ -304,13 +319,13 @@ export function useOutbox() {
       }
     }
     const again = () => void flush()
-    again()
     const timer = setInterval(again, RETRY)
     window.addEventListener('online', again)
-    return () => {
+    stop = () => {
       clearInterval(timer)
       window.removeEventListener('online', again)
     }
-  }, [some, live, client, queryClient, who, t])
+    again()
+  }, [some, live, api, client, queryClient, who, t])
   return waiting
 }

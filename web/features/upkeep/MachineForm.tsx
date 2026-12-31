@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import type { AssetKind } from '@shared/upkeep'
 import { istDay } from '@shared/time'
+import { useKeptFields } from '@/features/people/fields'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { arrowKeys, tabStop } from '@/lib/keys'
 import { Button } from '@/ui/Button'
-import { Field, Input, Select, Textarea, useFields } from '@/ui/Form'
+import { Field, Input, Select, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { useRegister } from './known'
 import { MachinePicture } from './machineArt'
@@ -23,7 +24,7 @@ export function MachineForm({ open, machine, onClose, onSaved }: { open: boolean
     if (open) setRound(round + 1)
   }
   return (
-    <Sheet open={open} onClose={onClose} kind="side" width={560} title={machine ? t('Change the details', 'जानकारी बदलें') : t('Add a machine', 'मशीन जोड़ें')}>
+    <Sheet careful={Boolean(machine)} open={open} onClose={onClose} kind="side" width={560} title={machine ? t('Change the details', 'जानकारी बदलें') : t('Add a machine', 'मशीन जोड़ें')}>
       <Form key={round} machine={machine} onSaved={onSaved} />
     </Sheet>
   )
@@ -35,13 +36,13 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
   const api = useApi()
   const { t, kind: kindWord } = useUpkeepWords()
   const places = useId()
-  const [kind, setKind] = useState<AssetKind | null>(m?.kind ?? null)
-  const f = useFields({ name: m?.name ?? '', place: m?.place ?? '', make: m?.make ?? '', model: m?.model ?? '', serial: m?.serial ?? '', installedOn: m?.installedOn ?? '', warrantyTill: m?.warrantyTill ?? '', vendorId: m?.vendorId ?? '', code: m?.code ?? '', note: m?.note ?? '' })
+  const f = useKeptFields(`machine-${m?.id ?? 'new'}`, { kind: (m?.kind ?? null) as AssetKind | null, name: m?.name ?? '', place: m?.place ?? '', make: m?.make ?? '', model: m?.model ?? '', serial: m?.serial ?? '', installedOn: m?.installedOn ?? '', warrantyTill: m?.warrantyTill ?? '', vendorId: m?.vendorId ?? '', code: m?.code ?? '', note: m?.note ?? '' }, Boolean(m))
   const { machines } = useRegister()
   const vendors = useQuery(api.assets.vendors.queryOptions())
   const known = useMemo(() => [...new Set(machines.map((x) => x.place).filter(Boolean))].sort(), [machines])
-  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
+  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => { f.sent(); onSaved(r.id) } })
   const { v } = f
+  const { kind } = v
   const missing = !kind ? t('Choose what it is', 'क्या है, चुनें') : !v.name.trim() ? t('Give it a name', 'नाम लिखें') : null
   return (
     <form
@@ -57,7 +58,7 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
           {KINDS.map((k, i) => {
             const on = kind === k
             return (
-              <button key={k} type="button" role="radio" aria-checked={on} tabIndex={tabStop(on, i, kind !== null)} onClick={() => setKind(k)} className={cx('flex min-h-[5.25rem] flex-col items-center justify-end gap-1 rounded-control px-1 pb-2 pt-2.5 text-center transition-[box-shadow,background-color] duration-100', on ? 'bg-enamel-soft text-enamel-text shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab/60')}>
+              <button key={k} type="button" role="radio" aria-checked={on} tabIndex={tabStop(on, i, kind !== null)} onClick={() => f.set('kind', k)} className={cx('flex min-h-[5.25rem] flex-col items-center justify-end gap-1 rounded-control px-1 pb-2 pt-2.5 text-center transition-[box-shadow,background-color] duration-100', on ? 'bg-enamel-soft text-enamel-text shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab/60')}>
                 <MachinePicture kind={k} height={36} className="max-w-full" />
                 <span className="line-clamp-2 text-[0.8125rem] font-[600] leading-[1.15]">{kindWord(k)}</span>
               </button>

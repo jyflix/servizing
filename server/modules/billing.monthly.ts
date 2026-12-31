@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { buildBill, type BillingRules, type InvoiceLine } from '@shared/billing'
 import { newId } from '@shared/ids'
 import { rupees, type Paise } from '@shared/money'
+import { say, type Pair } from '@shared/say'
 import { addDays, addMonths, daysInMonth, fmtDate, fmtMonth, istDay } from '@shared/time'
 import type { Society } from '../core/context'
 import { refuse } from '../core/trpc'
@@ -12,7 +13,7 @@ import { keepWaived } from './tickets.parts'
 
 const { bookings, charges, invoices, rateChanges, tickets, towers, units, users } = schema
 
-export const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month.')
+export const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, say('Pick a month.', 'महीना चुनें।'))
 
 /** Every change to the upkeep rate, oldest first. */
 export const rateHistory = (db: Db, societyId: string) =>
@@ -68,7 +69,7 @@ export const chargeBasis = (c: { source: (typeof charges.$inferSelect)['source']
 
 export function checkMonth(month: string, today: string): void {
   const now = today.slice(0, 7)
-  if (month > addMonths(now, 1) || month < addMonths(now, -12)) throw refuse('Bills can be made for next month and for the last twelve months.')
+  if (month > addMonths(now, 1) || month < addMonths(now, -12)) throw refuse('Bills can be made for next month and for the last twelve months.', 'बिल अगले महीने के और पिछले बारह महीनों के बन सकते हैं।')
 }
 
 /** People get the full time to pay, whether the bills go out early or late. */
@@ -117,7 +118,7 @@ async function planMonth(db: Db, society: Society, month: string, today: string,
   }
 }
 
-const notLive = (society: Society): string | null => (society.status === 'live' ? null : `${society.name} is still being set up. Bills can go out once it is live.`)
+const notLive = (society: Society): Pair | null => (society.status === 'live' ? null : [`${society.name} is still being set up. Bills can go out once it is live.`, `${society.name} की तैयारी अभी चल रही है। चालू होने के बाद बिल जा सकेंगे।`])
 const MOST_FLATS = 2000
 /** Two crore. The database cannot hold much more than that. */
 const LARGEST_BILL = 2_00_00_000_00
@@ -187,13 +188,13 @@ export async function issueMonth(tx: Db, societyId: string, month: string, now: 
   const today = istDay(now)
   const society = await lockSociety(tx, societyId)
   const problem = notLive(society)
-  if (problem) throw refuse(problem)
+  if (problem) throw refuse(...problem)
   await lockFlats(tx, societyId)
   const plan = await planMonth(tx, society, month, today, true)
   const missing = plan.flats.flatMap(({ unitId, unit, draft }) => {
     if (!draft) return []
     // One slip of the finger would otherwise stop everybody's bills with an error that names no flat.
-    if (draft.totalPaise > LARGEST_BILL) throw refuse(`The bill for ${unit} would come to ${rupees(draft.totalPaise)}. Check the one-off amounts for this flat first.`)
+    if (draft.totalPaise > LARGEST_BILL) throw refuse(`The bill for ${unit} would come to ${rupees(draft.totalPaise)}. Check the one-off amounts for this flat first.`, `${unit} का बिल ${rupees(draft.totalPaise)} का बनेगा। पहले इस फ्लैट में अलग से जोड़ी गई रकम देखें।`)
     const { chargeIds, ...bill } = draft
     return [{ chargeIds, bill: { ...bill, id: newId('inv'), unitId } }]
   })

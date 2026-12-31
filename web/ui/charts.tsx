@@ -2,6 +2,7 @@ import { ChartBar, Table as TableIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
+import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { IconButton } from './Button'
 
@@ -43,6 +44,7 @@ export interface ChartTable {
 
 /** Frame for one chart: what it says, the chart, and its numbers as a table. */
 export function ChartCard({ title, sub, table, children, className, legend }: { title: ReactNode; sub?: ReactNode; table?: ChartTable; children: ReactNode; className?: string; legend?: { label: string; color: string }[] }) {
+  const { t } = useWords()
   const [asTable, setAsTable] = useState(false)
   return (
     <section className={cx('card flex min-w-0 flex-col p-5', className)}>
@@ -51,7 +53,7 @@ export function ChartCard({ title, sub, table, children, className, legend }: { 
           <h3 className="t-heading">{title}</h3>
           {sub && <p className="mt-0.5 t-small text-ink-2">{sub}</p>}
         </div>
-        {table && <IconButton icon={asTable ? ChartBar : TableIcon} label={asTable ? 'Show the chart' : 'Show as a table'} size={36} onClick={() => setAsTable(!asTable)} className="-mr-2 -mt-1.5 text-ink-3" />}
+        {table && <IconButton icon={asTable ? ChartBar : TableIcon} label={asTable ? t('Show the chart', 'चार्ट दिखाएं') : t('Show as a table', 'तालिका में दिखाएं')} size={36} onClick={() => setAsTable(!asTable)} className="-mr-2 -mt-1.5 text-ink-3" />}
       </header>
       {legend && legend.length > 1 && !asTable && (
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
@@ -132,9 +134,11 @@ export interface ColumnDatum {
 
 /** Columns over time. Several values stack. */
 export function Columns({ data, names, height = 190, format = String, target, colors = series }: { data: ColumnDatum[]; names: string[]; height?: number; format?: (n: number) => string; target?: { value: number; label: string }; colors?: readonly string[] }) {
+  const { t } = useWords()
   const [ref, width] = useWidth()
   const [tip, setTip] = useState<Tip | null>(null)
   const max = Math.max(...data.map((d) => d.values.reduce((a, b) => a + b, 0)), target?.value ?? 0, 0)
+  const [from, till] = [data[0], data[data.length - 1]].map((d) => d?.full ?? d?.label)
   const marks = ticks(max)
   const top = marks[marks.length - 1]!
   const axis = 26
@@ -148,7 +152,7 @@ export function Columns({ data, names, height = 190, format = String, target, co
   return (
     <div ref={ref} className="relative" onMouseLeave={() => setTip(null)}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={`${names.join(', ')} by ${data.length} periods`}>
+        <svg width={width} height={height} role="img" aria-label={`${names.join(', ')}: ${from === till ? (from ?? '') : t(`${from} to ${till}`, `${from} से ${till}`)}`}>
           {marks.map((m) => (
             <g key={m}>
               <line x1={gutter} x2={width} y1={y(m)} y2={y(m)} stroke="var(--line)" />

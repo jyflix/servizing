@@ -5,7 +5,8 @@ import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { plural, rupees } from '@shared/money'
 import type { Role } from '@shared/roles'
-import { addDays, DAY, daysBetween, endOfDay, fmtClock, fmtDate, fmtTime, istDay, istWeekday, MINUTE, minutesOf, startOfDay } from '@shared/time'
+import { say, type Pair } from '@shared/say'
+import { addDays, dateHi, DAY, daysBetween, endOfDay, fmtClock, fmtDate, fmtTime, istDay, istWeekday, MINUTE, minutesOf, startOfDay } from '@shared/time'
 import { audit } from '../core/audit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, member, notFound, refuse, router, type InSociety } from '../core/trpc'
@@ -19,7 +20,7 @@ type Booking = typeof bookings.$inferSelect
 type Flat = Pick<typeof units.$inferSelect, 'id' | 'label'>
 type Slot = Pick<Booking, 'startsAt' | 'endsAt'>
 const CALENDAR_MAX = 500
-const NOT_LIVING_HERE = 'Bookings are for the people living in the flat. The office can book for you if you need a place.'
+const NOT_LIVING_HERE: Pair = ['Bookings are for the people living in the flat. The office can book for you if you need a place.', 'बुकिंग फ्लैट में रहने वालों के लिए है। ज़रूरत हो तो ऑफिस आपके लिए बुक कर सकता है।']
 
 // ── Times ────────────────────────────────────────────────────────────
 /** When the place is open, for the opening on one IST day. Closing at or before the opening time means the next morning; 23:59 is how a clock says midnight. */
@@ -49,8 +50,9 @@ const isOpenAt = (a: Amenity, now: Date): boolean =>
     return from <= now.getTime() && now.getTime() < to
   })
 
-const hours = (a: Pick<Amenity, 'opensAt' | 'closesAt'>): string => `${fmtClock(minutesOf(a.opensAt))} to ${fmtClock(minutesOf(a.closesAt))}`
+const hours = (a: Pick<Amenity, 'opensAt' | 'closesAt'>, to = 'to'): string => `${fmtClock(minutesOf(a.opensAt))} ${to} ${fmtClock(minutesOf(a.closesAt))}`
 const dayName = (at: Date | string): string => fmtDate(at, { weekday: true, year: false })
+const dayNameHi = (at: Date | string): string => dateHi(dayName(at))
 
 /** `7:00 am to 8:00 am`, with the second day named when it runs into one. */
 const times = (b: Slot): string => `${fmtTime(b.startsAt)} to ${istDay(b.endsAt.getTime() - 1) === istDay(b.startsAt) ? '' : `${dayName(b.endsAt)}, `}${fmtTime(b.endsAt)}`
@@ -85,19 +87,29 @@ async function isLongOverdue(ctx: InSociety, db: Db, unitId: string): Promise<bo
 }
 
 /** How a flat stands for one day: its bookings that week, and why it cannot book, in words. `slots` shows the answer and `book` enforces the same one. */
-async function standing(ctx: InSociety, db: Db, a: Amenity, day: string, flat: Flat | null): Promise<{ used: number; problem: string | null }> {
+async function standing(ctx: InSociety, db: Db, a: Amenity, day: string, flat: Flat | null): Promise<{ used: number; problem: Pair | null }> {
   const used = flat ? await timesThatWeek(ctx, db, a.id, flat.id, day) : 0
   const today = istDay(ctx.platform.now())
-  if (a.status === 'closed') return { used, problem: `${a.name} is closed. ${a.closedNote}`.trim() }
-  if (day < today) return { used, problem: 'This day has passed. Choose a later one.' }
-  if (day > addDays(today, a.advanceDays)) return { used, problem: `Bookings for ${dayName(day)} open on ${dayName(addDays(day, -a.advanceDays))}.` }
-  if (flat && (await isLongOverdue(ctx, db, flat.id)))
+  if (a.status === 'closed') return { used, problem: [`${a.name} is closed. ${a.closedNote}`.trim(), `${a.name} बंद है। ${a.closedNote}`.trim()] }
+  if (day < today) return { used, problem: ['This day has passed. Choose a later one.', 'यह दिन निकल गया। आगे का दिन चुनें।'] }
+  if (day > addDays(today, a.advanceDays)) {
+    const opens = addDays(day, -a.advanceDays)
+    return { used, problem: [`Bookings for ${dayName(day)} open on ${dayName(opens)}.`, `${dayNameHi(day)} की बुकिंग ${dayNameHi(opens)} को खुलेगी।`] }
+  }
+  if (flat && (await isLongOverdue(ctx, db, flat.id))) {
+    const { holdBookingsAfterDays: days } = ctx.society.settings
     return {
       used,
-      problem: `Bookings for ${flat.label} are paused because a bill is more than ${plural(ctx.society.settings.holdBookingsAfterDays, 'day')} late. Pay it under Bills and they open again as soon as the payment is confirmed. If you need more time, please talk to the office.`,
+      problem: [
+        `Bookings for ${flat.label} are paused because a bill is more than ${plural(days, 'day')} late. Pay it under Bills and they open again as soon as the payment is confirmed. If you need more time, please talk to the office.`,
+        `${flat.label} की बुकिंग रुकी हुई है, क्योंकि एक बिल ${days} दिन से ज़्यादा समय से बाकी है। "बिल" में जाकर भुगतान करें, पुष्टि होते ही बुकिंग फिर खुल जाएगी। थोड़ा और समय चाहिए तो ऑफिस से बात करें।`,
+      ],
     }
-  if (flat && a.weeklyLimit > 0 && used >= a.weeklyLimit)
-    return { used, problem: `${flat.label} has used its ${plural(a.weeklyLimit, 'booking')} here for that week. Cancel one, or choose a day from ${dayName(addDays(mondayOf(day), 7))}.` }
+  }
+  if (flat && a.weeklyLimit > 0 && used >= a.weeklyLimit) {
+    const next = addDays(mondayOf(day), 7)
+    return { used, problem: [`${flat.label} has used its ${plural(a.weeklyLimit, 'booking')} here for that week. Cancel one, or choose a day from ${dayName(next)}.`, `${flat.label} उस हफ़्ते यहां ${a.weeklyLimit} बुकिंग कर चुका है। एक रद्द करें, या ${dayNameHi(next)} से आगे का दिन चुनें।`] }
+  }
   return { used, problem: null }
 }
 
@@ -115,13 +127,13 @@ const heldBetween = (db: Db, now: Date, amenityId: string, from: Date, to: Date,
 const placesLeft = (a: Amenity, held: Held[]): number => Math.max(0, a.capacity - (a.shared ? held.reduce((n, b) => n + b.people, 0) : held.length))
 
 /** Why one time cannot be booked, or null. A private place goes to a flat once; in a shared one each person books for themselves. */
-function slotProblem(a: Amenity, slot: Slot, held: Held[], who: { flat: Flat | null; userId: string; people: number }, now: Date): string | null {
+function slotProblem(a: Amenity, slot: Slot, held: Held[], who: { flat: Flat | null; userId: string; people: number }, now: Date): Pair | null {
   const { flat } = who
   const left = placesLeft(a, held)
-  if (slot.startsAt <= now) return 'This time has already started.'
-  if (flat && held.some((b) => b.unitId === flat.id && (!a.shared || b.userId === who.userId))) return `${flat.label} already has this time.`
-  if (left === 0) return 'This time is full. Choose another one.'
-  if (a.shared && who.people > left) return `Only ${plural(left, 'place')} left at this time.`
+  if (slot.startsAt <= now) return ['This time has already started.', 'यह समय शुरू हो चुका है।']
+  if (flat && held.some((b) => b.unitId === flat.id && (!a.shared || b.userId === who.userId))) return [`${flat.label} already has this time.`, `यह समय ${flat.label} के पास पहले से है।`]
+  if (left === 0) return ['This time is full. Choose another one.', 'यह समय भर गया है। कोई और समय चुनें।']
+  if (a.shared && who.people > left) return [`Only ${plural(left, 'place')} left at this time.`, `इस समय बस ${left} जगह बाकी है।`]
   return null
 }
 
@@ -173,7 +185,7 @@ async function flatFor(ctx: InSociety, unitId: string): Promise<Flat> {
   const { db, society, me } = ctx
   if (!me.can('booking.manage')) {
     if (!me.unitIds.includes(unitId)) throw notFound('flat')
-    if (!me.lives.some((h) => h.unitId === unitId)) throw refuse(NOT_LIVING_HERE)
+    if (!me.lives.some((h) => h.unitId === unitId)) throw refuse(...NOT_LIVING_HERE)
   }
   const [flat] = await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, unitId), eq(units.societyId, society.id)))
   if (!flat) throw notFound('flat')
@@ -211,7 +223,7 @@ const theOffice: Role[] = ['helpdesk', 'admin']
 const tellFlat = (ctx: InSociety, b: Slot & Pick<Booking, 'id' | 'unitId' | 'userId'>, amenity: string, state: 'confirmed' | 'rejected' | 'cancelled', reason = '') =>
   notify(ctx, { ...about(ctx, b.id), to: { userIds: [b.userId], unitIds: [b.unitId], livingThere: true, except: ctx.me.userId }, kind: 'booking', params: { amenity, when: [when(b), reason].filter(Boolean).join('. '), state } })
 
-const bookingInput = z.object({ amenityId: f.id, unitId: f.id, startsAt: z.date(), people: z.number().int().min(1, 'At least one person has to come.').max(500, 'Five hundred people at most.').default(1), note: f.line(200).default('') })
+const bookingInput = z.object({ amenityId: f.id, unitId: f.id, startsAt: z.date(), people: z.number().int().min(1, say('At least one person has to come.', 'कम से कम एक व्यक्ति होना चाहिए।')).max(500, say('Five hundred people at most.', 'पांच सौ लोगों तक लिख सकते हैं।')).default(1), note: f.line(200).default('') })
 
 async function makeBooking(ctx: InSociety, input: z.infer<typeof bookingInput>, byOffice: boolean) {
   const { db, society, me, platform } = ctx
@@ -223,12 +235,12 @@ async function makeBooking(ctx: InSociety, input: z.infer<typeof bookingInput>, 
     const [a] = await tx.select().from(amenities).where(and(eq(amenities.id, input.amenityId), eq(amenities.societyId, society.id))).for('update')
     if (!a) throw notFound('place')
     const slot = slotsOf(a, day).find((s) => s.startsAt.getTime() === input.startsAt.getTime())
-    if (!slot) throw refuse(`${a.name} is open from ${hours(a)}. Choose one of the times shown.`)
+    if (!slot) throw refuse(`${a.name} is open from ${hours(a)}. Choose one of the times shown.`, `${a.name} का समय ${hours(a, 'से')} तक है। दिखाए गए समय में से एक चुनें।`)
     const now = platform.now()
     const { problem } = await standing(ctx, tx, a, day, flat)
-    if (problem) throw refuse(problem)
+    if (problem) throw refuse(...problem)
     const taken = slotProblem(a, slot, await heldBetween(tx, now, a.id, slot.startsAt, slot.endsAt), { flat, userId: me.userId, people: input.people }, now)
-    if (taken) throw conflict(taken)
+    if (taken) throw conflict(...taken)
     const status = a.needsApproval && !byOffice ? ('pending' as const) : ('confirmed' as const)
     const booking = { id, unitId: flat.id, ...slot, amountPaise: a.pricePaise }
     await tx.insert(bookings).values({ ...booking, societyId: society.id, amenityId: a.id, userId: me.userId, people: input.people, status, note: input.note, decidedBy: byOffice ? me.userId : null, createdAt: now })
@@ -242,20 +254,20 @@ async function makeBooking(ctx: InSociety, input: z.infer<typeof bookingInput>, 
 // ── Places ───────────────────────────────────────────────────────────
 const amenityInput = z.object({
   id: f.id.optional(),
-  name: f.need('a name', 60),
+  name: f.need('a name', 'नाम लिखें।', 60),
   kind: z.enum(amenities.kind.enumValues),
   place: f.line(80).default(''),
-  capacity: z.number().int().min(1, 'It has to hold at least one.').max(2000, 'Two thousand at most.'),
+  capacity: z.number().int().min(1, say('It has to hold at least one.', 'इसमें कम से कम एक की जगह होनी चाहिए।')).max(2000, say('Two thousand at most.', 'दो हज़ार तक लिख सकते हैं।')),
   shared: z.boolean(),
-  slotMinutes: z.number().int().min(15, 'A slot is 15 minutes at least.').max(1440, 'A slot is one day at most.'),
+  slotMinutes: z.number().int().min(15, say('A slot is 15 minutes at least.', 'एक बुकिंग कम से कम 15 मिनट की होती है।')).max(1440, say('A slot is one day at most.', 'एक बुकिंग एक दिन तक की हो सकती है।')),
   opensAt: f.clock,
   closesAt: f.clock,
-  pricePaise: z.number().int('Enter a whole amount.').min(0, 'Enter an amount, or zero if it is free.').max(1_00_000_00, 'That price is too high.'),
+  pricePaise: z.number().int(say('Enter a whole amount.', 'पूरी रकम लिखें।')).min(0, say('Enter an amount, or zero if it is free.', 'रकम लिखें, या मुफ़्त है तो शून्य लिखें।')).max(1_00_000_00, say('That price is too high.', 'यह कीमत बहुत ज़्यादा है।')),
   /** Zero means no limit. */
-  weeklyLimit: z.number().int().min(0).max(50, 'Fifty a week at most. Use zero for no limit.'),
-  advanceDays: z.number().int().min(0).max(365, 'One year ahead at most.'),
+  weeklyLimit: z.number().int().min(0).max(50, say('Fifty a week at most. Use zero for no limit.', 'हफ़्ते में पचास तक लिख सकते हैं। सीमा न रखनी हो तो शून्य लिखें।')),
+  advanceDays: z.number().int().min(0).max(365, say('One year ahead at most.', 'एक साल आगे तक की बुकिंग खोल सकते हैं।')),
   needsApproval: z.boolean(),
-  rules: z.array(f.need('the rule', 160)).max(12, 'Twelve rules at most.').default([]),
+  rules: z.array(f.need('the rule', 'नियम लिखें।', 160)).max(12, say('Twelve rules at most.', 'बारह नियम तक लिख सकते हैं।')).default([]),
   sort: z.number().int().min(0).max(999).default(0),
 })
 
@@ -313,7 +325,8 @@ export const amenitiesRouter = router({
     const unitId = input.unitId ?? me.lives[0]?.unitId
     const flat = unitId ? await flatFor(ctx, unitId) : null
     const { used, problem } = await standing(ctx, db, a, input.day, flat)
-    const whyDay = problem ?? (me.role === 'resident' && !flat ? NOT_LIVING_HERE : null)
+    // The booking pages know each reason by its English and say it in Hindi themselves (see `reason` in features/community/words.ts).
+    const [whyDay] = problem ?? (me.role === 'resident' && !flat ? NOT_LIVING_HERE : [null])
     const slots = slotsOf(a, input.day)
     const ofThisFlat = flat ? and(eq(bookings.unitId, flat.id), me.role === 'resident' ? isMine(ctx) : undefined) : undefined
     const held = slots.length ? await heldBetween(db, now, a.id, slots[0]!.startsAt, slots.at(-1)!.endsAt, ofThisFlat) : []
@@ -328,7 +341,7 @@ export const amenitiesRouter = router({
       why: whyDay,
       slots: slots.map((slot) => {
         const here = held.filter((b) => b.startsAt < slot.endsAt && b.endsAt > slot.startsAt)
-        const why = (slot.startsAt > now && whyDay) || slotProblem(a, slot, here, { flat, userId: me.userId, people: 1 }, now)
+        const why = (slot.startsAt > now && whyDay) || (slotProblem(a, slot, here, { flat, userId: me.userId, people: 1 }, now)?.[0] ?? null)
         const ours = here.filter((b) => b.mine)
         const mine = ours.find((b) => b.userId === me.userId) ?? ours[0]
         return { ...slot, label: times(slot), left: placesLeft(a, here), open: why === null, why, mine: mine ? { id: mine.id, status: mine.status, people: mine.people, by: mine.by } : null }
@@ -347,13 +360,13 @@ export const amenitiesRouter = router({
     const { db, me, platform } = ctx
     const office = me.can('booking.manage')
     const b = await findBooking(ctx, input.bookingId, office ? undefined : isMine(ctx))
-    if (b.status === 'cancelled') throw conflict('This booking is already cancelled.')
-    if (b.status === 'rejected') throw conflict('The office declined this request, so there is nothing to cancel.')
-    if (b.startsAt <= platform.now()) throw refuse('This booking has already started, so it can no longer be cancelled.')
-    if (office && !input.reason) throw refuse('Say why, so the family knows.')
+    if (b.status === 'cancelled') throw conflict('This booking is already cancelled.', 'यह बुकिंग पहले ही रद्द हो चुकी है।')
+    if (b.status === 'rejected') throw conflict('The office declined this request, so there is nothing to cancel.', 'ऑफिस ने यह बुकिंग मंज़ूर नहीं की थी, इसलिए रद्द करने को कुछ नहीं है।')
+    if (b.startsAt <= platform.now()) throw refuse('This booking has already started, so it can no longer be cancelled.', 'यह बुकिंग शुरू हो चुकी है, इसलिए अब रद्द नहीं हो सकती।')
+    if (office && !input.reason) throw refuse('Say why, so the family knows.', 'कारण लिखें, ताकि परिवार को पता चले।')
     const onBill = await db.transaction(async (tx): Promise<string | null> => {
       const [gone] = await cancelBookings(ctx, tx, eq(bookings.id, b.id), office ? { decidedBy: me.userId, note: withLine(`Cancelled by the office: ${input.reason}`) } : {})
-      if (!gone) throw conflict('Someone has just changed this booking.')
+      if (!gone) throw conflict('Someone has just changed this booking.', 'किसी ने अभी इस बुकिंग में कुछ बदला है।')
       const [billed] = await tx.select({ number: invoices.number }).from(charges).innerJoin(invoices, eq(invoices.id, charges.invoiceId)).where(and(eq(charges.source, 'booking'), eq(charges.sourceId, b.id)))
       return billed?.number ?? null
     })
@@ -386,8 +399,8 @@ export const amenitiesRouter = router({
       const now = platform.now()
       const from = input.from ?? istDay(now)
       const to = input.to ?? addDays(from, 6)
-      if (to < from) throw refuse('The last day has to come after the first.')
-      if (daysBetween(from, to) > 31) throw refuse('Choose a month at most.')
+      if (to < from) throw refuse('The last day has to come after the first.', 'आखिरी दिन पहले दिन के बाद का होना चाहिए।')
+      if (daysBetween(from, to) > 31) throw refuse('Choose a month at most.', 'एक महीने तक ही चुन सकते हैं।')
       const here = and(eq(bookings.societyId, society.id), input.amenityId ? eq(bookings.amenityId, input.amenityId) : undefined)
       const found = await selectBookings(db)
         .where(and(here, input.cancelled ? undefined : holdsPlace(now), lt(bookings.startsAt, endOfDay(to)), gt(bookings.endsAt, startOfDay(from))))
@@ -404,15 +417,15 @@ export const amenitiesRouter = router({
     const { db, me, platform } = ctx
     const yes = input.answer === 'confirm'
     const b = await findBooking(ctx, input.bookingId)
-    if (!yes && !input.reason) throw refuse('Say why, so the family can plan around it.')
-    if (b.status === 'pending' && b.startsAt <= platform.now()) throw refuse('This time has already passed, so there is nothing left to decide.')
+    if (!yes && !input.reason) throw refuse('Say why, so the family can plan around it.', 'कारण लिखें, ताकि परिवार योजना बना सके।')
+    if (b.status === 'pending' && b.startsAt <= platform.now()) throw refuse('This time has already passed, so there is nothing left to decide.', 'यह समय निकल चुका है, इसलिए अब जवाब देने को कुछ नहीं है।')
     await db.transaction(async (tx) => {
       const [done] = await tx
         .update(bookings)
         .set({ status: yes ? 'confirmed' : 'rejected', decidedBy: me.userId, ...(yes ? {} : { note: withLine(`Declined: ${input.reason}`) }) })
         .where(and(eq(bookings.id, b.id), eq(bookings.status, 'pending')))
         .returning({ id: bookings.id })
-      if (!done) throw conflict('This request has already been dealt with.')
+      if (!done) throw conflict('This request has already been dealt with.', 'इसका जवाब पहले ही दिया जा चुका है।')
       if (yes) await charge(ctx, tx, b)
     })
     await audit(db, me, yes ? 'booking.confirm' : 'booking.reject', 'booking', b.id, `${me.name} ${yes ? 'confirmed' : 'declined'} ${b.unit}'s booking of ${b.amenity} on ${when(b)}${yes ? '' : `: ${input.reason}`}`)
@@ -433,7 +446,7 @@ export const amenitiesRouter = router({
     const { db, society, me } = ctx
     const { id, ...set } = input
     const [twin] = await db.select({ id: amenities.id }).from(amenities).where(and(eq(amenities.societyId, society.id), eq(sql`lower(${amenities.name})`, set.name.toLowerCase()), id ? ne(amenities.id, id) : undefined))
-    if (twin) throw refuse(`There is already a place called ${set.name}. Give this one another name.`)
+    if (twin) throw refuse(`There is already a place called ${set.name}. Give this one another name.`, `${set.name} नाम की जगह पहले से है। इसे कोई और नाम दें।`)
     const savedId = id ?? newId('amn')
     if (id) {
       const [before] = await db.select().from(amenities).where(and(eq(amenities.id, id), eq(amenities.societyId, society.id)))
@@ -454,7 +467,7 @@ export const amenitiesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const closing = input.status === 'closed'
-      if (closing && !input.note) throw refuse('Say why it is closed and until when, so people can plan.')
+      if (closing && !input.note) throw refuse('Say why it is closed and until when, so people can plan.', 'लिखें कि यह क्यों और कब तक बंद है, ताकि लोग योजना बना सकें।')
       const { a, gone, onBills, upcoming } = await db.transaction(async (tx) => {
         const [a] = await tx.update(amenities).set({ status: input.status, closedNote: closing ? input.note : '' }).where(and(eq(amenities.id, input.amenityId), eq(amenities.societyId, society.id))).returning()
         if (!a) throw notFound('place')

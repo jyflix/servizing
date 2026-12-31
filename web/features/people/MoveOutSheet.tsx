@@ -13,7 +13,7 @@ const english = (en: string) => en
 /** Records that people have left, and says beforehand exactly what stops and what stays. */
 export function MoveOutSheet({ leaving, onClose, flat }: { leaving: string[] | null; onClose: () => void; flat: Flat }) {
   return (
-    <Sheet open={leaving !== null} onClose={onClose} title={`Moving out of ${flat.label}`} width={520}>
+    <Sheet careful open={leaving !== null} onClose={onClose} title={`Moving out of ${flat.label}`} width={520}>
       {leaving && <Leave key={leaving.join()} start={leaving} flat={flat} onDone={onClose} />}
     </Sheet>
   )

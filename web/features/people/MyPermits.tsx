@@ -48,12 +48,15 @@ export function MyPermits() {
   const grown = me.can('gate.approve')
   const { live, old } = useMemo(() => sortOut(q.data?.items ?? []), [q.data])
   const land = useJustApproved(q.data?.items)
-  // A message leads to one permit. Those on top are brought into view, an earlier one opens.
+  // A message leads to one permit. Those on top are brought into view, an earlier one opens. One that has just been asked for is shown the
+  // same way: it takes its place above, and who asked from further down the page would see nothing happen.
+  const [made, setMade] = useState<string | null>(null)
+  const at = made ?? id
   const pointed = useRef<HTMLLIElement>(null)
-  const ready = q.isSuccess
+  const there = live.some((p) => p.id === at)
   useEffect(() => {
-    if (id && ready) pointed.current?.scrollIntoView({ block: 'center' })
-  }, [id, ready])
+    if (there) pointed.current?.scrollIntoView({ block: 'center', behavior: made ? 'smooth' : 'auto' })
+  }, [at, there, made])
   return (
     <Page title={t('Moving and works', 'शिफ्टिंग और काम')} back="/resident/home" className="min-[900px]:max-w-5xl">
       <Await query={q} skeleton={<div className="space-y-4"><Skeleton className="h-56 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>}>
@@ -63,7 +66,7 @@ export function MyPermits() {
               <ul className="min-w-0 space-y-5">
                 <AnimatePresence initial={false} mode="popLayout">
                   {live.map((p) => (
-                    <motion.li key={p.id} ref={p.id === id ? pointed : undefined} layout="position" initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
+                    <motion.li key={p.id} ref={p.id === at ? pointed : undefined} layout="position" initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
                       <PermitSlip permit={p} land={land === p.id} foot={!grown ? null : saidNo(p) ? <Again onClick={() => setAsking(p)} /> : p.canCancel ? <Cancel permit={p} /> : null} />
                     </motion.li>
                   ))}
@@ -112,7 +115,7 @@ export function MyPermits() {
         )}
       </Await>
       <Sheet open={Boolean(asking)} onClose={() => setAsking(null)} title={asking ? t(permitFace[asking.kind].en, permitFace[asking.kind].hi) : ''} width={520}>
-        {asking && <PermitForm kind={asking.kind} from={asking} flats={homes} onDone={() => setAsking(null)} />}
+        {asking && <PermitForm kind={asking.kind} from={asking} flats={homes} onDone={(permitId) => { setAsking(null); setMade(permitId) }} />}
       </Sheet>
       <PastSheet permit={old.find((p) => p.id === id) ?? null} onClose={() => setId(null)} onAgain={grown ? (p) => { setId(null); setAsking(p) } : undefined} />
     </Page>

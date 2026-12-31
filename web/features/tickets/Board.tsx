@@ -1,11 +1,12 @@
 import { Kanban, ListMagnifyingGlass, MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type CSSProperties } from 'react'
+import { Suspense, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
 import { isOpen } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
+import { page } from '@/app/page'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi } from '@/lib/api'
 import { useMedia, useNow, useWide } from '@/lib/hooks'
@@ -20,13 +21,15 @@ import { BoardCard } from './BoardCard'
 import { BoardColumns } from './BoardColumns'
 import { BoardList, wantsList } from './BoardList'
 import { BoardPhone } from './BoardPhone'
-import { intoLanes, LANES, laneOf, type Lane } from './board'
+import { intoLanes, LANES, laneOf, PANEL, type Lane } from './board'
 import { AssignSheet } from './Candidates'
 import { useCarry } from './carry'
 import { isLate } from './clock'
 import { CrewStrip, useOnDuty } from './CrewStrip'
-import { PANEL, TicketPanel } from './TicketPanel'
 import type { Item } from './words'
+
+/** Half of what the board weighs, and a phone never shows it. */
+const TicketPanel = page(() => import('./TicketPanel'), 'TicketPanel')
 
 /**
  * Everything that is wrong in the society and who is on it. On a desk it is four bays and the crew above them; on a phone, one
@@ -126,7 +129,7 @@ export function Board() {
           )}
         </Page>
       </div>
-      {wide && <TicketPanel id={open} over={!roomy} onClose={() => show(null)} />}
+      {wide && <Suspense><TicketPanel id={open} over={!roomy} onClose={() => show(null)} /></Suspense>}
       <AssignSheet ticket={giving} onClose={() => setGiving(null)} />
       {carry.layer((x) => <BoardCard ticket={x} carried onOpen={() => {}} />)}
     </div>

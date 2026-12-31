@@ -31,19 +31,21 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
   const { t, lang, month } = useUpkeepWords()
   const [shown, setShown] = useState(PAGE)
   const columns = useMemo(() => columnsOf(days, today), [days, today])
-  const grid = wide ? 'grid grid-cols-[minmax(13rem,18.5rem)_minmax(0,1fr)_6.5rem]' : ''
+  const grid = wide ? 'grid grid-cols-[minmax(13rem,18.5rem)_minmax(0,1fr)_7.5rem]' : ''
   // The last day or two of a month have no room for its name before the next one begins.
   const months = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [{ i, name: month(d) }] : [])).filter((m, k, all) => k > 0 || !all[1] || all[1].i > 2)
+  // Four weeks on a small tablet leave less room for a day than its number needs. Then Mondays are named, and today.
+  const spare = (d: string) => days.length > 20 && d !== today && (istWeekday(startOfDay(d)) !== 1 || Math.abs(daysBetween(d, today)) === 1) && '@max-[30rem]:invisible'
   return (
     <div role="table" aria-label={t('Checks by day', 'दिन के हिसाब से जांच')} className="card overflow-clip">
       {/* The dates stay in sight while the list goes by under them. */}
       <div className={cx(grid, 'sticky top-[calc(4rem+var(--safe-top)+var(--strip,0px))] z-10 rounded-t-card border-b border-line bg-card shadow-[inset_1px_1px_0_var(--line),inset_-1px_0_0_var(--line)]')} aria-hidden>
         {wide && <span />}
-        <div className={cx('relative h-[4.125rem]', !wide && 'mx-3')} style={{ background: columns }}>
+        <div className={cx('@container relative h-[4.125rem]', !wide && 'mx-3')} style={{ background: columns }}>
           {months.map((m) => <span key={m.i} className="absolute top-1 pl-1 text-[0.75rem] font-[680] leading-none text-ink-2" style={{ left: `${(m.i / days.length) * 100}%` }}>{m.name}</span>)}
           <div className="absolute inset-x-0 bottom-1 grid" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
             {days.map((d) => (
-              <span key={d} className={cx('flex flex-col items-center gap-0.5 text-[0.75rem] leading-none', d === today ? 'font-[760] text-enamel-text' : 'text-ink-3')}>
+              <span key={d} className={cx('flex flex-col items-center gap-0.5 text-[0.75rem] leading-none', spare(d), d === today ? 'font-[760] text-enamel-text' : 'text-ink-3')}>
                 <span>{LETTERS[lang][istWeekday(startOfDay(d))]}</span>
                 <span className={cx('text-[0.8125rem] t-num', d === today ? '' : 'font-[580] text-ink-2')}>{Number(d.slice(8))}</span>
               </span>
@@ -59,7 +61,7 @@ export function PlanStrip({ lines, days, today, wide, onPlan }: { lines: PlanLin
           <CaretDown size={16} weight="bold" aria-hidden />
         </button>
       )}
-      <Legend />
+      <Legend returned={lines.some((l) => l.returned)} />
     </div>
   )
 }
@@ -181,7 +183,7 @@ function Face({ m, span, cut }: { m: Mark; span: number; cut: boolean }) {
 
 const Way = () => <svg viewBox="0 0 44 28" width={44} height={28}><path d="M4 23c8 0 6-16 16-16s6 13 14 13 6-9 6-12" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeDasharray="0.1 6" /></svg>
 
-function Legend() {
+function Legend({ returned }: { returned: boolean }) {
   const { t } = useUpkeepWords()
   const day = istDay()
   const face = (kind: Mark['kind'], wrong = false): ReactNode => <span className="group relative grid h-5 w-5 place-items-center" aria-hidden><Face m={{ kind, day, to: day, wrong, work: null }} span={0} cut={false} /></span>
@@ -193,6 +195,7 @@ function Legend() {
     [face('done', true), t('Something was wrong', 'कुछ गड़बड़ थी')],
     [face('skipped'), t('Left out', 'छोड़ी गई')],
     [face('due'), t('Coming up', 'आने वाली')],
+    ...(returned ? [[<span key="back" className="size-2.5 rounded-full bg-bay" aria-hidden />, t('Handed back', 'वापस आई')] as [ReactNode, string]] : []),
   ]
   return <ul className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line px-4 py-3 text-ink-2 t-small">{items.map(([mark, words]) => <li key={words} className="flex items-center gap-2">{mark}{words}</li>)}</ul>
 }

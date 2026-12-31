@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
+import { say } from '@shared/say'
 import { audit } from '../core/audit'
 import { touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
@@ -17,8 +18,9 @@ const isLow = lte(stockItems.qty, stockItems.reorderAt)
 const itemColumns = { id: stockItems.id, name: stockItems.name, category: stockItems.category, unit: stockItems.unit, qty: stockItems.qty, reorderAt: stockItems.reorderAt, pricePaise: stockItems.pricePaise, low: sql<boolean>`${isLow}` }
 
 const refresh = (ctx: InSociety) => touch(ctx, ctx.society.orgId, ctx.society.id, ['stock'], { roles: ['technician', 'supervisor', 'admin'] })
-const quantity = z.number().int('Enter a whole number.').min(0, 'Enter zero or more.').max(MOST, 'That number is too large.')
+const quantity = z.number().int(say('Enter a whole number.', 'पूरी संख्या लिखें।')).min(0, say('Enter zero or more.', '0 या उससे ज़्यादा लिखें।')).max(MOST, say('That number is too large.', 'यह संख्या बहुत बड़ी है।'))
 
+const listed = (name: string) => conflict(`${name} is already in the store list.`, `${name} स्टोर की सूची में पहले से है।`)
 /** Names differ by more than capitals, so nobody has to guess which "washer" is meant. */
 async function nameIsFree(ctx: InSociety, db: Db, name: string, except?: string): Promise<void> {
   const [same] = await db
@@ -26,7 +28,8 @@ async function nameIsFree(ctx: InSociety, db: Db, name: string, except?: string)
     .from(stockItems)
     .where(and(eq(stockItems.societyId, ctx.society.id), eq(sql`lower(${stockItems.name})`, name.toLowerCase()), except ? ne(stockItems.id, except) : undefined))
     .limit(1)
-  if (same) throw conflict(same.archivedAt ? `${same.name} was taken off the list earlier. Bring it back instead of adding it again.` : `${same.name} is already in the store list.`)
+  if (same?.archivedAt) throw conflict(`${same.name} was taken off the list earlier. Bring it back instead of adding it again.`, `${same.name} पहले सूची से हटाया गया था। दोबारा जोड़ने के बजाय उसे वापस लाएं।`)
+  if (same) throw listed(same.name)
 }
 
 export const stockRouter = router({
@@ -54,7 +57,7 @@ export const stockRouter = router({
     const [item] = await db.update(stockItems).set({ archivedAt: input.archived ? platform.now() : null }).where(input.archived ? and(mine, eq(stockItems.qty, 0)) : mine).returning({ name: stockItems.name })
     if (!item) {
       const [left] = await db.select({ name: stockItems.name, qty: stockItems.qty, unit: stockItems.unit }).from(stockItems).where(mine)
-      throw left ? refuse(`There are still ${left.qty} ${left.unit} of ${left.name} on the shelf. Record where they went first.`) : notFound('item')
+      throw left ? refuse(`There are still ${left.qty} ${left.unit} of ${left.name} on the shelf. Record where they went first.`, `स्टोर में अभी ${left.name} बचा है: ${left.qty} ${left.unit}। पहले लिखें कि वह कहां गया।`) : notFound('item')
     }
     await audit(db, me, input.archived ? 'stock.archive' : 'stock.restore', 'stock_item', input.itemId, input.archived ? `${me.name} took ${item.name} off the store list` : `${me.name} put ${item.name} back on the store list`)
     refresh(ctx)
@@ -66,18 +69,18 @@ export const stockRouter = router({
     .input(
       z.object({
         id: f.id.optional(),
-        name: f.need('the item name', 80),
+        name: f.need('the item name', 'सामान का नाम लिखें।', 80),
         category: f.line(40).default('general'),
-        unit: f.need('how it is counted, such as pc or metre', 20).default('pc'),
+        unit: f.need('how it is counted, such as pc or metre', 'लिखें कि इसे कैसे गिनते हैं, जैसे pc या metre।', 20).default('pc'),
         reorderAt: quantity.default(0),
-        pricePaise: z.number().int('Enter a whole amount.').min(0, 'Enter zero or more.').max(1_00_000_00, 'That price is too large.').default(0),
+        pricePaise: z.number().int(say('Enter a whole amount.', 'पूरी रकम लिखें।')).min(0, say('Enter zero or more.', '0 या उससे ज़्यादा लिखें।')).max(1_00_000_00, say('That price is too large.', 'यह कीमत बहुत ज़्यादा है।')).default(0),
         openingQty: quantity.default(0),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const { db, me, society, platform } = ctx
       const { id, openingQty, ...rest } = input
-      if (id && openingQty) throw refuse('To change the count, correct the stock instead.')
+      if (id && openingQty) throw refuse('To change the count, correct the stock instead.', 'गिनती बदलने के लिए "फिर से गिनें" चुनें।')
       const values = { ...rest, category: rest.category || 'general' }
       const saved = await db.transaction(async (tx) => {
         await nameIsFree(ctx, tx, values.name, id)
@@ -88,7 +91,7 @@ export const stockRouter = router({
         }
         const itemId = newId('itm')
         const [row] = await tx.insert(stockItems).values({ ...values, id: itemId, societyId: society.id, qty: openingQty, createdAt: platform.now() }).onConflictDoNothing().returning({ id: stockItems.id })
-        if (!row) throw conflict(`${values.name} is already in the store list.`)
+        if (!row) throw listed(values.name)
         if (openingQty) await tx.insert(stockMoves).values({ id: newId('mov'), societyId: society.id, itemId, delta: openingQty, reason: 'corrected', byUserId: me.userId, note: 'Opening count', createdAt: platform.now() })
         return itemId
       })
@@ -105,21 +108,22 @@ export const stockRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { db, me, society, platform } = ctx
       const { itemId, reason, qty, note } = input
-      if (reason !== 'corrected' && qty === 0) throw refuse(reason === 'given' ? 'Enter how many went out.' : 'Enter how many came in.')
-      if (reason === 'corrected' && !note) throw refuse('Say why the count is different, such as broken or miscounted.')
+      if (reason !== 'corrected' && qty === 0) throw reason === 'given' ? refuse('Enter how many went out.', 'लिखें कि कितने बाहर गए।') : refuse('Enter how many came in.', 'लिखें कि कितने आए।')
+      if (reason === 'corrected' && !note) throw refuse('Say why the count is different, such as broken or miscounted.', 'लिखें कि गिनती अलग क्यों है, जैसे टूट गया या गिनने में गलती।')
+      const moveId = newId('mov')
       const delta = await db.transaction(async (tx) => {
         const [item] = await tx.select().from(stockItems).where(and(eq(stockItems.id, itemId), eq(stockItems.societyId, society.id))).for('update')
         if (!item) throw notFound('item')
-        if (reason === 'given' && item.qty < qty) throw refuse(item.qty ? `Only ${item.qty} ${item.unit} of ${item.name} left in the store.` : `There is no ${item.name} left in the store.`)
+        if (reason === 'given' && item.qty < qty) throw item.qty ? refuse(`Only ${item.qty} ${item.unit} of ${item.name} left in the store.`, `स्टोर में ${item.name} बस ${item.qty} ${item.unit} है।`) : refuse(`There is no ${item.name} left in the store.`, `स्टोर में ${item.name} खत्म है।`)
         const change = reason === 'corrected' ? qty - item.qty : reason === 'given' ? -qty : qty
         if (change === 0) return 0
         await tx.update(stockItems).set({ qty: item.qty + change }).where(eq(stockItems.id, item.id))
-        await tx.insert(stockMoves).values({ id: newId('mov'), societyId: society.id, itemId, delta: change, reason, byUserId: me.userId, note, createdAt: platform.now() })
+        await tx.insert(stockMoves).values({ id: moveId, societyId: society.id, itemId, delta: change, reason, byUserId: me.userId, note, createdAt: platform.now() })
         if (reason === 'corrected') await audit(tx, me, 'stock.corrected', 'stock', item.id, `${me.name} corrected ${item.name} from ${item.qty} to ${qty} ${item.unit}: ${note}`)
         return change
       })
       refresh(ctx)
-      return { ...(await findItem(ctx, itemId)), delta }
+      return { ...(await findItem(ctx, itemId)), delta, moveId: delta ? moveId : null }
     }),
 
   /** Who took or brought what, newest first. Leave out the item to see the whole store. */

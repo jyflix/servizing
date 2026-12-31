@@ -17,30 +17,33 @@ export const visible = (s: string): string => {
 const text = () => z.string().overwrite(visible).trim()
 
 /** Field rules shared by server and client, with messages people can act on in both languages. */
+const MOBILE = say('Enter a 10-digit mobile number.', '10 अंकों का मोबाइल नंबर लिखें।')
 export const phone = z
   .string()
-  .max(40, say('Enter a 10-digit mobile number.', '10 अंकों का मोबाइल नंबर लिखें।'))
+  .max(40, MOBILE)
   .transform((s) => s.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, ''))
-  .refine((s) => /^[5-9]\d{9}$/.test(s), say('Enter a 10-digit mobile number.', '10 अंकों का मोबाइल नंबर लिखें।'))
+  .refine((s) => /^[5-9]\d{9}$/.test(s), MOBILE)
 export const optionalPhone = z.union([z.literal('').transform(() => ''), phone]).optional()
 export const personName = text().min(2, say('Enter a name.', 'नाम लिखें।')).max(80, say('That name is too long.', 'यह नाम बहुत लंबा है।'))
 export const line = (max = 120) => text().max(max, say(`Keep this under ${max} characters.`, `इसे ${max} अक्षरों से छोटा रखें।`))
 /** `need('the reason', 'कारण लिखें।')`: the English goes after "Enter", the Hindi is the whole sentence. */
 export const need = (what: string, hi: string | number = 120, max = typeof hi === 'number' ? hi : 120) => line(max).min(1, typeof hi === 'number' ? `Enter ${what}.` : say(`Enter ${what}.`, hi))
+export const PICK_A_DATE = say('Pick a date.', 'तारीख चुनें।')
 /** A day that exists: the pattern alone would let the 30th of February through. */
 export const day = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: say('Pick a date.', 'तारीख चुनें।'), abort: true })
-  .refine((d) => addDays(d, 0) === d, say('Pick a date.', 'तारीख चुनें।'))
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: PICK_A_DATE, abort: true })
+  .refine((d) => addDays(d, 0) === d, PICK_A_DATE)
 export const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, say('Pick a time.', 'समय चुनें।'))
 export const pin = z.string().regex(/^\d{4}$/, say('Use four digits.', 'चार अंक डालें।'))
 export const id = z.string().min(3).max(60)
+const PLATE = say('Check the vehicle number.', 'गाड़ी नंबर फिर से देखें।')
 /** Indian plates and old formats alike: letters, digits, spaces and dashes. */
 export const vehicleNo = z
   .string()
-  .max(40, say('Check the vehicle number.', 'गाड़ी नंबर फिर से देखें।'))
+  .max(40, PLATE)
   .transform((s) => s.toUpperCase().replace(/[^A-Z0-9]/g, ''))
-  .refine((s) => s === '' || (s.length >= 4 && s.length <= 11), say('Check the vehicle number.', 'गाड़ी नंबर फिर से देखें।'))
+  .refine((s) => s === '' || (s.length >= 4 && s.length <= 11), PLATE)
 export const money = z.number().int(say('Enter a whole amount.', 'पूरी रकम लिखें।')).positive(say('Enter an amount.', 'रकम लिखें।')).max(1_00_00_000_00, say('That amount is too large.', 'यह रकम बहुत बड़ी है।'))
 
 export { fmtPhone, fmtVehicle, maskPhone } from './format'

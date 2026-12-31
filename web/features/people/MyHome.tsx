@@ -12,7 +12,7 @@ import { goto, useParam } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
-import { Chips } from '@/ui/Form'
+import { FlatChoice } from '@/ui/FlatChoice'
 import { Page } from '@/ui/Page'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { AnotherFlat } from './AnotherFlat'
@@ -35,16 +35,19 @@ export function MyHome() {
   const [chosen, setChosen] = useParam('flat')
   const [another, setAnother] = useState(false)
   const asked = me.homes.filter((h) => h.status === 'pending')
+  // In the order every other page has them, so that the first flat is the same one everywhere.
+  const place = (unitId: string) => me.homes.findIndex((h) => h.unitId === unitId)
   return (
     <Page title={t('My home', 'मेरा घर')} back="/resident/society" className="min-[900px]:max-w-6xl">
       <Await query={q} skeleton={<div className="space-y-6"><Skeleton className="h-48 rounded-card" /><SkeletonRows /></div>} empty={<Empty icon={HouseLine} title={t('No flat is linked to you yet', 'अभी आपसे कोई फ्लैट नहीं जुड़ा')}>{t('Ask the office to add you to your flat.', 'ऑफिस से अपने फ्लैट में जुड़वाएं।')}</Empty>}>
-        {(flats) => {
+        {(list) => {
+          const flats = list.toSorted((a, b) => place(a.id) - place(b.id))
           const flat = flats.find((f) => f.id === chosen) ?? flats[0]!
           return (
             <div className="space-y-6">
               {flats.length + asked.length > 1 && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <Chips label={t('Which flat', 'कौन सा फ्लैट')} value={flat.id} onChange={(id) => setChosen(id)} options={flats.map((f) => ({ value: f.id, label: f.label }))} />
+                  <FlatChoice label={t('Which flat', 'कौन सा फ्लैट')} value={flat.id} onChange={setChosen} flats={flats.map((f) => ({ unitId: f.id, unit: f.label }))} />
                   {asked.map((h) => <span key={h.unitId} className="t-label text-ink-2">{t(`${h.label} is with the office`, `${h.label} ऑफिस के पास है`)}</span>)}
                 </div>
               )}

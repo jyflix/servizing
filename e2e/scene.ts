@@ -1,4 +1,4 @@
-import { istDay, istMonth } from '../shared/time'
+import { istDay } from '../shared/time'
 import type { Person } from './people'
 
 /**
@@ -7,13 +7,15 @@ import type { Person } from './people'
  */
 const reason = 'Left by an earlier test'
 
-/** Meera has one bill to pay, the one for this month. Whatever has been paid or billed since is taken back. */
+/** Meera has one bill to pay, her oldest. What has been paid today is taken back, and so is every bill after that one. */
 export async function oneBillToPay(resident: Person, accountant: Person): Promise<{ unitId: string }> {
   type Mine = { unitId: string; bills: { id: string; month: string; status: string }[]; payments: { id: string; status: string; paidOn: string }[]; claims: { id: string }[] }
-  const { unitId, bills, payments, claims } = await resident.read<Mine>('billing.myBills', {})
+  const mine = () => resident.read<Mine>('billing.myBills', {})
+  const { unitId, payments, claims } = await mine()
   for (const { id: paymentId } of claims) await accountant.call('billing.decide', { paymentId, decision: 'reject', reason })
   for (const p of payments) if (p.status === 'confirmed' && p.paidOn >= istDay()) await accountant.call('billing.cancelPayment', { paymentId: p.id, reason })
-  for (const b of bills) if (b.month > istMonth() && b.status !== 'void') await accountant.call('billing.voidInvoice', { invoiceId: b.id, reason })
+  const [, ...later] = (await mine()).bills.filter((b) => b.status !== 'void' && b.status !== 'paid').sort((x, y) => x.month.localeCompare(y.month))
+  for (const { id: invoiceId } of later) await accountant.call('billing.voidInvoice', { invoiceId, reason })
   return { unitId }
 }
 
