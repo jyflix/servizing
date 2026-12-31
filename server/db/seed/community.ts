@@ -5,7 +5,7 @@ import { addMonths, daysBetween, fmtDate, fmtTime, istDay, istWeekday, minutesOf
 import { ORG_ID, type Flat, type Soc } from './people'
 import { pdf } from './pdf'
 import type { Row } from './save'
-import { DAY_MINUTES, earliest, later, latest } from './tools'
+import { DAY_MINUTES, earliest, later, latest, type Dice } from './tools'
 
 // ── Places to book ───────────────────────────────────────────────────
 type Place = Omit<Row<'amenities'>, 'id' | 'societyId' | 'sort' | 'opensAt'> & { key: string; opensAt: string }
@@ -60,7 +60,8 @@ class Diary {
     if ((this.weekly.get(week) ?? 0) >= (a.weeklyLimit ?? 4) || (a.shared ? used + people > room : used >= room)) return null
     this.taken.set(here, used + (a.shared ? people : 1))
     this.weekly.set(week, (this.weekly.get(week) ?? 0) + 1)
-    const asked = clock.atWork(later(startsAt, -d.int(180, 5 * DAY_MINUTES)), '07:30', '22:30')
+    // What the office has to agree to is asked for well ahead, and answered the next morning.
+    const asked = a.needsApproval ? clock.at(Math.min(day, 0) - d.int(2, 8), d.int(560, 1290)) : clock.atWork(later(startsAt, -d.int(180, 5 * DAY_MINUTES)), '07:30', '22:30')
     const createdAt = asked < clock.now ? asked : clock.awake(d.int(20, 900))
     const pays = (a.pricePaise ?? 0) > 0
     const desk = soc.office('helpdesk')
@@ -115,7 +116,7 @@ export function openPlaces(soc: Soc): Row<'bookings'> | null {
 
 // ── Notices ──────────────────────────────────────────────────────────
 interface NoticeSpec extends Pick<Row<'notices'>, 'kind' | 'title' | 'body'> {
-  /** Minutes ago. */
+  /** Minutes ago. Older ones went up at some time of the working day. */
   ago: number
   by: string
   more?: Partial<Row<'notices'>>
@@ -132,7 +133,7 @@ function pin(soc: Soc, list: NoticeSpec[], id: (i: number) => string): void {
   const onApp = new Set(rows.sessions.map((s) => s.userId))
   const living = soc.flats.flatMap((u) => u.people.flatMap((x) => (x.userId && onApp.has(x.userId) ? [{ userId: x.userId, relation: x.relation, towerId: u.towerId }] : [])))
   for (const [i, n] of list.entries()) {
-    const createdAt = clock.atWork(clock.ago(n.ago + (n.ago > DAY / 2 ? d.int(0, 300) : 0)), '09:30', '18:20')
+    const createdAt = n.ago < DAY ? clock.atWork(clock.ago(n.ago), '09:30', '18:20') : clock.at(-n.ago / DAY, d.int(585, 1080))
     const noticeId = id(i)
     const { audience = 'residents', needsAck, rsvp, towerId } = n.more ?? {}
     rows.notices.push({ id: noticeId, orgId: ORG_ID, societyId: soc.id, kind: n.kind, title: n.title, body: n.body, createdBy: soc.staff.find((w) => w.key === n.by)?.userId ?? n.by, createdAt, ...n.more })
@@ -238,11 +239,22 @@ export function fileDocuments(soc: Soc): void {
 }
 
 // ── Would you recommend living here? ─────────────────────────────────
-const GLAD = ['The new lift timings help.', 'Complaints are fixed quickly now.', 'Guards know everybody by name.', 'Good people, clean lobbies.', 'My parents feel safe here.', '']
-const SO_SO = ['Fine, but parking is tight on weekends.', 'Water pressure could be better.', '', '']
+const GLAD = {
+  family: ['The plumber came within an hour.', 'Guards know everybody by name.', 'Good people, clean lobbies.', 'The children have so many friends here.', 'My parents feel safe here.', 'Complaints are fixed quickly now.', 'We can see where our money goes. That is rare.', 'The lawn is lovely in the evening.', 'The app is easy, even for my father.', 'Festivals here feel like home.'],
+  senior: ['Somebody asks after us every morning. That means a lot.', 'The nurse came in four minutes.', 'We have more friends now than in the last twenty years.', 'Food is good, and never too spicy.', 'The staff are patient with us.', 'The morning yoga group keeps me going.', 'My son worries less since we moved here.', 'Ramps everywhere. I go for a walk on my own.'],
+}
+const SO_SO = ['Fine, but parking is tight on weekends.', 'Water pressure could be better.', 'Good, but the gym needs new machines.', 'Nice place. Bills could be simpler.', 'Mostly fine. Lifts are slow in the morning.', 'More shade in the play area, please.']
 const SAD: Record<string, string[]> = {
-  PAL: ['Four complaints in two months and nobody came.', 'We pay every month. Where does it go?', 'The guard lets anybody in.', 'No water for two mornings.', 'The pump has been broken for three weeks.', 'I am looking for another flat.'],
-  other: ['Too much noise at night.', 'The lift was out for two days.', 'Nobody picks up the helpdesk phone after 6 pm.', 'The basement is dirty.'],
+  PAL: ['Four complaints in two months and nobody came.', 'We pay every month. Where does it go?', 'The guard lets anybody in.', 'No water for two mornings.', 'The pump has been broken for weeks.', 'I am looking for another flat.', 'The stairs are dark at night.', 'The office says tomorrow, every day.', 'Garbage lay in the lane for three days.', 'Nobody told us about the power cut.', 'My scooter was scratched and nobody looked at the cameras.', 'The roof leaks into our bedroom each time it rains.'],
+  other: ['Too much noise at night.', 'The lift was out for two days.', 'Nobody picks up the helpdesk phone after 6 pm.', 'The basement is dirty.', 'Visitors take our parking.', 'Dogs without a leash near the play area.', 'My complaint was closed before it was fixed.', 'The bill has charges I do not understand.', 'Music from the hall until midnight.', 'The seepage is back after two repairs.', 'Drilling on a Sunday morning, again.', 'Too many rules, too little listening.'],
+}
+/** Goes through a list in a random order and starts again only when it has run out, so that nobody repeats a neighbour. */
+function deck(d: Dice, lines: readonly string[]): () => string {
+  let left: string[] = []
+  return () => {
+    if (!left.length) left = d.shuffle([...lines])
+    return left.pop()!
+  }
 }
 export function takePulse(soc: Soc): void {
   const { rows, clock, d, p } = soc
@@ -250,6 +262,7 @@ export function takePulse(soc: Soc): void {
   const admin = soc.office('admin')
   const month = clock.today.slice(0, 7)
   const thisQuarter = addMonths(month, -((Number(month.slice(5)) - 1) % 3))
+  const [glad, soSo, sad] = [deck(d, GLAD[p.kind === 'senior' ? 'senior' : 'family']), deck(d, SO_SO), deck(d, SAD[p.code] ?? SAD.other!)]
   for (const [back, target] of p.nps.entries()) {
     if (back > 0 && !p.bills.months) break
     const from = daysBetween(clock.today, `${addMonths(thisQuarter, -3 * back)}-01`)
@@ -257,19 +270,19 @@ export function takePulse(soc: Soc): void {
     const quarter = quarterOf(clock.at(from, 720))
     // A quarter that has just begun has few answers yet.
     const n = Math.round(p.answers * (back ? d.between(0.9, 1.05) : Math.min(1, (1 - from) / 50)))
-    const sad = Math.round(n * Math.max(0.03, 0.32 - target * 0.0035))
-    const glad = Math.min(n - sad, sad + Math.round((n * target) / 100))
+    const unhappy = Math.round(n * Math.max(0.03, 0.32 - target * 0.0035))
+    const happy = Math.min(n - unhappy, unhappy + Math.round((n * target) / 100))
     const who = d.shuffle(people.filter((id) => id !== 'usr_meera')).slice(0, n)
-    const answers = who.map((userId, i) => ({ userId, score: i < sad ? d.draw([[6, 5], [5, 4], [4, 3], [3, 2], [1, 1]]) : i < sad + glad ? d.pick([9, 10, 10]) : d.pick([7, 8, 8]) }))
+    const answers = who.map((userId, i) => ({ userId, score: i < unhappy ? d.draw([[6, 5], [5, 4], [4, 3], [3, 2], [1, 1]]) : i < unhappy + happy ? d.pick([9, 10, 10]) : d.pick([7, 8, 8]) }))
     if (p.code === 'GUL' && back) answers.push({ userId: 'usr_meera', score: 9 })
     for (const { userId, score } of answers) {
       const chosen = clock.at(d.int(from, to), d.int(500, 1310))
       // Never later than now, and never in the quarter before.
       const at = chosen <= clock.now ? chosen : earliest(clock.now, latest(clock.at(from, 0), clock.ago(d.int(5, 300))))
-      const calledAt = score <= 6 && (back > 0 || d.chance(0.45)) ? later(at, d.int(300, 3000)) : null
+      const calledAt = score <= 6 && (back > 0 || d.chance(0.45)) ? clock.at(clock.offset(at) + d.int(1, 3), d.int(610, 1060)) : null
       const called = calledAt && calledAt < clock.now ? calledAt : null
       rows.pulses.push({
-        id: soc.newId('pls'), societyId: soc.id, userId, quarter, score, comment: score <= 6 ? d.pick(SAD[p.code] ?? SAD.other!) : score >= 9 ? (d.chance(0.5) ? d.pick(GLAD) : '') : d.pick(SO_SO),
+        id: soc.newId('pls'), societyId: soc.id, userId, quarter, score, comment: score <= 6 ? sad() : d.chance(0.4) ? (score >= 9 ? glad() : soSo()) : '',
         followedUpBy: called && admin.userId, followedUpAt: called, followUpNote: called ? d.pick(['Spoke for ten minutes. Will call again next week.', 'Fixed the same day.', 'Asked them to come to the office with the old bills.']) : '', createdAt: at,
       })
     }

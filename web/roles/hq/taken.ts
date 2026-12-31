@@ -3,7 +3,7 @@ import type { TreeId } from '@shared/catalog'
 import { useApi } from '@/lib/api'
 
 /** Codes, names and trees the builder's other societies already use. */
-export function useTaken(except?: string): { codes: Record<string, string>; names: string[]; trees: Partial<Record<TreeId, string>> } {
+export function useTaken(except?: string): { codes: Record<string, string>; names: string[]; trees: Partial<Record<TreeId, string>>; ready: boolean } {
   const api = useApi()
   const q = useQuery(api.org.admins.queryOptions())
   const codes: Record<string, string> = {}
@@ -15,5 +15,6 @@ export function useTaken(except?: string): { codes: Record<string, string>; name
     trees[s.tree as TreeId] ??= s.society
     names.push(s.society.trim().toLowerCase())
   }
-  return { codes, names, trees }
+  // A list that could not be fetched must not stop anybody: the server checks the code again when it counts.
+  return { codes, names, trees, ready: !q.isPending }
 }

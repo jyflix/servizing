@@ -1,6 +1,6 @@
-import { Check } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, Check } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
 import { lights, seedOf, steady, type Light } from '@/art/light'
@@ -9,6 +9,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useNow } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
+import { IconButton } from '@/ui/Button'
 import { Lamp, type Tone } from '@/ui/Lamp'
 import { Buildings, frame, groupCells, type Block, type Lights } from './buildings'
 
@@ -26,20 +27,20 @@ export interface Plot {
 const ROAD = 20
 /** Room for a name on two lines. */
 const NAME = 92
-const SMALLEST = 4.4
+const SMALLEST = 4
 
 /** How large a window can be so that the whole street fits, and where each society then stands. */
 function layOut(plots: readonly Plot[], width: number, sky: number, headroom: number) {
   const cells = plots.map((p) => groupCells(p.towers))
   const tallest = Math.max(1, ...cells.map((c) => c.up))
-  const plot = (across: number, cell: number) => Math.max(across * cell + cell * 6, NAME)
-  const need = (cell: number) => cells.reduce((w, c) => w + plot(c.across, cell) + 6, 18)
+  const plot = (across: number, cell: number) => Math.max(across * cell + cell * 5, NAME)
+  const need = (cell: number) => cells.reduce((w, c) => w + plot(c.across, cell) + 4, 12)
   const most = Math.min(13, (sky - headroom) / tallest)
   let cell = most
   if (need(cell) > width) {
     let [lo, hi] = [SMALLEST, cell]
     // Too many for one screen: keep them readable and let the street run on sideways.
-    if (need(lo) > width) cell = Math.min(most, width < 700 ? 5.6 : 5)
+    if (need(lo) > width) cell = Math.min(most, width < 700 ? 5.6 : 4.7)
     else {
       for (let i = 0; i < 18; i++) {
         const mid = (lo + hi) / 2
@@ -139,7 +140,7 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
                     {/* The ground lights up under the one being pointed at. */}
                     <span className={cx('absolute inset-x-[-8%] rounded-[50%] transition-opacity duration-150', over === p.id || (on && !many) ? 'opacity-100' : 'opacity-0')} style={{ top: sky - 9, height: 26, background: `radial-gradient(closest-side, ${light.dark ? 'rgb(255 214 120 / 0.55)' : 'rgb(255 255 255 / 0.8)'}, transparent)` }} />
                     <Standing plot={p} at={at} sky={sky} cell={plan.cell} light={light} order={i} away={away === p.id} />
-                    <span className={cx('absolute inset-x-0 flex flex-col items-center px-1 pt-2 text-center', on ? (many ? 'text-white' : 'text-ink') : light.dark ? 'text-white' : 'text-[#14201a]')} style={{ top: sky + ROAD, height: plan.foot - 7 }}>
+                    <span className={cx('absolute inset-x-0 flex flex-col items-center px-1 pb-2 pt-2 text-center', on ? (many ? 'text-white' : 'text-ink') : light.dark ? 'text-white' : 'text-[#14201a]')} style={{ top: sky + ROAD }}>
                       {on && <motion.span layoutId={many ? undefined : `on-${id}`} initial={many ? { opacity: 0, scale: 0.9 } : false} animate={{ opacity: 1, scale: 1 }} transition={spring.lively} className={cx('absolute inset-0 rounded-xl', many ? 'bg-enamel enamelled' : 'bg-card shadow-lift')} />}
                       <span className="relative flex max-w-full items-center gap-1.5 text-[0.9375rem] font-[760] leading-tight t-num">
                         {many ? on && <Check size={15} weight="bold" aria-hidden className="shrink-0" /> : p.tone && <Lamp tone={p.tone} size={9} />}
@@ -154,8 +155,29 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
           </div>
         </div>
       )}
+      {width >= 700 && plan.total > width + 4 && <Along road={road} top={sky - 60} />}
       {children}
     </div>
+  )
+}
+
+/** A mouse cannot swipe: two arrows to walk along a street that is longer than the screen. */
+function Along({ road, top }: { road: RefObject<HTMLDivElement | null>; top: number }) {
+  const [at, setAt] = useState<'start' | 'middle' | 'end'>('start')
+  useEffect(() => {
+    const el = road.current
+    if (!el) return
+    const look = () => setAt(el.scrollLeft < 8 ? 'start' : el.scrollLeft + el.clientWidth > el.scrollWidth - 8 ? 'end' : 'middle')
+    look()
+    el.addEventListener('scroll', look, { passive: true })
+    return () => el.removeEventListener('scroll', look)
+  }, [road])
+  const go = (by: 1 | -1) => road.current?.scrollBy({ left: by * road.current.clientWidth * 0.6, behavior: 'smooth' })
+  return (
+    <>
+      {at !== 'start' && <IconButton icon={CaretLeft} label="Along the street, left" tone="card" onClick={() => go(-1)} className="!absolute left-3 z-[1]" style={{ top, width: 44, height: 44 }} />}
+      {at !== 'end' && <IconButton icon={CaretRight} label="Along the street, right" tone="card" onClick={() => go(1)} className="!absolute right-3 z-[1]" style={{ top, width: 44, height: 44 }} />}
+    </>
   )
 }
 

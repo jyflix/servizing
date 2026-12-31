@@ -1,0 +1,91 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { useState, type ReactNode } from 'react'
+import { rupees } from '@shared/money'
+import { daysBetween } from '@shared/time'
+import { cx } from '@/lib/cx'
+import { useWords } from '@/lib/i18n'
+import { fade, spring } from '@/motion/tokens'
+import { Button } from '@/ui/Button'
+import { Lamp } from '@/ui/Lamp'
+import { Stamp } from '@/ui/Moments'
+import { BigAmount } from './Amount'
+import { firstName, paidBy, readable, useDates, type MyBillsData, type Payment } from './words'
+
+type Mood = 'due' | 'late' | 'checking' | 'clear'
+
+/** Everything has been sent and the office is matching it. Paying again is the one thing nobody should do now. */
+export const allBeingChecked = (d: Pick<MyBillsData, 'toPayPaise' | 'checkingPaise' | 'outstandingPaise'>): boolean => d.toPayPaise === 0 && d.outstandingPaise > 0 && d.checkingPaise > 0
+
+/**
+ * The figure is the page: what to pay now, by when, and one button. When the office confirms a payment while this is open, the
+ * figure runs down to zero and the stamp lands on it.
+ */
+export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; news: Payment | null; onPay: () => void; onReceipt: (id: string) => void }) {
+  const { t } = useWords()
+  const { date } = useDates()
+  const mood: Mood = allBeingChecked(d) ? 'checking' : d.toPayPaise === 0 ? 'clear' : d.daysLate > 0 ? 'late' : 'due'
+  const figure = mood === 'checking' ? d.checkingPaise : d.toPayPaise
+  const newest = d.bills.find((b) => b.status !== 'void')
+  const paid = mood === 'clear' && newest?.status === 'paid'
+  // On an ordinary visit the stamp is already there. It only lands when the figure has just reached zero.
+  const [stamp, setStamp] = useState<'still' | 'land' | null>(paid ? 'still' : null)
+  const last = d.payments.find((p) => p.status === 'confirmed')
+  const claim = d.claims[0]
+  const open = d.bills.filter((b) => b.outstandingPaise > 0).length
+  const left = d.dueOn ? daysBetween(d.today, d.dueOn) : 0
+
+  const label: Record<Mood, ReactNode> = {
+    due: d.dueOn && t(`To pay by ${date(d.dueOn)}`, `${date(d.dueOn)} तक भुगतान करें`),
+    late: <span className="text-stop-text">{t('To pay now', 'अभी भुगतान करें')}</span>,
+    checking: <span className="flex items-center gap-2 text-bay-text"><Lamp tone="bay" live />{t('The office is checking your payment', 'ऑफ़िस आपका भुगतान जांच रहा है')}</span>,
+    clear: t('Nothing to pay', 'कुछ बाकी नहीं'),
+  }
+  const sub: Record<Mood, ReactNode> = {
+    due: [left === 0 ? t('That is today', 'आज आखिरी दिन है') : left === 1 ? t('That is tomorrow', 'कल आखिरी दिन है') : t(`${left} days left`, `${left} दिन बाकी`), open > 1 && t(`for ${open} bills`, `${open} बिल`)].filter(Boolean).join(', '),
+    late: t(
+      `${d.daysLate} ${d.daysLate === 1 ? 'day' : 'days'} late${open > 1 ? `, ${open} bills` : ''}. ${d.latePaise ? `${rupees(d.latePaise)} of it is the late charge, which stops the day you pay.` : 'Pay soon to avoid a late charge.'}`,
+      `${d.daysLate} दिन की देरी${open > 1 ? `, ${open} बिल` : ''}। ${d.latePaise ? `इसमें ${rupees(d.latePaise)} देरी का शुल्क है, जो भुगतान के दिन रुक जाएगा।` : 'देरी के शुल्क से बचने के लिए जल्दी भुगतान करें।'}`,
+    ),
+    checking: claim && (
+      <>
+        {t(`Paid ${paidBy(claim.method, t)} on ${date(claim.paidOn)}`, `${date(claim.paidOn)} को ${paidBy(claim.method, t)} भुगतान`)}
+        {claim.reference && <span className="t-num">, {readable(claim.reference)}</span>}. {t('You need not do anything more, and please do not pay again.', 'अब आपको कुछ नहीं करना है। कृपया दोबारा भुगतान न करें।')}
+      </>
+    ),
+    clear: news
+      ? t(`${firstName(news.decidedBy) || 'The office'} confirmed ${rupees(news.amountPaise)} just now.`, `${firstName(news.decidedBy) || 'ऑफ़िस'} ने अभी ${rupees(news.amountPaise)} की पुष्टि की।`)
+      : [last && t(`Last paid on ${date(last.paidOn)}.`, `पिछला भुगतान ${date(last.paidOn)}।`), d.advancePaise > 0 && t(`${rupees(d.advancePaise)} is your advance. It pays the next bill by itself.`, `${rupees(d.advancePaise)} एडवांस है। अगला बिल इसी से भर जाएगा।`)].filter(Boolean).join(' '),
+  }
+
+  return (
+    <section aria-live="polite" className="pt-1">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.p key={mood} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} className="text-[1.0625rem] font-[620]">
+          {label[mood]}
+        </motion.p>
+      </AnimatePresence>
+      <div className="mt-1.5">
+        <BigAmount
+          paise={figure}
+          onSettled={() => setStamp(paid ? 'land' : null)}
+          className={cx('transition-colors duration-200', (mood === 'checking' || mood === 'clear') && 'text-ink-3')}
+          after={paid && stamp && <Stamp size="l" land={stamp === 'land'}>{t('Paid', 'चुकता')}</Stamp>}
+        />
+      </div>
+      <p className="mt-2.5 max-w-[46ch] leading-snug text-ink-2">{sub[mood]}</p>
+      <AnimatePresence initial={false} mode="popLayout">
+        {(mood === 'due' || mood === 'late') && (
+          <motion.div key="pay" exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}>
+            <Button size="xl" full className="mt-5" onClick={onPay}>{d.checkingPaise > 0 ? t('Pay the rest', 'बाकी भुगतान करें') : t('Pay', 'भुगतान करें')}</Button>
+          </motion.div>
+        )}
+        {mood === 'clear' && last && (
+          <motion.div key="clear" initial={news ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.calm, delay: 1.5 }} className="mt-4 flex flex-wrap gap-2.5">
+            <Button tone="line" onClick={() => onReceipt((news ?? last).id)}>{t('See the receipt', 'रसीद देखें')}</Button>
+            <Button tone="ghost" onClick={onPay}>{t('Pay in advance', 'एडवांस में दें')}</Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  )
+}

@@ -13,7 +13,8 @@ import { labelOf, MOST, type Draft, type TowerDraft } from './draft'
 import { Bench, Crane, NameGate, Pegs, Pool, Sapling, Swing } from './siteParts'
 
 const clamp = (n: number | null, most: number) => Math.min(most, Math.max(1, n ?? 1))
-const view = { transformBox: 'view-box', transformOrigin: '0px 0px' } as const
+/** Scaling from the corner of the whole picture. Motion only takes an SVG origin as `originX` and `originY`. */
+const view = { originX: 0, originY: 0, transformBox: 'view-box' } as const
 
 /**
  * The society going up while its form is filled in. Every tower, floor and flat that is typed is built here, to scale, and the

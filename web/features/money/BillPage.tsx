@@ -1,5 +1,110 @@
-import { Unbuilt } from '@/dev/Unbuilt'
+import { CurrencyInr, ListNumbers, Prohibit } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useParams } from 'react-router'
+import { rupees } from '@shared/money'
+import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
+import { useAct, useApi } from '@/lib/api'
+import { useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { useParam } from '@/lib/nav'
+import { ButtonLink } from '@/ui/Button'
+import { Await, Skeleton } from '@/ui/Feedback'
+import { Menu } from '@/ui/Menu'
+import { ActionBar, Page } from '@/ui/Page'
+import { Plate } from '@/ui/Plate'
+import { AskReason } from './AskReason'
+import { BillPaper } from './BillPaper'
+import { DocActions } from './Print'
+import { ReceiptSheet } from './ReceiptSheet'
+import { useDates, type Invoice } from './words'
 
+/** One bill as a document: read it, print it, save it. Residents pay from here; the office can cancel it. */
 export function BillPage() {
-  return <Unbuilt name="money/BillPage" />
+  const { id = '' } = useParams()
+  const { t } = useWords()
+  const base = useBase()
+  const api = useApi()
+  const q = useQuery(api.billing.invoice.queryOptions({ invoiceId: id }))
+  const resident = useMe().active.role === 'resident'
+  return (
+    <Page title={<span className="flex items-center gap-3">{t('Bill', 'बिल')}{q.data && !resident && <Plate label={q.data.unit} />}</span>} back={`${base}/bills`} wide className="!max-w-6xl" actions={q.data && <OfficeMenu bill={q.data} />}>
+      <Await query={q} skeleton={<Skeleton className="h-[34rem] max-w-3xl rounded-none" />}>
+        {(b) => <Document bill={b} />}
+      </Await>
+    </Page>
+  )
+}
+
+function Document({ bill: b }: { bill: Invoice }) {
+  const { t } = useWords()
+  const me = useMe()
+  const base = useBase()
+  const wide = useWide()
+  const [receipt, setReceipt] = useParam('payment')
+  const { date } = useDates()
+  const mine = me.active.role === 'resident' && me.homes.some((h) => h.unitId === b.unitId && h.status === 'active')
+  const owes = b.outstandingPaise > 0 && b.status !== 'void'
+  const pay = owes && mine && <ButtonLink to={`${base}/bills?flat=${b.unitId}&pay=pay`} size="l" full>{t(`Pay ${rupees(b.outstandingPaise)}`, `${rupees(b.outstandingPaise)} का भुगतान करें`)}</ButtonLink>
+  const take = owes && !mine && me.can('payment.record') && <ButtonLink to={`${base}/take-payment?flat=${b.unitId}`} size="l" icon={CurrencyInr} full>{t('Take a payment', 'भुगतान लें')}</ButtonLink>
+  const side = (
+    <div className="space-y-4">
+      {b.cancelled && (
+        <div className="rounded-card bg-stop-soft p-4 text-stop-text">
+          <p className="font-[680]">{t('This bill was cancelled', 'यह बिल रद्द कर दिया गया')}{b.cancelled.on && `, ${date(b.cancelled.on)}`}</p>
+          <p className="mt-1 t-label [overflow-wrap:anywhere]">{b.cancelled.reason}</p>
+          {b.cancelled.by && <p className="mt-1.5 t-small">{t(`By ${b.cancelled.by}`, `${b.cancelled.by} ने`)}</p>}
+        </div>
+      )}
+      {wide && pay}
+      {wide && take}
+      <DocActions doc={{ kind: 'bill', bill: b }} />
+      {me.active.role !== 'resident' && me.can('bill.view') && <ButtonLink to={`${base}/dues/${b.unitId}`} tone="line" full icon={ListNumbers}>All of {b.unit}'s bills and payments</ButtonLink>}
+    </div>
+  )
+  return (
+    <>
+      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-8' : 'space-y-5'}>
+        {!wide && b.cancelled && side}
+        <BillPaper bill={b} onReceipt={setReceipt} />
+        {(wide || !b.cancelled) && <div className={wide ? 'sticky top-20' : ''}>{side}</div>}
+      </div>
+      {!wide && (pay || take) && <ActionBar>{pay || take}</ActionBar>}
+      <ReceiptSheet id={receipt} known={[]} onClose={() => setReceipt(null)} />
+    </>
+  )
+}
+
+/** Less used and hard to undo, so it sits behind the dots. */
+function OfficeMenu({ bill: b }: { bill: Invoice }) {
+  const me = useMe()
+  const [ask, setAsk] = useState(false)
+  const api = useApi()
+  const cancel = useAct(api.billing.voidInvoice.mutationOptions(), {
+    touch: ['billing'],
+    done: (r) => (r.returnedPaise ? `Cancelled. ${rupees(r.returnedPaise)} went back to ${b.unit}.` : 'Cancelled. The flat has been told.'),
+    onDone: () => setAsk(false),
+  })
+  if (!me.can('bill.manage') || b.status === 'void') return null
+  return (
+    <>
+      <Menu items={[{ label: 'Cancel this bill', icon: Prohibit, tone: 'stop', onClick: () => setAsk(true) }]} />
+      <AskReason
+        open={ask}
+        onClose={() => setAsk(false)}
+        title={`Cancel ${b.number}?`}
+        body={
+          b.paidPaise > 0
+            ? `A bill is never edited. This cancels it for good, puts the ${rupees(b.paidPaise)} already paid back on ${b.unit}'s account, and frees ${b.title} to be billed again.`
+            : `A bill is never edited. This cancels it for good and frees ${b.title}, so ${b.unit} can be billed again with the right amounts.`
+        }
+        yes="Cancel the bill"
+        busy={cancel.busy}
+        hint={`${b.billedTo ?? b.unit} reads this.`}
+        most={200}
+        onYes={(reason) => void cancel.run({ invoiceId: b.id, reason })}
+      />
+    </>
+  )
 }

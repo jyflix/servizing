@@ -19,7 +19,18 @@ export const noRows = (): Rows => Object.fromEntries(ORDER.map((key) => [key, []
 /** Big enough to be quick, small enough for a phone's memory. */
 const BATCH = 1500
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
-const hex = (bytes: Uint8Array) => `\\x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+const BYTES = Array.from({ length: 256 }, (_, b) => b.toString(16).padStart(2, '0'))
+/** The same picture can hang on several complaints, so each is written out once. */
+const written = new WeakMap<Uint8Array, string>()
+function hex(bytes: Uint8Array): string {
+  let text = written.get(bytes)
+  if (!text) {
+    text = '\\x'
+    for (const byte of bytes) text += BYTES[byte]
+    written.set(bytes, text)
+  }
+  return text
+}
 
 /**
  * Sends each batch as one JSON value for the database to unpack. That takes a third of the time of a parameter for every

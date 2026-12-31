@@ -1,0 +1,145 @@
+import { ArrowCounterClockwise } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useBlocker } from 'react-router'
+import { useAct, useApi, type Out } from '@/lib/api'
+import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
+import { Button } from '@/ui/Button'
+import { Input } from '@/ui/Form'
+import { ActionBar } from '@/ui/Page'
+import { Confirm } from '@/ui/Sheet'
+
+export type Saved = Out['society']['settings']
+export type All = Saved['settings']
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * A form over something that can change underneath it. Only what this person touched is held here, so when somebody else saves
+ * another field meanwhile, it shows up at once and is not overwritten.
+ */
+export function useDraft<T extends object>(saved: T) {
+  const [touched, setTouched] = useState<Partial<T>>({})
+  const v = { ...saved, ...touched }
+  return {
+    v,
+    dirty: (Object.keys(touched) as (keyof T)[]).some((k) => !same(touched[k], saved[k])),
+    changed: (key: keyof T) => key in touched && !same(touched[key], saved[key]),
+    set: <K extends keyof T>(key: K, value: T[K]) => setTouched((t) => ({ ...t, [key]: value })),
+    undo: () => setTouched({}),
+  }
+}
+
+/** Saves one part of the settings and says in words what is different now. */
+export function useSave(onSaved: () => void) {
+  const api = useApi()
+  return useAct(api.society.saveSettings.mutationOptions(), {
+    touch: ['society', 'me'], quiet: true, feel: 'yes', onDone: onSaved,
+    done: ({ changes }) => {
+      const [one] = changes
+      if (!one) return 'That is what it was already'
+      return changes.length === 1 && one.to.length < 48 ? `Saved. ${one.label.charAt(0).toUpperCase()}${one.label.slice(1)}: ${one.to}` : `Saved ${changes.length === 1 ? '1 change' : `${changes.length} changes`}`
+    },
+  })
+}
+
+interface Review {
+  title: string
+  body: ReactNode
+  yes: string
+  /** Something still missing in the review itself. */
+  blocked?: boolean
+}
+
+/** One group of settings: what it is, one plain line on what it changes for people, its fields, and a way to save or take it back. */
+export function Group({ title, line, dirty, busy, error, onUndo, onSave, review, children, ready = true }: { title: string; line: string; dirty: boolean; busy: boolean; error: string | null; onUndo: () => void; onSave: () => Promise<unknown>; review?: Review | null; children: ReactNode; ready?: boolean }) {
+  const wide = useWide()
+  const [ask, setAsk] = useState(false)
+  const alarm = useRef<HTMLParagraphElement>(null)
+  // Leaving with changes nobody saved is nearly always a mistake.
+  const leaving = useBlocker(({ currentLocation: a, nextLocation: b }) => dirty && a.pathname + a.search !== b.pathname + b.search)
+  useEffect(() => {
+    if (error) alarm.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
+  const save = async () => {
+    const ok = await onSave()
+    setAsk(false)
+    return ok
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (review) setAsk(true)
+    else void save()
+  }
+  const buttons = (
+    <div className={cx('flex items-center gap-2.5', !wide && '[&>button:first-child]:flex-1')}>
+      <Button type="submit" size={wide ? 'm' : 'l'} busy={busy} disabled={!dirty || !ready}>Save</Button>
+      {dirty && <Button tone="slab" size={wide ? 'm' : 'l'} icon={ArrowCounterClockwise} disabled={busy} onClick={onUndo}>Undo</Button>}
+    </div>
+  )
+  return (
+    <form onSubmit={submit} noValidate>
+      {wide && <h2 className="t-title">{title}</h2>}
+      <p className={cx('max-w-[60ch] text-ink-2', wide && 'mt-1.5')}>{line}</p>
+      <fieldset disabled={busy} className="mt-6 min-w-0 space-y-7">{children}</fieldset>
+      {error && <p ref={alarm} role="alert" className="mt-6 rounded-control bg-stop-soft p-3.5 font-[560] text-stop-text">{error}</p>}
+      {wide ? <div className="mt-7 border-t border-line pt-5">{buttons}</div> : dirty && <ActionBar className="mt-4">{buttons}</ActionBar>}
+      {review && (
+        <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title={review.title} yes={review.yes} busy={busy} onYes={() => !review.blocked && void save()}>
+          {review.body}
+        </Confirm>
+      )}
+      <Confirm open={leaving.state === 'blocked'} onClose={() => leaving.reset?.()} title="Leave without saving?" body={`What you changed under ${title} will be lost.`} yes="Leave" onYes={() => leaving.proceed?.()} />
+    </form>
+  )
+}
+
+/** A titled part of a group. */
+export function Part({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="t-heading">{title}</h3>
+      {note && <p className="mt-0.5 max-w-[58ch] t-label text-ink-2">{note}</p>}
+      <div className="mt-3.5 space-y-4">{children}</div>
+    </div>
+  )
+}
+
+/** Before and after, side by side, for the question that comes before saving. */
+export function Changes({ list }: { list: { label: string; from: string; to: string }[] }) {
+  return (
+    <ul className="ruled -mx-1">
+      {list.map((c) => (
+        <li key={c.label} className="px-1 py-2.5">
+          <p className="t-small text-ink-2">{c.label}</p>
+          <p className="font-[620] [overflow-wrap:anywhere]"><s className="font-[450] text-ink-3 decoration-1">{c.from}</s> <span className="sr-only">becomes</span> {c.to}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A number typed freely, decimals included, with its unit behind it. `digits` is how many decimals it is shown with. */
+export function NumberInput({ value, onChange, unit, before, digits = 0, ...rest }: { value: number; onChange: (n: number) => void; unit?: string; before?: string; digits?: number; disabled?: boolean; 'aria-label'?: string }) {
+  const show = digits ? value.toFixed(digits) : String(value)
+  const [text, setText] = useState(show)
+  // What was typed stays as typed ("2." on the way to "2.10") until the value changes from outside.
+  if (Number(text || 0) !== value) setText(show)
+  return (
+    <span className="relative block">
+      {before && <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] font-[650] text-ink-3" aria-hidden>{before}</span>}
+      <Input
+        {...rest}
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          const clean = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
+          setText(clean)
+          onChange(Number(clean || 0))
+        }}
+        className={cx('font-[620] t-num', before && 'pl-9', unit && (unit.length > 9 ? 'pr-32' : 'pr-20'))}
+      />
+      {unit && <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 pt-[0.1em] t-label text-ink-3" aria-hidden>{unit}</span>}
+    </span>
+  )
+}

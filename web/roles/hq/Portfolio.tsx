@@ -14,12 +14,12 @@ import { useNow, useStored, useWide } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { ButtonLink } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
-import { Chips } from '@/ui/Form'
 import { Compare } from './Compare'
 import { Decisions } from './Decisions'
 import { Forward } from './Forward'
 import { views, type MeasureId, type Portfolio as Data } from './measures'
-import { JOURNEY, type From } from './Stage'
+import { SkyChips } from './SkyChips'
+import type { From } from './Stage'
 import { Street, type Plot } from './Street'
 
 /** The society that was forward last, so that coming back from inside it finds it still standing there. */
@@ -59,7 +59,7 @@ function Overlook({ p }: { p: Data }) {
   const [from, setFrom] = useState<From>(null)
   const [over, setOver] = useState<string | null>(null)
   const [away, setAway] = useState<string | null>(null)
-  const back = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const landed = useCallback(() => setAway(null), [])
 
   // On a desk somebody is always forward, and to begin with it is whoever needs it most.
   const chosen = p.societies.find((s) => s.id === picked) ?? (wide ? (p.societies.find((s) => s.id === p.attention[0]?.societyId) ?? p.societies[0]) : undefined)
@@ -81,12 +81,8 @@ function Overlook({ p }: { p: Data }) {
     const at = street.current?.querySelector(`[data-building="${CSS.escape(id)}"]`)?.getBoundingClientRect()
     setFrom(at ? { left: at.left, top: at.top, width: at.width } : null)
     setPicked((last = id))
-    if (at) {
-      // The building itself makes the trip, so for that long its plot stands empty.
-      setAway(id)
-      clearTimeout(back.current)
-      back.current = setTimeout(() => setAway(null), JOURNEY)
-    }
+    // The building itself makes the trip, so for that long its plot stands empty.
+    setAway(at ? id : null)
     // Chosen from the table at the foot of the page: go up to where it is arriving.
     if (at && at.bottom < 80) window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
@@ -94,7 +90,7 @@ function Overlook({ p }: { p: Data }) {
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <div ref={street} className="relative">
-        <Street plots={plots} picked={chosen ? [chosen.id] : []} onPick={bring} over={over} onOver={setOver} away={away} focus={p.attention[0]?.societyId} label={`Societies by ${view.label.toLowerCase()}`} headroom={wide ? 128 : 158}>
+        <Street plots={plots} picked={chosen ? [chosen.id] : []} onPick={bring} over={over} onOver={setOver} away={away} focus={p.attention[0]?.societyId} label={`Societies by ${view.label.toLowerCase()}`} headroom={wide ? 144 : 164}>
           <header className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
             <div className="flex items-start gap-3 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5">
               <div className="min-w-0 flex-1">
@@ -106,18 +102,18 @@ function Overlook({ p }: { p: Data }) {
                 <TopActions />
               </div>
             </div>
-            <Chips scroll className="!mx-0 mt-3 md:!px-6" label="What the windows show" value={view.id} onChange={setViewId} options={views.map((v) => ({ value: v.id, label: v.label }))} />
+            <SkyChips className="mt-3" dark={light.dark} label="What the windows show" value={view.id} onChange={setViewId} options={views.map((v) => ({ value: v.id, label: v.label }))} />
           </header>
         </Street>
       </div>
 
-      <div className="space-y-6 px-4 pb-10 pt-4 md:px-6">
+      <div className="space-y-4 px-4 pb-10 pt-3 md:px-6 min-[900px]:space-y-6 min-[900px]:pt-4">
         <p className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-1" aria-live="polite">
           <span><b className="text-lg font-[760] t-num">{total.figure}</b> <span className="text-ink-2">{total.words}</span></span>
           <span className="t-small text-ink-2">{view.key(p)}</span>
         </p>
         <div className={cx(wide && 'grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-start gap-6', !wide && 'space-y-6')}>
-          {chosen && <Forward society={chosen} portfolio={p} view={view} onView={setViewId} from={from} />}
+          {chosen && <Forward society={chosen} portfolio={p} view={view} onView={setViewId} from={from} onLanded={landed} />}
           <motion.div layout={wide ? false : 'position'} transition={spring.calm} className="min-w-0">
             <Decisions portfolio={p} onOver={setOver} />
           </motion.div>
@@ -146,7 +142,7 @@ function NobodyYet() {
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <div className="relative">
-        <Street plots={[]} picked={[]} onPick={() => {}} label="An empty road" headroom={128} />
+        <Street plots={[]} picked={[]} onPick={() => {}} label="An empty road" headroom={144} />
         <div className="absolute inset-x-0 top-0 grid h-[72%] place-items-center px-4 text-center">
           <div className="card max-w-md p-6 shadow-lift">
             <BuildingsIcon size={36} weight="duotone" className="mx-auto text-enamel-text" aria-hidden />

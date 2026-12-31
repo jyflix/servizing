@@ -22,7 +22,16 @@ const STAY: Record<VisitKind, [number, number]> = { delivery: [3, 13], cab: [3, 
 const RIDERS = 'Rahul Vikas Aakash Irfan Deepu Sunny Monu Golu Sameer Lokesh Pintu Naveen Ravi Sonu Ajay Salman'.split(' ')
 const REPAIRS = [['Urban Company', 'AC service'], ['Gas agency', 'Cylinder'], ['Internet', 'Router change'], ['RO service', 'Filter change'], ['AC service', 'Yearly service'], ['Urban Company', 'Sofa cleaning']] as const
 /** The reasons the guard's screen offers. */
-const REASONS = ['Resident spoke on the intercom', 'Known relative or neighbour', 'Resident is with the visitor', 'Emergency service']
+/** Why a guard let somebody in although nobody answered. */
+const REASONS: Record<VisitKind, string[]> = {
+  guest: ['Known relative, comes every week', 'Resident is with the visitor', 'Resident spoke on the intercom'],
+  delivery: ['Medicines for an old couple', 'Resident spoke on the intercom', 'Resident met him in the lobby'],
+  cab: ['Resident is waiting at the tower', 'Resident called from the lobby'],
+  service: ['Gas smell reported from the flat', 'Resident spoke on the intercom', 'Came yesterday too, work not finished'],
+  child_exit: ['Mother was standing at the gate'],
+}
+/** What they write where nobody checks. */
+const POOR_REASONS = ['Comes every day', 'Nobody picked up', 'He was in a hurry', 'Long line at the gate', 'Known face']
 const [deliveries, cabs] = [DELIVERY_COMPANIES.filter((c) => c !== 'Other'), CAB_COMPANIES.filter((c) => c !== 'Other')]
 
 type Outcome = 'yes' | 'no' | 'at gate' | 'by phone' | 'override' | 'no answer'
@@ -106,7 +115,7 @@ export class Gate {
         soc.audit(v.decidedAt!, guard, 'gate.call', 'visit', v.id, `${guard.name} phoned ${a.flat.label} about ${a.name}: allowed`)
         break
       case 'override':
-        Object.assign(v, { decidedAt: later(a.at, d.between(1.4, 3.5)), decidedBy: guard.userId, decidedVia: 'override', overrideReason: d.pick(REASONS), rings: 2 })
+        Object.assign(v, { decidedAt: later(a.at, d.between(1.4, 3.5)), decidedBy: guard.userId, decidedVia: 'override', overrideReason: d.pick(soc.p.code === 'PAL' ? POOR_REASONS : REASONS[a.kind]), rings: 2 })
         soc.audit(v.decidedAt!, guard, 'gate.override', 'visit', v.id, `${guard.name} let ${a.name} in to ${a.flat.label} without an answer: ${v.overrideReason}`)
         break
     }

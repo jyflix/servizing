@@ -9,7 +9,9 @@ import { employ } from './helpers'
 import { fillInboxes, remindLate, tellHeadOffice } from './inbox'
 import { keepBooks, spend } from './money'
 import { headOffice, populate, waitingToJoin, type Soc } from './people'
+import { takePhotos } from './photos'
 import { equip, failPumpCheck, stockUp } from './plant'
+import { keepRecord } from './record'
 import { PROFILES } from './profiles'
 import { noRows, save, type Rows } from './save'
 import { Rota } from './shifts'
@@ -18,11 +20,11 @@ import { checkIn, keepLog, noteIncidents, pastAlerts, patrol, permitWork } from 
 
 /** Fills an empty database with a builder, eight societies and everything that has happened in them up to `now`. Runs in Node and in the browser alike. */
 export async function seed(db: Db, { now }: { now: Date }): Promise<void> {
-  await save(db, compose(now))
+  await save(db, await compose(now))
 }
 
 /** The same without a database: every row of the demo, worked out in memory. */
-export function compose(now: Date): Rows {
+export async function compose(now: Date): Promise<Rows> {
   const rows = noRows()
   const clock = new Clock(now)
   const phones = new Phones()
@@ -30,8 +32,9 @@ export function compose(now: Date): Rows {
   for (const [i, profile] of PROFILES.entries()) {
     const main = profile.code === 'GUL'
     const soc = populate(profile, rows, clock, new Dice(20_261 + i * 977), phones, main ? STORY_FLATS : [])
-    if (main) tellMainStory(soc)
+    if (main) await tellMainStory(soc)
     else tellShortStory(soc)
+    keepRecord(soc)
   }
   doneForToday(rows, clock)
   return rows
@@ -51,12 +54,13 @@ function everyday(soc: Soc, rota: Rota): Gate {
   return gate
 }
 
-function tellMainStory(soc: Soc): void {
+async function tellMainStory(soc: Soc): Promise<void> {
   const rota = new Rota(soc, 30)
   rota.write()
   const story = gulmohar(soc, rota)
   const told = tellAll(soc, [...history(soc, rota), ...story.drafts])
   follow(soc, story, told)
+  await takePhotos(soc)
   const gate = everyday(soc, rota)
   const pump = told.get(story.pump)!
   failPumpCheck(soc, { id: pump.id, number: pump.number })

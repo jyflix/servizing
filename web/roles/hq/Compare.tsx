@@ -49,21 +49,23 @@ export const Compare = memo(function Compare({ portfolio: p, view, picked, onPic
 })
 
 /** Last month to this month as a slope. All slopes of a column share a scale, so a steep one is a real change. */
-function Slope({ was, now, range }: { was: number | null; now: number | null; range: [number, number] }) {
+function Slope({ was, now, range }: { was: number | null; now: number | null; range: number }) {
   if (now === null || was === null) return <span className="inline-block w-6" />
-  const [lo, hi] = range
-  const y = (n: number) => 14 - 11 * (hi === lo ? 0.5 : (n - lo) / (hi - lo))
+  // Centred on the figure beside it: the figure says how much, the line only which way and how fast.
+  const rise = Math.max(-1, Math.min(1, (now - was) / (range || 1))) * 6
   return (
     <svg width={24} height={18} viewBox="0 0 24 18" aria-hidden className="inline-block shrink-0 text-ink-3">
-      <path d={`M3 ${y(was)}L20 ${y(now)}`} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
-      <circle cx={20} cy={y(now)} r={2.6} fill="currentColor" />
+      <path d={`M3 ${9 + rise}L20 ${9 - rise}`} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
+      <circle cx={20} cy={9 - rise} r={2.6} fill="currentColor" />
     </svg>
   )
 }
-const rangeOf = (m: Measure, list: readonly Society[]): [number, number] => {
-  const all = list.flatMap((s) => [m.of(s), m.was(s)]).filter((n): n is number => n !== null)
-  return [Math.min(...all), Math.max(...all)]
-}
+/** The largest change anybody in this column has seen. */
+const rangeOf = (m: Measure, list: readonly Society[]): number =>
+  Math.max(0, ...list.map((s) => {
+    const [now, was] = [m.of(s), m.was(s)]
+    return now === null || was === null ? 0 : Math.abs(now - was)
+  }))
 
 /** Best is underlined with a solid line and furthest behind with a broken one, so neither needs its colour. */
 const mark = { best: 'font-[760] underline decoration-solid decoration-[2.5px] underline-offset-[5px] decoration-go', worst: 'font-[760] underline decoration-dashed decoration-[2.5px] underline-offset-[5px] decoration-stop' }

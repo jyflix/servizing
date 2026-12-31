@@ -1,0 +1,53 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { addMonths, fmtMonth, istMonth } from '@shared/time'
+import { SearchInput, Select } from '@/ui/Form'
+import { useKeys } from './hooks'
+import { Kbd } from './Kbd'
+
+/** One row of filters over a table: the search first, because that is what most people come for. `/` goes straight to it. */
+export function Filters({ text, onText, placeholder, children }: { text: string; onText: (v: string) => void; placeholder: string; children?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useKeys({ '/': () => box.current?.querySelector('input')?.focus() })
+  // Escape empties the search first, and leaves it the second time.
+  const latest = useRef({ text, onText })
+  latest.current = { text, onText }
+  useEffect(() => {
+    const el = box.current!
+    const leave = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      if (latest.current.text) latest.current.onText('')
+      else (e.target as HTMLElement).blur()
+    }
+    el.addEventListener('keydown', leave)
+    return () => el.removeEventListener('keydown', leave)
+  }, [])
+  return (
+    <div className="grid gap-2.5 min-[700px]:flex min-[700px]:flex-wrap min-[700px]:items-center">
+      <div ref={box} className="relative min-w-0 min-[700px]:min-w-[19rem] min-[700px]:flex-1">
+        <SearchInput value={text} onChange={onText} placeholder={placeholder} />
+        {!text && <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-3"><Kbd>/</Kbd></span>}
+      </div>
+      {children && <div className="grid grid-cols-2 gap-2.5 min-[700px]:flex">{children}</div>}
+    </div>
+  )
+}
+
+export function Pick<T extends string>({ label, value, onChange, options, className = 'min-[700px]:w-44' }: { label: string; value: T; onChange: (v: T) => void; options: readonly { value: T; label: string }[]; className?: string }) {
+  return (
+    <div className={className}>
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </Select>
+    </div>
+  )
+}
+
+/** This month back to a year ago, or any of them. */
+export function MonthPick({ value, onChange, ahead = 0 }: { value: string; onChange: (v: string) => void; ahead?: number }) {
+  const now = istMonth()
+  const months = Array.from({ length: 13 + ahead }, (_, i) => addMonths(now, ahead - i))
+  // A link may name an older month than the list goes back to.
+  const all = value !== 'any' && !months.includes(value) ? [...months, value] : months
+  return <Pick label="Month" value={value} onChange={onChange} options={[{ value: 'any', label: 'Any month' }, ...all.map((m) => ({ value: m, label: fmtMonth(m) }))]} className="min-[700px]:w-48" />
+}

@@ -186,10 +186,6 @@ export class Story {
     this.event('reminded', at, by)
     return this
   }
-  photo(at: Date, by: Actor, stage: Row<'ticketPhotos'>['stage'], fileId: string): this {
-    this.soc.rows.ticketPhotos.push({ id: this.soc.newId('pho'), ticketId: this.row.id, fileId, stage, byUserId: by.userId, createdAt: at })
-    return this
-  }
 
   /** Adds what the app itself said about lateness, at the moments it would have said it, and files the story. */
   finish(): Row<'tickets'> {
@@ -407,14 +403,14 @@ function wrapUp(soc: Soc, s: Story, how: { fixedAt: Date; note: string; flat: bo
   const evening = clock.atWork(later(fixedAt, d.int(12, 900)), '08:00', '22:20')
   const answeredAt = evening > fixedAt ? evening : later(fixedAt, 9)
   const silentAt = later(fixedAt, soc.settings.helpdesk.autoCloseHours * 60 + d.int(1, 58))
-  const drawn = d.draw([['code', 32], ['owner', 42], ['silence', 20], ['office', 6]] as const)
+  const drawn = d.draw([['code', 33], ['owner', 47], ['silence', 15], ['office', 5]] as const)
   const closing = (drawn === 'silence' ? silentAt : answeredAt) > tooLate ? 'code' : drawn
   const endedAt = closing === 'code' ? fixedAt : closing === 'silence' ? silentAt : answeredAt
   s.resolve(fixedAt, note, closing === 'code')
   if (closing !== 'code') s.close(endedAt, closing, closing === 'owner' ? owner : soc.office('helpdesk'), closing === 'office' ? 'Rang the family. They say it is fixed.' : '')
 
   const ratedAt = later(endedAt, d.int(2, 45))
-  if (closing === 'silence' || ratedAt > clock.now || !d.chance(p.code === 'GUL' ? 0.74 : 0.62)) return
+  if (closing === 'silence' || ratedAt > clock.now || !d.chance(p.code === 'GUL' ? 0.88 : 0.66)) return
   const liked = d.draw(p.complaints.stars.map((weight, i) => [i + 1, weight] as const))
   const stars = how.onTime ? liked : Math.max(1, liked - d.int(0, 1))
   const thanks = stars === 5 && d.chance(0.26) ? d.pick(['quick', 'polite', 'neat', 'extra_mile'] as const) : undefined

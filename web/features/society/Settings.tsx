@@ -1,5 +1,106 @@
-import { Unbuilt } from '@/dev/Unbuilt'
+import { CaretRight } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import type { ComponentType } from 'react'
+import { fmtPhone } from '@shared/forms'
+import { count, plural, rupees } from '@shared/money'
+import { useBase } from '@/app/base'
+import { TopActions } from '@/app/Shell'
+import { useApi } from '@/lib/api'
+import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
+import { useGo, useParam } from '@/lib/nav'
+import { Await, Skeleton } from '@/ui/Feedback'
+import { Page } from '@/ui/Page'
+import { About } from './settings/About'
+import { Bills, nth } from './settings/Bills'
+import { Extras } from './settings/Extras'
+import type { Saved } from './settings/frame'
+import { Gate } from './settings/Gate'
+import { Numbers } from './settings/Numbers'
+import { Pay } from './settings/Pay'
+import { Place } from './settings/Place'
+import { Promises } from './settings/Promises'
 
-export function Settings() {
-  return <Unbuilt name="society/Settings" />
+const dial = (s: string) => (s.length === 10 ? fmtPhone(s) : s)
+
+interface GroupInfo {
+  id: string
+  title: string
+  /** What it is set to now, so that most questions are answered without opening it. */
+  now: (s: Saved) => string
+  Body: ComponentType<{ saved: Saved }>
 }
+const groups: GroupInfo[] = [
+  { id: 'numbers', title: 'Phone numbers', now: ({ settings: s }) => (s.helpdesk.phone ? `Helpdesk ${dial(s.helpdesk.phone)}, ${s.helpdesk.hours}` : 'The helpdesk has no number yet'), Body: Numbers },
+  { id: 'gate', title: 'The gate', now: ({ settings: s }) => `Rings for ${s.gate.ringSeconds} seconds, ${plural(s.gate.gates.length, 'gate')}`, Body: Gate },
+  { id: 'promises', title: 'Promises on complaints', now: ({ settings: s }) => { const n = Object.keys(s.helpdesk.sla).length; return `${n ? `${plural(n, 'kind')} with ${n === 1 ? 'its' : 'their'} own times` : 'The usual times'}, reopened for ${plural(s.helpdesk.reopenDays, 'day')}` }, Body: Promises },
+  { id: 'bills', title: 'Bills', now: ({ settings: { billing: b } }) => `${rupees(b.fixedPaisePerSqft, { always2: true })} a sq ft, out on the ${nth(b.issueDay)}, ${plural(b.dueDays, 'day')} to pay`, Body: Bills },
+  { id: 'pay', title: 'How residents pay', now: ({ settings: { billing: b } }) => b.upiId || 'No UPI ID yet', Body: Pay },
+  { id: 'extras', title: 'Extras and records', now: ({ settings: s }) => `Morning check-in ${s.features.wellbeing ? 'on' : 'off'}, visitor photos for ${plural(s.retention.visitorPhotoDays, 'day')}`, Body: Extras },
+  { id: 'place', title: 'Where duty starts', now: ({ settings: { site } }) => (site.radiusMetres ? `Within ${count(site.radiusMetres)} metres of the society` : 'Not checked'), Body: Place },
+  { id: 'society', title: 'The society', now: ({ society: s }) => `${s.name}, ${s.city}`, Body: About },
+]
+
+/** How the society is run. Each group is one page of its own, saved on its own. */
+export function Settings() {
+  const api = useApi()
+  const base = useBase()
+  const wide = useWide()
+  const q = useQuery(api.society.settings.queryOptions())
+  const go = useGo()
+  const [asked, swap] = useParam('group')
+  // On a phone a group is a page to come back from. Beside the list it only changes the right half.
+  const open = (id: string) => (wide ? swap(id) : go(`${base}/settings?group=${id}`))
+  const group = groups.find((g) => g.id === asked) ?? (wide ? groups[0]! : null)
+  const list = (saved: Saved) => (
+    <nav aria-label="Settings" className={cx(wide && 'sticky top-[4.5rem]')}>
+      <ul className="card ruled overflow-clip">
+        {groups.map((g) => {
+          const on = wide && g.id === group?.id
+          return (
+            <li key={g.id}>
+              <button type="button" aria-current={on ? 'true' : undefined} onClick={() => open(g.id)} className={cx('flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-100', on ? 'bg-enamel-soft' : 'hover:bg-slab/50 active:bg-slab')}>
+                <span className="min-w-0 flex-1">
+                  <span className={cx('block font-[620] leading-snug', on && 'text-enamel-text')}>{g.title}</span>
+                  <span className="mt-0.5 block truncate t-small text-ink-2">{g.now(saved)}</span>
+                </span>
+                <CaretRight size={16} weight="bold" className={cx('-mr-1 shrink-0', on ? 'text-enamel-text' : 'text-ink-3')} aria-hidden />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+  if (!wide && group)
+    return (
+      <Page title={group.title} back={`${base}/settings`}>
+        <Await query={q} skeleton={<FormSkeleton />}>{(saved) => <group.Body key={group.id} saved={saved} />}</Await>
+      </Page>
+    )
+  return (
+    <Page wide title="Settings" actions={<TopActions />} className={cx(wide && '!max-w-[76rem]')}>
+      <Await query={q} skeleton={wide ? <div className="grid grid-cols-[19rem_minmax(0,1fr)] gap-6"><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : <Skeleton className="h-[30rem] !rounded-card" />}>
+        {(saved) =>
+          wide ? (
+            <div className="grid grid-cols-[19rem_minmax(0,1fr)] items-start gap-6">
+              {list(saved)}
+              <div className="card p-7">{group && <group.Body key={group.id} saved={saved} />}</div>
+            </div>
+          ) : (
+            list(saved)
+          )
+        }
+      </Await>
+    </Page>
+  )
+}
+
+const FormSkeleton = () => (
+  <div className="space-y-6">
+    <Skeleton className="h-7 w-48" />
+    <Skeleton className="h-4 w-4/5" />
+    <div className="grid gap-4 min-[560px]:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[4.75rem]" />)}</div>
+    <Skeleton className="h-40" />
+  </div>
+)

@@ -28,7 +28,7 @@ export function Strip({ measure: m, society: s, all, on, onPick }: { measure: Me
   const inner = (
     <>
       <span className="col-start-1 row-start-1 truncate text-left t-label text-ink-2">{m.label}</span>
-      <span aria-hidden className="relative col-span-3 row-start-2 h-5 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <span aria-hidden className="relative col-span-3 row-start-2 h-5 overflow-clip sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <span className="absolute inset-x-0 top-1/2 h-px bg-slab-2" />
         {known.filter((x) => x.id !== s.id).map((x) => <span key={x.id} className="absolute top-1/2 -ml-[3.5px] -mt-[3.5px] size-[7px] rounded-full bg-ink-3/45" style={{ left: `${at(x.n)}%` }} />)}
         {n !== null && was !== null && was !== n && (

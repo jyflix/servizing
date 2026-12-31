@@ -1,5 +1,181 @@
-import { Unbuilt } from '@/dev/Unbuilt'
+import { CaretRight, CheckCircle, Phone } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import type { TreeId } from '@shared/catalog'
+import { fmtPhone } from '@shared/forms'
+import { count } from '@shared/money'
+import { dayPart, HOUR } from '@shared/time'
+import { lights } from '@/art/light'
+import { SocietyPortrait } from '@/art/Skyline'
+import { useBase } from '@/app/base'
+import { useMe, useSociety } from '@/app/me'
+import { TopActions } from '@/app/Shell'
+import { useApi } from '@/lib/api'
+import { cx } from '@/lib/cx'
+import { useNow, useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { goto } from '@/lib/nav'
+import { Avatar } from '@/ui/Avatar'
+import { Skeleton } from '@/ui/Feedback'
+import { Lamp } from '@/ui/Lamp'
+import { Section } from '@/ui/Surface'
+import { DateLeaf } from './NoticePaper'
+import { PlaceCard } from './places'
+import { Ticket } from './Ticket'
+import { asksOf, onDay, toVisits, useHere } from './words'
 
+/**
+ * The society as a place: its own towers and trees at the top, what has just come up under them, the courts and halls from
+ * above, and then the rest of what the residents share.
+ */
 export function SocietyHub() {
-  return <Unbuilt name="community/SocietyHub" />
+  const api = useApi()
+  const me = useMe()
+  const society = useSociety()
+  const wide = useWide()
+  const now = useNow(60_000)
+  const { t } = useWords()
+  const base = useBase()
+  const here = useHere()
+  const light = lights[dayPart(now)]
+  const towers = useQuery(api.auth.societyTowers.queryOptions({ societyId: society.id }, { staleTime: Infinity }))
+  const homes = towers.data?.reduce((n, x) => n + x.floors * x.perFloor, 0) ?? 0
+  const documents = useQuery(api.community.documents.queryOptions({}))
+  const neighbours = useQuery(api.people.directory.queryOptions({}, { staleTime: 10 * 60_000 }))
+  const spending = useQuery(api.expenses.whereItGoes.queryOptions({}))
+  const polls = useQuery(api.community.polls.queryOptions({}))
+  const places = useQuery(api.amenities.list.queryOptions())
+  const open = polls.data?.open.length ?? 0
+  const papers = documents.data?.items.length ?? 0
+  const people = neighbours.data?.items ?? []
+
+  const rest = (
+    <Section title={t('Around the society', 'सोसाइटी में और')}>
+      <ul className="ruled card overflow-clip">
+        <Line to={`${here}/polls`} title={t('Polls', 'वोटिंग')} value={polls.data && (open ? t(`${open} open`, `${open} खुली`) : t('none open', 'अभी कोई नहीं'))} />
+        <Line to={`${here}/documents`} title={t('Documents', 'दस्तावेज़')} value={documents.data && (papers ? t(`${papers}${documents.data.more ? '+' : ''} papers`, `${papers}${documents.data.more ? '+' : ''} कागज़`) : t('none yet', 'अभी नहीं'))} />
+        <Line
+          to={`${here}/directory`}
+          title={t('Neighbours', 'पड़ोसी')}
+          value={neighbours.data && (people.length ? <span className="flex items-center gap-2.5"><span className="flex -space-x-1.5">{people.slice(0, 3).map((p) => <Avatar key={p.id} name={p.name} size={28} className="shadow-[0_0_0_2px_var(--card)]" />)}</span>{count(people.length)}{neighbours.data.more && '+'}</span> : t('nobody listed yet', 'अभी कोई नहीं'))}
+        />
+        <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां खर्च होता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft this quarter`, `इस तिमाही ₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फ़ुट`) : null)} />
+        {me.active.committee && <Line to={`${base}/committee`} title={t('Committee', 'कमेटी')} value={t('money, complaints, spending', 'पैसा, शिकायतें, खर्च')} />}
+        {society.helpdesk.phone && (
+          <li>
+            <a href={`tel:${society.helpdesk.phone}`} className="flex min-h-15 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
+              <span className="min-w-0 flex-1"><span className="block font-[640]">{t('Society office', 'सोसाइटी ऑफिस')}</span><span className="block text-ink-2 t-small">{t(society.helpdesk.hours, society.helpdesk.hours.replace(' to ', ' से '))}, <span className="t-num">{fmtPhone(society.helpdesk.phone)}</span></span></span>
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-go-soft text-go-text"><Phone size={20} weight="fill" aria-hidden /></span>
+              <span className="sr-only">{t('Call', 'फ़ोन करें')}</span>
+            </a>
+          </li>
+        )}
+      </ul>
+    </Section>
+  )
+  const book = (places.data?.length ?? 0) > 0 && (
+    <Section title={t('Places to use', 'खेलने और मिलने की जगहें')} action={<More to={`${here}/bookings`}>{t('All bookings', 'सभी बुकिंग')}</More>}>
+      <div className={wide ? 'grid grid-cols-3 gap-x-4 gap-y-5' : 'scroll-x -mx-4 flex gap-3.5 px-4'}>
+        {places.data!.slice(0, wide ? 6 : 8).map((a) => <div key={a.id} className={wide ? undefined : 'w-[9.75rem] shrink-0'}><PlaceCard place={a} compact /></div>)}
+      </div>
+    </Section>
+  )
+
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <header className={cx('relative overflow-hidden', wide && 'mx-6 mt-5 rounded-card')}>
+        {towers.data ? <SocietyPortrait towers={towers.data} tree={society.tree as TreeId} seed={society.id} at={now} className={cx('block w-full', wide ? 'h-[17.5rem]' : 'h-[19rem]')} /> : <Skeleton className={cx('!rounded-none', wide ? 'h-[17.5rem]' : 'h-[19rem]')} />}
+        <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white [&_button:first-child:hover]:bg-white/15' : 'text-[#14201a]')}>
+          <div className="min-w-0 pl-1">
+            <h1 className="text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%] [overflow-wrap:anywhere]">{society.name}</h1>
+            <p className="mt-1 opacity-85 t-label">{society.city}{homes > 0 && t(`. ${count(homes)} homes in ${towers.data!.length} ${towers.data!.length === 1 ? 'tower' : 'towers'}`, `। ${towers.data!.length} टावर, ${count(homes)} घर`)}</p>
+          </div>
+          <div className={cx('flex shrink-0 items-center gap-1.5', light.dark ? '[&>button:first-child]:text-white' : '[&>button:first-child]:text-[#14201a]')}><TopActions /></div>
+        </div>
+      </header>
+      <div className={cx('relative px-4 pb-8 md:px-6', wide ? 'mt-7 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-8' : '-mt-6 space-y-8')}>
+        <div className="space-y-8">{wide ? <Section title={t('New for you', 'आपके लिए नया')}><WhatIsNew /></Section> : <WhatIsNew />}{book}</div>
+        {rest}
+      </div>
+    </div>
+  )
+}
+
+const More = ({ to, children }: { to: string; children: ReactNode }) => (
+  <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-11 items-center px-1 font-[640] text-enamel-text">{children}</Link>
+)
+
+/** One thing the residents share, with what is true about it today instead of a description. */
+function Line({ to, title, value }: { to: string; title: string; value: ReactNode }) {
+  return (
+    <li>
+      <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-15 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
+        <span className="shrink-0 font-[640]">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-ink-2 t-label [&>span]:justify-end">{value}</span>
+        <CaretRight size={16} weight="bold" className="-mr-1 shrink-0 text-ink-3" aria-hidden />
+      </Link>
+    </li>
+  )
+}
+
+/** Notices not read yet, a vote this flat has not given, and the next booking. */
+function WhatIsNew() {
+  const api = useApi()
+  const me = useMe()
+  const here = useHere()
+  const { t, day, time, length } = useWords()
+  const now = useNow(60_000)
+  const notices = useQuery(api.community.notices.queryOptions({}))
+  const polls = useQuery(api.community.polls.queryOptions({}))
+  const mine = useQuery(api.amenities.mine.queryOptions())
+  const pulse = useQuery(api.community.pulse.queryOptions())
+  if (notices.isPending || polls.isPending || mine.isPending) return <div className="card h-44 p-5"><Skeleton className="h-4 w-1/3" /><Skeleton className="mt-6 h-5 w-4/5" /><Skeleton className="mt-3 h-4 w-2/3" /></div>
+
+  const board = notices.data?.items ?? []
+  const fresh = [...board.filter(asksOf), ...board.filter((n) => !n.readAt && !asksOf(n))]
+  const vote = polls.data?.open.find((p) => p.myFlats.some((f) => f.canVote && !f.optionId))
+  const flat = vote?.myFlats.find((f) => f.canVote && !f.optionId)
+  const next = toVisits(mine.data?.upcoming ?? [])[0]
+  const item = 'block w-full px-4 py-3.5 text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
+  const go = { viewTransition: true, onClick: () => goto('push') }
+  return (
+    <div className="space-y-3.5">
+      <section className="card overflow-clip" aria-label={t('What is new', 'क्या नया है')}>
+        <ul className="ruled">
+          {fresh.slice(0, 3).map((n) => (
+            <li key={n.id}>
+              <Link to={`${here}/notices/${n.id}`} {...go} className={cx(item, 'flex items-start gap-3.5')}>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-[720] leading-snug [overflow-wrap:anywhere]"><Lamp tone={asksOf(n) ? 'stop' : 'enamel'} size={10} className="mr-2 -translate-y-px" />{n.title}</span>
+                  <span className={cx('mt-0.5 line-clamp-2 t-label', asksOf(n) ? 'font-[650] text-stop-text' : 'text-ink-2')}>{asksOf(n) === 'confirm' ? t('Please read it and confirm', 'कृपया पढ़कर पुष्टि करें') : n.body.replace(/\s*\n\s*/g, ' ')}</span>
+                </span>
+                {n.startsAt && <DateLeaf at={n.startsAt} size="s" />}
+              </Link>
+            </li>
+          ))}
+          {vote && flat && (
+            <li>
+              <Link to={`${here}/polls?id=${vote.id}`} {...go} className={cx(item, 'flex items-center gap-3.5')}>
+                <span className="min-w-0 flex-1">
+                  <span className="block leading-snug [overflow-wrap:anywhere]"><span className="font-[720]">{vote.question}</span></span>
+                  <span className="mt-0.5 block text-ink-2 t-label">{t(`${flat.unit} has not voted. `, `${flat.unit} का वोट बाकी है। `)}<span className={vote.closesAt.getTime() - now < 48 * HOUR ? 'font-[650] text-bay-text' : undefined}>{vote.closesAt.getTime() - now < 48 * HOUR ? t(`Closes in ${length(vote.closesAt.getTime() - now)}.`, `${length(vote.closesAt.getTime() - now)} में बंद।`) : t(`Open until ${onDay(day(vote.closesAt)).replace(/^on /, '')}.`, `${day(vote.closesAt)} तक।`)}</span></span>
+                </span>
+                <span className="shrink-0 rounded-xl bg-enamel px-4 py-2.5 font-[680] text-white enamelled">{t('Vote', 'वोट दें')}</span>
+              </Link>
+            </li>
+          )}
+          {pulse.data?.due && !fresh.length && (
+            <li><Link to={`${here}/pulse`} {...go} className={cx(item, 'flex items-center gap-3')}><span className="min-w-0 flex-1"><span className="block font-[680]">{t('How is life here?', 'यहां रहना कैसा लग रहा है?')}</span><span className="block text-ink-2 t-label">{t('One question. It takes ten seconds.', 'एक सवाल। दस सेकंड लगेंगे।')}</span></span><CaretRight size={16} weight="bold" className="text-ink-3" aria-hidden /></Link></li>
+          )}
+          {!fresh.length && !vote && !pulse.data?.due && (
+            <li className="flex items-center gap-3.5 px-4 py-4"><CheckCircle size={30} weight="duotone" className="shrink-0 text-go-text" aria-hidden /><span><span className="block font-[680]">{t('You are up to date', 'आपने सब देख लिया है')}</span><span className="block text-ink-2 t-label">{board[0] ? t(`Last notice: ${board[0].title}`, `पिछली सूचना: ${board[0].title}`) : t('Nothing on the notice board.', 'सूचना पट्ट खाली है।')}</span></span></li>
+          )}
+          <li><Link to={`${here}/notices`} {...go} className="flex min-h-12 items-center justify-between gap-3 px-4 font-[640] text-enamel-text hover:bg-slab/50 active:bg-slab">{t('Notice board', 'सूचना पट्ट')}<span className="flex items-center gap-1.5 font-[560] text-ink-2 t-label">{fresh.length > 0 ? t(`${fresh.length} not read`, `${fresh.length} बिना पढ़ी`) : board.length > 0 && t(`${board.length} up`, `${board.length} लगी हैं`)}<CaretRight size={15} weight="bold" className="text-ink-3" aria-hidden /></span></Link></li>
+        </ul>
+      </section>
+      {next && <Link to={`${here}/bookings?id=${next.first.id}`} {...go} aria-label={t(`Your next booking: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`, `आपकी अगली बुकिंग: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`)} className="block transition-transform duration-100 active:scale-[0.985]"><Ticket visit={next} /></Link>}
+      {!me.homes.some((h) => h.status === 'active') && <p className="px-1 text-ink-2 t-label">{t('The office has not linked a flat to you yet, so votes and bookings are closed for now.', 'ऑफिस ने अभी आपको किसी फ्लैट से नहीं जोड़ा है, इसलिए वोट और बुकिंग बंद हैं।')}</p>}
+    </div>
+  )
 }

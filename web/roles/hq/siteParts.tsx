@@ -81,8 +81,8 @@ export function Sapling({ size, light }: { size: number; light: Light }) {
 
 /** The gate to the road, with the society's name going up on it as it is typed. */
 export function NameGate({ x, y, width: w, name, place, light }: { x: number; y: number; width: number; name: string; place: string; light: Light }) {
-  const board = 40
-  const size = Math.min(21, (w - 34) / Math.max(8, name.length) / 0.56)
+  const board = 47
+  const size = Math.min(22, (w - 34) / Math.max(8, name.length) / 0.56)
   const pillar = (at: number) => (
     <g transform={`translate(${at} 0)`}>
       <rect x={-13} y={-86} width={26} height={86} fill={light.wall} />
@@ -100,7 +100,7 @@ export function NameGate({ x, y, width: w, name, place, light }: { x: number; y:
       {pillar(w / 2)}
       <rect x={-w / 2 - 4} y={-88} width={w + 8} height={board} rx={5} fill="#1d3ba8" />
       <rect x={-w / 2} y={-84.5} width={w} height={board - 7} rx={3} fill="none" stroke="#fff" strokeWidth={1.3} opacity={0.9} />
-      <text x={0} y={place ? -66 : -61.5} textAnchor="middle" fontSize={size} fontWeight={780} fill="#fff" style={{ fontStretch: '104%' }}>
+      <text x={0} y={place ? -65.5 : -57} textAnchor="middle" fontSize={size} fontWeight={780} fill="#fff" style={{ fontStretch: '104%' }}>
         {name ? (
           [...name].map((c, i) => (
             <motion.tspan key={`${i}${c}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
@@ -112,7 +112,7 @@ export function NameGate({ x, y, width: w, name, place, light }: { x: number; y:
         )}
       </text>
       {place && (
-        <text x={0} y={-53.5} textAnchor="middle" fontSize={10.5} fontWeight={560} fill="#fff" opacity={0.85}>
+        <text x={0} y={-51} textAnchor="middle" fontSize={11} fontWeight={560} fill="#fff" opacity={0.85}>
           {place}
         </text>
       )}

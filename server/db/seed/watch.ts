@@ -98,7 +98,7 @@ export function permitWork(soc: Soc, gate: Gate): void {
   add(arriving, -1, { kind: 'move_in', fromDay: clock.day(3), toDay: clock.day(3), status: 'asked', detail: 'My tenants are moving in. One truck.', contractor: 'Sathi Packers', vehicleNo: 'RJ14GD5512', workers: 5 })
   add(leaving, -4, { kind: 'move_out', fromDay: clock.day(6), toDay: clock.day(6), status: 'approved', detail: 'One small truck and two trips by car', contractor: 'Sathi Packers', workers: 3 })
   add(sofa, -3, { kind: 'goods_out', fromDay: clock.day(-2), toDay: clock.day(-2), status: 'done', detail: 'Old sofa set', vehicleNo: 'RJ45GA0931' })
-  add(drill, -16, { kind: 'renovation', fromDay: clock.day(-13), toDay: clock.day(-9), status: 'rejected', detail: 'Changing the bathroom floor', contractor: 'Own mason', workers: 2, decisionNote: 'Board exams are on. Please choose a day after the 20th.' })
+  add(drill, -16, { kind: 'renovation', fromDay: clock.day(-13), toDay: clock.day(-9), status: 'rejected', detail: 'Changing the bathroom floor', contractor: 'Own mason', workers: 2, decisionNote: 'Two flats in this tower are being renovated already. Please choose a week after they finish.' })
 }
 
 // ── Incidents ────────────────────────────────────────────────────────

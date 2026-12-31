@@ -7,6 +7,7 @@ import { count, plural } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
 import { goto } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
@@ -15,6 +16,7 @@ import { CallButton } from '@/ui/Call'
 import { Menu } from '@/ui/Menu'
 import { Confirm } from '@/ui/Sheet'
 import { EditSociety } from './EditSociety'
+import { FirstSteps } from './FirstSteps'
 import { InviteSheet } from './InviteAdmin'
 import { compared, views, type MeasureId, type Portfolio, type Society, type View } from './measures'
 import { Stage, type From } from './Stage'
@@ -23,23 +25,66 @@ import { FlagLine } from './Decisions'
 import { kinds } from './words'
 
 /** The society that has been asked to step forward: who it is, what is wrong there, and how it stands against the others. */
-export const Forward = memo(function Forward({ society: s, portfolio, view, onView, from }: { society: Society; portfolio: Portfolio; view: View; onView: (id: MeasureId) => void; from: From }) {
+export const Forward = memo(function Forward({ society: s, portfolio, view, onView, from, onLanded }: { society: Society; portfolio: Portfolio; view: View; onView: (id: MeasureId) => void; from: From; onLanded: () => void }) {
   const to = `/hq/society/${s.id}`
   const going = useViewTransitionState(to)
+  const wide = useWide()
   const [edit, setEdit] = useState(false)
   const [invite, setInvite] = useState(false)
   const flags = portfolio.attention.filter((a) => a.societyId === s.id)
   const unseen = s.attentionCount - flags.length
+  // A society with nothing to measure has things to do instead.
+  const blank = s.open + s.fixed === 0 && compared.every((m) => m.id === 'complaints' || m.of(s) === null)
+  const numbers = blank ? (
+    <div className="mt-4 border-t border-line pt-3.5">
+      <h3 className="t-label font-[680]">Before the first family comes</h3>
+      <FirstSteps societyId={s.id} flush />
+    </div>
+  ) : (
+    <div className="mt-4 border-t border-line pt-3.5">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="t-label font-[680]">{portfolio.societies.length > 1 ? 'Against the others' : 'This month against last'}</h3>
+        {portfolio.societies.length > 1 && <p className="t-small text-ink-3">Further right is better. The ring is a month ago.</p>}
+      </div>
+      <ul>
+        {compared.map((m) => {
+          const shown = views.some((v) => v.id === m.id)
+          return <Strip key={m.id} measure={m} society={s} all={portfolio.societies} on={view.id === m.id} onPick={shown ? () => onView(m.id) : undefined} />
+        })}
+      </ul>
+    </div>
+  )
+  const sentences = (
+    <div className="mt-3 border-t border-line pt-1">
+      {flags.length > 0 ? (
+        <ul className="ruled">
+          {flags.slice(0, 4).map((f) => <FlagLine key={f.id} flag={f} />)}
+          {flags.length + unseen > 4 && (
+            <li>
+              <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-11 items-center gap-1 t-label text-enamel-text">
+                {flags.length + unseen - 4} more inside <CaretRight size={14} weight="bold" aria-hidden />
+              </Link>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="flex min-h-14 items-center gap-2.5 text-ink-2">
+          <CheckCircle size={24} weight="duotone" className="shrink-0 text-go-text" aria-hidden />
+          Nothing here needs head office today.
+        </p>
+      )}
+    </div>
+  )
   return (
     <article aria-label={s.name} className="card relative">
       <style>{WALK_IN}</style>
       <div className="rounded-t-card" style={going ? { viewTransitionName: 'going-in' } : undefined}>
-        <Stage society={{ id: s.id, tree: s.tree as TreeId, towers: s.towers }} lights={view.lights(s)} from={from}>
+        <Stage society={{ id: s.id, name: s.name, tree: s.tree as TreeId, towers: s.towers }} lights={view.lights(s)} from={from} onLanded={onLanded}>
           <AnimatePresence initial={false} mode="popLayout">
-            <motion.div key={s.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ ...spring.calm, delay: 0.05 }} className="absolute left-0 top-0 max-w-[62%] p-5">
-              <h2 className="text-[1.75rem] font-[800] leading-[1.02] [font-stretch:114%]">{s.name}</h2>
+            <motion.div key={s.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ ...spring.calm, delay: 0.05 }} className="absolute left-0 top-0 max-w-[calc(100%-3.25rem)] p-5 min-[560px]:max-w-[62%]">
+              <h2 className="text-2xl font-[800] leading-[1.02] [font-stretch:112%] min-[560px]:text-[1.75rem] min-[560px]:[font-stretch:114%]">{s.name}</h2>
               <p className="mt-1.5 t-label opacity-90">{s.city}, {s.state}</p>
-              <p className="t-label opacity-90">{kinds[s.kind].label}, {plural(s.flats, 'flat')}</p>
+              <p className="hidden t-label opacity-90 min-[560px]:block">{kinds[s.kind].label}, {plural(s.flats, 'flat')}</p>
             </motion.div>
           </AnimatePresence>
           <div className={cx('absolute right-2 top-2 z-20', 'text-inherit [&>button:hover]:bg-black/10 [&>button]:text-inherit')}>
@@ -55,10 +100,10 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
       </div>
 
       <div className="p-5 pt-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex items-center gap-x-4 gap-y-3 max-[559px]:gap-x-2.5">
           {s.admin ? (
-            <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-              <Avatar name={s.admin.name} size={40} />
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Avatar name={s.admin.name} size={40} className="max-[559px]:hidden" />
               <p className="min-w-0 leading-tight">
                 <span className="block truncate font-[640]">{s.admin.name}</span>
                 <span className="t-small text-ink-2">runs it, day to day</span>
@@ -66,54 +111,19 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
               <CallButton phone={s.admin.phone} name={s.admin.name} />
             </div>
           ) : (
-            <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-              <p className="min-w-0 flex-1 font-[640] leading-snug">Nobody runs it yet</p>
-              <Button size="s" tone="line" icon={UserPlus} onClick={() => setInvite(true)}>Invite an admin</Button>
-            </div>
+            <Button size="s" tone="line" icon={UserPlus} onClick={() => setInvite(true)} className="mr-auto">Invite an admin</Button>
           )}
-          <ButtonLink to={to} className="flex-1 basis-40 sm:flex-none">
+          <ButtonLink to={to} className="shrink-0">
             <span className="flex items-center gap-2">Go inside<ArrowRight size={18} weight="bold" aria-hidden /></span>
           </ButtonLink>
         </div>
 
         {s.status === 'onboarding' && <Opening society={s} />}
 
-        {portfolio.societies.length > 1 || s.status === 'live' ? (
-          <div className="mt-4 border-t border-line pt-3.5">
-            <div className="mb-1 flex items-baseline justify-between gap-3">
-              <h3 className="t-label font-[680]">{portfolio.societies.length > 1 ? 'Against the others' : 'This month against last'}</h3>
-              {portfolio.societies.length > 1 && <p className="t-small text-ink-3">Further right is better. The ring is a month ago.</p>}
-            </div>
-            <ul>
-              {compared.map((m) => {
-                const shown = views.some((v) => v.id === m.id)
-                return <Strip key={m.id} measure={m} society={s} all={portfolio.societies} on={view.id === m.id} onPick={shown ? () => onView(m.id) : undefined} />
-              })}
-            </ul>
-          </div>
-        ) : null}
-        <div className="mt-3 border-t border-line pt-1">
-          {flags.length > 0 ? (
-            <ul className="ruled">
-              {flags.slice(0, 4).map((f) => <FlagLine key={f.id} flag={f} />)}
-              {flags.length + unseen > 4 && (
-                <li>
-                  <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-11 items-center gap-1 t-label text-enamel-text">
-                    {flags.length + unseen - 4} more inside <CaretRight size={14} weight="bold" aria-hidden />
-                  </Link>
-                </li>
-              )}
-            </ul>
-          ) : (
-            <p className="flex min-h-14 items-center gap-2.5 text-ink-2">
-              <CheckCircle size={24} weight="duotone" className="shrink-0 text-go-text" aria-hidden />
-              Nothing here needs head office today.
-            </p>
-          )}
-        </div>
-
+        {/* On a phone the list of decisions is a long way down, so what is wrong here comes before how it compares. */}
+        {wide ? <>{numbers}{sentences}</> : <>{sentences}{numbers}</>}
         <p className="mt-3 t-small text-ink-3">
-          {count(s.occupied)} of {count(s.flats)} flats lived in.{s.liveOn && ` On the app since ${fmtDate(s.liveOn, { year: true })}.`}
+          <span className="min-[560px]:hidden">{kinds[s.kind].label}. </span>{count(s.occupied)} of {count(s.flats)} flats lived in.{s.liveOn && ` On the app since ${fmtDate(s.liveOn, { year: true })}.`}
         </p>
       </div>
       <EditSociety society={s} open={edit} onClose={() => setEdit(false)} />

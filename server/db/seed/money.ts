@@ -68,23 +68,36 @@ function plan(soc: Soc, months: string[]): Map<string, Coming[]> {
   const { d, p, clock } = soc
   const coming = new Map<string, Coming[]>(soc.flats.map((u) => [u.id, []]))
   const habit = new Map(soc.flats.map((u) => [u.id, u.people.length ? d.next() : 0.3]))
+  const failing = p.code === 'PAL'
   for (const [k, month] of months.entries()) {
     const ago = months.length - 1 - k
     const [inMonth, byNext] = [p.bills.inMonth[ago]!, p.bills.byNext[ago - 1] ?? 0]
     const issued = issuedAt(soc, month)
+    // The office compares this morning with a whole day last month. Where things go well, people are a day quicker this time.
+    const head = ago === 0 && !failing ? 1.3 : 0
     const order = soc.flats.map((u) => [u, habit.get(u.id)! + d.between(-0.07, 0.07)] as const).sort((a, b) => a[1] - b[1])
     for (const [i, [flat]] of order.entries()) {
       const rank = (i + 0.5) / order.length
-      // Where things go well, even the slow ones clear their debts within three months. One flat in each society never pays.
-      const never = p.code === 'PAL' || rank > 0.993
-      const days = rank < inMonth ? (rank < inMonth * 0.86 ? d.between(0.6, 11) : d.between(11, 27)) : rank < byNext ? d.between(33, 55) : never ? null : d.between(62, 95)
+      const days = daysToPay(rank, inMonth, byNext, failing)
       if (days === null) continue
-      const at = clock.atWork(later(issued, days * 24 * 60), '08:10', '22:10')
+      const at = clock.atWork(later(issued, Math.max(0.6, days - head + d.between(-0.4, 0.4)) * 24 * 60), '08:10', '22:10')
       if (at > issued) coming.get(flat.id)!.push({ at, upTo: k })
     }
   }
   if (p.code === 'GUL') oddOnes(soc, coming, months)
   return coming
+}
+
+/**
+ * Days between the bill and the money for the flat at this place in the queue. Most pay within eleven days. The slow ones
+ * need a reminder, and one flat in each society never pays. Where things go badly, many do not.
+ */
+function daysToPay(rank: number, inMonth: number, byNext: number, failing: boolean): number | null {
+  const stretch = (from: number, to: number, first: number, last: number) => first + ((rank - from) / (to - from)) * (last - first)
+  if (rank < inMonth * 0.86) return stretch(0, inMonth * 0.86, 1, 11)
+  if (rank < inMonth) return stretch(inMonth * 0.86, inMonth, 11, 27)
+  if (rank < byNext) return stretch(inMonth, byNext, 33, 55)
+  return failing || rank > 0.993 ? null : stretch(byNext, 0.993, 62, 95)
 }
 
 /** The people in the main society whose payments make a point: Meera, somebody a year ahead, somebody who paid half. */
@@ -280,7 +293,7 @@ export function spend(soc: Soc): void {
     const { vendor, ...what } = e
     // The newest bills are approved and still to be paid.
     const status = !isDecided ? 'pending' : offset < -5 ? 'paid' : 'approved'
-    rows.expenses.push({ id: soc.newId('exp'), societyId: soc.id, ...what, vendorId: vendor ? vendorId(soc, vendor) : null, on: day, status, note: status === 'paid' ? `Paid by bank transfer, ref ${d.digits(10)}` : '', createdBy: accounts.userId, decidedBy: isDecided ? admin.userId : null, decidedAt: isDecided ? decidedAt : null, createdAt: at, ...over })
+    rows.expenses.push({ id: soc.newId('exp'), societyId: soc.id, ...what, vendorId: vendor ? vendorId(soc, vendor) : null, on: day, status, note: status === 'paid' ? `Paid by bank transfer, ref ${d.digits(12)}` : '', createdBy: accounts.userId, decidedBy: isDecided ? admin.userId : null, decidedAt: isDecided ? decidedAt : null, createdAt: at, ...over })
   }
   const rounded = (rupeeAmount: number) => Math.round((rupeeAmount * size) / 50) * 50_00
   for (let back = main ? 5 : 2; back >= 0; back--) {

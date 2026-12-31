@@ -1,18 +1,25 @@
-import { Bug, Drop, Elevator, Hammer, Lightbulb, Lightning, Pipe, Plant, Broom, Question, ShieldCheck, WarningCircle, WifiHigh, Wall, type Icon } from '@phosphor-icons/react'
+import { Bug, Drop, Elevator, Hammer, Lightbulb, Lightning, Pipe, Plant, Broom, Question, ShieldCheck, WarningCircle, WifiHigh, Wall, type Icon, type IconProps } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { categoryOf } from '@shared/catalog'
 import type { Priority, TicketStatus } from '@shared/tickets'
 import { isOpen } from '@shared/tickets'
 import { useWords } from '@/lib/i18n'
+import { useMorph } from '@/lib/nav'
 import { Lamp, type Tone } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Row, Tile } from '@/ui/Surface'
-import { SlaClock } from '@/ui/Time'
+import { TimeLeft } from './TimeLeft'
+import { titleOf } from './words'
 
 const icons: Record<string, Icon> = {
   electrical: Lightning, plumbing: Pipe, carpentry: Hammer, civil: Wall, lift: Elevator, cleaning: Broom, common_power: Lightbulb, water: Drop, garden: Plant, pest: Bug, security: ShieldCheck, internet: WifiHigh, other: Question,
 }
 export const categoryIcon = (id: string): Icon => icons[categoryOf(id).id] ?? WarningCircle
+/** The same picture, ready to place. */
+export function CategoryIcon({ id, ...rest }: { id: string } & IconProps) {
+  const I = icons[id] ?? WarningCircle
+  return <I weight="duotone" aria-hidden {...rest} />
+}
 
 export const statusWords: Record<TicketStatus, { tone: Tone; live?: boolean; en: string; hi: string }> = {
   new: { tone: 'bay', en: 'Waiting to be assigned', hi: 'किसी को सौंपा जाना है' },
@@ -38,6 +45,8 @@ export interface TicketLine {
   number: number
   title: string
   category: string
+  /** Names it in the reader's language when nobody gave it a name of its own. */
+  sub?: string
   unit: string | null
   place: string
   priority: Priority
@@ -47,21 +56,25 @@ export interface TicketLine {
   heldMs: number
   createdAt: Date
   resolvedAt: Date | null
+  /** Raised, or last reopened. The clock counts from here. */
+  clockFrom?: Date
 }
 
 /** One complaint in a list, the same wherever complaints are listed. `where` shows the flat or place, for people who see more than one. */
 export function TicketRow({ ticket: x, to, where, sub, end }: { ticket: TicketLine; to: string; where?: boolean; sub?: ReactNode; end?: ReactNode }) {
   const { t } = useWords()
   const s = statusWords[x.status]
+  const morph = useMorph(to)
   return (
     <Row
       to={to}
+      style={morph}
       chevron={false}
       lead={<Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' && isOpen(x.status) ? 'stop' : 'off'} />}
       title={
         <span className="flex min-w-0 items-center gap-2">
           {where && x.unit && <Plate label={x.unit} size="s" />}
-          <span className="min-w-0 truncate">{x.title}</span>
+          <span className="min-w-0 truncate">{titleOf(x, t)}</span>
         </span>
       }
       sub={
@@ -70,7 +83,7 @@ export function TicketRow({ ticket: x, to, where, sub, end }: { ticket: TicketLi
           <span className="truncate">{sub ?? t(s.en, s.hi)}{where && !x.unit && x.place ? `, ${x.place}` : ''}</span>
         </span>
       }
-      end={end ?? (isOpen(x.status) ? <SlaClock ticket={x} /> : <span className="t-small text-ink-3 t-num">#{x.number}</span>)}
+      end={end ?? (isOpen(x.status) ? <TimeLeft ticket={x} /> : <span className="t-small text-ink-3 t-num">#{x.number}</span>)}
     />
   )
 }

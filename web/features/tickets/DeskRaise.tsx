@@ -1,0 +1,139 @@
+import { Headset, PaperPlaneRight, Phone } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { rupees } from '@shared/money'
+import { PRIORITIES, type Priority } from '@shared/tickets'
+import { useBase } from '@/app/base'
+import { useApi } from '@/lib/api'
+import { cx } from '@/lib/cx'
+import { useNow, useWide } from '@/lib/hooks'
+import { useWords } from '@/lib/i18n'
+import { goto } from '@/lib/nav'
+import { spring } from '@/motion/tokens'
+import { Button } from '@/ui/Button'
+import { Chips, Field, Textarea } from '@/ui/Form'
+import { Page } from '@/ui/Page'
+import { PhotoPicker } from '@/ui/Photo'
+import { Segmented } from '@/ui/Segmented'
+import { Section } from '@/ui/Surface'
+import { Chosen, FindCaller, FindProblem, type Caller } from './DeskPickers'
+import { DraftSlip } from './DraftSlip'
+import { priorityWords } from './face'
+import { promiseFor, sayPromise, useRules } from './promise'
+import { titleFrom, useMadePage, useRaise, type Problem } from './raise'
+import { blankDraft, canPickTime, slotFor, VisitTime, type Draft } from './RaiseDetails'
+
+type Source = 'phone' | 'walkin'
+
+/**
+ * For somebody with a phone at one ear. Everything is on one page and can be typed: the flat or the name, then the problem in the
+ * caller's own words. The slip fills in beside it, and says what to tell them before they hang up.
+ */
+export function DeskRaise() {
+  const words = useWords()
+  const { t } = words
+  const base = useBase()
+  const wide = useWide()
+  const navigate = useNavigate()
+  const now = useNow(60_000)
+  const rules = useRules()
+  const page = useMadePage()
+  const [caller, setCaller] = useState<Caller | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [source, setSource] = useState<Source>('phone')
+  const [worse, setWorse] = useState<Priority | null>(null)
+  const [draft, setDraft] = useState<Draft>(blankDraft)
+  usePreset(setCaller, setDraft)
+  const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
+
+  const priority = problem ? (worse && PRIORITIES.indexOf(worse) > PRIORITIES.indexOf(problem.sub.priority) ? worse : problem.sub.priority) : 'normal'
+  const picksTime = caller && problem && canPickTime(caller, problem) && priority !== 'emergency' && priority !== 'high'
+  const slot = picksTime ? slotFor(draft, now) : null
+  const promise = problem ? promiseFor(problem.category.id, priority, new Date(now), rules, slot) : null
+  const mustSay = problem?.sub.id === 'other' && draft.words.trim().length < 4
+  const ready = caller && problem && !mustSay
+  const send = () => {
+    if (!caller || !problem || mustSay) return
+    void raise.run({
+      category: problem.category.id, sub: problem.sub.id, unitId: caller.unitId, place: caller.unitId ? '' : caller.place, photoIds: draft.photos, ...titleFrom(problem.sub, draft.words), priority, source,
+      slot: picksTime ? (slotFor(draft, Date.now()) ?? undefined) : undefined,
+      contact: draft.name || draft.phone ? { name: draft.name, phone: draft.phone || undefined } : undefined,
+    })
+  }
+  const latest = useRef(send)
+  latest.current = send
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) latest.current()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  const urgent = priority === 'emergency'
+  const button = <Button size="xl" full tone={urgent ? 'stop' : 'enamel'} icon={PaperPlaneRight} busy={raise.busy} disabled={!ready} onClick={send}>{!caller ? t('Choose the flat first', 'पहले फ्लैट चुनें') : !problem ? t('Choose the problem', 'दिक्कत चुनें') : mustSay ? t('Say what it is', 'बताएं क्या है') : urgent ? t('Send help now', 'अभी मदद भेजें') : t('Send and print the slip', 'भेजें और पर्ची निकालें')}</Button>
+
+  return (
+    <Page className="!max-w-[72rem]" title={t('New complaint', 'नई शिकायत')} back={`${base}/complaints`}>
+      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-10' : 'space-y-6'}>
+        <div className="min-w-0 space-y-7">
+          <Section title={t('Who is it for?', 'किसके लिए?')} action={<Segmented<Source> className="w-60" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
+            {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => { setCaller(null); setDraft({ ...draft, name: '', phone: '' }) }} /> : <FindCaller onPick={(c, who) => { setCaller(c); setDraft({ ...draft, name: who?.name ?? '', phone: who?.phone ?? '' }) }} />}
+          </Section>
+          {caller && <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-7">
+            <FindProblem home={Boolean(caller.unitId)} value={problem} onPick={(p) => { setProblem(p); setWorse(null) }} />
+            {problem && (
+              <div className="space-y-6">
+                <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'}>
+                  <Textarea value={draft.words} onChange={(e) => setDraft({ ...draft, words: e.target.value })} maxLength={1000} rows={2} autoFocus={problem.sub.id === 'other'} />
+                </Field>
+                <Field label={t('How urgent', 'कितना ज़रूरी')} hint={t('You can raise it, not lower it.', 'बढ़ा सकते हैं, घटा नहीं सकते।')}>
+                  <Chips<Priority> label={t('How urgent', 'कितना ज़रूरी')} value={priority} onChange={(p) => setWorse(p)} options={PRIORITIES.filter((p) => PRIORITIES.indexOf(p) >= PRIORITIES.indexOf(problem.sub.priority)).map((p) => ({ value: p, label: t(priorityWords[p].en, priorityWords[p].hi) }))} />
+                </Field>
+                {picksTime && <VisitTime value={draft.visit} onChange={(visit) => setDraft({ ...draft, visit })} />}
+                <PhotoPicker ids={draft.photos} onChange={(photos) => setDraft({ ...draft, photos })} kind="ticket" max={4} prompt={t('Add a photo, if they have one', 'फ़ोटो हो तो जोड़ें')} />
+              </div>
+            )}
+          </motion.div>}
+        </div>
+        <aside className={cx('space-y-4', wide && 'sticky top-[4.5rem]')}>
+          {wide && <DraftSlip spot={caller} problem={problem} promise={promise} />}
+          <AnimatePresence initial={false}>
+            {promise && problem && (
+              <motion.div key="say" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring.base} className={cx('rounded-card p-4', urgent ? 'bg-stop-soft text-stop-text' : 'bg-enamel-soft text-enamel-text')}>
+                <p className="t-small">{t('Say this', 'यह कहें')}</p>
+                <p className="mt-0.5 font-[640] leading-snug" aria-live="polite">
+                  {sayPromise(promise, slot, words)}
+                  {caller?.unitId && problem.sub.labourPaise ? ` ${t(`Labour is usually ${rupees(problem.sub.labourPaise)}, and parts are extra.`, `मज़दूरी आमतौर पर ${rupees(problem.sub.labourPaise)}, पुर्ज़े अलग से।`)}` : ''}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {button}
+          {wide && <p className="text-center t-small text-ink-3">{t('Ctrl and Enter sends it', 'Ctrl और Enter से भेजें')}</p>}
+        </aside>
+      </div>
+    </Page>
+  )
+}
+
+/** A flat's own page links here with the flat already chosen. */
+function usePreset(setCaller: (c: Caller) => void, setDraft: (d: Draft) => void) {
+  const api = useApi()
+  const [params] = useSearchParams()
+  const unitId = params.get('unit') ?? params.get('unitId')
+  const place = params.get('place')
+  const flat = useQuery(api.people.flat.queryOptions({ unitId: unitId ?? '' }, { enabled: Boolean(unitId) }))
+  const [used, setUsed] = useState(false)
+  useEffect(() => {
+    if (used) return
+    if (place) setCaller({ place })
+    else if (flat.data) {
+      const main = flat.data.people.find((p) => p.primary && p.livesHere) ?? flat.data.people.find((p) => p.livesHere && !p.child)
+      setCaller({ unitId: flat.data.id, unit: flat.data.label, place: '' })
+      setDraft({ ...blankDraft, name: main?.name ?? '', phone: main?.phone ?? flat.data.homePhone })
+    } else return
+    setUsed(true)
+  }, [used, place, flat.data, setCaller, setDraft])
+}

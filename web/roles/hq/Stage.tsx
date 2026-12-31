@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { memo, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
 import { lights as daylight, seedOf, steady, type Light } from '@/art/light'
@@ -11,6 +11,7 @@ import { Buildings, frame, groupCells, type Block, type Lights } from './buildin
 
 export interface Portrayed {
   id: string
+  name: string
   tree: TreeId
   towers: readonly Block[]
 }
@@ -18,16 +19,30 @@ export interface Portrayed {
 export type From = { left: number; top: number; width: number } | null
 
 const GROUND = 34
+/** Under this the name is set smaller and has the whole width to itself. */
+export const NARROW = 480
 /** `calm`, for something as heavy as a building with a whole page to cross. */
-const journey = { ...spring.calm, stiffness: 115, damping: 20 } as const
-/** Milliseconds until it stands in its new place and the street can fill the gap it left. */
-export const JOURNEY = 430
+const journey = { ...spring.calm, stiffness: 150, damping: 22.5 } as const
+
+/** The name has the upper left of the sky. The building stands beside it where there is room, or below it where there is not, whichever lets it be larger. */
+function place(s: Portrayed, width: number, height: number) {
+  const { across, up } = groupCells(s.towers)
+  const edge = width * 0.05
+  const narrow = width < NARROW
+  const words = 20 + s.name.length * (narrow ? 13.5 : 15.8) + 14
+  const free = width - words - edge
+  const beside = Math.min(13, (height - GROUND - 18) / up, free / across)
+  const below = Math.min(13, (height - GROUND - (narrow ? 82 : 106)) / up, (width * 0.84) / across)
+  const cell = Math.max(3, beside, below)
+  const w = across * cell
+  return { cell, w, right: beside >= below ? edge + Math.max(0, free - w) / 2 : narrow ? (width - w) / 2 : Math.min(width - w - edge, Math.max(edge, width * 0.62 - w)) }
+}
 
 /**
  * One society brought forward. Its building is the very one from the street: it leaves its plot, grows on the way and settles
  * here with the same windows lit, and its own trees come up around it.
  */
-export function Stage({ society: s, lights, from, height = 208, children, className }: { society: Portrayed; lights: Lights; from: From; height?: number; children?: ReactNode; className?: string }) {
+export function Stage({ society: s, lights, from, onLanded, height = 212, children, className }: { society: Portrayed; lights: Lights; from: From; /** The building stands in its new place, so the street can fill the gap it left. */ onLanded?: () => void; height?: number; children?: ReactNode; className?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -41,24 +56,30 @@ export function Stage({ society: s, lights, from, height = 208, children, classN
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const { across, up } = groupCells(s.towers)
-  // The name has the left of the sky and the building the right, unless it is so wide that it needs the whole street.
-  const cell = Math.min(13, (height - GROUND - 22) / up, (width * 0.66) / across)
-  const w = across * cell
-  const right = Math.max(width * 0.05, Math.min(width * 0.16, (width * 0.62 - w) / 2 + width * 0.05))
+  const { cell, w, right } = place(s, width, height)
+  // Drawing the new panel is the heavy part. The building waits at its plot until that is on the screen and sets off then, or on
+  // a slow phone it would already have arrived by the first picture anybody sees.
+  const [off, setOff] = useState<string | null>(null)
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setOff(s.id))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [s.id])
+  const { up } = groupCells(s.towers)
   return (
     <div ref={box} className={cx('relative', className)} style={{ height }}>
       <div className="absolute inset-0 overflow-hidden rounded-t-card" style={{ background: light.sky[2] }}>{width > 0 && <Ground id={id} light={light} minutes={istMinutes(now)} width={width} height={height} />}</div>
       {width > 0 && (
         <>
           <AnimatePresence initial={false}>
-            <Traveller key={s.id} from={from} style={{ right, bottom: GROUND - 3, width: w, height: up * cell }}>
+            <Traveller key={s.id} from={from} go={off === s.id} onLanded={onLanded} style={{ right, bottom: GROUND - 3, width: w, height: up * cell }}>
               <svg viewBox={frame(s.towers)} className="block size-full overflow-visible">
                 <Buildings id={s.id} towers={s.towers} tree={s.tree} light={light} lights={lights} names={cell > 8} />
               </svg>
             </Traveller>
           </AnimatePresence>
-          <Grove key={`trees-${s.id}`} wait={from ? 0.26 : 0.1} tree={s.tree} light={light} width={width} height={height} left={width - right - w} right={width - right} seed={seedOf(s.id)} />
+          <Grove key={`trees-${s.id}`} go={off === s.id} wait={from ? 0.22 : 0.06} tree={s.tree} light={light} width={width} height={height} left={width - right - w} right={width - right} seed={seedOf(s.id)} />
         </>
       )}
       <div className={cx('relative h-full', light.dark ? 'text-white' : 'text-[#14201a]')}>{children}</div>
@@ -66,7 +87,7 @@ export function Stage({ society: s, lights, from, height = 208, children, classN
   )
 }
 
-function Traveller({ from, style, children }: { from: From; style: CSSProperties; children: ReactNode }) {
+function Traveller({ from, go, onLanded, style, children }: { from: From; go: boolean; onLanded?: () => void; style: CSSProperties; children: ReactNode }) {
   const probe = useRef<HTMLDivElement>(null)
   const [start, setStart] = useState<{ x: number; y: number; scale: number; opacity: number } | null>(null)
   // Measured before anything is painted: where it is going, against where it was.
@@ -79,7 +100,8 @@ function Traveller({ from, style, children }: { from: From; style: CSSProperties
     <motion.div
       aria-hidden
       initial={start}
-      animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+      animate={go ? { x: 0, y: 0, scale: 1, opacity: 1 } : start}
+      onAnimationComplete={() => go && onLanded?.()}
       exit={{ y: 22, opacity: 0, transition: { duration: 0.13, ease: 'easeIn' } }}
       transition={{ ...(from ? journey : spring.calm), opacity: { duration: 0.12 } }}
       className="pointer-events-none absolute z-10 will-change-transform"
@@ -91,7 +113,7 @@ function Traveller({ from, style, children }: { from: From; style: CSSProperties
 }
 
 /** Its own trees, in front of the building and along the road. They come up just as it lands. */
-const Grove = memo(function Grove({ wait, tree, light, width, height, left, right, seed }: { wait: number; tree: TreeId; light: Light; width: number; height: number; left: number; right: number; seed: number }) {
+const Grove = memo(function Grove({ go, wait, tree, light, width, height, left, right, seed }: { go: boolean; wait: number; tree: TreeId; light: Light; width: number; height: number; left: number; right: number; seed: number }) {
   const spots: { x: number; size: number }[] = [{ x: left - 24, size: 0.92 }, { x: right + 16, size: 1.02 }]
   for (let x = left - 66, i = 0; x > 8; x -= 44, i++) spots.push({ x: x - steady(seed + i) * 12, size: 0.62 + steady(seed + i * 3) * 0.2 })
   for (let x = right + 60, i = 0; x < width; x += 44, i++) spots.push({ x, size: 0.62 + steady(seed + i * 5) * 0.2 })
@@ -100,7 +122,7 @@ const Grove = memo(function Grove({ wait, tree, light, width, height, left, righ
       <g transform={`translate(0 ${height - GROUND + 4})`}>
         {spots.map(({ x, size }, i) => (
           <g key={i} transform={`translate(${x} ${i > 1 ? -2 : 0})`}>
-            <motion.g initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring.lively, delay: wait + Math.min(i, 6) * 0.035 }} style={{ originX: 0.5, originY: 1 }}>
+            <motion.g initial={{ scale: 0 }} animate={{ scale: go ? 1 : 0 }} transition={{ ...spring.lively, delay: wait + Math.min(i, 6) * 0.035 }} style={{ originX: 0.5, originY: 1 }}>
               <Tree x={0} kind={tree} size={size} light={light} seed={seed + i * 4} sway={i < 2} />
             </motion.g>
           </g>

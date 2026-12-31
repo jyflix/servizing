@@ -1,5 +1,5 @@
 import { Minus, Plus } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, type PointerEvent } from 'react'
 import { haptic } from '@/lib/haptics'
 import { Input } from '@/ui/Form'
 
@@ -9,11 +9,40 @@ export function NumberStep({ value, onChange, min = 1, max, label }: { value: nu
     haptic('tap')
     onChange(Math.min(max, Math.max(min, (value ?? 0) + by)))
   }
-  const hold = useRepeat()
-  const button = 'grid size-11 shrink-0 place-items-center rounded-xl bg-slab transition-[transform,background-color] duration-100 hover:bg-slab-2 active:scale-90 disabled:opacity-35'
+  const latest = useRef(nudge)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const ran = useRef(false)
+  useEffect(() => {
+    latest.current = nudge
+  })
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const stop = () => clearTimeout(timer.current)
+  // Press once for one, keep pressing for more: twenty floors should not take twenty taps.
+  const keys = (by: number) => ({
+    onClick: () => {
+      if (!ran.current) nudge(by)
+      ran.current = false
+    },
+    onPointerDown: (e: PointerEvent) => {
+      if (e.button) return
+      ran.current = false
+      let wait = 420
+      const again = () => {
+        ran.current = true
+        latest.current(by)
+        wait = Math.max(60, wait * 0.6)
+        timer.current = setTimeout(again, wait)
+      }
+      timer.current = setTimeout(again, wait)
+    },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+  })
+  const button = 'grid size-11 shrink-0 touch-manipulation select-none place-items-center rounded-xl bg-slab transition-[transform,background-color] duration-100 hover:bg-slab-2 active:scale-90 disabled:opacity-35'
   return (
     <span className="flex items-center gap-1.5">
-      <button type="button" aria-label={`Fewer: ${label}`} disabled={(value ?? 0) <= min} className={button} {...hold(() => nudge(-1))}>
+      <button type="button" aria-label={`Fewer: ${label}`} disabled={(value ?? 0) <= min} className={button} {...keys(-1)}>
         <Minus size={18} weight="bold" />
       </button>
       <span className="min-w-0 flex-1">
@@ -34,39 +63,9 @@ export function NumberStep({ value, onChange, min = 1, max, label }: { value: nu
           className="!px-1 text-center text-lg font-[700] t-num"
         />
       </span>
-      <button type="button" aria-label={`More: ${label}`} disabled={(value ?? 0) >= max} className={button} {...hold(() => nudge(1))}>
+      <button type="button" aria-label={`More: ${label}`} disabled={(value ?? 0) >= max} className={button} {...keys(1)}>
         <Plus size={18} weight="bold" />
       </button>
     </span>
   )
-}
-
-/** Press once for one, keep pressing for more: twenty floors should not take twenty taps. */
-function useRepeat() {
-  const [, redraw] = useState(0)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const run = useRef<() => void>(() => {})
-  const stop = () => clearTimeout(timer.current)
-  useEffect(() => stop, [])
-  return (step: () => void) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.button) return
-      let wait = 380
-      const again = () => {
-        run.current()
-        redraw((n) => n + 1)
-        wait = Math.max(55, wait * 0.62)
-        timer.current = setTimeout(again, wait)
-      }
-      timer.current = setTimeout(again, wait)
-    },
-    onPointerUp: stop,
-    onPointerLeave: stop,
-    onPointerCancel: stop,
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-    onClick: step,
-    ref: () => {
-      run.current = step
-    },
-  })
 }

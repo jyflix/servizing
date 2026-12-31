@@ -1,4 +1,4 @@
-import { rupeesShort } from '@shared/money'
+import { plural, rupeesShort } from '@shared/money'
 import { fmtMonth } from '@shared/time'
 import type { Out } from '@/lib/api'
 import type { Tone } from '@/ui/Lamp'
@@ -121,11 +121,9 @@ export const views: View[] = [
     id: 'overdue',
     label: 'Overdue',
     lights: (s) => ({ lit: s.flatsOverdue, red: s.flatsOverdue }),
-    figure: (s) => (s.overduePaise ? rupeesShort(s.overduePaise) : s.billedPaise ? 'Nothing' : 'No bills yet'),
-    tone: (s) => {
-      const c = change(measures.overdue, s.overduePaise, s.before.overduePaise)
-      return !s.overduePaise ? (s.billedPaise ? 'go' : 'off') : s.flatsOverdue > s.flats * 0.2 ? 'stop' : c && c.by > 0 ? 'bay' : 'go'
-    },
+    // Counted in flats, like the windows. The rupees are in the table.
+    figure: (s) => (s.flatsOverdue ? plural(s.flatsOverdue, 'flat') : s.billedPaise ? 'Nobody' : 'No bills yet'),
+    tone: (s) => (!s.billedPaise && !s.flatsOverdue ? 'off' : s.flatsOverdue > s.flats * 0.2 ? 'stop' : s.flatsOverdue > s.flats * 0.1 ? 'bay' : 'go'),
     total: (t) => ({ figure: rupeesShort(t.overduePaise), words: `overdue in ${t.flatsOverdue} flats` }),
     key: () => 'Each red window is a flat with a bill past its due date.',
   },
