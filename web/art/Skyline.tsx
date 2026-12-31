@@ -126,7 +126,7 @@ export function Skyline({ societies, onPick, selected, at, className, measure }:
 }
 
 /** One society's buildings on their own, for a card or a preview while it is being set up. */
-export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow }: { towers: { name: string; floors: number; perFloor: number }[]; tree: TreeId; className?: string; at?: number; seed?: string; glow?: number }) {
+export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow, sun = [0.08, 0.92] }: { towers: { name: string; floors: number; perFloor: number }[]; tree: TreeId; className?: string; at?: number; seed?: string; glow?: number; /** Between which parts of the width the sun and the moon cross. */ sun?: readonly [from: number, to: number] }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const now = at ?? present()
   const light = lights[dayPart(now)]
@@ -157,7 +157,7 @@ export function SocietyPortrait({ towers, tree, className, at, seed = 'x', glow 
     <svg ref={ref} viewBox={`0 0 ${width} ${height}`} className={className} preserveAspectRatio="xMidYMax slice" aria-hidden>
       <Sky id={`p${id}`} light={light} width={width} height={height} />
       {light.dark && <Stars width={width} height={height * 0.7} />}
-      <SkyLight minutes={istMinutes(now)} width={width} height={height * 0.8} light={light} />
+      <SkyLight minutes={istMinutes(now)} width={width} height={height * 0.8} light={light} between={[sun[0] * width, sun[1] * width]} />
       <Cloud y={height * 0.12} seconds={150} delay={30} light={light} width={width} />
       <Cloud y={height * 0.26} scale={0.7} seconds={120} delay={80} light={light} width={width} />
       <FarCity width={width} base={height - 30} light={light} seed={n} />

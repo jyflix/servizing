@@ -54,7 +54,7 @@ export function Door({ children, tree = 'gulmohar', towers = [9, 12, 11, 8], not
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1.1fr)_minmax(26rem,1fr)] lg:grid-rows-1">
       <div className="relative h-[34dvh] min-h-56 overflow-hidden lg:h-auto">
-        <SocietyPortrait className="absolute inset-0 size-full" tree={tree} seed="door" towers={towers.map((floors, i) => ({ name: 'ABCDEF'[i]!, floors, perFloor: 4 }))} />
+        <SocietyPortrait className="absolute inset-0 size-full" tree={tree} seed="door" sun={[0.1, 0.5]} towers={towers.map((floors, i) => ({ name: 'ABCDEF'[i]!, floors, perFloor: 4 }))} />
         <LangSwitch className="absolute right-4 top-[calc(1rem+var(--safe-top))] lg:left-6 lg:right-auto lg:top-6" />
       </div>
       <div className="relative z-10 -mt-7 flex flex-col rounded-t-sheet bg-paper px-6 pb-[calc(1.5rem+var(--safe-bottom))] pt-8 lg:mt-0 lg:justify-center lg:rounded-none lg:px-14">
