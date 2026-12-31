@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { newId, numericCode, secretToken, sha256 } from './ids'
+import { rupees, rupeesInWords, rupeesShort } from './money'
+import { addDays, addMonths, atTime, dayPart, daysBetween, daysInMonth, financialYear, fmtAgo, fmtDayName, fmtDuration, fmtTime, istDay, istMinutes, startOfDay } from './time'
+
+describe('IST time', () => {
+  it('puts late-evening UTC on the next Indian day', () => {
+    expect(istDay(new Date('2026-12-31T18:29:59Z'))).toBe('2026-12-31')
+    expect(istDay(new Date('2026-12-31T18:30:00Z'))).toBe('2027-01-01')
+  })
+  it('round-trips day boundaries and wall-clock times', () => {
+    expect(startOfDay('2026-03-01').toISOString()).toBe('2026-02-28T18:30:00.000Z')
+    expect(istMinutes(atTime('2026-03-01', '16:45'))).toBe(16 * 60 + 45)
+    expect(fmtTime(atTime('2026-03-01', '00:05'))).toBe('12:05 am')
+    expect(fmtTime(atTime('2026-03-01', '12:00'))).toBe('12:00 pm')
+  })
+  it('moves by days and months across years and leap days', () => {
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
+    expect(addDays('2026-01-01', -1)).toBe('2025-12-31')
+    expect(addMonths('2026-11', 3)).toBe('2027-02')
+    expect(addMonths('2026-01', -1)).toBe('2025-12')
+    expect(daysInMonth('2028-02')).toBe(29)
+    expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3)
+  })
+  it('names days and lengths the way people say them', () => {
+    const now = atTime('2026-12-31', '10:00')
+    expect(fmtDayName(atTime('2026-12-30', '23:59'), now)).toBe('Yesterday')
+    expect(fmtDayName('2027-01-01', now)).toBe('Tomorrow')
+    expect(fmtAgo(new Date(now.getTime() - 4 * 60_000), now)).toBe('4 min ago')
+    expect(fmtDuration(200 * 60_000)).toBe('3 h 20 min')
+    expect(fmtDuration(52 * 3_600_000)).toBe('2 days 4 h')
+  })
+  it('knows the Indian financial year', () => {
+    expect(financialYear('2026-12-31')).toBe('26-27')
+    expect(financialYear('2027-03-31')).toBe('26-27')
+    expect(financialYear('2027-04-01')).toBe('27-28')
+  })
+  it('splits the day for the sky', () => {
+    expect(dayPart(atTime('2026-12-31', '06:30'))).toBe('dawn')
+    expect(dayPart(atTime('2026-12-31', '13:00'))).toBe('day')
+    expect(dayPart(atTime('2026-12-31', '18:00'))).toBe('dusk')
+    expect(dayPart(atTime('2026-12-31', '23:00'))).toBe('night')
+  })
+})
+
+describe('money', () => {
+  it('uses Indian grouping and only shows paise when there are some', () => {
+    expect(rupees(1234567_00)).toBe('₹12,34,567')
+    expect(rupees(12480_50)).toBe('₹12,480.50')
+    expect(rupees(-500_00)).toBe('−₹500')
+  })
+  it('shortens to lakh and crore', () => {
+    expect(rupeesShort(4_20_000_00)).toBe('₹4.2 L')
+    expect(rupeesShort(1_35_00_000_00)).toBe('₹1.35 Cr')
+    expect(rupeesShort(9_950_00)).toBe('₹9,950')
+    expect(rupeesShort(20_00_000_00)).toBe('₹20 L')
+    expect(rupeesShort(10_000_00)).toBe('₹10K')
+  })
+  it('writes amounts in words for receipts', () => {
+    expect(rupeesInWords(4250_00)).toBe('Rupees Four Thousand Two Hundred Fifty only')
+    expect(rupeesInWords(1_05_019_50)).toBe('Rupees One Lakh Five Thousand Nineteen and Fifty Paise only')
+    expect(rupeesInWords(0)).toBe('Rupees Zero only')
+  })
+})
+
+describe('ids', () => {
+  it('makes unique, prefixed, time-ordered ids', () => {
+    const ids = new Set(Array.from({ length: 5000 }, () => newId('tkt')))
+    expect(ids.size).toBe(5000)
+    expect([...ids][0]).toMatch(/^tkt_[0-9a-z]{18}$/)
+  })
+  it('makes codes with a fixed length and no leading zero', () => {
+    for (let i = 0; i < 500; i++) expect(numericCode(6)).toMatch(/^[1-9]\d{5}$/)
+  })
+  it('hashes tokens', async () => {
+    expect(secretToken()).toHaveLength(32)
+    expect(await sha256('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  })
+})

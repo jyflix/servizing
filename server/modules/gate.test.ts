@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { HOUR, MINUTE } from '@shared/time'
+import { message, World } from '../test/harness'
+
+let w: World
+let soc: Awaited<ReturnType<World['society']>>
+let guard: Awaited<ReturnType<World['person']>>
+let meera: Awaited<ReturnType<World['person']>>
+let arun: Awaited<ReturnType<World['person']>>
+
+beforeEach(async () => {
+  w = await World.create()
+  soc = await w.society()
+  guard = await w.person('guard', soc.id, { name: 'Suresh' })
+  meera = await w.person('resident', soc.id, { name: 'Meera', unitIds: [soc.units[0]!.id] })
+  arun = await w.person('resident', soc.id, { name: 'Arun', unitIds: [soc.units[1]!.id] })
+  w.events.length = 0
+})
+
+const ask = async (over: Partial<Parameters<typeof guard.api.gate.askFlat>[0]> = {}) => (await guard.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'guest', name: 'Rohit', ...over }))[0]!
+
+describe('asking a flat', () => {
+  it('rings only the flat, and everyone in it', async () => {
+    await meera.api.me.subscribePush({ endpoint: 'https://push.example/meera', p256dh: 'k', auth: 'a' })
+    const v = await ask()
+    expect(v.status).toBe('waiting')
+    expect(await meera.api.gate.ringing()).toHaveLength(1)
+    expect(await arun.api.gate.ringing()).toHaveLength(0)
+    expect(w.events.find((e) => e.type === 'ring')?.to?.unitIds).toEqual([soc.units[0]!.id])
+    await new Promise((r) => setTimeout(r, 10))
+    expect(w.pushes).toEqual([{ endpoint: 'https://push.example/meera', title: 'Rohit is at the gate', urgent: true }])
+  })
+
+  it('goes from asked to seen to allowed to inside to left', async () => {
+    const v = await ask()
+    await meera.api.gate.seen({ visitId: v.id })
+    expect((await guard.api.gate.board()).waiting[0]).toMatchObject({ seenBy: 'Meera', status: 'waiting' })
+    const yes = await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
+    expect(yes).toMatchObject({ status: 'approved', decidedBy: 'Meera', decidedVia: 'app' })
+    expect((await guard.api.gate.letIn({ visitId: v.id })).status).toBe('inside')
+    w.later(40 * MINUTE)
+    expect((await guard.api.gate.board()).inside).toHaveLength(1)
+    expect((await guard.api.gate.checkOut({ visitId: v.id })).status).toBe('left')
+    expect((await meera.api.gate.history({})).items[0]).toMatchObject({ status: 'left', guard: 'Suresh' })
+  })
+
+  it('takes the first answer and tells the second person who gave it', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    const v = await ask()
+    await dev.api.gate.decide({ visitId: v.id, answer: 'deny' })
+    expect(await message(meera.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('Dev has already answered this.')
+    expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('This visit has already moved on.')
+  })
+
+  it('settles a race: one of two simultaneous answers wins', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    const v = await ask()
+    const results = await Promise.allSettled([meera.api.gate.decide({ visitId: v.id, answer: 'approve' }), dev.api.gate.decide({ visitId: v.id, answer: 'approve' })])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+  })
+
+  it('stops ringing after a minute, still takes a late answer, and can ring again', async () => {
+    const v = await ask()
+    w.later(61_000)
+    expect((await guard.api.gate.board()).waiting[0]!.status).toBe('no_reply')
+    expect((await guard.api.gate.ringAgain({ visitId: v.id })).rings).toBe(2)
+    w.later(61_000)
+    expect((await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })).status).toBe('approved')
+  })
+
+  it('needs a reason to let someone in without an answer, and records it', async () => {
+    const v = await ask()
+    w.later(61_000)
+    expect(await message(guard.api.gate.override({ visitId: v.id, reason: ' ' }))).toContain('Enter the reason')
+    await guard.api.gate.override({ visitId: v.id, reason: 'Known relative, phone switched off' })
+    const admin = await w.person('admin', soc.id)
+    expect((await admin.api.gate.log({ only: 'overrides' })).items[0]).toMatchObject({ overrideReason: 'Known relative, phone switched off', decidedBy: 'Suresh' })
+  })
+
+  it('keeps deliveries at the gate only for deliveries', async () => {
+    const v = await ask()
+    expect(await message(meera.api.gate.decide({ visitId: v.id, answer: 'leave_at_gate' }))).toBe('Only deliveries can be left at the gate.')
+    const d = await ask({ kind: 'delivery', name: '', company: 'Amazon' })
+    expect(d.name).toBe('Amazon')
+    expect((await meera.api.gate.decide({ visitId: d.id, answer: 'leave_at_gate' })).dropAt).toBe('gate')
+  })
+
+  it('follows a standing rule without ringing', async () => {
+    await meera.api.gate.setRules({ unitId: soc.units[0]!.id, delivery: 'allow', cab: 'ask', homePhone: '', callFirst: false })
+    expect((await ask({ kind: 'delivery', company: 'Zepto' })).status).toBe('approved')
+    expect((await ask({ kind: 'guest' })).status).toBe('waiting')
+  })
+
+  it('flags a visitor who overstays', async () => {
+    const v = await ask({ kind: 'delivery', company: 'Swiggy' })
+    await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
+    await guard.api.gate.letIn({ visitId: v.id })
+    expect((await guard.api.gate.board()).inside[0]!.overstay).toBe(false)
+    w.later(31 * MINUTE)
+    expect((await guard.api.gate.board()).inside[0]!.overstay).toBe(true)
+  })
+})
+
+describe('passes', () => {
+  const pass = (over = {}) => meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', validFrom: new Date(w.clock), validTo: new Date(w.clock.getTime() + 6 * HOUR), ...over })
+
+  it('opens the gate once, then never again', async () => {
+    const { code } = await pass()
+    const found = await guard.api.gate.checkCode({ code })
+    if (found.type !== 'pass') throw new Error('expected a pass')
+    expect(found).toMatchObject({ problem: null, pass: { name: 'Priya', unit: 'A-101', host: 'Meera' } })
+    expect((await guard.api.gate.admitPass({ passId: found.pass.id })).status).toBe('inside')
+    expect((await guard.api.gate.checkCode({ code })).problem).toBe('This pass has already been used.')
+    expect(await message(guard.api.gate.admitPass({ passId: found.pass.id }))).toBe('This pass can no longer be used.')
+  })
+  it('admits a party up to its size, even when guards tap at the same moment', async () => {
+    const { id } = await pass({ kind: 'party', name: 'Birthday', maxUses: 3 })
+    const tries = await Promise.allSettled(Array.from({ length: 6 }, () => guard.api.gate.admitPass({ passId: id })))
+    expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(3)
+  })
+  it('refuses early, expired, cancelled and unknown codes with the reason', async () => {
+    const later = await pass({ validFrom: new Date(w.clock.getTime() + 3 * HOUR) })
+    expect((await guard.api.gate.checkCode({ code: later.code })).problem).toBe('This pass is for later.')
+    const soon = await pass({ validTo: new Date(w.clock.getTime() + HOUR) })
+    w.later(2 * HOUR)
+    expect((await guard.api.gate.checkCode({ code: soon.code })).problem).toBe('This pass has expired.')
+    await meera.api.gate.cancelPass({ passId: later.id })
+    expect((await guard.api.gate.checkCode({ code: later.code })).problem).toBe('The resident cancelled this pass.')
+    expect(await message(guard.api.gate.checkCode({ code: '000000' }))).toContain('No pass has this code')
+  })
+})
+
+describe('parcels', () => {
+  it('hides the code from the gate and checks it on hand-over', async () => {
+    await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })
+    const [mine] = await meera.api.gate.parcels({})
+    const [theirs] = await guard.api.gate.parcels({})
+    expect(mine!.code).toMatch(/^\d{4}$/)
+    expect(theirs!.code).toBe('')
+    expect(await arun.api.gate.parcels({})).toHaveLength(0)
+    expect(await message(guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code === '1234' ? '4321' : '1234', collectedBy: 'Dev' }))).toContain('That code is not right')
+    await guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'Dev' })
+    expect(await meera.api.gate.parcels({})).toHaveLength(0)
+  })
+})
+
+describe('who may do what', () => {
+  it('keeps one flat out of another flat’s business', async () => {
+    const v = await ask()
+    expect(await message(arun.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('We could not find that flat.')
+    expect(await message(arun.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'X y', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) }))).toBe('We could not find that flat.')
+    expect(await message(arun.api.gate.rules({ unitId: soc.units[0]!.id }))).toBe('We could not find that flat.')
+  })
+  it('keeps one society out of another', async () => {
+    const other = await w.society('NEE')
+    const outsider = await w.person('guard', other.id)
+    const v = await ask()
+    expect(await message(outsider.api.gate.letIn({ visitId: v.id }))).toBe('We could not find that visit.')
+    expect(await message(outsider.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'guest', name: 'Rohit' }))).toBe('We could not find that flat.')
+    expect((await outsider.api.gate.board()).waiting).toHaveLength(0)
+    const { code } = await meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) })
+    expect(await message(outsider.api.gate.checkCode({ code }))).toContain('No pass has this code')
+  })
+  it('refuses roles that have no business at the gate', async () => {
+    const plumber = await w.person('technician', soc.id)
+    expect(await message(plumber.api.gate.board())).toBe('Your role does not allow this.')
+    expect(await message(meera.api.gate.board())).toBe('Your role does not allow this.')
+    expect(await message(guard.api.gate.decide({ visitId: 'vis_x', answer: 'approve' }))).toBe('Your role does not allow this.')
+    expect(await message((await w.as(null)).gate.board())).toBe('Please sign in again.')
+  })
+  it('gives a resident who is still waiting for approval nothing to answer', async () => {
+    const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
+    const v = await ask()
+    expect(await newcomer.api.gate.ringing()).toHaveLength(0)
+    expect(await message(newcomer.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('We could not find that flat.')
+  })
+  it('lets head office look into one society at a time, and only its own', async () => {
+    const hq = await w.person('hq', null)
+    expect(await message(hq.api.gate.log({}))).toBe('Choose a society first.')
+    await ask()
+    expect((await (await w.as(hq.token, soc.id)).gate.log({})).items).toHaveLength(1)
+    const rivalOrg = 'org_rival'
+    const { schema } = await import('../db/client')
+    await w.db.insert(schema.orgs).values({ id: rivalOrg, name: 'Rival' })
+    const rival = await w.person('hq', null, { orgId: rivalOrg })
+    expect(await message((await w.as(rival.token, soc.id)).gate.log({}))).toBe('Choose a society first.')
+  })
+})

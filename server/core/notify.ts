@@ -1,0 +1,130 @@
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { newId } from '@shared/ids'
+import type { Area } from '@shared/live'
+import { messages, type MessageKind, type MessageParams } from '@shared/messages'
+import type { Role } from '@shared/roles'
+import type { MutableTopic } from '@shared/settings'
+import { schema, type Db } from '../db/client'
+import type { Services } from './context'
+
+export interface Audience {
+  userIds?: string[]
+  /** Active members with these roles in the society. `hq` reaches head office. */
+  roles?: Role[]
+  /** Residents of these flats who have the app. */
+  unitIds?: string[]
+  /** Usually the person who caused it: they already know. */
+  except?: string
+}
+
+export interface NotifyInput<K extends MessageKind> {
+  orgId: string
+  societyId: string | null
+  to: Audience
+  kind: K
+  params: MessageParams<K>
+  /** In-app path to open. */
+  link: string
+  /** Leave out for messages nobody may silence. */
+  topic?: MutableTopic
+  /** Rings through do-not-disturb where the device allows it. */
+  urgent?: boolean
+  ttlSeconds?: number
+  tag?: string
+  data?: Record<string, unknown>
+  /** Skip the inbox: for things that are only true for a minute, such as a ringing gate. */
+  transient?: boolean
+}
+
+/** Everyone the audience describes, once each. */
+export async function findRecipients(db: Db, orgId: string, societyId: string | null, to: Audience): Promise<string[]> {
+  const ids = new Set(to.userIds ?? [])
+  if (to.roles?.length) {
+    const found = await db
+      .select({ userId: schema.memberships.userId })
+      .from(schema.memberships)
+      .where(
+        and(
+          eq(schema.memberships.orgId, orgId),
+          inArray(schema.memberships.role, to.roles),
+          eq(schema.memberships.status, 'active'),
+          societyId ? or(eq(schema.memberships.societyId, societyId), isNull(schema.memberships.societyId)) : undefined,
+        ),
+      )
+    for (const r of found) ids.add(r.userId)
+  }
+  if (to.unitIds?.length) {
+    const found = await db
+      .select({ userId: schema.residents.userId })
+      .from(schema.residents)
+      .where(and(inArray(schema.residents.unitId, to.unitIds), eq(schema.residents.status, 'active'), eq(schema.residents.child, false)))
+    for (const r of found) if (r.userId) ids.add(r.userId)
+  }
+  if (to.except) ids.delete(to.except)
+  return [...ids]
+}
+
+/** Writes the inbox, tells open screens, and pushes to phones. Never throws: a failed push must not undo the work it reports. */
+export async function notify<K extends MessageKind>(services: Services, input: NotifyInput<K>): Promise<number> {
+  try {
+    const { db, bus, platform } = services
+    const ids = await findRecipients(db, input.orgId, input.societyId, input.to)
+    if (!ids.length) return 0
+    const people = await db.select({ id: schema.users.id, lang: schema.users.lang, prefs: schema.users.prefs }).from(schema.users).where(inArray(schema.users.id, ids))
+    const listening = people.filter((p) => !input.topic || !p.prefs?.muted.includes(input.topic))
+    if (!listening.length) return 0
+    // The signature of each builder is checked where notify() is called; here they are all the same shape.
+    const build = messages[input.kind] as (p: unknown) => ReturnType<(typeof messages)['notice']>
+    const text = build(input.params)
+
+    if (!input.transient) {
+      const items = listening.map((p) => ({
+        id: newId('ntf'),
+        userId: p.id,
+        societyId: input.societyId,
+        kind: input.kind as string,
+        title: text[p.lang].title,
+        body: text[p.lang].body,
+        link: input.link,
+        data: input.data ?? null,
+        createdAt: platform.now(),
+      }))
+      for (let i = 0; i < items.length; i += 500) await db.insert(schema.notifications).values(items.slice(i, i + 500))
+      bus.publish({
+        type: 'notify',
+        orgId: input.orgId,
+        societyId: null,
+        touch: ['me'],
+        to: { userIds: listening.map((p) => p.id) },
+        data: { kind: input.kind, title: text.en.title, body: text.en.body, titleHi: text.hi.title, bodyHi: text.hi.body, link: input.link },
+      })
+    }
+
+    if (platform.sendPush) {
+      const push = platform.sendPush
+      const subs = await db.select().from(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.userId, listening.map((p) => p.id)))
+      const langOf = new Map(listening.map((p) => [p.id, p.lang]))
+      // Not awaited by the caller's transaction: phones can take seconds to answer.
+      void Promise.allSettled(
+        subs.map(async (s) => {
+          const words = text[langOf.get(s.userId) ?? 'en']
+          const result = await push(
+            s,
+            { ...words, link: input.link, kind: input.kind, tag: input.tag, data: input.data },
+            { urgent: input.urgent ?? false, ttlSeconds: input.ttlSeconds ?? 86_400 },
+          )
+          if (result === 'gone') await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.id, s.id))
+        }),
+      )
+    }
+    return listening.length
+  } catch (error) {
+    console.error('notify failed', input.kind, error)
+    return 0
+  }
+}
+
+/** Marks areas stale on every screen that can see them. */
+export function touch(services: Services, orgId: string, societyId: string | null, areas: Area[], to?: { roles?: readonly Role[]; userIds?: string[]; unitIds?: string[] }): void {
+  services.bus.publish({ type: 'refresh', orgId, societyId, touch: areas, to })
+}

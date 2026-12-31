@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { newId, secretToken, sha256 } from '@shared/ids'
+import { DAY, MINUTE } from '@shared/time'
+import { createApp } from '../app'
+import { schema } from '../db/client'
+import { message, World } from '../test/harness'
+
+let w: World
+beforeEach(async () => {
+  w = await World.create()
+  w.platform.revealCodes = true
+})
+const anyone = () => w.as(null)
+
+describe('signing in with a code', () => {
+  it('works once, for the person who owns the number', async () => {
+    const soc = await w.society()
+    const { phone, name } = await w.person('admin', soc.id)
+    const api = await anyone()
+    const { shown } = await api.auth.requestCode({ phone: `+91 ${phone}` })
+    const { token, isNew } = await api.auth.verifyCode({ phone, code: shown! })
+    expect(isNew).toBe(false)
+    const me = await (await w.as(token)).me.get()
+    expect(me).toMatchObject({ user: { name }, active: { role: 'admin' }, society: { id: soc.id } })
+    expect(await message(api.auth.verifyCode({ phone, code: shown! }))).toContain('expired')
+  })
+  it('gives up after five wrong tries and after ten minutes', async () => {
+    const api = await anyone()
+    const phone = '9811100001'
+    const { shown } = await api.auth.requestCode({ phone })
+    const wrong = shown === '111111' ? '222222' : '111111'
+    for (let i = 0; i < 5; i++) expect(await message(api.auth.verifyCode({ phone, code: wrong }))).toContain('not right')
+    expect(await message(api.auth.verifyCode({ phone, code: shown! }))).toContain('Too many wrong tries')
+    const again = await api.auth.requestCode({ phone })
+    w.later(11 * MINUTE)
+    expect(await message(api.auth.verifyCode({ phone, code: again.shown! }))).toContain('expired')
+  })
+  it('limits how many codes one number can ask for', async () => {
+    const api = await anyone()
+    for (let i = 0; i < 6; i++) await api.auth.requestCode({ phone: '9811100002' })
+    expect(await message(api.auth.requestCode({ phone: '9811100002' }))).toContain('Too many codes')
+  })
+  it('never shows a code in production, and says so when texting is not set up', async () => {
+    w.platform.revealCodes = false
+    expect(await message((await anyone()).auth.requestCode({ phone: '9811100003' }))).toContain('joining link')
+    const sent: string[] = []
+    w.platform.sendSms = async (p) => void sent.push(p)
+    expect(await (await anyone()).auth.requestCode({ phone: '9811100003' })).toEqual({ sent: true, shown: null })
+    expect(sent).toEqual(['9811100003'])
+  })
+  it('explains a bad number in words', async () => {
+    expect(await message((await anyone()).auth.requestCode({ phone: '12345' }))).toContain('10-digit mobile number')
+  })
+})
+
+describe('PIN', () => {
+  it('signs in with a PIN, refuses easy ones, and locks after repeated misses', async () => {
+    const soc = await w.society()
+    const guard = await w.person('guard', soc.id)
+    expect(await message(guard.api.auth.setPin({ pin: '1111' }))).toContain('harder to guess')
+    expect(await message(guard.api.auth.setPin({ pin: '1234' }))).toContain('harder to guess')
+    await guard.api.auth.setPin({ pin: '4826' })
+    const api = await anyone()
+    expect((await api.auth.pinLogin({ phone: guard.phone, pin: '4826' })).token).toHaveLength(32)
+    for (let i = 0; i < 5; i++) expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: '0000' }))).toContain('do not match')
+    expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: '4826' }))).toContain('Too many wrong PINs')
+  })
+})
+
+describe('joining links', () => {
+  it('signs the right person in once', async () => {
+    const soc = await w.society()
+    const p = await w.person('technician', soc.id, { name: 'Ramesh' })
+    const token = secretToken()
+    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: p.userId, membershipId: p.membershipId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
+    const api = await anyone()
+    expect(await api.auth.invite({ token })).toMatchObject({ state: 'open', name: 'Ramesh', role: 'Maintenance crew', society: 'GUL Greens' })
+    const session = await api.auth.acceptInvite({ token })
+    expect((await (await w.as(session.token)).me.get()).user.name).toBe('Ramesh')
+    expect(await message(api.auth.acceptInvite({ token }))).toContain('already been used')
+    expect((await api.auth.invite({ token })).state).toBe('used')
+  })
+})
+
+describe('a newcomer', () => {
+  it('proves a number, asks to join a flat, and waits for the office', async () => {
+    const soc = await w.society('AMA')
+    const desk = await w.person('helpdesk', soc.id)
+    const api = await anyone()
+    const phone = '9811100010'
+    const { shown } = await api.auth.requestCode({ phone })
+    const { token, isNew } = await api.auth.verifyCode({ phone, code: shown! })
+    expect(isNew).toBe(true)
+    const newcomer = await w.as(token)
+    expect(await newcomer.me.get()).toMatchObject({ active: null, society: null, hats: [] })
+    expect((await newcomer.auth.findSociety({ query: 'ama' })).map((s) => s.id)).toContain(soc.id)
+    expect(await message(newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'Z-999', name: 'Kavya Rao', relation: 'tenant' }))).toContain('no flat Z-999')
+    await newcomer.auth.joinFlat({ societyId: soc.id, unitLabel: 'a-101', name: 'Kavya Rao', relation: 'tenant' })
+    expect(await newcomer.me.get()).toMatchObject({ waiting: true, homes: [{ label: 'A-101', status: 'pending' }] })
+    expect((await desk.api.me.notifications({})).items[0]!.title).toBe('Kavya Rao wants to join A-101')
+  })
+})
+
+describe('sessions', () => {
+  it('ends on sign-out and when it expires', async () => {
+    const soc = await w.society()
+    const p = await w.person('admin', soc.id)
+    w.later(91 * DAY)
+    expect(await message(p.api.me.get())).toBe('Please sign in again.')
+    const q = await w.person('admin', soc.id)
+    await q.api.auth.logout()
+    expect(await message(q.api.me.get())).toBe('Please sign in again.')
+  })
+  it('stops working the moment a person is suspended', async () => {
+    const soc = await w.society()
+    const g = await w.person('guard', soc.id)
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, g.membershipId))
+    expect(await message(g.api.gate.board())).toContain('no longer have access')
+  })
+  it('switches between hats, but only your own', async () => {
+    const a = await w.society('ONE')
+    const b = await w.society('TWO')
+    const p = await w.person('resident', a.id, { unitIds: [a.units[0]!.id] })
+    const second = newId('mem')
+    await w.db.insert(schema.memberships).values({ id: second, userId: p.userId, orgId: w.orgId, societyId: b.id, role: 'admin' })
+    expect(await p.api.me.switchTo({ membershipId: second })).toEqual({ role: 'admin' })
+    expect((await p.api.me.get()).society!.id).toBe(b.id)
+    const other = await w.person('admin', a.id)
+    expect(await message(p.api.me.switchTo({ membershipId: other.membershipId }))).toContain('no longer have that role')
+  })
+})
+
+describe('first start', () => {
+  it('creates one head office, with the key from the log, once', async () => {
+    const f = await World.create({ fresh: true })
+    f.platform.setupKey = 'KEY123'
+    const api = await f.as(null)
+    expect((await api.auth.status()).setupNeeded).toBe(true)
+    const form = { orgName: 'Vriksha Homes', name: 'Arjun Mehta', phone: '9811100020', pin: '4826' }
+    expect(await message(api.auth.setup({ ...form, setupKey: 'nope' }))).toContain('setup key')
+    const { token } = await api.auth.setup({ ...form, setupKey: 'KEY123' })
+    expect((await (await f.as(token)).me.get()).active!.role).toBe('hq')
+    expect(await message(api.auth.setup({ ...form, setupKey: 'KEY123' }))).toContain('already set up')
+    expect((await api.auth.status()).setupNeeded).toBe(false)
+  })
+})
+
+describe('over HTTP', () => {
+  it('sets a cookie the page cannot read, and refuses writes from other sites', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const g = await w.person('guard', soc.id)
+    await g.api.auth.setPin({ pin: '4826' })
+    const post = (headers: Record<string, string>) =>
+      app.request('http://chowk.test/api/trpc/auth.pinLogin', { method: 'POST', headers: { 'content-type': 'application/json', host: 'chowk.test', ...headers }, body: JSON.stringify({ json: { phone: g.phone, pin: '4826' } }) })
+    const res = await post({ origin: 'http://chowk.test' })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('set-cookie')).toMatch(/chowk_session=\w{32}; Path=\/; HttpOnly; SameSite=Lax/)
+    expect((await post({ origin: 'http://evil.test' })).status).toBe(403)
+    expect((await app.request('/api/nothing')).status).toBe(404)
+    expect((await app.request('/api/health')).status).toBe(200)
+  })
+  it('streams only what the listener may see', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const guard = await w.person('guard', soc.id)
+    expect((await app.request('/api/live')).status).toBe(401)
+    const res = await app.request('/api/live', { headers: { authorization: `Bearer ${meera.token}` } })
+    const reader = res.body!.getReader()
+    const read = async () => new TextDecoder().decode((await reader.read()).value)
+    expect(await read()).toContain('event: hello')
+    await guard.api.gate.askFlat({ unitIds: [soc.units[1]!.id], kind: 'guest', name: 'Not hers' })
+    await guard.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'guest', name: 'Rohit' })
+    const first = await read()
+    expect(first).toContain('Rohit')
+    expect(first).not.toContain('Not hers')
+    await reader.cancel()
+    expect(w.bus.size).toBe(1)
+  })
+  it('stores photos by what they are, not what they claim, and shows them only to those concerned', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const guard = await w.person('guard', soc.id)
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const arun = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id] })
+    const send = (body: Uint8Array) => app.request('/api/files?kind=visitor', { method: 'POST', headers: { authorization: `Bearer ${guard.token}`, 'content-type': 'image/jpeg' }, body: body as BodyInit })
+    expect((await send(new TextEncoder().encode('<script>alert(1)</script>'))).status).toBe(415)
+    const { id } = (await (await send(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]))).json()) as { id: string }
+    await guard.api.gate.askFlat({ unitIds: [soc.units[0]!.id], kind: 'guest', name: 'Rohit', photoId: id })
+    const open = async (token: string) => (await app.request(`/api/files/${id}`, { headers: { authorization: `Bearer ${token}` } })).status
+    expect(await open(meera.token)).toBe(200)
+    expect(await open(arun.token)).toBe(404)
+  })
+})

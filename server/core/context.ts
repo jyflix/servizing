@@ -1,0 +1,120 @@
+import { and, eq } from 'drizzle-orm'
+import { sha256 } from '@shared/ids'
+import { can, type Permission, type Role } from '@shared/roles'
+import { schema, type Db } from '../db/client'
+import type { Bus } from './bus'
+import type { Platform } from './platform'
+
+export type User = typeof schema.users.$inferSelect
+export type Membership = typeof schema.memberships.$inferSelect
+export type Society = typeof schema.societies.$inferSelect
+
+export const SESSION_COOKIE = 'chowk_session'
+export const SESSION_DAYS = 90
+
+/** The caller, in the hat and society they are acting in. */
+export interface Me {
+  userId: string
+  name: string
+  role: Role
+  orgId: string
+  /** Null only for head office looking at the whole organisation. */
+  societyId: string | null
+  /** Flats a resident belongs to in this society. Empty for staff, and for residents still waiting to be approved. */
+  unitIds: string[]
+  committee: boolean
+  can: (permission: Permission) => boolean
+}
+
+export interface Ctx {
+  db: Db
+  bus: Bus
+  platform: Platform
+  resHeaders: Headers
+  ip: string
+  userAgent: string
+  sessionId: string | null
+  user: User | null
+  member: Membership | null
+  society: Society | null
+  me: Me | null
+}
+
+export interface Services {
+  db: Db
+  bus: Bus
+  platform: Platform
+}
+
+export function readToken(headers: Headers): string | null {
+  const bearer = headers.get('authorization')
+  if (bearer?.startsWith('Bearer ')) return bearer.slice(7)
+  const cookies = headers.get('cookie') ?? ''
+  const found = cookies.split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`))
+  return found ? decodeURIComponent(found.slice(SESSION_COOKIE.length + 1)) : null
+}
+
+export async function createContext(services: Services, req: Request, resHeaders = new Headers(), ip = ''): Promise<Ctx> {
+  const { db, platform } = services
+  const ctx: Ctx = {
+    ...services,
+    resHeaders,
+    ip,
+    userAgent: (req.headers.get('user-agent') ?? '').slice(0, 200),
+    sessionId: null,
+    user: null,
+    member: null,
+    society: null,
+    me: null,
+  }
+  const token = readToken(req.headers)
+  if (!token) return ctx
+
+  const sessionId = await sha256(token)
+  const [found] = await db
+    .select({ session: schema.sessions, user: schema.users, member: schema.memberships })
+    .from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .leftJoin(schema.memberships, eq(schema.memberships.id, schema.sessions.membershipId))
+    .where(eq(schema.sessions.id, sessionId))
+  const now = platform.now()
+  if (!found || found.session.expiresAt < now) return ctx
+
+  ctx.sessionId = sessionId
+  ctx.user = found.user
+  // Touch the session at most every ten minutes: enough for "last seen", cheap enough for every request.
+  if (now.getTime() - found.session.lastSeenAt.getTime() > 600_000) {
+    await db.update(schema.sessions).set({ lastSeenAt: now }).where(eq(schema.sessions.id, sessionId))
+    await db.update(schema.users).set({ lastSeenAt: now }).where(eq(schema.users.id, found.user.id))
+  }
+
+  const member = found.member
+  if (!member || member.status !== 'active' || member.userId !== found.user.id) return ctx
+  ctx.member = member
+  const asked = req.headers.get('x-society')
+  const societyId = member.role === 'hq' ? asked : member.societyId
+  if (societyId) {
+    const [society] = await db.select().from(schema.societies).where(and(eq(schema.societies.id, societyId), eq(schema.societies.orgId, member.orgId)))
+    ctx.society = society ?? null
+  }
+  const unitIds =
+    member.role === 'resident' && member.societyId
+      ? (
+          await db
+            .select({ unitId: schema.residents.unitId })
+            .from(schema.residents)
+            .where(and(eq(schema.residents.userId, member.userId), eq(schema.residents.societyId, member.societyId), eq(schema.residents.status, 'active')))
+        ).map((r) => r.unitId)
+      : []
+  ctx.me = {
+    userId: found.user.id,
+    name: found.user.name,
+    role: member.role,
+    orgId: member.orgId,
+    societyId: ctx.society?.id ?? null,
+    unitIds,
+    committee: member.committee,
+    can: (p) => can(member.role, p, member.committee),
+  }
+  return ctx
+}

@@ -1,0 +1,37 @@
+/** The life of one person or vehicle at the gate. */
+export const VISIT_KINDS = ['guest', 'delivery', 'cab', 'service', 'child_exit'] as const
+export type VisitKind = (typeof VISIT_KINDS)[number]
+
+export const VISIT_STATUSES = ['waiting', 'approved', 'denied', 'no_reply', 'leave_at_gate', 'inside', 'left', 'cancelled'] as const
+export type VisitStatus = (typeof VISIT_STATUSES)[number]
+
+export type VisitAction = 'approve' | 'deny' | 'leave_at_gate' | 'time_out' | 'let_in' | 'check_out' | 'cancel' | 'ask_again'
+
+const VISIT_FLOW: Record<VisitAction, { from: readonly VisitStatus[]; to: VisitStatus }> = {
+  approve: { from: ['waiting', 'no_reply'], to: 'approved' },
+  deny: { from: ['waiting', 'no_reply', 'approved'], to: 'denied' },
+  leave_at_gate: { from: ['waiting', 'no_reply', 'approved'], to: 'leave_at_gate' },
+  time_out: { from: ['waiting'], to: 'no_reply' },
+  ask_again: { from: ['no_reply', 'denied'], to: 'waiting' },
+  let_in: { from: ['approved'], to: 'inside' },
+  check_out: { from: ['inside'], to: 'left' },
+  cancel: { from: ['waiting', 'no_reply', 'approved'], to: 'cancelled' },
+}
+
+/** The next status, or null when the action makes no sense from here. */
+export const nextVisitStatus = (from: VisitStatus, action: VisitAction): VisitStatus | null =>
+  VISIT_FLOW[action].from.includes(from) ? VISIT_FLOW[action].to : null
+
+export const PASS_KINDS = ['guest', 'delivery', 'cab', 'service', 'party'] as const
+export type PassKind = (typeof PASS_KINDS)[number]
+
+export const HELPER_KINDS = ['maid', 'cook', 'driver', 'nanny', 'car_cleaner', 'milk', 'newspaper', 'tutor', 'nurse', 'gardener', 'other'] as const
+export type HelperKind = (typeof HELPER_KINDS)[number]
+export const helperLabels: Record<HelperKind, string> = {
+  maid: 'House help', cook: 'Cook', driver: 'Driver', nanny: 'Nanny', car_cleaner: 'Car cleaner', milk: 'Milk', newspaper: 'Newspaper', tutor: 'Tutor', nurse: 'Nurse', gardener: 'Gardener', other: 'Other',
+}
+
+export const SOS_KINDS = ['medical', 'fire', 'security', 'lift', 'other'] as const
+export type SosKind = (typeof SOS_KINDS)[number]
+export const SOS_STATUSES = ['active', 'acknowledged', 'resolved', 'false_alarm'] as const
+export type SosStatus = (typeof SOS_STATUSES)[number]

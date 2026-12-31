@@ -1,0 +1,123 @@
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import * as f from '@shared/forms'
+import { newId } from '@shared/ids'
+import { MUTABLE_TOPICS } from '@shared/settings'
+import { conflict, forbid, refuse, router, signedIn } from '../core/trpc'
+import { schema } from '../db/client'
+
+const { users, memberships, societies, orgs, residents, units, towers, notifications, pushSubscriptions, sessions } = schema
+
+export const meRouter = router({
+  /** Everything the shell needs: who you are, which hats you have, and which one is on. */
+  get: signedIn.query(async ({ ctx }) => {
+    const { db, user, member, society } = ctx
+    const hats = await db
+      .select({
+        id: memberships.id,
+        role: memberships.role,
+        title: memberships.title,
+        committee: memberships.committee,
+        societyId: memberships.societyId,
+        society: societies.name,
+        city: societies.city,
+        tree: societies.tree,
+        org: orgs.name,
+      })
+      .from(memberships)
+      .innerJoin(orgs, eq(orgs.id, memberships.orgId))
+      .leftJoin(societies, eq(societies.id, memberships.societyId))
+      .where(and(eq(memberships.userId, user.id), eq(memberships.status, 'active')))
+      .orderBy(memberships.createdAt)
+    const homes =
+      member?.role === 'resident' && member.societyId
+        ? await db
+            .select({
+              residentId: residents.id, unitId: units.id, label: units.label, tower: towers.name, floor: units.floor, place: units.place, perFloor: towers.perFloor, floors: towers.floors,
+              relation: residents.relation, status: residents.status, senior: residents.senior, layout: units.layout, areaSqft: units.areaSqft,
+            })
+            .from(residents)
+            .innerJoin(units, eq(units.id, residents.unitId))
+            .innerJoin(towers, eq(towers.id, units.towerId))
+            .where(and(eq(residents.userId, user.id), eq(residents.societyId, member.societyId), inArray(residents.status, ['active', 'pending'])))
+            .orderBy(residents.createdAt)
+        : []
+    const [unread] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(notifications).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)))
+    const [device] = await db.select({ id: pushSubscriptions.id }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id)).limit(1)
+    return {
+      user: { id: user.id, name: user.name, phone: user.phone, email: user.email, lang: user.lang, largeText: user.largeText, photoId: user.photoId, hasPin: Boolean(user.pinHash), muted: user.prefs?.muted ?? [] },
+      hats,
+      active: member ? { id: member.id, role: member.role, title: member.title, committee: member.committee, skills: member.skills, shift: member.shift, post: member.post } : null,
+      society: society
+        ? {
+            id: society.id, name: society.name, code: society.code, city: society.city, kind: society.kind, tree: society.tree, status: society.status,
+            helpdesk: { phone: society.settings.helpdesk.phone, hours: society.settings.helpdesk.hours },
+            gatePhone: society.settings.gate.phone, gates: society.settings.gate.gates, emergency: society.settings.emergency, features: society.settings.features, site: society.settings.site,
+          }
+        : null,
+      homes,
+      /** A resident whose flats are all still waiting for the office. */
+      waiting: member?.role === 'resident' && homes.length > 0 && homes.every((h) => h.status === 'pending'),
+      unread: unread?.n ?? 0,
+      pushOn: Boolean(device),
+    }
+  }),
+
+  switchTo: signedIn.input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
+    const [m] = await ctx.db.select().from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active')))
+    if (!m) throw forbid('You no longer have that role.')
+    await ctx.db.update(sessions).set({ membershipId: m.id }).where(eq(sessions.id, ctx.sessionId))
+    return { role: m.role }
+  }),
+
+  update: signedIn
+    .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email('Check the email address.')]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const { muted, email, ...rest } = input
+      await ctx.db
+        .update(users)
+        .set({ ...rest, ...(email === undefined ? {} : { email: email || null }), ...(muted ? { prefs: { muted } } : {}) })
+        .where(eq(users.id, ctx.user.id))
+      return { ok: true }
+    }),
+
+  notifications: signedIn.input(z.object({ before: z.date().optional() })).query(async ({ ctx, input }) => {
+    const items = await ctx.db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, ctx.user.id), input.before ? lt(notifications.createdAt, input.before) : undefined))
+      .orderBy(desc(notifications.createdAt))
+      .limit(40)
+    return { items, more: items.length === 40 }
+  }),
+  markRead: signedIn.input(z.object({ ids: z.array(f.id).max(200).optional() })).mutation(async ({ ctx, input }) => {
+    await ctx.db
+      .update(notifications)
+      .set({ readAt: ctx.platform.now() })
+      .where(and(eq(notifications.userId, ctx.user.id), isNull(notifications.readAt), input.ids ? inArray(notifications.id, input.ids.length ? input.ids : ['-']) : undefined))
+    return { ok: true }
+  }),
+
+  subscribePush: signedIn.input(z.object({ endpoint: z.url().max(1000), p256dh: z.string().max(200), auth: z.string().max(100) })).mutation(async ({ ctx, input }) => {
+    if (!input.endpoint.startsWith('https://')) throw refuse('This browser gave an address we cannot use.')
+    await ctx.db
+      .insert(pushSubscriptions)
+      .values({ id: newId('psh'), userId: ctx.user.id, ...input })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, p256dh: input.p256dh, auth: input.auth } })
+    return { ok: true }
+  }),
+  unsubscribePush: signedIn.input(z.object({ endpoint: z.string() })).mutation(async ({ ctx, input }) => {
+    await ctx.db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.endpoint, input.endpoint), eq(pushSubscriptions.userId, ctx.user.id)))
+    return { ok: true }
+  }),
+  /** "Test my gate alert": rings this person's own phones and nobody else's. */
+  testAlert: signedIn.mutation(async ({ ctx }) => {
+    if (!ctx.platform.sendPush) throw conflict('Phone alerts are not set up on this server yet.')
+    const subs = await ctx.db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, ctx.user.id))
+    if (!subs.length) throw refuse('Alerts are off on this phone. Turn them on first.')
+    const results = await Promise.all(
+      subs.map((s) => ctx.platform.sendPush!(s, { title: 'Test: someone is at the gate', body: 'If you can see this, gate alerts reach you.', link: '/', kind: 'test', tag: 'test' }, { urgent: true, ttlSeconds: 60 })),
+    )
+    return { reached: results.filter((r) => r === 'sent').length, devices: subs.length }
+  }),
+})

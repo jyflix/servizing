@@ -1,0 +1,63 @@
+import { receives, type LiveEvent, type Listener } from '@shared/live'
+import type { Bus } from './bus'
+
+/** People with a screen open right now, so the gate can tell a quiet flat from an unreachable one. */
+export class Presence {
+  private counts = new Map<string, number>()
+  add(userId: string): void {
+    this.counts.set(userId, (this.counts.get(userId) ?? 0) + 1)
+  }
+  remove(userId: string): void {
+    const n = (this.counts.get(userId) ?? 1) - 1
+    if (n <= 0) this.counts.delete(userId)
+    else this.counts.set(userId, n)
+  }
+  has(userId: string): boolean {
+    return this.counts.has(userId)
+  }
+}
+export const presence = new Presence()
+
+const HEARTBEAT_MS = 20_000
+
+/** A server-sent event stream of everything this person may see. Works over HTTP and inside the browser demo alike. */
+export function liveResponse(bus: Bus, who: Listener): Response {
+  const encoder = new TextEncoder()
+  let stop = () => {}
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (text: string) => {
+        try {
+          controller.enqueue(encoder.encode(text))
+        } catch {
+          stop()
+        }
+      }
+      const unsubscribe = bus.subscribe((event: LiveEvent) => {
+        if (receives(event, who)) send(`data: ${JSON.stringify(event)}\n\n`)
+      })
+      const beat = setInterval(() => send(': still here\n\n'), HEARTBEAT_MS)
+      presence.add(who.userId)
+      let stopped = false
+      stop = () => {
+        if (stopped) return
+        stopped = true
+        unsubscribe()
+        clearInterval(beat)
+        presence.remove(who.userId)
+        try {
+          controller.close()
+        } catch {
+          /* already closed */
+        }
+      }
+      send('retry: 3000\nevent: hello\ndata: {}\n\n')
+    },
+    cancel() {
+      stop()
+    },
+  })
+  return new Response(stream, {
+    headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' },
+  })
+}
