@@ -75,7 +75,7 @@ export function DeskView({ ticket: x, here, panel, early, fresh, onPrinted, onLe
   const progress = !['closed', 'cancelled'].includes(x.status) && (
     <section className="card p-4" aria-label={t('Progress', 'काम कहां तक पहुंचा')}>
       <div className="flex items-start justify-between gap-2">
-        <h2 className="t-heading" aria-live="polite">{saysNow(x, t)}</h2>
+        <h2 className="min-w-0 t-heading [overflow-wrap:anywhere]" aria-live="polite">{saysNow(x, t)}</h2>
         {x.priority !== 'normal' && <span className={cx('shrink-0 t-label', x.priority === 'emergency' ? 'text-stop-text' : x.priority === 'high' ? 'text-bay-text' : 'text-ink-3')}>{t(priorityWords[x.priority].en, priorityWords[x.priority].hi)}</span>}
       </div>
       <div className="mt-4"><Track ticket={x} times={stopTimes(x)} /></div>
@@ -149,7 +149,7 @@ export function DeskView({ ticket: x, here, panel, early, fresh, onPrinted, onLe
         {x.contact && (
           <div className="flex items-center gap-3 border-t border-line pt-3">
             <Phone size={22} weight="duotone" className="shrink-0 text-ink-2" aria-hidden />
-            <p className="min-w-0 flex-1 leading-snug"><span className="block truncate font-[620]">{x.contact.name || t('Someone at the flat', 'फ्लैट में कोई')}</span><span className="t-small text-ink-2 t-num">{fmtPhone(x.contact.phone)}</span></p>
+            <p className="min-w-0 flex-1 leading-snug"><span className="block font-[620] [overflow-wrap:anywhere]">{x.contact.name || t('Someone at the flat', 'फ्लैट में कोई')}</span><span className="t-small text-ink-2 t-num">{fmtPhone(x.contact.phone)}</span></p>
             <CallButton phone={x.contact.phone} name={x.contact.name || t('the flat', 'फ्लैट')} />
           </div>
         )}

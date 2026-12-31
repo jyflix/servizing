@@ -70,8 +70,8 @@ export function permitState(p: Pick<Permit, 'status' | 'over' | 'fromDay' | 'toD
 
 export const first = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 
-/** `7:30 am` from the `07:30` a helper usually comes at. */
-export const usual = (hhmm: string): string => fmtClock(minutesOf(hhmm))
+/** `7:30 am` from the `07:30` a helper usually comes at. The space inside never breaks: "pm" alone on a line says nothing. */
+export const usual = (hhmm: string): string => fmtClock(minutesOf(hhmm)).replace(' ', '\u00a0')
 
 const floorHi: Record<number, string> = { 0: 'ग्राउंड फ्लोर', 1: 'पहली मंज़िल', 2: 'दूसरी मंज़िल', 3: 'तीसरी मंज़िल', 4: 'चौथी मंज़िल', 6: 'छठी मंज़िल' }
 const suffix = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'))

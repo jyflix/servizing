@@ -3,6 +3,7 @@ import { addDays, daysBetween, fmtMonth, fmtWeekday, istDay, istWeekday, startOf
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import type { Out } from '@/lib/api'
+import { Button } from '@/ui/Button'
 import { reasonIn } from './AskLeave'
 import { first, useDays } from './words'
 
@@ -19,6 +20,7 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
   const today = istDay()
   const box = useRef<HTMLDivElement>(null)
   const [fits, setFits] = useState(14)
+  const [all, setAll] = useState(false)
   // Two weeks on a phone, or as many days as larger text leaves room for.
   useLayoutEffect(() => {
     const el = box.current
@@ -39,6 +41,10 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
   const end = days[length - 1]!
   const shown = items.filter((l) => l.status !== 'rejected' && l.toDay >= today && l.fromDay <= end)
   const people = [...new Map([...shown].sort((a, b) => roleOrder.indexOf(a.role ?? '') - roleOrder.indexOf(b.role ?? '') || (a.fromDay < b.fromDay ? -1 : 1)).map((l) => [l.userId, l])).values()]
+  // In a big team the chart must not push the requests that wait for an answer off the screen.
+  const most = wide ? 10 : 6
+  const soonest = [...people].sort((a, b) => (a.fromDay < b.fromDay ? -1 : 1)).slice(0, all || people.length <= most + 2 ? undefined : most)
+  const rows = people.filter((p) => soonest.includes(p))
   /** The reason stands after the bar when that is the only one in the row and there is room left. */
   const beside = (userId: string) => {
     const theirs = shown.filter((l) => l.userId === userId)
@@ -61,7 +67,7 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
             </span>
           )
         })}
-        {people.map((p, r) => (
+        {rows.map((p, r) => (
           <div key={p.userId} className="contents">
             <span className={cx('flex items-center border-line pr-2 t-label font-[640]', r > 0 && 'border-t')}><span className="truncate">{wide ? p.name : first(p.name)}</span></span>
             <span className={cx('relative h-11 border-line', r > 0 && 'border-t')} style={{ gridColumn: `2 / ${days.length + 2}` }}>
@@ -89,6 +95,7 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
           </div>
         ))}
       </div>
+      {rows.length < people.length && <Button tone="ghost" size="s" full className="mt-2" onClick={() => setAll(true)}>{t(`Show all ${people.length} people`, `सभी ${people.length} लोग दिखाएं`)}</Button>}
       <p className="mt-3 flex gap-4 t-small text-ink-2">
         <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded bg-enamel" />{t('Agreed', 'मंज़ूर')}</span>
         <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded bg-bay-soft shadow-[inset_0_0_0_2px_var(--bay)]" />{t('Waiting for an answer', 'जवाब बाकी')}</span>

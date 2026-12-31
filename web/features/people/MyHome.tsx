@@ -74,7 +74,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
             {[t(`Tower ${flat.tower}`, `टावर ${flat.tower}`), floorWords(flat.floor, t), flat.layout, t(`${count(flat.areaSqft)} sq ft`, `${count(flat.areaSqft)} वर्ग फुट`)].join(' · ')}
           </figcaption>
         </figure>
-        <Section title={live ? t('Who lives here', 'यहां कौन रहता है') : t('Your side of this flat', 'इस फ्लैट में आपकी ओर से')} action={<Button size="s" tone="slab" icon={UserPlus} onClick={() => setAdding(true)}>{t('Add', 'जोड़ें')}</Button>}>
+        <Section title={live ? t('Who lives here', 'यहां कौन रहता है') : t('Your side of this flat', 'इस फ्लैट में आपकी ओर से')} action={<Button size="s" tone="slab" icon={UserPlus} className="min-h-11" onClick={() => setAdding(true)}>{t('Add', 'जोड़ें')}</Button>}>
           <Rows>
             {flat.people.map((p) => (
               <Row
@@ -91,7 +91,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
           {flat.others.length > 0 && <Others flat={flat} />}
         </Section>
         {live && (
-          <Section title={t('Our vehicles', 'हमारी गाड़ियां')} action={flat.vehicles.length ? <Button size="s" tone="slab" icon={Plus} onClick={() => setCar('new')}>{t('Add', 'जोड़ें')}</Button> : undefined}>
+          <Section title={t('Our vehicles', 'हमारी गाड़ियां')} action={flat.vehicles.length ? <Button size="s" tone="slab" icon={Plus} className="min-h-11" onClick={() => setCar('new')}>{t('Add', 'जोड़ें')}</Button> : undefined}>
             {flat.vehicles.length ? (
               <Rows>{flat.vehicles.map((v) => <VehicleRow key={v.id} vehicle={v} onEdit={() => setCar(v)} />)}</Rows>
             ) : (

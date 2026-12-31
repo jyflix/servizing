@@ -20,9 +20,19 @@ type Item = Out['society']['feed']['items'][number]
 const icons: Record<Item['kind'], Icon> = { ticket: Wrench, visit: IdentificationCard, payment: CurrencyInr, parcel: Package, sos: Siren, notice: Megaphone }
 const FEW = 8
 
-/** A flat in the middle of a sentence is a number plate there too. */
+/** A flat in the middle of a sentence is a number plate there too. Brackets round it stay with it at the end of a line. */
 export function withPlates(text: string): ReactNode {
-  return text.split(/\b([A-Z0-9]{1,3}-\d{3,4})\b/).map((part, i) => (i % 2 ? <Plate key={i} label={part} size="s" className="relative -top-px mx-px align-middle" /> : <Fragment key={i}>{part}</Fragment>))
+  return text.split(/(\(?\b[A-Z0-9]{1,3}-\d{3,4}\b\)?)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="whitespace-nowrap">
+        {part.startsWith('(') && '('}
+        <Plate label={part.replace(/[()]/g, '')} size="s" className="relative -top-px mx-px align-middle" />
+        {part.endsWith(')') && ')'}
+      </span>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  )
 }
 
 /** What just happened, newest on top. New lines push in by themselves while the page is open. */

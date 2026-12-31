@@ -53,7 +53,7 @@ export function Settings() {
   const open = (id: string) => (wide ? swap(id) : go(`${base}/settings?group=${id}`))
   const group = groups.find((g) => g.id === asked) ?? (wide ? groups[0]! : null)
   const list = (saved: Saved) => (
-    <nav aria-label="Settings" className={cx(wide && 'sticky top-[4.5rem]')}>
+    <nav aria-label="Settings" className={cx(wide && 'sticky top-[calc(4.5rem+var(--strip,0px))]')}>
       <ul className="card ruled overflow-clip">
         {groups.map((g) => {
           const on = wide && g.id === group?.id

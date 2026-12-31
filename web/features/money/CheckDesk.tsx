@@ -73,11 +73,11 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   })
 
   return (
-    <div className="card grid overflow-clip min-[900px]:grid-cols-[17.5rem_minmax(0,1fr)]">
-      <ul ref={list} className={cx('min-[900px]:max-h-[36rem] min-[900px]:overflow-y-auto', claims.length < 2 && 'max-[899px]:hidden', 'max-[899px]:scroll-x max-[899px]:flex max-[899px]:border-b max-[899px]:border-line')} aria-label="Payments to check">
+    <div className="card grid overflow-clip min-[1000px]:grid-cols-[17.5rem_minmax(0,1fr)]">
+      <ul ref={list} className={cx('min-[1000px]:max-h-[36rem] min-[1000px]:overflow-y-auto', claims.length < 2 && 'max-[999px]:hidden', 'max-[999px]:scroll-x max-[999px]:flex max-[999px]:border-b max-[999px]:border-line')} aria-label="Payments to check">
         <AnimatePresence initial={false}>
           {claims.map((x) => (
-            <motion.li key={x.id} exit={{ opacity: 0, x: 40, transition: { duration: 0.14 } }} className="shrink-0 min-[900px]:border-b min-[900px]:border-line">
+            <motion.li key={x.id} exit={{ opacity: 0, x: 40, transition: { duration: 0.14 } }} className="shrink-0 min-[1000px]:border-b min-[1000px]:border-line">
               <button type="button" aria-current={x.id === c.id} onClick={() => onSelect(x.id)} className={cx('flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75', x.id === c.id ? 'bg-enamel-soft' : 'hover:bg-slab/50')}>
                 <Plate label={x.unit} size="s" />
                 <span className="min-w-0">
@@ -90,7 +90,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
         </AnimatePresence>
       </ul>
 
-      <div className={cx('min-w-0 p-5 min-[900px]:border-l min-[900px]:border-line min-[900px]:p-7', c.photoId && 'min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_14.5rem] min-[1100px]:gap-9')}>
+      <div className={cx('min-w-0 p-5 min-[1000px]:border-l min-[1000px]:border-line min-[1000px]:p-7', c.photoId && 'min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_14.5rem] min-[1100px]:gap-9')}>
         <div className="min-w-0">
           {/* The next one steps into this one's place at once: an empty desk between two payments would be felt fifty times a morning. */}
           <motion.div key={c.id} initial={{ opacity: 0.4, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={spring.quick}>
@@ -111,7 +111,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
           {!mayDecide ? (
             <p className="mt-6 t-label text-ink-3">Accounts and the society admin confirm payments.</p>
           ) : saying ? (
-            <div ref={reasons} className="mt-6 scroll-mb-[calc(var(--tabbar)+0.75rem)] min-[900px]:scroll-mb-4">
+            <div ref={reasons} className="mt-6 scroll-mb-[calc(var(--tabbar)+0.75rem)] min-[1000px]:scroll-mb-4">
               <p className="mb-2 font-[640]">What should {c.unit} be told?</p>
               <ul className="space-y-1.5">
                 {USUAL.map((r, i) => (
@@ -139,9 +139,9 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
               <Button tone="ghost" className="mt-1" onClick={() => setSaying(false)}>Go back<Kbd>Esc</Kbd></Button>
             </div>
           ) : (
-            <div className="mt-7 grid grid-cols-2 gap-3 min-[900px]:flex">
-              <Button tone="line" size="l" icon={X} disabled={decide.busy} onClick={() => setSaying(true)} className="whitespace-nowrap max-[899px]:!px-3 min-[900px]:min-w-48">Not found<Kbd>N</Kbd></Button>
-              <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="whitespace-nowrap max-[899px]:!px-3 min-[900px]:min-w-60">In the bank<Kbd>Y</Kbd></Button>
+            <div className="mt-7 flex flex-wrap gap-3 max-[1199px]:*:flex-1 max-[1199px]:*:basis-[8.25rem]">
+              <Button tone="line" size="l" icon={X} disabled={decide.busy} onClick={() => setSaying(true)} className="whitespace-nowrap max-[1199px]:!px-2 min-[1200px]:min-w-48">Not found<Kbd>N</Kbd></Button>
+              <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="whitespace-nowrap max-[1199px]:!px-2 min-[1200px]:min-w-60">In the bank<Kbd>Y</Kbd></Button>
             </div>
           )}
           <NoSignal sending={decide.busy} className="mt-3 max-w-lg" />
@@ -164,17 +164,23 @@ function Compare({ c }: { c: OfficePayment }) {
   const owes = c.owesPaise ?? 0
   const over = c.amountPaise - owes
   const verdict = over === 0 ? { icon: Equals, tone: 'text-go-text bg-go-soft', words: 'The same' } : over < 0 ? { icon: ArrowsLeftRight, tone: 'text-bay-text bg-bay-soft', words: `${rupees(-over)} will still be owed` } : { icon: ArrowsLeftRight, tone: 'text-enamel-text bg-enamel-soft', words: owes ? `${rupees(over)} stays as advance` : 'Nothing owed: all of it stays as advance' }
+  // Two sums side by side, at one size and as large as the longer of them allows.
+  const said = rupees(c.amountPaise)
+  const due = rupees(owes)
+  const size = { fontSize: `min(2.75rem, calc((50cqi - 1.5rem) / ${Math.max(said.length, due.length) * 0.62}))` }
   return (
-    <div className="mt-6 grid grid-cols-2 gap-x-6">
-      <div>
-        <p className="t-label text-ink-2">They say they paid</p>
-        <p className="mt-1.5 text-[clamp(1.75rem,6.5vw,2.75rem)] t-figure t-num">{rupees(c.amountPaise)}</p>
+    <div className="@container mt-6">
+      <div className="grid grid-cols-2 gap-x-6">
+        <div>
+          <p className="t-label text-ink-2">They say they paid</p>
+          <p className="mt-1.5 t-figure t-num" style={size}>{said}</p>
+        </div>
+        <div className="border-l border-line pl-6">
+          <p className="t-label text-ink-2">They owe</p>
+          <p className="mt-1.5 t-figure text-ink-2 t-num" style={size}>{due}</p>
+        </div>
       </div>
-      <div className="border-l border-line pl-6">
-        <p className="t-label text-ink-2">They owe</p>
-        <p className="mt-1.5 text-[clamp(1.75rem,6.5vw,2.75rem)] t-figure text-ink-2 t-num">{rupees(owes)}</p>
-      </div>
-      <p className={cx('col-span-2 mt-4 inline-flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 font-[640]', verdict.tone)}>
+      <p className={cx('mt-4 inline-flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 font-[640]', verdict.tone)}>
         <verdict.icon size={17} weight="bold" aria-hidden />
         {verdict.words}
       </p>

@@ -6,6 +6,7 @@ import { createContext, use, useMemo, type ReactNode } from 'react'
 import superjson from 'superjson'
 import type { AppRouter } from '@server/router'
 import type { Area } from '@shared/live'
+import { setClock } from './clock'
 import { haptic } from './haptics'
 import { authHeaders, session } from './session'
 import { toast } from './toast'
@@ -52,7 +53,12 @@ const makeClient = (societyId?: string) =>
         maxURLLength: 4000,
         maxItems: 12,
         headers: () => authHeaders(societyId),
-        fetch: (url, init) => session.transport.fetch(String(url), init as RequestInit),
+        fetch: async (url, init) => {
+          const asked = Date.now()
+          const res = await session.transport.fetch(String(url), init as RequestInit)
+          setClock(res.headers.get('date'), asked)
+          return res
+        },
       }),
     ],
   })

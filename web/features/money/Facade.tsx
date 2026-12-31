@@ -28,10 +28,10 @@ export function Facade({ towers, tree, lit, next = NONE, progress, className, ch
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const box = useRef<HTMLDivElement>(null)
   const windows = useRef(new Map<string, SVGGElement>())
-  const [aspect, setAspect] = useState(3)
+  const [frame, setFrame] = useState({ w: 1060, h: 352, words: 432 })
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setAspect(el.clientWidth / Math.max(1, el.clientHeight))
+    const measure = () => setFrame({ w: el.clientWidth, h: Math.max(1, el.clientHeight), words: el.querySelector<HTMLElement>(':scope > div > *')?.offsetWidth ?? 0 })
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(el)
@@ -47,11 +47,12 @@ export function Facade({ towers, tree, lit, next = NONE, progress, className, ch
     })
     return { spots: placed, inner: x - GAP, tall: Math.max(60, ...towers.map((t) => towerHeight(t.floors, CELL))) }
   }, [towers])
-  // Fill the frame whatever its shape: more sky when it is tall, more street when it is wide.
-  const height = Math.max(tall + FOOT + 22, (inner + 44) / aspect)
-  const width = Math.max(inner + 44, height * aspect)
-  // On a wide frame the words sit in the sky at the left, so the towers stand to the right of them.
-  const left = width > inner * 1.7 ? width - inner - Math.min(70, width * 0.06) : (width - inner) / 2
+  // The towers stand where the words are not: to the right of them when there is room, and otherwise below, with the words in the sky.
+  const room = frame.w - frame.words - 36
+  const beside = room > 200
+  const scale = beside ? Math.min(frame.h / (tall + FOOT + 22), room / (inner + 24)) : Math.min(frame.w / (inner + 44), (frame.h * 0.46) / (tall + FOOT))
+  const [width, height] = [frame.w / scale, frame.h / scale]
+  const left = beside ? width - inner - Math.max(24, Math.min(70, width * 0.06)) : (width - inner) / 2
   const seed = seedOf(towers[0]?.id ?? 'x')
 
   // What is lit is written on the windows directly, both here and as `progress` runs.
@@ -75,9 +76,9 @@ export function Facade({ towers, tree, lit, next = NONE, progress, className, ch
   useMotionValueEvent(progress ?? STILL, 'change', turnOn)
 
   return (
-    <div ref={box} className={cx('relative overflow-hidden', className)} style={{ background: light.sky[1] }}>
+    <div ref={box} className={cx('relative overflow-hidden', beside ? 'min-h-[22rem]' : 'min-h-[31.5rem]', className)} style={{ background: light.sky[1] }}>
       <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMax slice" aria-hidden>
-        <Street id={id} width={width} height={height} left={left} inner={inner} tree={tree} seed={seed} />
+        <Street id={id} width={width} height={height} left={left} inner={inner} clear={beside ? frame.words / scale : 0} tree={tree} seed={seed} />
         <g transform={`translate(${left} ${height - FOOT + 2})`}>
           {spots.map(({ t, x }) => (
             <g key={t.id}>
@@ -111,10 +112,9 @@ const NONE: readonly string[] = []
 /** A value that never moves, for a picture that only stands there. */
 const STILL = motionValue(0)
 
-const Street = memo(function Street({ id, width, height, left, inner, tree, seed }: { id: string; width: number; height: number; left: number; inner: number; tree: TreeId; seed: number }) {
+/** Nothing grows before `clear`, where the words stand. */
+const Street = memo(function Street({ id, width, height, left, inner, clear, tree, seed }: { id: string; width: number; height: number; left: number; inner: number; clear: number; tree: TreeId; seed: number }) {
   const ground = height - FOOT
-  // The words stand here on a wide frame, so nothing grows behind them.
-  const clear = left > inner * 0.5 ? width * 0.4 : 0
   const trees = Array.from({ length: Math.ceil(width / 52) }, (_, i) => i * 52 + 14).filter((x) => (x < left - 34 && x > clear) || x > left + inner + 34)
   return (
     <>

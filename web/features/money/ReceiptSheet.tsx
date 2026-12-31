@@ -102,7 +102,9 @@ function Refused({ p, onTellAgain }: { p: Payment; onTellAgain?: () => void }) {
           <p className="mt-1 t-label text-ink-2">
             {p.reversed && p.receiptNo
               ? t(`Receipt ${p.receiptNo} is cancelled, and the bill is open again.`, `रसीद ${p.receiptNo} रद्द हो गई है और बिल फिर से बाकी है।`)
-              : t('If the money has left your account, check the number and send it again, or call the office.', 'अगर पैसे कट गए हैं तो नंबर जांचकर फिर भेजें, या ऑफ़िस को फ़ोन करें।')}
+              : p.method === 'cheque'
+                ? t('Send the right number if this one was wrong, or give the office a new cheque.', 'नंबर गलत था तो सही नंबर भेजें, या ऑफ़िस को नया चेक दें।')
+                : t('If the money has left your account, check the number and send it again, or call the office.', 'अगर पैसे कट गए हैं तो नंबर जांचकर फिर भेजें, या ऑफ़िस को फ़ोन करें।')}
           </p>
         </div>
       </div>

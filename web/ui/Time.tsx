@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { fmtDuration } from '@shared/time'
 import { clockOf } from '@shared/ticketClock'
-import type { TicketStatus } from '@shared/tickets'
+import type { Priority, TicketStatus } from '@shared/tickets'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -52,6 +52,8 @@ interface Timed {
   heldAt: Date | null
   heldMs: number
   resolvedAt: Date | null
+  /** An ordinary job only counts the working day. */
+  priority?: Priority
 }
 const clockTone = { ok: 'go', soon: 'bay', late: 'stop', paused: 'off', done: 'off' } as const
 

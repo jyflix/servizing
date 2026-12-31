@@ -92,7 +92,7 @@ export function Stage() {
 
   return (
     <div className="flex min-h-dvh">
-      <div className={cx('shrink-0 overflow-y-auto transition-[width] duration-300', people.length ? 'h-dvh w-[21rem] border-r border-line bg-card' : 'w-full')}>{pick}</div>
+      <div className={cx('shrink-0 overflow-y-auto transition-[width] duration-300 [scrollbar-width:thin]', people.length ? 'h-dvh w-[21rem] border-r border-line bg-card' : 'w-full')}>{pick}</div>
       {people.length > 0 && (
         <main className="relative flex h-dvh min-w-0 flex-1 flex-col overflow-hidden bg-[light-dark(#cfd8cd,#070c0a)]">
           <header className="flex min-h-16 items-center gap-4 px-6">

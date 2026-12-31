@@ -4,8 +4,8 @@ import { download } from '@/lib/download'
 
 const utc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
 const safe = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n')
-/** The format allows 75 bytes to a line. Longer ones carry on after a line break and a space. */
-const fold = (s: string) => s.replace(/(.{60})(?=.)/gu, '$1\r\n ')
+/** The format allows 75 bytes to a line, and one letter can take four. Longer lines carry on after a line break and a space. */
+const fold = (s: string) => s.replace(/(.{18})(?=.)/gu, '$1\r\n ')
 
 /** Hands a date to the phone's own calendar, which every phone opens by itself. */
 export function saveToCalendar(e: { id: string; title: string; startsAt: Date; endsAt?: Date; place?: string; detail?: string }): void {

@@ -88,7 +88,7 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
   const { came, without, from } = countDays(month, h.days)
   const days = new Map(h.days.map((x) => [x.day, x]))
   return (
-    <article className="overflow-hidden rounded-card bg-card shadow-[inset_0_0_0_1px_var(--line)]">
+    <article className="relative overflow-hidden rounded-card bg-card shadow-[inset_0_0_0_1px_var(--line)]">
       <div className="flex items-start gap-3.5 p-4 pb-3.5">
         <Avatar name={h.name} photoId={h.photoId} size={60} />
         <div className="min-w-0 flex-1">
@@ -96,10 +96,11 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 t-label text-ink-2">{t(helperWords[h.kind].en, helperWords[h.kind].hi)}{plate && <Plate label={h.unit} size="s" />}</p>
           <p className="mt-2">{blocked ? <Status tone="stop">{t('Not allowed in', 'आने की मनाही')}</Status> : <Status tone={now.tone} live={now.live}>{now.text}</Status>}</p>
         </div>
-        <CallButton phone={h.phone} name={h.name} />
+        <CallButton phone={h.phone} name={h.name} className="relative z-10" />
       </div>
       {blocked && <p className="mx-4 mb-3.5 flex items-start gap-2 rounded-control bg-stop-soft p-3 t-label text-stop-text"><Prohibit size={18} weight="bold" className="mt-0.5 shrink-0" aria-hidden />{t('The office has stopped them at the gate. Ask the helpdesk why.', 'ऑफिस ने इन्हें गेट पर रोका है। कारण हेल्पडेस्क से पूछें।')}</p>}
-      <button type="button" onClick={onOpen} aria-label={t(`${h.name}: days, rating and more`, `${h.name}: दिन, रेटिंग और बाकी`)} className="block w-full border-t border-line text-left transition-colors duration-100 hover:bg-slab/40 active:bg-slab">
+      {/* It reaches up over the name and the face, because that is where people tap. The phone stays above it. */}
+      <button type="button" onClick={onOpen} aria-label={t(`${h.name}: days, rating and more`, `${h.name}: दिन, रेटिंग और बाकी`)} className="relative block w-full border-t border-line text-left transition-colors duration-100 before:absolute before:inset-x-0 before:bottom-full before:h-60 before:content-[''] hover:bg-slab/40 active:bg-slab">
         <span className="flex items-center gap-4 px-4 pb-3.5 pt-3.5">
         <span className="min-w-0 flex-1">
           <span className="block text-[3.75rem] t-figure t-num">{came}</span>

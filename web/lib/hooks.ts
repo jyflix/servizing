@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { now } from './clock'
 
 const tickers = new Map<number, { listeners: Set<() => void>; timer: ReturnType<typeof setInterval>; now: number }>()
 
@@ -8,11 +9,11 @@ export function useNow(ms = 1000): number {
     (l: () => void) => {
       let t = tickers.get(ms)
       if (!t) {
-        const made = { listeners: new Set<() => void>(), now: Date.now(), timer: setInterval(() => { made.now = Date.now(); made.listeners.forEach((f) => f()) }, ms) }
+        const made = { listeners: new Set<() => void>(), now: now(), timer: setInterval(() => { made.now = now(); made.listeners.forEach((f) => f()) }, ms) }
         t = made
         tickers.set(ms, t)
       }
-      t.now = Date.now()
+      t.now = now()
       t.listeners.add(l)
       return () => {
         t.listeners.delete(l)
@@ -26,7 +27,7 @@ export function useNow(ms = 1000): number {
   )
   return useSyncExternalStore(subscribe, () => tickers.get(ms)?.now ?? roundNow(ms))
 }
-const roundNow = (ms: number) => Math.floor(Date.now() / ms) * ms
+const roundNow = (ms: number) => Math.floor(now() / ms) * ms
 
 export function useMedia(query: string): boolean {
   const subscribe = useCallback(

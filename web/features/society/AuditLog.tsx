@@ -90,7 +90,7 @@ export function AuditLog() {
           <div className="space-y-6">
             {days.map((d) => (
               <section key={d.day} className="grid items-start gap-x-6 gap-y-2 min-[900px]:grid-cols-[9.5rem_minmax(0,1fr)]">
-                <h2 className="sticky top-16 z-10 -mx-4 bg-paper/95 px-5 py-1.5 t-heading min-[900px]:top-20 min-[900px]:mx-0 min-[900px]:bg-transparent min-[900px]:px-1 min-[900px]:pt-3">
+                <h2 className="sticky top-[calc(4rem+var(--strip,0px))] z-10 -mx-4 bg-paper/95 px-5 py-1.5 t-heading min-[900px]:top-[calc(5rem+var(--strip,0px))] min-[900px]:mx-0 min-[900px]:bg-transparent min-[900px]:px-1 min-[900px]:pt-3">
                   {fmtDayName(d.day)}
                   {/^(Today|Yesterday)$/.test(fmtDayName(d.day)) && <span className="ml-2 font-[500] text-ink-3 min-[900px]:ml-0 min-[900px]:block min-[900px]:t-small">{fmtDate(d.day, { weekday: true })}</span>}
                 </h2>

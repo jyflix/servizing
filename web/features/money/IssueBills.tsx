@@ -126,7 +126,7 @@ function Evening({ plan, months, onSending }: { plan: Preview; months: ReactNode
   }
 
   return (
-    <Facade towers={towers.data ?? []} tree={society.tree as TreeId} lit={lit} next={next} progress={progress} className="min-h-[31.5rem] rounded-card min-[900px]:min-h-[22rem]">
+    <Facade towers={towers.data ?? []} tree={society.tree as TreeId} lit={lit} next={next} progress={progress} className="rounded-card">
       <div className="max-w-[27rem] p-5 min-[900px]:p-7">
         {!run && months}
         {run ? (

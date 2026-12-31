@@ -72,7 +72,7 @@ export const meRouter = router({
   }),
 
   update: signedIn
-    .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email('Check the email address.')]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).optional() }))
+    .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email('Check the email address.').max(120, 'Keep the email address under 120 characters.')]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).max(MUTABLE_TOPICS.length).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { muted, email, ...rest } = input
       if (rest.photoId) {
@@ -111,7 +111,7 @@ export const meRouter = router({
       .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: ctx.user.id, p256dh: input.p256dh, auth: input.auth } })
     return { ok: true }
   }),
-  unsubscribePush: signedIn.input(z.object({ endpoint: z.string() })).mutation(async ({ ctx, input }) => {
+  unsubscribePush: signedIn.input(z.object({ endpoint: z.string().max(1000) })).mutation(async ({ ctx, input }) => {
     await ctx.db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.endpoint, input.endpoint), eq(pushSubscriptions.userId, ctx.user.id)))
     return { ok: true }
   }),

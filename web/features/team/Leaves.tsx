@@ -52,7 +52,8 @@ function Desk() {
         empty={<Empty icon={AirplaneTakeoff} title={t('Nobody has asked for leave', 'किसी ने छुट्टी नहीं मांगी')}>{t('Staff ask from My duty on their own phone. Their requests come here.', 'स्टाफ़ अपने फ़ोन से "मेरी ड्यूटी" में छुट्टी मांगते हैं। अर्ज़ी यहां आएगी।')}</Empty>}
       >
         {(d) => {
-          const waiting = d.items.filter((l) => l.status === 'pending')
+          // Whoever wants to go first needs the answer first.
+          const waiting = d.items.filter((l) => l.status === 'pending').sort((a, b) => (a.fromDay < b.fromDay ? -1 : a.fromDay > b.fromDay ? 1 : a.createdAt.getTime() - b.createdAt.getTime()))
           const done = d.items.filter((l) => l.status !== 'pending')
           return (
             <>
@@ -87,6 +88,8 @@ function Desk() {
 function Waiting({ leave: l, onOpen }: { leave: LeaveItem; onOpen: () => void }) {
   const { t, span, lang } = useDays()
   const starts = daysBetween(istDay(), l.fromDay)
+  const rest = l.alsoAway.length - 2
+  const away = rest > 1 ? t(`${l.alsoAway.slice(0, 2).join(', ')} and ${rest} more`, `${l.alsoAway.slice(0, 2).join(', ')} और ${rest} लोग`) : l.alsoAway.join(', ')
   const soon = starts < 0 ? t('Already begun', 'शुरू हो चुकी') : starts === 0 ? t('Starts today', 'आज से') : starts === 1 ? t('Starts tomorrow', 'कल से') : t(`In ${starts} days`, `${starts} दिन बाद`)
   return (
     <article className="card overflow-clip">
@@ -102,7 +105,7 @@ function Waiting({ leave: l, onOpen }: { leave: LeaveItem; onOpen: () => void })
         </span>
       </button>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-line px-4 py-3">
-        <span className={`flex min-w-0 items-center gap-2 t-label ${l.alsoAway.length ? 'text-bay-text' : 'text-ink-2'}`}><UsersThree size={19} weight="duotone" className="shrink-0" aria-hidden />{l.alsoAway.length ? t(`${l.alsoAway.join(', ')} away too`, `${l.alsoAway.join(', ')} भी छुट्टी पर`) : t('Nobody else away', 'और कोई छुट्टी पर नहीं')}</span>
+        <span className={`flex min-w-0 items-center gap-2 t-label ${l.alsoAway.length ? 'text-bay-text' : 'text-ink-2'}`}><UsersThree size={19} weight="duotone" className="shrink-0" aria-hidden />{away ? t(`${away} away too`, `${away} भी छुट्टी पर`) : t('Nobody else away', 'और कोई छुट्टी पर नहीं')}</span>
         <span className="flex items-center gap-2 t-label text-ink-2"><Wrench size={19} weight="duotone" className="shrink-0" aria-hidden />{l.openJobs ? t(plural(l.openJobs, 'open job'), `${l.openJobs} बाकी काम`) : t('No open jobs', 'कोई काम बाकी नहीं')}</span>
         <Button size="s" className="ml-auto" tone={l.canDecide ? 'enamel' : 'slab'} onClick={onOpen}>{l.canDecide ? t('Answer', 'जवाब दें') : t('Look', 'देखें')}</Button>
       </div>

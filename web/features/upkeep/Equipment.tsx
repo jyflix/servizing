@@ -1,4 +1,4 @@
-import { Archive, ArrowCounterClockwise, Engine, MagnifyingGlass, Plus, Printer, X } from '@phosphor-icons/react'
+import { Archive, ArrowCounterClockwise, CheckCircle, Engine, MagnifyingGlass, Plus, Printer, X } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -51,6 +51,8 @@ export function Equipment() {
   const q = useQuery(api.assets.list.queryOptions({}))
   const view: By = by === 'kind' || by === 'list' ? by : 'place'
   const only: State | null = asked === 'down' || asked === 'attention' || asked === 'running' ? asked : null
+  // Messages and head office's list open this page with only what is wrong.
+  const wrong = only === 'down' || only === 'attention'
   const runs = me.can('asset.manage')
   if (gone !== null) return <Gone onBack={() => setGone(null)} />
   return (
@@ -64,15 +66,21 @@ export function Equipment() {
         {(d) => (
           <>
             <Headline counts={d.counts} items={d.items} />
-            {!only && !text && <Trouble list={d.items.filter((m) => m.status !== 'running')} />}
-            <div className="flex flex-wrap items-center gap-3">
-              <SearchInput value={text} onChange={setText} placeholder={t('Name, code or place', 'नाम, कोड या जगह')} className="min-w-0 flex-1 basis-56 min-[900px]:max-w-80" />
-              <Segmented<By> label={t('Show by', 'कैसे दिखाएं')} className="grow min-[900px]:w-80 min-[900px]:grow-0" value={view} onChange={(v) => setBy(v === 'place' ? null : v)} options={[{ value: 'place', label: t('Places', 'जगह') }, { value: 'kind', label: t('Kinds', 'तरह') }, { value: 'list', label: t('List', 'सूची') }]} />
-              {only && <Button size="s" tone="slab" icon={X} onClick={() => setAsked(null)}>{t(`Only: ${stateFace[only].en.toLowerCase()}`, `केवल: ${stateFace[only].hi}`)}</Button>}
-            </div>
-            <Machines items={d.items} text={text} only={only} by={view} words={words} />
+            {wrong ? (
+              <Asked list={d.items.filter((m) => m.status === only)} state={only} onAll={() => setAsked(null)} />
+            ) : (
+              <>
+                {!only && !text && <Trouble list={d.items.filter((m) => m.status !== 'running').slice(0, 6)} />}
+                <div className="flex flex-wrap items-center gap-3">
+                  <SearchInput value={text} onChange={setText} placeholder={t('Name, code or place', 'नाम, कोड या जगह')} className="min-w-0 flex-1 basis-56 min-[900px]:max-w-80" />
+                  <Segmented<By> label={t('Show by', 'कैसे दिखाएं')} className="grow min-[900px]:w-80 min-[900px]:grow-0" value={view} onChange={(v) => setBy(v === 'place' ? null : v)} options={[{ value: 'place', label: t('Places', 'जगह') }, { value: 'kind', label: t('Kinds', 'तरह') }, { value: 'list', label: t('List', 'सूची') }]} />
+                  {only && <Button size="s" tone="slab" icon={X} onClick={() => setAsked(null)}>{t(`Only: ${stateFace[only].en.toLowerCase()}`, `केवल: ${stateFace[only].hi}`)}</Button>}
+                </div>
+                <Machines items={d.items} text={text} only={only} by={view} words={words} />
+              </>
+            )}
             {d.more && <p className="text-ink-2">{t('Only the first 200 are shown. Search to find another.', 'पहली 200 दिख रही हैं। बाकी खोजकर देखें।')}</p>}
-            {runs && <Button tone="ghost" size="s" icon={Archive} onClick={() => setGone('1')}>{t('Taken out of use', 'काम से हटाई गईं')}</Button>}
+            {runs && !wrong && <Button tone="ghost" size="s" icon={Archive} onClick={() => setGone('1')}>{t('Taken out of use', 'काम से हटाई गईं')}</Button>}
             <PlatesPicker open={pick} machines={d.items} onClose={() => setPick(false)} onPick={(list) => { setPick(false); setPlates(list) }} />
           </>
         )}
@@ -105,7 +113,14 @@ function Headline({ counts: c, items }: { counts: Record<State, number>; items: 
 /** What is wrong, since when it is known, and who can put it right. */
 function Trouble({ list }: { list: Machine[] }) {
   if (!list.length) return null
-  return <ul className="grid gap-3 min-[900px]:grid-cols-2">{list.slice(0, 6).map((m) => <li key={m.id} className="min-w-0"><OneTrouble machine={m} /></li>)}</ul>
+  return <ul className="grid gap-3 min-[900px]:grid-cols-2">{list.map((m) => <li key={m.id} className="min-w-0"><OneTrouble machine={m} /></li>)}</ul>
+}
+/** What a message pointed at. By the time it is opened, somebody may have put it right. */
+function Asked({ list, state, onAll }: { list: Machine[]; state: State; onAll: () => void }) {
+  const { t } = useUpkeepWords()
+  const all = <Button tone="slab" onClick={onAll}>{t('Show every machine', 'सभी मशीनें दिखाएं')}</Button>
+  if (!list.length) return <div className="card"><Empty compact icon={CheckCircle} title={state === 'down' ? t('Nothing is out of order now', 'अब कोई मशीन बंद नहीं है') : t('Nothing needs attention now', 'अब किसी पर ध्यान नहीं देना')} action={all}>{t('It has been put right since the message was sent.', 'खबर आने के बाद ठीक कर दी गई है।')}</Empty></div>
+  return <><Trouble list={list.slice(0, 60)} />{all}</>
 }
 function OneTrouble({ machine: m }: { machine: Machine }) {
   const { t, name, place } = useUpkeepWords()

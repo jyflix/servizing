@@ -551,6 +551,7 @@ const digits = (s: string) => s.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
 /** A mobile, a landline with its STD code, a toll-free number, or nothing. */
 const officePhone = z
   .string()
+  .max(40, 'Enter a 10-digit mobile, or a landline with its STD code.')
   .transform(digits)
   .refine((s) => /^([5-9]\d{9}|0\d{9,10}|1800\d{6,7})?$/.test(s), 'Enter a 10-digit mobile, or a landline with its STD code.')
 const OFF_THE_MAP = 'That place is not on the map. Mark it again.'
@@ -592,15 +593,15 @@ const sections = {
       gst: z.enum(['always', 'above_7500', 'none']),
       issueDay: between(1, 28, 'Bills can go out on any day from the 1st to the 28th.'),
       dueDays: between(1, 60, 'Give people 1 to 60 days to pay.'),
-      lateMonthlyPct: z.number().min(0, 'Late interest cannot be below 0%.'),
+      lateMonthlyPct: z.number().min(0, 'Late interest cannot be below 0%.').max(100, 'That late interest is too high.'),
       // A GST invoice number may have sixteen characters, and `/26-27/00042` takes twelve of them.
       prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,4}$/, 'Use 2 to 4 letters or digits before the bill number.'),
-      upiId: z.string().trim().refine((s) => s === '' || /^[\w.-]{2,64}@[a-z][a-z0-9]{1,63}$/i.test(s), 'A UPI ID looks like name@bank.'),
+      upiId: z.string().trim().max(130, 'A UPI ID looks like name@bank.').refine((s) => s === '' || /^[\w.-]{2,64}@[a-z][a-z0-9]{1,63}$/i.test(s), 'A UPI ID looks like name@bank.'),
       payee: f.line(60),
     })
     .refine((b) => !b.upiId || b.payee, { message: 'Enter the name on the UPI account, so people know who they are paying.', path: ['payee'] }),
   emergency: z
-    .array(z.object({ label: f.need('a name for each emergency number', 40), phone: z.string().transform(digits).refine((s) => /^\d{3,12}$/.test(s), 'Check the emergency numbers. Each needs 3 to 12 digits.') }))
+    .array(z.object({ label: f.need('a name for each emergency number', 40), phone: z.string().max(40, 'Check the emergency numbers. Each needs 3 to 12 digits.').transform(digits).refine((s) => /^\d{3,12}$/.test(s), 'Check the emergency numbers. Each needs 3 to 12 digits.') }))
     .min(1, 'Keep at least one emergency number.')
     .max(12, 'Twelve emergency numbers at most.'),
   site: z

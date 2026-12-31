@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { rupees } from '@shared/money'
 import { daysBetween } from '@shared/time'
 import { cx } from '@/lib/cx'
+import { useCalm } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { fade, spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -23,6 +24,7 @@ export const allBeingChecked = (d: Pick<MyBillsData, 'toPayPaise' | 'checkingPai
 export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; news: Payment | null; onPay: () => void; onReceipt: (id: string) => void }) {
   const { t } = useWords()
   const { date } = useDates()
+  const calm = useCalm()
   const mood: Mood = allBeingChecked(d) ? 'checking' : d.toPayPaise === 0 ? 'clear' : d.daysLate > 0 ? 'late' : 'due'
   const figure = mood === 'checking' ? d.checkingPaise : d.toPayPaise
   const newest = d.bills.find((b) => b.status !== 'void')
@@ -49,7 +51,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
     checking: claim && (
       <>
         {t(`Paid ${paidBy(claim.method, t)} on ${date(claim.paidOn)}`, `${date(claim.paidOn)} को ${paidBy(claim.method, t)} भुगतान`)}
-        {claim.reference && <span className="t-num">, {readable(claim.reference)}</span>}. {t('You need not do anything more, and please do not pay again.', 'अब आपको कुछ नहीं करना है। कृपया दोबारा भुगतान न करें।')}
+        {claim.reference && <span className="t-num">, {readable(claim.reference)}</span>}{t('.', '।')} {t('You need not do anything more, and please do not pay again.', 'अब आपको कुछ नहीं करना है। कृपया दोबारा भुगतान न करें।')}
       </>
     ),
     clear: news
@@ -80,7 +82,7 @@ export function Due({ data: d, news, onPay, onReceipt }: { data: MyBillsData; ne
           </motion.div>
         )}
         {mood === 'clear' && last && (
-          <motion.div key="clear" initial={news ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.calm, delay: 1.5 }} className="mt-4 flex flex-wrap gap-2.5">
+          <motion.div key="clear" initial={news ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.calm, delay: calm ? 0 : 1.5 }} className="mt-4 flex flex-wrap gap-2.5">
             <Button tone="line" onClick={() => onReceipt((news ?? last).id)}>{t('See the receipt', 'रसीद देखें')}</Button>
             <Button tone="ghost" onClick={onPay}>{t('Pay in advance', 'एडवांस में दें')}</Button>
           </motion.div>

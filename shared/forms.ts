@@ -13,6 +13,7 @@ const text = () => z.string().overwrite(visible).trim()
 /** Field rules shared by server and client, with messages people can act on. */
 export const phone = z
   .string()
+  .max(40, 'Enter a 10-digit mobile number.')
   .transform((s) => s.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, ''))
   .refine((s) => /^[5-9]\d{9}$/.test(s), 'Enter a 10-digit mobile number.')
 export const optionalPhone = z.union([z.literal('').transform(() => ''), phone]).optional()
@@ -30,6 +31,7 @@ export const id = z.string().min(3).max(60)
 /** Indian plates and old formats alike: letters, digits, spaces and dashes. */
 export const vehicleNo = z
   .string()
+  .max(40, 'Check the vehicle number.')
   .transform((s) => s.toUpperCase().replace(/[^A-Z0-9]/g, ''))
   .refine((s) => s === '' || (s.length >= 4 && s.length <= 11), 'Check the vehicle number.')
 export const money = z.number().int('Enter a whole amount.').positive('Enter an amount.').max(1_00_00_000_00, 'That amount is too large.')

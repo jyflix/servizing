@@ -1,4 +1,4 @@
-import { CaretRight, MagnifyingGlass, Warning } from '@phosphor-icons/react'
+import { CaretRight, MagnifyingGlass, QrCode, Warning } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -9,6 +9,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWide } from '@/lib/hooks'
 import { goto, useGo, useMorph } from '@/lib/nav'
+import { Button } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
 import { Page } from '@/ui/Page'
@@ -32,29 +33,29 @@ export function ScanEquipment() {
   const { data } = useQuery(api.assets.list.queryOptions({}, { staleTime: 5 * 60_000 }))
   const [text, setText] = useState('')
   const [kind, setKind] = useState<AssetKind | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [turn, setTurn] = useState(0)
+  const [error, setError] = useState<{ why: string; typed: boolean } | null>(null)
   useEffect(fetchReader, [])
 
-  const refuse = (why: string) => {
-    haptic('no')
-    setError(why)
-    setTurn((n) => n + 1)
-  }
-  const read = async (raw: string) => {
+  const read = async (raw: string, typed: boolean) => {
     setError(null)
+    const refuse = (why: string) => {
+      haptic('no')
+      setError({ why, typed })
+    }
+    // The machine takes the scanner's place, so that going back does not end in front of a camera that reads the same plate again.
+    const land = (id: string) => go(`${base}/equipment/${id}`, 'push', { replace: !typed })
     const code = (raw.trim().split(/[/?#=]/).filter(Boolean).pop() ?? '').toUpperCase()
     if (code.startsWith('CP-')) return refuse(t('This is a patrol sticker. A machine has a metal plate with a code such as PUMP-2.', 'यह गश्त का स्टिकर है। मशीन पर PUMP-2 जैसा कोड होता है।'))
     if (/^\d{4,8}$/.test(code) || code.length > 24) return refuse(t('This is not the plate of a machine.', 'यह मशीन की प्लेट नहीं है।'))
     const known = data?.items.find((m) => m.code === code)
-    if (known) return go(`${base}/equipment/${known.id}`)
+    if (known) return land(known.id)
     try {
       // Not on the list of what is in use: it may have been taken out of use, and its history is still there.
       const m = await client.assets.byCode.query({ code })
-      go(`${base}/equipment/${m.id}`)
+      land(m.id)
     } catch (e) {
       const said = sayError(e)
-      refuse(said.startsWith('No equipment') ? t(`No machine here has the code ${code}. Look for it below.`, `यहां ${code} कोड की कोई मशीन नहीं है। नीचे खोजें।`) : said)
+      refuse(said.startsWith('No equipment') ? typed ? t(`No machine here has the code ${code}. Try its name or its place.`, `यहां ${code} कोड की कोई मशीन नहीं है। नाम या जगह लिखकर देखें।`) : t(`No machine here has the code ${code}. Look for it below.`, `यहां ${code} कोड की कोई मशीन नहीं है। नीचे खोजें।`) : said)
     }
   }
 
@@ -65,15 +66,15 @@ export function ScanEquipment() {
 
   const look = (
     <div className="space-y-4">
-      <form onSubmit={(e) => { e.preventDefault(); if (matches?.length === 1) go(`${base}/equipment/${matches[0]!.id}`); else if (text.trim()) void read(text) }}>
-        <SearchInput value={text} onChange={(v) => { setText(v); setKind(null) }} placeholder={t('Or type the code or the name', 'या कोड या नाम लिखें')} />
+      <form onSubmit={(e) => { e.preventDefault(); if (matches?.length === 1) go(`${base}/equipment/${matches[0]!.id}`); else if (text.trim()) void read(text, true) }}>
+        <SearchInput value={text} onChange={(v) => { setText(v); setKind(null); setError(null) }} placeholder={t('Or type the code or the name', 'या कोड या नाम लिखें')} />
       </form>
       {matches ? (
         <>
           {kind && !q && (
             <button type="button" onClick={() => setKind(null)} className="-my-1 flex min-h-11 items-center gap-2 px-1 font-[640] text-enamel-text">{t('All kinds', 'सभी तरह की मशीनें')}</button>
           )}
-          {matches.length ? <ul className="space-y-2">{matches.slice(0, 40).map((m) => <li key={m.id}><Found machine={m} /></li>)}</ul> : <Empty compact icon={MagnifyingGlass} title={t('No machine matches', 'ऐसी कोई मशीन नहीं')}>{t('Try a part of the name, or its place.', 'नाम का हिस्सा या जगह लिखकर देखें।')}</Empty>}
+          {matches.length ? <ul className="space-y-2">{matches.slice(0, 40).map((m) => <li key={m.id}><Found machine={m} /></li>)}</ul> : error?.typed ? <p role="alert" className="rounded-control bg-stop-soft px-4 py-3 font-[600] text-stop-text">{error.why}</p> : <Empty compact icon={MagnifyingGlass} title={t('No machine matches', 'ऐसी कोई मशीन नहीं')}>{t('Try a part of the name, or its place.', 'नाम का हिस्सा या जगह लिखकर देखें।')}</Empty>}
         </>
       ) : (
         kinds.length > 0 && (
@@ -92,15 +93,7 @@ export function ScanEquipment() {
   return (
     <Page title={t('Scan a machine', 'मशीन स्कैन करें')} back={`${base}/upkeep`} className="min-[900px]:!max-w-[66rem]">
       <div className={cx(wide ? 'grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] items-start gap-8' : 'space-y-4')}>
-        <div className="space-y-3">
-          {error && (
-            <p role="alert" className="flex items-start gap-2.5 rounded-control bg-stop-soft px-4 py-3 font-[600] text-stop-text">
-              <Warning size={22} weight="fill" className="mt-0.5 shrink-0" aria-hidden />
-              {error}
-            </p>
-          )}
-          <Eye key={turn} onRead={(s) => void read(s)} />
-        </div>
+        {error && !error.typed ? <NotThis why={error.why} onAgain={() => setError(null)} /> : <Eye onRead={(s) => void read(s, false)} />}
         {look}
       </div>
     </Page>
@@ -119,6 +112,18 @@ function Eye({ onRead }: { onRead: (text: string) => void }) {
   return (
     <div ref={box} className="[&>div]:!aspect-[4/3]">
       <Scan onRead={onRead} />
+    </div>
+  )
+}
+
+/** What was read is no machine. The camera waits until it is asked again, or it would read the same sticker over and over. */
+function NotThis({ why, onAgain }: { why: string; onAgain: () => void }) {
+  const { t } = useUpkeepWords()
+  return (
+    <div className="flex aspect-[4/3] flex-col items-center justify-center gap-4 rounded-card bg-stop-soft p-6 text-center">
+      <Warning size={44} weight="fill" className="text-stop-text" aria-hidden />
+      <p role="alert" className="max-w-[30ch] text-lg font-[620] leading-snug text-stop-text">{why}</p>
+      <Button size="l" tone="line" icon={QrCode} onClick={onAgain}>{t('Scan again', 'फिर स्कैन करें')}</Button>
     </div>
   )
 }

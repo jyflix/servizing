@@ -68,7 +68,7 @@ function Card({ flat, who, onClose }: { flat: Flat; who: string | null; onClose:
               <li key={p.id} className={cx('-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-1', p.id === who && 'bg-enamel-soft')}>
                 <Avatar name={p.name} size={38} />
                 <span className="min-w-0 flex-1"><span className="block truncate font-[640] leading-snug">{p.name}</span><span className="block t-small text-ink-2">{p.phone && <span className="mr-2 select-all text-[0.9375rem] font-[600] text-ink t-num">{fmtPhone(p.phone)}</span>}{p.child ? 'Child' : relationWords[p.relation].en}{!p.livesHere && ', elsewhere'}{p.senior && ', senior'}</span></span>
-                <CallButton phone={p.phone} name={p.name} className="!size-10 !min-h-10" />
+                <CallButton phone={p.phone} name={p.name} className="min-[760px]:!size-10 min-[760px]:!min-h-10" />
               </li>
             ))}
             {!people.length && <li className="text-ink-2">Nobody is linked to this flat.</li>}

@@ -71,7 +71,7 @@ export function OrgAudit() {
           <div className="space-y-6 min-[900px]:space-y-9">
             {days.map((d) => (
               <section key={d.day} aria-label={fmtDayName(d.day)} className="min-[900px]:grid min-[900px]:grid-cols-[8.5rem_minmax(0,1fr)] min-[900px]:gap-6">
-                <h2 className="mb-2 px-1 t-heading min-[900px]:sticky min-[900px]:top-20 min-[900px]:mb-0 min-[900px]:self-start min-[900px]:px-0 min-[900px]:pt-3">
+                <h2 className="mb-2 px-1 t-heading min-[900px]:sticky min-[900px]:top-[calc(5rem+var(--strip,0px))] min-[900px]:mb-0 min-[900px]:self-start min-[900px]:px-0 min-[900px]:pt-3">
                   {fmtDayName(d.day)}
                   {/^(Today|Yesterday)$/.test(fmtDayName(d.day)) && <span className="ml-2 font-[500] text-ink-3 min-[900px]:ml-0 min-[900px]:block t-label">{fmtDate(d.day, { weekday: true })}</span>}
                 </h2>

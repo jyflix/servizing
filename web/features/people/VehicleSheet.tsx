@@ -2,6 +2,7 @@ import { Trash } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { useAct, useApi } from '@/lib/api'
+import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
 import { Choice, Field, Input, Switch, useFields } from '@/ui/Form'
@@ -27,6 +28,7 @@ export function VehicleSheet({ open, onClose, unitId, unit, vehicle, office }: {
 function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehicle: VehicleLine | null; office?: boolean; onDone: () => void }) {
   const api = useApi()
   const { t } = useWords()
+  const small = useMedia('(max-width: 379px)')
   const [kind, setKind] = useState<VehicleKind>(vehicle?.kind ?? 'car')
   const [electric, setElectric] = useState(vehicle?.electric ?? false)
   const [ask, setAsk] = useState(false)
@@ -53,7 +55,7 @@ function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehi
       <div className="grid min-h-28 place-items-center rounded-card bg-[#7d8589] bg-[linear-gradient(90deg,transparent_0_13%,#f4f6f3_13%_14.500%,transparent_14.500%_85.500%,#f4f6f3_85.500%_87%,transparent_87%)] dark:bg-[#3b4448]">
         <NumberPlate number={cycle ? '' : plain || 'RJ00AA0000'} kind={kind} electric={electric} className={cycle || plain ? 'scale-125' : 'scale-125 opacity-35'} />
       </div>
-      <Choice<VehicleKind> label={t('Kind of vehicle', 'किस तरह की गाड़ी')} columns={4} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: <span className="text-[0.9375rem]">{k === 'bike' ? t('Bike', 'बाइक') : t(vehicleWords[k].en, vehicleWords[k].hi)}</span>, icon: vehicleIcon[k] }))} />
+      <Choice<VehicleKind> label={t('Kind of vehicle', 'किस तरह की गाड़ी')} columns={small ? 2 : 4} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: <span className="text-[0.9375rem]">{k === 'bike' ? t('Bike', 'बाइक') : t(vehicleWords[k].en, vehicleWords[k].hi)}</span>, icon: vehicleIcon[k] }))} />
       {!cycle && (
         <Field label={t('Number on the plate', 'प्लेट का नंबर')} error={save.error}>
           <Input {...f.bind('number')} onChange={(e) => { f.set('number', e.target.value); save.reset() }} autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={!vehicle} className="text-lg font-[680] uppercase tracking-[0.04em]" maxLength={15} />

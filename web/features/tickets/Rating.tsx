@@ -67,7 +67,7 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: (sent: b
     <section ref={box} className="card scroll-mb-[calc(var(--tabbar)+0.75rem)] scroll-mt-20 p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>
       <div className="flex items-center gap-3">
         {x.assignee && <Avatar name={x.assignee.name} size={44} />}
-        <h2 className="!text-[1.4375rem] t-title">{who ? t(`How did ${who} do?`, `${who} का काम कैसा रहा?`) : t('How was the work?', 'काम कैसा रहा?')}</h2>
+        <h2 className="min-w-0 !text-[1.4375rem] t-title [overflow-wrap:anywhere]">{who ? t(`How did ${who} do?`, `${who} का काम कैसा रहा?`) : t('How was the work?', 'काम कैसा रहा?')}</h2>
       </div>
       <div className="mt-4">
         <Stars value={stars} onChange={(n) => { setStars(n); if (n < 4) setThanks(null) }} label={t('Stars', 'स्टार')} />

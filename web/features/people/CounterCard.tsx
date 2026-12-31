@@ -49,7 +49,7 @@ export function AtCounter({ person: p, gate, onBack, onDone, onChanged }: { pers
           </div>
           <h2 className="text-[1.75rem] font-[780] leading-[1.12] [overflow-wrap:anywhere]">{p.name}</h2>
           <p className="mt-1 text-lg font-[560] text-ink-2">{t(helperWords[p.kind].en, helperWords[p.kind].hi)}</p>
-          <Status tone={now.tone} live={now.live} className="mt-2.5 !text-[0.9375rem]">{now.text}</Status>
+          <Status tone={now.tone} live={now.live} className="mt-2.5 max-w-full !whitespace-normal !text-[0.9375rem]">{now.text}</Status>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 px-4 pt-4">

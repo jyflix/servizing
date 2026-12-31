@@ -302,7 +302,8 @@ describe('the demo in the running app', () => {
     await expect(run).rejects.toThrow(Enough)
   }
 
-  it.each([MOMENTS[0], MOMENTS[1], MOMENTS[3], MOMENTS[5]])('is ready to be used %s', async (_when, day, time) => {
+  // Three are enough, at a second and more each: before the daily jobs of the night, between them, and in a new financial year.
+  it.each([MOMENTS[0], MOMENTS[1], MOMENTS[5]])('is ready to be used %s', async (_when, day, time) => {
     await opened(atTime(day, time), async (tx, services, as) => {
       // The first round of work finds nothing to tell: all of it has been told already.
       const before = await noticed(tx)

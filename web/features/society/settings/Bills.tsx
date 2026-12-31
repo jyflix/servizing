@@ -118,7 +118,7 @@ export function Bills({ saved }: { saved: Saved }) {
           </Part>
         </div>
         {sizes.length > 0 && (
-          <aside className="rounded-card bg-slab/70 p-5 min-[1180px]:sticky min-[1180px]:top-24" aria-live="polite">
+          <aside className="rounded-card bg-slab/70 p-5 min-[1180px]:sticky min-[1180px]:top-[calc(6rem+var(--strip,0px))]" aria-live="polite">
             <h3 className="t-heading">What that comes to</h3>
             <ul className="mt-3 space-y-4">
               {sizes.map((f) => {

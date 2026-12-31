@@ -63,7 +63,7 @@ export function CrewStrip({ people, carrying, over, only, onOnly }: { people: Pe
             >
               <Avatar name={p.name} photoId={p.photoId} size={40} />
               <span className="leading-tight">
-                <span className="block font-[660]">{firstOf(p.name)}</span>
+                <span className="block max-w-32 truncate font-[660]">{firstOf(p.name)}</span>
                 <span className={cx('mt-0.5 block t-small', on || picked ? 'opacity-80' : 'text-ink-2')}>{carrying && fit === 2 ? tradeOf(p) : p.openJobs === 0 ? t('Free', 'खाली') : p.openJobs === 1 ? t('1 job', '1 काम') : t(`${p.openJobs} jobs`, `${p.openJobs} काम`)}</span>
               </span>
             </button>

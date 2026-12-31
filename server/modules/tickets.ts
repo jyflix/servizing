@@ -202,8 +202,8 @@ export const ticketsRouter = router({
   raise: allow('ticket.raise')
     .input(
       z.object({
-        category: z.string(),
-        sub: z.string(),
+        category: z.string().max(40),
+        sub: z.string().max(40),
         title: f.line(120).default(''),
         detail: f.line(1000).default(''),
         /** A flat, or else say where in the shared areas. */

@@ -11,7 +11,7 @@ import { TopActions } from '@/app/Shell'
 import { FlatPicker } from '@/features/gate/FlatPicker'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useWide } from '@/lib/hooks'
+import { useMedia, useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -60,7 +60,7 @@ export function TakePayment() {
 function Start({ onPick }: { onPick: (unitId: string) => void }) {
   const me = useMe()
   return (
-    <div className="grid items-start gap-9 min-[900px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[900px]:gap-14">
+    <div className="grid items-start gap-9 min-[1000px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[1000px]:gap-14">
       <div className="space-y-8">
         <div>
           <h2 className="mb-3.5 text-[1.75rem] font-[760] leading-tight">Who is paying?</h2>
@@ -110,7 +110,7 @@ function AtCounter({ unitId, onChange, onDone }: { unitId: string; onChange: () 
   const api = useApi()
   const q = useQuery(api.billing.account.queryOptions({ unitId }))
   return (
-    <Await query={q} skeleton={<div className="grid gap-8 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"><Skeleton className="h-96" /><Skeleton className="h-72" /></div>}>
+    <Await query={q} skeleton={<div className="grid gap-8 min-[1000px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"><Skeleton className="h-96" /><Skeleton className="h-72" /></div>}>
       {(a) => <Form account={a} onChange={onChange} onDone={onDone} />}
     </Await>
   )
@@ -120,6 +120,8 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   const api = useApi()
   const today = istDay()
   const wide = useWide()
+  // Five ways side by side need a wide desk; on a small laptop or a tablet the words would run into each other.
+  const roomy = useMedia('(min-width: 1180px)')
   const due = a.toPayPaise || a.outstandingPaise
   const [amount, setAmount] = useState<Paise | null>(due || null)
   const [method, setMethod] = useState<PaymentMethod>('cash')
@@ -143,7 +145,7 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   )
   return (
     <form
-      className="grid items-start gap-8 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] min-[900px]:gap-14"
+      className="grid items-start gap-8 min-[1000px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] min-[1000px]:gap-14"
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && !record.busy) void record.run({ unitId: a.unitId, amountPaise: amount!, method, reference, paidOn: on, note })
@@ -165,11 +167,11 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
           </div>
         </div>
         <Field label="How">
-          <Choice<PaymentMethod> label="How" columns={wide ? 5 : 3} value={method} onChange={(m) => { setMethod(m); record.reset() }} options={WAYS} />
+          <Choice<PaymentMethod> label="How" columns={roomy ? 5 : 3} value={method} onChange={(m) => { setMethod(m); record.reset() }} options={WAYS} />
         </Field>
         {/* On a phone the number is out of sight under the button, so choosing how brings it up. On a desk the arrow keys are still walking the choices. */}
         {method !== 'cash' && <ReferenceInput key={wide ? 'desk' : method} autoFocus={!wide} brief method={method} value={reference} onChange={(v) => { setReference(v); if (record.error) record.reset() }} error={record.error} />}
-        <div className="grid gap-4 min-[700px]:grid-cols-2">
+        <div className="grid items-end gap-4 min-[700px]:grid-cols-2">
           <Field label="Paid on"><Input type="date" value={on} max={today} min={addDays(today, -365)} onChange={(e) => e.target.value && setOn(e.target.value)} /></Field>
           <Field label="Note for the receipt" optional><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} placeholder={method === 'cheque' ? 'Bank and date on the cheque' : ''} autoComplete="off" /></Field>
         </div>
@@ -212,7 +214,7 @@ function WhatItPays({ account: a, amount }: { account: Account; amount: Paise })
   const { applied, advancePaise } = useMemo(() => allocate(amount, open), [amount, open])
   const got = new Map(applied.map((x) => [x.invoiceId, x.amountPaise]))
   return (
-    <aside className="min-[900px]:sticky min-[900px]:top-20">
+    <aside className="min-[1000px]:sticky min-[1000px]:top-20">
       <p className="t-label text-ink-2">{a.unit} owes</p>
       <p className={cx('mt-1.5 text-[3rem] t-figure t-num', a.overduePaise > 0 && 'text-stop-text')}>{rupees(a.outstandingPaise)}</p>
       {a.latePaise > 0 && <p className="mt-2 t-label text-ink-2">{rupees(a.latePaise)} of it is late charge</p>}
@@ -246,7 +248,7 @@ function Done({ receipt: r, onNext }: { receipt: Receipt; onNext: () => void }) 
   const flat = useQuery(api.people.flat.queryOptions({ unitId: r.unitId })).data
   const phone = dialable((flat?.people.find((p) => p.name === r.from) ?? flat?.people.find((p) => p.primary))?.phone)
   return (
-    <div className="grid items-start gap-8 min-[900px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[900px]:gap-14">
+    <div className="grid items-start gap-8 min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[1000px]:gap-14">
       <motion.div initial={{ opacity: 0, y: -40 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="max-[899px]:order-2">
         <ReceiptPaper receipt={r} landing />
       </motion.div>

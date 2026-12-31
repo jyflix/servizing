@@ -1,5 +1,5 @@
 import { ArrowLeft } from '@phosphor-icons/react'
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate, useViewTransitionState } from 'react-router'
 import { useWide } from '@/lib/hooks'
 import { goto, useGo } from '@/lib/nav'
@@ -15,6 +15,17 @@ import { cx } from '@/lib/cx'
 /** The page under every name it goes by while it changes: ours on the street, the shell's everywhere else. */
 const page = (part: 'old' | 'new', on = ''): string => ['street', 'page', 'leaving', 'arriving'].map((name) => `${on}::view-transition-${part}(${name})`).join(', ')
 const WAY = `
+/*
+ * Inside a society the strip with the way out stays at the very top. The shell already knows how to make room up there, for alarms:
+ * --strip. Ours is added to theirs, and as it covers the notch as well, nothing under it has to keep clear of that again.
+ */
+.has-strip { --above: var(--strip, 0px); --notch: var(--safe-top); }
+.has-strip > .inside { --strip: calc(var(--above) + var(--notch) + 2.75rem); --safe-top: 0px; }
+.hq-strip { position: fixed; inset: var(--above) 0 auto; z-index: 35; height: calc(2.75rem + var(--notch)); padding-top: var(--notch); }
+/* Panels that stand beside a list keep five rem from the top. In here they have to count the strip too. */
+.inside .top-20, .inside [class*=':top-20'] { top: calc(5rem + var(--strip)); }
+.inside [class*='top-[4.5rem]'] { top: calc(4.5rem + var(--strip)); }
+
 @media (prefers-reduced-motion: no-preference) {
   .walking [data-picture] { view-transition-name: walk; }
   .walking [data-picture-words] { view-transition-name: walk-words; }
@@ -56,12 +67,19 @@ const WAY = `
   ::view-transition-new(hq-strip):only-child { animation: strip-down 260ms var(--ease-out) both; }
   ::view-transition-old(hq-strip):only-child { animation: strip-up 160ms var(--ease-in) both; }
   html[data-crossing]::view-transition-new(tabbar) { animation: walk-in 220ms var(--ease-out) both; }
+  @media (min-width: 900px) {
+    /* It stands under the strip, so the strip pushes it down on its way in and lets it up again on its way out. */
+    html[data-crossing='in']::view-transition-group(tabbar) { animation: frame-down 260ms var(--ease-out) both; }
+    html[data-crossing='out']::view-transition-group(tabbar) { animation: frame-up 260ms var(--ease-out) both; }
+  }
 }
 @keyframes walk-stay { from, to { opacity: 1; } }
 @keyframes walk-over { from, 12% { opacity: 0; } 58%, to { opacity: 1; } }
 @keyframes walk-out { to { opacity: 0; } }
 @keyframes walk-in { from { opacity: 0; } }
 @keyframes walk-square { to { border-radius: 0; } }
+@keyframes frame-down { from { translate: 0 -2.75rem; } }
+@keyframes frame-up { from { translate: 0 2.75rem; } }
 @keyframes strip-down { from { transform: translateY(-100%); } }
 @keyframes strip-up { to { transform: translateY(-100%); } }
 `
@@ -109,32 +127,34 @@ export function useLeave(): () => void {
   }, [go, navigate])
 }
 
-/** Always on top while head office is inside a society: whose pages these are, and the way out. */
-export function InsideStrip({ name }: { name: string | undefined }) {
+/** Everything head office sees inside a society: under the strip that says whose pages these are and leads back out, however far down one has read. */
+export function Inside({ name, className, children }: { name: string | undefined; className?: string; children: ReactNode }) {
   const leave = useLeave()
   return (
-    <button type="button" onClick={leave} className="hq-strip flex min-h-11 w-full items-center gap-2.5 bg-ink px-5 text-left text-paper t-label">
-      <ArrowLeft size={17} weight="bold" aria-hidden />
-      <span className="truncate">All societies</span>
-      {name && <span className="ml-auto truncate opacity-70">You are in {name}</span>}
-    </button>
+    <div className="has-strip contents">
+      <button type="button" onClick={leave} className="hq-strip flex items-center gap-2.5 bg-ink px-5 text-left text-paper t-label">
+        <ArrowLeft size={17} weight="bold" aria-hidden />
+        <span className="shrink-0">All societies</span>
+        {name && <span className="ml-auto truncate opacity-70">You are in {name}</span>}
+      </button>
+      <div className={cx('inside contents', className)}>{children}</div>
+    </div>
   )
 }
 
-/** The society's frame while it has not said a word yet: the strip, the menu's place and a building going up. Never a blank page. */
-export function Entering({ name }: { name: string | undefined }) {
+/** The society's frame while it has not said a word yet: the menu's place and a building going up. Never a blank page. */
+export function Entering() {
   const wide = useWide()
   return (
-    <div className={cx('min-h-dvh', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')} aria-busy="true">
+    <div className={cx('min-h-dvh pt-[var(--strip)]', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')} aria-busy="true">
       {wide && (
-        <div className="tabbar sticky top-0 h-dvh space-y-6 border-r border-line bg-card px-5 pt-6" aria-hidden>
+        <div className="tabbar sticky top-[var(--strip)] h-[calc(100dvh-var(--strip))] space-y-6 border-r border-line bg-card px-5 pt-6" aria-hidden>
           <Skeleton className="h-6 w-28" />
           <Skeleton className="h-9 w-40" />
           <div className="space-y-3.5">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-7" />)}</div>
         </div>
       )}
       <div className="min-w-0">
-        <InsideStrip name={name} />
         <main className={cx('page-stage', wide && 'mx-auto grid max-w-[92rem] grid-cols-[minmax(0,1.62fr)_minmax(21rem,1fr)] items-start gap-6 px-6 pt-5')}>
           <BuildingSkeleton />
           <div className={cx(!wide && 'mt-6 px-4')}><SkeletonRows rows={5} /></div>

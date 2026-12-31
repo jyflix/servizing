@@ -103,8 +103,8 @@ export function RequestCard({ request: r, tower, welcomed, pointed, moving, onWe
             ) : (
               <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="grid grid-cols-[auto_1fr_1fr] gap-2.5 min-[1080px]:grid-cols-[1fr_auto]">
                 <span className="min-[1080px]:order-3"><CallButton phone={r.phone} name={r.name} className="!size-12" /></span>
-                <Button tone="slab" icon={X} disabled={decide.busy} className="min-[1080px]:order-2" onClick={() => setNo(true)}>Say no</Button>
-                <Button tone="go" size="m" icon={Check} busy={decide.busy} className="min-[1080px]:order-1 min-[1080px]:col-span-2 min-[1080px]:min-h-14" onClick={() => (m.ask ? setSure(true) : void approve())}>Approve</Button>
+                <Button tone="slab" icon={X} disabled={decide.busy} className="whitespace-nowrap max-[420px]:!px-3 min-[1080px]:order-2" onClick={() => setNo(true)}>Say no</Button>
+                <Button tone="go" size="m" icon={Check} busy={decide.busy} className="whitespace-nowrap max-[420px]:!px-3 min-[1080px]:order-1 min-[1080px]:col-span-2 min-[1080px]:min-h-14" onClick={() => (m.ask ? setSure(true) : void approve())}>Approve</Button>
               </motion.div>
             )}
           </AnimatePresence>

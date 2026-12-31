@@ -6,7 +6,7 @@ import { plural } from '@shared/money'
 import { can } from '@shared/roles'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useNow } from '@/lib/hooks'
+import { useNow, useWide } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
@@ -23,12 +23,16 @@ export function StaffNow({ staff }: { staff: Staff[] }) {
   const { t, pick, shiftLong } = useDays()
   const base = useBase()
   const me = useMe()
+  const wide = useWide()
   const now = useNow(60_000)
   const [shift, setShift] = useState<Shift | null>(null)
   const people = oncePerPerson(staff.filter((p) => p.status === 'active' && p.today))
   const shown = shift ? people.filter((p) => p.today!.shift === shift) : people
   const late = (p: Staff) => Number(shiftOver(p.today!, now))
   const missing = shown.filter((p) => p.today!.state === 'missing' && !notJoined(p)).sort((a, b) => late(a) - late(b))
+  // On a bad morning in a big team one long list would hide everybody who is here.
+  const half = Math.ceil(missing.length / 2)
+  const halves = wide && missing.length > 4 ? [missing.slice(0, half), missing.slice(half)] : [missing]
   const rank = (p: Staff) => (notJoined(p) ? STATE_ORDER.length : STATE_ORDER.indexOf(p.today!.state))
   const groups = GROUPS.map((g) => [g, shown.filter((p) => groupOf(p) === g && !missing.includes(p)).sort((a, b) => rank(a) - rank(b))] as const).filter(([, list]) => list.length)
   return (
@@ -48,7 +52,9 @@ export function StaffNow({ staff }: { staff: Staff[] }) {
               count={missing.length}
               action={me.can('attendance.manage') ? <ButtonLink to={`${base}/attendance`} size="s" tone="line" icon={ClipboardText}>{t('Mark attendance', 'हाज़िरी लगाएं')}</ButtonLink> : undefined}
             >
-              <Rows>{missing.map((p) => <NowRow key={p.id} person={p} attention over={late(p) > 0} />)}</Rows>
+              <div className="grid items-start gap-6 min-[900px]:auto-cols-fr min-[900px]:grid-flow-col">
+                {halves.map((list, i) => <Rows key={i}>{list.map((p) => <NowRow key={p.id} person={p} attention over={late(p) > 0} />)}</Rows>)}
+              </div>
             </Section>
           </motion.div>
         )}

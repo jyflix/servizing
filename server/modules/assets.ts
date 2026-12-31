@@ -41,7 +41,7 @@ const AUDIENCE = [...new Set([...PERMISSIONS['asset.view'], ...PERMISSIONS['soci
 const { day } = f
 const optionalDay = z.string().nullable().default(null).transform((d) => d || null).refine((d) => d === null || day.safeParse(d).success, 'Pick a date.')
 /** Helplines and landlines too, so looser than a mobile number. */
-const helpline = z.string().trim().transform((s) => s.replace(/(?!^\+)\D/g, '')).refine((s) => s === '' || /^\+?\d{3,14}$/.test(s), 'Check the phone number.')
+const helpline = z.string().trim().max(40, 'Check the phone number.').transform((s) => s.replace(/(?!^\+)\D/g, '')).refine((s) => s === '' || /^\+?\d{3,14}$/.test(s), 'Check the phone number.')
 
 /** Lists fetch one row more than they show, which is how they know there is more. */
 const page = <T>(found: T[], size: number) => ({ items: found.slice(0, size), more: found.length > size })
@@ -219,6 +219,8 @@ async function outcome(ctx: InSociety, id: string) {
 }
 
 // ── Plans ──────────────────────────────────────────────────────────────
+/** What a gauge can show. Anything past this is a slip of the finger, and would stand in a complaint as 1e+300. */
+const gauge = z.number().min(-100_000_000, 'That reading is too small.').max(100_000_000, 'That reading is too large.')
 const planInput = z.object({
   id: f.id.optional(),
   assetId: f.id.nullable().default(null),
@@ -226,7 +228,7 @@ const planInput = z.object({
   everyDays: z.number().int('Enter whole days.').min(1, 'Once a day is the most often.').max(3650, 'Ten years is the longest gap.'),
   skill: z.enum(Object.keys(SKILLS) as [Skill, ...Skill[]]).default('multi_skill'),
   checklist: z
-    .array(z.object({ id: z.string().max(40).optional(), label: f.need('what to check', 100), kind: z.enum(['tick', 'number']), unit: f.line(12).nullish(), min: z.number().nullish(), max: z.number().nullish() }))
+    .array(z.object({ id: z.string().max(40).optional(), label: f.need('what to check', 100), kind: z.enum(['tick', 'number']), unit: f.line(12).nullish(), min: gauge.nullish(), max: gauge.nullish() }))
     .min(1, 'Add at least one thing to check.')
     .max(40, 'Forty checks at most. Split a longer list into two plans.'),
   assigneeId: f.id.nullable().default(null),
@@ -526,7 +528,7 @@ export const assetsRouter = router({
     .input(
       z.object({
         workId: f.id,
-        results: z.array(z.object({ id: z.string().max(60), ok: z.boolean().optional(), value: z.number().optional(), note: f.line(200).default('') })).max(60),
+        results: z.array(z.object({ id: z.string().max(60), ok: z.boolean().optional(), value: gauge.optional(), note: f.line(200).default('') })).max(60),
         note: f.line(400).default(''),
         photoId: f.id.optional(),
       }),

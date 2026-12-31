@@ -79,6 +79,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar: calc(4.25rem + var(--safe-bottom));
 }
+:root {
+  scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
+}
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -276,6 +279,13 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+/* A phone has no scrollbars, and neither has a phone on the demo stage. */
+@media (max-width: 30rem) {
+  [data-seat],
+  [data-seat] * {
+    scrollbar-width: none;
   }
 }
 @utility pb-safe {

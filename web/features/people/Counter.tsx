@@ -1,7 +1,7 @@
 import { ArrowClockwise, Check, Keyboard, MagnifyingGlass, Plus, QrCode, SignIn, SignOut, UsersThree } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { istMinutes, minutesOf } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -60,7 +60,6 @@ export function Counter() {
   const [person, setPerson] = useState<CounterPerson | null>(null)
   const [said, setSaid] = useState<Said | null>(null)
   const [adding, setAdding] = useState(false)
-  const top = useRef<HTMLDivElement>(null)
   const today = useQuery(api.helpers.today.queryOptions(undefined, { staleTime: 0, refetchInterval: 60_000 }))
 
   const clear = () => {
@@ -80,7 +79,8 @@ export function Counter() {
       sound.no()
       haptic('no')
     }
-    top.current?.scrollIntoView({ block: 'nearest' })
+    // On a phone the counter is above the list somebody was just picked from. On a wide screen it stays in view.
+    if (!wide) window.scrollTo({ top: 0 })
   }
   const look = async (text: string) => {
     const digits = text.replace(/\D/g, '')
@@ -143,9 +143,9 @@ export function Counter() {
 
   const blocked = person?.status === 'blocked'
   return (
-    <Page title={t('House help', 'घरेलू सहायक')} className="min-[900px]:max-w-6xl" actions={<><Button size="s" tone="slab" icon={Plus} onClick={() => setAdding(true)}>{t('New', 'नया')}</Button><TopActions /></>}>
+    <Page title={t('House help', 'सहायक')} className="min-[900px]:max-w-6xl" actions={<><Button size="s" tone="slab" icon={Plus} className="min-h-11" onClick={() => setAdding(true)}>{t('New', 'नया')}</Button><TopActions /></>}>
       <div className={cx(wide ? 'grid grid-cols-[minmax(0,26rem)_minmax(0,1fr)] items-start gap-6' : 'space-y-5')}>
-        <div ref={top} className={cx('scroll-mt-20', wide && 'sticky top-20')}>
+        <div className={wide ? 'sticky top-20' : undefined}>
           <AnimatePresence mode="wait" initial={false}>
             {person && !blocked ? (
               <motion.div key={person.id} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>
@@ -165,8 +165,9 @@ export function Counter() {
                     {said && (
                       <motion.button type="button" key={said.name} onClick={() => setSaid(null)} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.lively} className={cx('absolute -inset-1 flex w-[calc(100%+0.5rem)] items-center gap-3 rounded-2xl px-4 text-left text-white', said.out ? 'bg-enamel' : 'bg-go')} role="status">
                         <Avatar name={said.name} photoId={said.photoId} size={44} />
-                        <span className="min-w-0 flex-1 truncate text-lg font-[720]">{said.out ? t(`${first(said.name)} is out`, `${first(said.name)} बाहर गए`) : t(`${first(said.name)} is in`, `${first(said.name)} अंदर आए`)}</span>
-                        <span className="font-[640] t-num">{time(said.at)}</span>
+                        {/* A long name may be cut short. In or out never is. */}
+                        <span className="flex min-w-0 flex-1 gap-[0.3em] text-lg font-[720]"><span className="min-w-0 truncate">{first(said.name)}</span><span className="shrink-0">{said.out ? t('is out', 'बाहर गए') : t('is in', 'अंदर आए')}</span></span>
+                        <span className="shrink-0 font-[640] t-num max-[359px]:hidden max-[430px]:[html[data-large='1']_&]:hidden">{time(said.at)}</span>
                         <Check size={26} weight="bold" aria-hidden />
                       </motion.button>
                     )}
@@ -231,7 +232,7 @@ function Lists({ today, onPick, onOut }: { today: Today; onPick: (h: OnList) => 
   }
   return (
     <Section>
-      <Segmented<Tab> label={t('Show', 'दिखाएं')} value={tab} onChange={(v) => { setTab(v); setMore(false) }} options={[{ value: 'due', label: t('To come', 'आने वाले'), count: today.expected.length }, { value: 'inside', label: t('Inside', 'अंदर'), count: today.inside.length }, { value: 'left', label: t('Gone', 'गए'), count: today.left.length }]} />
+      <Segmented<Tab> label={t('Show', 'दिखाएं')} value={tab} onChange={(v) => { setTab(v); setMore(false) }} options={[{ value: 'due', label: t('To come', 'बाकी'), count: today.expected.length }, { value: 'inside', label: t('Inside', 'अंदर'), count: today.inside.length }, { value: 'left', label: t('Gone', 'गए'), count: today.left.length }]} />
       <SearchInput value={search} onChange={setSearch} placeholder={t('Name or flat', 'नाम या फ्लैट')} className="mt-3" />
       <div className="mt-3">
         {shown.length ? (

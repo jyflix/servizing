@@ -50,7 +50,7 @@ export function DeskRaise() {
   /** The flat stays in the address too, so looking at one of its complaints and coming back finds it still chosen. */
   const choose = (c: Caller | null, who?: { name: string; phone: string | null }) => {
     setCaller(c)
-    setDraft({ ...draft, name: who?.name ?? '', phone: who?.phone ?? '' })
+    setDraft((d) => ({ ...d, name: who?.name ?? '', phone: who?.phone ?? '' }))
     setParams(c ? (c.unitId ? { unit: c.unitId } : { place: c.place }) : {}, { replace: true, preventScrollReset: true })
   }
   const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
@@ -93,13 +93,13 @@ export function DeskRaise() {
             {problem && (
               <div className="space-y-6">
                 <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'}>
-                  <Textarea value={draft.words} onChange={(e) => setDraft({ ...draft, words: e.target.value })} maxLength={1000} rows={2} autoFocus={problem.sub.id === 'other'} />
+                  <Textarea value={draft.words} onChange={(e) => setDraft((d) => ({ ...d, words: e.target.value }))} maxLength={1000} rows={2} autoFocus={problem.sub.id === 'other'} />
                 </Field>
                 <Field label={t('How urgent', 'कितना ज़रूरी')} hint={t('You can raise it, not lower it.', 'बढ़ा सकते हैं, घटा नहीं सकते।')}>
                   <Chips<Priority> label={t('How urgent', 'कितना ज़रूरी')} value={priority} onChange={(p) => setWorse(p)} options={PRIORITIES.filter((p) => PRIORITIES.indexOf(p) >= PRIORITIES.indexOf(problem.sub.priority)).map((p) => ({ value: p, label: t(priorityWords[p].en, priorityWords[p].hi) }))} />
                 </Field>
-                {picksTime && <VisitTime value={draft.visit} onChange={(visit) => setDraft({ ...draft, visit })} />}
-                <PhotoPicker ids={draft.photos} onChange={(photos) => setDraft({ ...draft, photos })} kind="ticket" max={4} prompt={t('Add a photo, if they have one', 'फ़ोटो हो तो जोड़ें')} />
+                {picksTime && <VisitTime value={draft.visit} onChange={(visit) => setDraft((d) => ({ ...d, visit }))} />}
+                <PhotoPicker ids={draft.photos} onChange={(photos) => setDraft((d) => ({ ...d, photos }))} kind="ticket" max={4} prompt={t('Add a photo, if they have one', 'फ़ोटो हो तो जोड़ें')} />
               </div>
             )}
           </motion.div>}

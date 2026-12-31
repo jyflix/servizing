@@ -1,7 +1,7 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { plural, rupees } from '@shared/money'
+import { rupees } from '@shared/money'
 import { addDays, istDay } from '@shared/time'
 import { FlatPicker } from '@/features/gate/FlatPicker'
 import { useAct, useApi } from '@/lib/api'
@@ -78,7 +78,7 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
     toast(made < chosen.length ? `Booked ${made} of ${chosen.length} times for ${flat.label}. The rest had just been taken.` : `${place.name} is booked for ${flat.label}. They have been told.`, { tone: 'good' })
     onDone(day)
   }
-  const missing = !flat ? 'Choose the flat' : !chosen.length ? 'Choose a time' : null
+  const missing = !flat ? 'Choose the flat' : !chosen.length ? 'Choose a time' : !people ? 'Say how many people' : null
 
   return (
     <div className="space-y-6 pb-2">
@@ -105,12 +105,12 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
           <Skeleton className="h-40" />
         )}
         <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-          <div><p className="mb-1.5 t-label">How many people</p>{place && forCrowds(place.kind) ? <Input inputMode="numeric" aria-label="How many people" value={String(people)} onChange={(e) => setPeople(Math.min(500, Math.max(1, Number(e.target.value.replace(/\D/g, '')) || 1)))} className="!w-28" /> : <Stepper label="People" value={people} onChange={setPeople} max={place?.shared ? place.capacity : 30} />}</div>
+          <div><p className="mb-1.5 t-label">How many people</p>{place && forCrowds(place.kind) ? <Input inputMode="numeric" aria-label="How many people" value={people ? String(people) : ''} onChange={(e) => setPeople(Math.min(500, Number(e.target.value.replace(/\D/g, ''))))} className="!w-28" /> : <Stepper label="People" value={people} onChange={setPeople} max={place?.shared ? place.capacity : 30} />}</div>
           <Field label="Note" optional className="min-w-52 flex-1"><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Birthday lunch" /></Field>
         </div>
       </div>
       <Button size="l" full tone={missing ? 'slab' : 'enamel'} disabled={Boolean(missing)} busy={busy} onClick={() => void send()}>
-        {missing ?? `Book ${plural(chosen.length, 'slot')} for ${flat!.label}${place?.pricePaise ? `, ${rupees(place.pricePaise * chosen.length)} on their bill` : ''}`}
+        {missing ?? `Book ${chosen.length > 1 ? `these ${chosen.length} times` : 'it'} for ${flat!.label}${place?.pricePaise ? `, ${rupees(place.pricePaise * chosen.length)} on their bill` : ''}`}
       </Button>
     </div>
   )

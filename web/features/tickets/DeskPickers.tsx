@@ -1,7 +1,7 @@
 import { Buildings, MagnifyingGlass, User, X } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { CATEGORIES } from '@shared/catalog'
 import { fmtPhone } from '@shared/format'
 import { rupees } from '@shared/money'
@@ -113,7 +113,7 @@ export function FindCaller({ onPick }: { onPick: (c: Caller, who?: Who) => void 
 }
 
 /** Who was chosen, who the crew should ring, and what this flat already has open, so nobody raises it twice. */
-export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; draft: Draft; onDraft: (d: Draft) => void; onClear: () => void }) {
+export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; draft: Draft; onDraft: Dispatch<SetStateAction<Draft>>; onClear: () => void }) {
   const api = useApi()
   const base = useBase()
   const { t } = useWords()
@@ -136,8 +136,8 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
         </div>
         {edit && (
           <div className="mt-4 grid gap-3 border-t border-line pt-4 min-[560px]:grid-cols-2">
-            <Field label={t('Who to call', 'किसे फ़ोन करें')}><Input value={draft.name} onChange={(e) => onDraft({ ...draft, name: e.target.value })} maxLength={80} autoComplete="off" /></Field>
-            <Field label={t('Mobile', 'मोबाइल')}><PhoneInput value={draft.phone} onChange={(e) => onDraft({ ...draft, phone: e.target.value })} autoComplete="off" /></Field>
+            <Field label={t('Who to call', 'किसे फ़ोन करें')}><Input value={draft.name} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} maxLength={80} autoComplete="off" /></Field>
+            <Field label={t('Mobile', 'मोबाइल')}><PhoneInput value={draft.phone} onChange={(e) => onDraft((d) => ({ ...d, phone: e.target.value }))} autoComplete="off" /></Field>
           </div>
         )}
       </div>

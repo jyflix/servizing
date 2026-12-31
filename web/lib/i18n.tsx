@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useMemo, type ReactNode } from 'react'
 import { fmtAgo, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
+import { now } from './clock'
 
 export type Lang = 'en' | 'hi'
 
@@ -28,7 +29,7 @@ const make = (lang: Lang): Words =>
         pick: (e) => e.hi,
         time: fmtTime,
         day: (a) => dayHi(fmtDayName(a)),
-        ago: (a, n = Date.now()) => {
+        ago: (a, n = now()) => {
           const ms = n - new Date(a).getTime()
           if (ms < 45_000) return 'अभी'
           if (ms < HOUR) return `${Math.round(ms / MINUTE)} मिनट पहले`

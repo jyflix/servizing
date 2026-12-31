@@ -142,6 +142,8 @@ function WhatIsNew() {
 
   const board = notices.data?.items ?? []
   const fresh = [...board.filter(asksOf), ...board.filter((n) => !n.readAt && !asksOf(n))]
+  // The board starts with what is pinned, which can be weeks old.
+  const latest = board.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
   const vote = polls.data?.open.find((p) => p.myFlats.some((f) => f.canVote && !f.optionId))
   const flat = vote?.myFlats.find((f) => f.canVote && !f.optionId)
   const next = toVisits(mine.data?.upcoming ?? [])[0]
@@ -177,7 +179,7 @@ function WhatIsNew() {
             <li><Link to={`${here}/pulse`} {...go} className={cx(item, 'flex items-center gap-3')}><span className="min-w-0 flex-1"><span className="block font-[680]">{t('How is life here?', 'यहां रहना कैसा लग रहा है?')}</span><span className="block text-ink-2 t-label">{t('One question. It takes ten seconds.', 'एक सवाल। दस सेकंड लगेंगे।')}</span></span><CaretRight size={16} weight="bold" className="text-ink-3" aria-hidden /></Link></li>
           )}
           {!fresh.length && !vote && !pulse.data?.due && (
-            <li className="flex items-center gap-3.5 px-4 py-4"><CheckCircle size={30} weight="duotone" className="shrink-0 text-go-text" aria-hidden /><span><span className="block font-[680]">{t('You are up to date', 'आपने सब देख लिया है')}</span><span className="block text-ink-2 t-label">{board[0] ? t(`Last notice: ${board[0].title}`, `पिछली सूचना: ${board[0].title}`) : t('Nothing on the notice board.', 'सूचना पट्ट खाली है।')}</span></span></li>
+            <li className="flex items-center gap-3.5 px-4 py-4"><CheckCircle size={30} weight="duotone" className="shrink-0 text-go-text" aria-hidden /><span><span className="block font-[680]">{t('You are up to date', 'आपने सब देख लिया है')}</span><span className="block text-ink-2 t-label">{latest ? t(`Last notice: ${latest.title}`, `पिछली सूचना: ${latest.title}`) : t('Nothing on the notice board.', 'सूचना पट्ट खाली है।')}</span></span></li>
           )}
           <li><Link to={`${here}/notices`} {...go} className="flex min-h-12 items-center justify-between gap-3 px-4 font-[640] text-enamel-text hover:bg-slab/50 active:bg-slab">{t('Notice board', 'सूचना पट्ट')}<span className="flex items-center gap-1.5 font-[560] text-ink-2 t-label">{fresh.length > 0 ? t(`${fresh.length} not read`, `${fresh.length} बिना पढ़ी`) : board.length > 0 && t(plural(board.length, 'notice'), `${board.length} सूचनाएं`)}<CaretRight size={15} weight="bold" className="text-ink-3" aria-hidden /></span></Link></li>
         </ul>

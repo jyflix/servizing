@@ -1,6 +1,6 @@
 import { CaretRight, PaperPlaneRight, UserSwitch } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { rupees } from '@shared/money'
 import { cx } from '@/lib/cx'
 import { useMedia, useNow } from '@/lib/hooks'
@@ -84,10 +84,11 @@ export function PromiseWords({ spot, problem, draft }: { spot: Spot; problem: Pr
 }
 
 /** The last step. A photo saves a trip, and everything here but "anything else" can be left empty. */
-export function Details({ spot, problem, draft, onDraft, busy, onSend, resident }: { spot: Spot; problem: Problem; draft: Draft; onDraft: (d: Draft) => void; busy: boolean; onSend: () => void; resident: boolean }) {
+export function Details({ spot, problem, draft, onDraft, busy, onSend, resident }: { spot: Spot; problem: Problem; draft: Draft; onDraft: Dispatch<SetStateAction<Draft>>; busy: boolean; onSend: () => void; resident: boolean }) {
   const { t } = useWords()
   const [other, setOther] = useState(Boolean(draft.name || draft.phone))
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => onDraft({ ...draft, [k]: v })
+  // Always on top of the newest draft: a photo may finish uploading while somebody is typing.
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => onDraft((d) => ({ ...d, [k]: v }))
   const mustSay = problem.sub.id === 'other'
   const ready = !mustSay || draft.words.trim().length > 3
   // The promise stays in sight with the button, but on a short phone the two of them would cover half the form.

@@ -57,7 +57,7 @@ export function InHand({ job: x }: { job: Job }) {
       </Link>
       {x.contact && (
         <div className="mx-5 mt-3.5 flex items-center gap-3 border-t border-line pt-3">
-          <p className="min-w-0 flex-1 truncate text-[1.0625rem] font-[640]">{x.contact.name || t('Someone at the flat', 'फ्लैट में कोई')}</p>
+          <p className="line-clamp-2 min-w-0 flex-1 text-[1.0625rem] font-[640] leading-snug [overflow-wrap:anywhere]">{x.contact.name || t('Someone at the flat', 'फ्लैट में कोई')}</p>
           <CallButton phone={x.contact.phone} name={x.contact.name || t('the flat', 'फ्लैट')} className="!size-14" />
         </div>
       )}

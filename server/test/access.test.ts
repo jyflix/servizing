@@ -3,10 +3,13 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@shared/ids'
 import { receives, type LiveEvent, type Listener } from '@shared/live'
+import { DAY, HOUR, MINUTE } from '@shared/time'
 import { createApp } from '../app'
 import { createContext } from '../core/context'
+import { runDueJobs } from '../core/jobs'
 import { resetLimits } from '../core/limit'
 import { rows, schema, type Db } from '../db/client'
+import { allJobs } from '../jobs'
 import { appRouter } from '../router'
 import { PEOPLE, PICTURES, PRIVATE, TABLE, whoMay, type Case, type Who } from './access'
 import { furnish, nobody, staffOf, THEIRS, type House, type Person } from './furnish'
@@ -26,8 +29,24 @@ type Rule = ReturnType<typeof rulesOf>[number]
 let h: House
 let callers: Record<Who, Person | null>
 /** Who has a screen open, and what has reached anybody's phone. */
+interface Heard {
+  who: Who
+  text: string
+}
 const screens = new Map<Who, Listener>()
-const phones: { who: Who; text: string }[] = []
+const phones: Heard[] = []
+/** From here on, whatever anybody is told. The first call starts it, and the one it gives back ends it. */
+function listen(): () => Heard[] {
+  const { events } = h.w
+  const [phonesBefore, eventsBefore] = [phones.length, events.length]
+  return () => {
+    const shown = events.slice(eventsBefore).flatMap((e) => [...screens].filter(([, listener]) => e.type !== 'refresh' && receives(e, listener)).map(([who]) => ({ who, text: JSON.stringify(e.data) })))
+    return [...phones.slice(phonesBefore), ...shown]
+  }
+}
+/** What was said to somebody who may not know it. */
+const slips = ({ who, text }: Heard, asked = ''): string[] =>
+  Object.entries(PRIVATE).flatMap(([what, { word, may }]) => (text.includes(word(h)) && !asked.includes(word(h)) && !whoMay(may).includes(who) ? [`told ${who} ${what}`] : []))
 beforeAll(async () => {
   h = await furnish()
   const { w } = h
@@ -84,14 +103,6 @@ async function put({ name, ask }: Rule, me: Person | null): Promise<Outcome> {
     return { asked, said: `${(e as { code?: string }).code}: ${(e as Error).message}`, refused: true }
   }
 }
-/** The same, together with what it told other people: on their phones, and on the screens they have open. */
-async function putAndListen(rule: Rule, me: Person | null): Promise<Outcome & { heard: { who: Who; text: string }[] }> {
-  const { events } = h.w
-  const [phonesBefore, eventsBefore] = [phones.length, events.length]
-  const out = await put(rule, me)
-  const shown = events.slice(eventsBefore).flatMap((e) => [...screens].filter(([, listener]) => e.type !== 'refresh' && receives(e, listener)).map(([who]) => ({ who, text: JSON.stringify(e.data) })))
-  return { ...out, heard: [...phones.slice(phonesBefore), ...shown] }
-}
 /** A plain no. Anything else, such as an error of ours, is not an answer. */
 const isNo = (o: Outcome) => o.refused && /^(UNAUTHORIZED|FORBIDDEN|NOT_FOUND|BAD_REQUEST|CONFLICT):/.test(o.said)
 
@@ -105,15 +116,13 @@ describe('every procedure', () => {
     const wrong: string[] = []
     for (const rule of rulesOf(area))
       for (const who of PEOPLE) {
-        const out = await trial(() => putAndListen(rule, callers[who]))
+        const heard = listen()
+        const out = await trial(() => put(rule, callers[who]))
         const may = rule.may.includes(who)
         if (may ? out.refused : !isNo(out)) wrong.push(`${rule.title}, ${who}: should be ${may ? 'answered' : 'refused'}, but ${out.refused ? `got "${out.said}"` : 'was answered'}`)
-        for (const [what, secret] of Object.entries(PRIVATE)) if (out.said.includes(secret.word(h)) && !out.asked.includes(secret.word(h)) && !whoMay(secret.may).includes(who)) wrong.push(`${rule.title}, ${who}: was told ${what}`)
-        for (const ear of out.heard) {
-          for (const [what, secret] of Object.entries(PRIVATE)) if (ear.text.includes(secret.word(h)) && !whoMay(secret.may).includes(ear.who)) wrong.push(`${rule.title}, ${who}: told ${ear.who} ${what}`)
-          // Until the office says yes, the only news for somebody who says a flat is theirs is about that, or about their own call for help.
-          if (ear.who === 'waiting' && who !== 'waiting' && rule.name !== 'people.decideRequest') wrong.push(`${rule.title}, ${who}: told somebody who is not confirmed ${ear.text}`)
-        }
+        wrong.push(...[slips({ who, text: out.said }, out.asked), ...heard().map((ear) => slips(ear))].flat().map((s) => `${rule.title}, ${who}: ${s}`))
+        // Until the office says yes, the only news for somebody who says a flat is theirs is about that, or about their own call for help.
+        if (who !== 'waiting' && rule.name !== 'people.decideRequest') wrong.push(...heard().flatMap((ear) => (ear.who === 'waiting' ? `${rule.title}, ${who}: told somebody who is not confirmed ${ear.text}` : [])))
       }
     expect(wrong).toEqual([])
   }, 120_000)
@@ -240,4 +249,27 @@ describe('the live stream', () => {
     // Somebody the office has not confirmed is a stranger, and strangers do not listen in.
     expect(heard.get('waiting')).toEqual([])
   })
+})
+
+describe('the work that runs by itself', () => {
+  it('tells nobody more than that either', async () => {
+    const { w, staff, units } = h
+    await staff.guard.api.gate.askFlat({ unitIds: [units.home.id], kind: 'guest', name: `${THEIRS} caller` })
+    const heard = listen()
+    const eventsBefore = w.events.length
+    // Long enough for a ring nobody answers, a complaint that runs late, a parcel nobody fetches and a licence that runs out.
+    const ran = new Set<string>()
+    for (const ms of [2 * MINUTE, HOUR, 11 * HOUR, DAY, DAY, 7 * DAY, 30 * DAY]) {
+      w.later(ms)
+      for (const job of await runDueJobs(w.services, allJobs)) ran.add(job)
+    }
+    expect([...ran].sort()).toEqual(allJobs.map((job) => job.name).sort())
+    const told = heard()
+    // The guard hears that a call for help is over.
+    expect(new Set(told.map((ear) => ear.who))).toEqual(new Set(['tenant', 'guard', 'supervisor', 'helpdesk', 'admin', 'hq']))
+    expect(told.flatMap((ear) => slips(ear))).toEqual([])
+    const gate = w.events.slice(eventsBefore).filter((e) => e.touch.includes('gate'))
+    expect(gate.length).toBeGreaterThan(0)
+    expect(gate.filter((e) => receives(e, screens.get('landlord')!))).toEqual([])
+  }, 60_000)
 })

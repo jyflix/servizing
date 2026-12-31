@@ -159,7 +159,7 @@ export const authRouter = router({
   }),
 
   /** Demo only: become one of the sample people. */
-  demoLogin: open.input(z.object({ persona: z.string() })).mutation(async ({ ctx, input }) => {
+  demoLogin: open.input(z.object({ persona: z.string().max(40) })).mutation(async ({ ctx, input }) => {
     if (!ctx.platform.demo) throw forbid('This is only available in the demo.')
     const persona = personaById(input.persona)
     if (!persona) throw notFound('person')
@@ -174,7 +174,7 @@ export const authRouter = router({
 
   /** First start of a new installation: the builder and its first head-office user. */
   setup: open
-    .input(z.object({ setupKey: z.string(), orgName: f.need('your company name', 80), name: f.personName, phone: f.phone, pin: f.pin }))
+    .input(z.object({ setupKey: z.string().max(200), orgName: f.need('your company name', 80), name: f.personName, phone: f.phone, pin: f.pin }))
     .mutation(async ({ ctx, input }) => {
       limit(`setup:${ctx.ip}`, 10, 3600)
       if (!ctx.platform.setupKey || input.setupKey.trim() !== ctx.platform.setupKey) throw forbid('That setup key is not right. It is printed in the server log.')

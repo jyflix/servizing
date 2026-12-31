@@ -46,6 +46,7 @@ export function HomeScene({ home, tree, actors = [], parcels = 0, at, className 
   const towerX = width - tw - Math.max(24, width * 0.07)
   const pin = windowAt(home.floor, home.place, home.perFloor, cell)
   const gateX = 112
+  const words = Math.min(190, width * 0.42)
   const cloudWidth = Math.ceil(width / 200) * 200
   const back = useMemo(() => {
     const list: { x: number; floors: number; cell: number }[] = []
@@ -60,7 +61,10 @@ export function HomeScene({ home, tree, actors = [], parcels = 0, at, className 
       <svg viewBox={`0 0 ${width} ${HEIGHT}`} className="block size-full" preserveAspectRatio="xMidYMax slice">
         <Sky id={`sky${id}`} light={light} width={width} height={GROUND + 6} />
         {light.dark && <Stars width={width} height={GROUND} />}
-        <SkyLight minutes={minutes} width={width} height={GROUND} light={light} />
+        {/* The greeting has the left of the sky and the bell its top, so the sun and the moon keep clear of both. */}
+        <g transform={`translate(${words} 64)`}>
+          <SkyLight minutes={minutes} width={width - words} height={118} light={light} />
+        </g>
         <Cloud y={34} scale={1.15} seconds={120} delay={40} light={light} width={cloudWidth} />
         <Cloud y={66} scale={0.8} seconds={95} delay={12} light={light} width={cloudWidth} />
         <FarCity width={width} base={GROUND} light={light} seed={seed} />

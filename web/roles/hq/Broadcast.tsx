@@ -129,7 +129,7 @@ function Desk({ p }: { p: Portfolio }) {
 
       <div className={cx('px-4 pb-10 pt-6 md:px-6', wide && 'grid grid-cols-[minmax(0,1fr)_minmax(0,30rem)] items-start gap-10')}>
         <Compose m={m} set={set} bad={bad} footer={wide ? undefined : button} where={where} />
-        <aside aria-label="How it will look" className={cx(wide && 'sticky top-6')}>
+        <aside aria-label="How it will look" className={cx(wide && 'sticky top-[calc(1.5rem+var(--strip,0px))]')}>
           {wide ? (
             <div className="space-y-6">
               <div className="flex justify-center gap-7"><LockScreen message={m} home={chosen[0]} /><Opened message={m} from={org} /></div>

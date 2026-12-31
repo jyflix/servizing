@@ -75,7 +75,7 @@ List items carry: id, number, title, category, sub, place, unit label, priority,
 - `board` (ticket.viewAll): everything open plus closed today, for boards. `list` (ticket.viewAll): filters (status, category, assignee, unit, search, late only, from, to), paged.
 - `jobs` (ticket.work): my jobs today: open ones ordered by urgency, plus finished today. `myStats`: jobs done this month, on-time share, first-visit share, average rating (null below 5 ratings), kudos.
 - Whoever does a job, or ever did, can never close it, whatever else they are. An owner who has let the flat can look on and comment. Reopening makes a fresh promise with a new code. Marking a builder's defect takes its charges off the next bill.
-- Jobs: every minute escalate by `ESCALATION` (respond missed or 75% of the time used tells the supervisor; deadline missed tells admin; 1.5 times the deadline tells hq), once per level, as an `escalated` event. Hourly auto-close with a system event.
+- Jobs: every minute escalate by `ESCALATION` (respond missed or 75% of the time used tells the supervisor; deadline missed tells admin; one and a half times the time allowed tells hq), once per level, as an `escalated` event. For normal and low priority all of this is counted in working hours, 8 am to 8 pm. Hourly auto-close with a system event.
 
 ### stock
 `items`, `save`, `move` (bought, returned, corrected), `history`, `low` (at or under the reorder level), `archive` (an empty shelf only; its history stays).

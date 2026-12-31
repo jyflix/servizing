@@ -48,10 +48,10 @@ export function PermitSlip({ permit: p, foot, land, office }: { permit: Permit; 
           <h2 className="flex min-w-0 items-center gap-2 text-xl font-[740] leading-tight [font-stretch:106%]"><face.icon size={24} weight="duotone" className="shrink-0 text-ink-2" aria-hidden />{t(face.en, face.hi)}</h2>
           <Plate label={p.unit} />
         </div>
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <DayLeaf day={p.fromDay} />
           {p.toDay !== p.fromDay && <><ArrowRight size={18} weight="bold" className="shrink-0 text-ink-3" aria-label={t('to', 'से')} /><DayLeaf day={p.toDay} /></>}
-          <div className="min-w-0 flex-1 pl-1 t-label text-ink-2">
+          <div className="min-w-0 flex-1 basis-32 pl-1 t-label text-ink-2">
             {p.days > 1 && <p className="font-[640] text-ink">{t(`${p.days} days`, `${p.days} दिन`)}</p>}
             {crewLine(p, t) && <p className="[overflow-wrap:anywhere]">{crewLine(p, t)}</p>}
           </div>
@@ -65,7 +65,7 @@ export function PermitSlip({ permit: p, foot, land, office }: { permit: Permit; 
               <p className="t-small text-ink-2">{t('Code for the guard', 'गार्ड के लिए कोड')}</p>
               <p className="mt-1 flex items-center gap-1">
                 <span className="select-all text-[2.125rem] font-[800] leading-none tracking-[0.02em] [font-stretch:90%] t-num">{p.code.slice(0, 3)} {p.code.slice(3)}</span>
-                <IconButton icon={Copy} label={t('Copy the code', 'कोड कॉपी करें')} size={40} className="text-ink-3" onClick={() => void copy(p.code!)} />
+                <IconButton icon={Copy} label={t('Copy the code', 'कोड कॉपी करें')} className="text-ink-3" onClick={() => void copy(p.code!)} />
               </p>
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Stamp size="s" land={land} className="!text-[0.875rem]">{t('Approved', 'मंज़ूर')}</Stamp>

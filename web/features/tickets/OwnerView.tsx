@@ -132,7 +132,7 @@ function Progress({ ticket: x }: { ticket: Detail }) {
     <section className="card p-5" aria-label={t('Progress', 'काम कहां तक पहुंचा')}>
       {/* The question above already says that the work is done. */}
       <AnimatePresence initial={false}>
-        <motion.h2 key={x.status + (x.assignee?.id ?? '')} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={asked ? 'sr-only' : 'mb-5 t-title'} aria-live="polite">
+        <motion.h2 key={x.status + (x.assignee?.id ?? '')} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={asked ? 'sr-only' : 'mb-5 t-title [overflow-wrap:anywhere]'} aria-live="polite">
           {saysNow(x, t)}
         </motion.h2>
       </AnimatePresence>

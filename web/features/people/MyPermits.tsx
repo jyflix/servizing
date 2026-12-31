@@ -139,7 +139,7 @@ function Cancel({ permit: p }: { permit: Permit }) {
   if (!p.canCancel) return null
   return (
     <>
-      <Button tone="ghost" size="s" className="-ml-3.5 text-stop-text" onClick={() => setAsk(true)}>{p.status === 'asked' ? t('Take back the request', 'अनुरोध वापस लें') : t('Cancel this permit', 'यह परमिट रद्द करें')}</Button>
+      <Button tone="ghost" size="s" className="-ml-3.5 min-h-11 text-stop-text" onClick={() => setAsk(true)}>{p.status === 'asked' ? t('Take back the request', 'अनुरोध वापस लें') : t('Cancel this permit', 'यह परमिट रद्द करें')}</Button>
       <Confirm open={ask} onClose={() => setAsk(false)} title={t('Have your plans changed?', 'क्या प्लान बदल गया?')} body={p.status === 'approved' ? t('The code stops working at the gate. You can ask again for other days.', 'गेट पर कोड काम नहीं करेगा। दूसरे दिनों के लिए फिर पूछ सकते हैं।') : t('The office no longer has to decide. You can ask again for other days.', 'ऑफिस को अब फ़ैसला नहीं करना होगा। दूसरे दिनों के लिए फिर पूछ सकते हैं।')} yes={t('Yes, cancel', 'हां, रद्द करें')} busy={cancel.busy} onYes={() => void cancel.run({ permitId: p.id })} />
     </>
   )

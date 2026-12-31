@@ -52,6 +52,7 @@ export function openSession(): void {
     const seat = host?.seats[window.name]
     if (host && seat) {
       framed = seat.persona
+      document.documentElement.dataset.seat = ''
       token = seat.token
       if (host.transport) transport = { ...host.transport, fetch: ownAnswers(host.transport.fetch) }
       return

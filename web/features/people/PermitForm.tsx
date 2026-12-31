@@ -76,7 +76,7 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (!missing) void send() }}>
       {flats.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => f.set('unitId', id)} options={flats.map((x) => ({ value: x.id, label: x.label }))} /></Field>}
       <div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
           <Field label={t('First day', 'पहला दिन')}><Input type="date" min={soonest} max={addDays(istDay(), 180)} value={f.v.fromDay} onChange={(e) => first(e.target.value)} required className="px-3" /></Field>
           <Field label={t('Last day', 'आखिरी दिन')}><Input type="date" min={f.v.fromDay} max={addDays(f.v.fromDay, rule.maxDays - 1)} value={f.v.toDay} onChange={(e) => { if (e.target.value) f.set('toDay', e.target.value); ask.reset() }} required className="px-3" /></Field>
         </div>

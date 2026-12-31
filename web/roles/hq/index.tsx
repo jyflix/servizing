@@ -3,18 +3,17 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Route, Routes, useParams } from 'react-router'
 import { page } from '@/app/page'
 import { BaseProvider } from '@/app/base'
-import { MeProvider, useMe, useMeQuery } from '@/app/me'
+import { MeProvider, useMeQuery } from '@/app/me'
 import { NotFound } from '@/app/Root'
 import { Shell, type NavItem } from '@/app/Shell'
 import { ApiProvider, useApi } from '@/lib/api'
-import { cx } from '@/lib/cx'
 import { LiveRefresh } from '@/lib/live'
 import { AdminPages, useAdminNav } from '@/roles/admin/pages'
 import { Button } from '@/ui/Button'
 import { Empty, Trouble } from '@/ui/Feedback'
 import { Ahead, Kept } from './ahead'
 import { Portfolio } from './Portfolio'
-import { Entering, InsideStrip, useLeave, useStreet, useWalking, WayStyles } from './way'
+import { Entering, Inside, useLeave, useStreet, useWalking, WayStyles } from './way'
 
 const Admins = page(() => import('./Admins'), 'Admins')
 const Broadcast = page(() => import('./Broadcast'), 'Broadcast')
@@ -81,34 +80,37 @@ function OneSociety() {
 function Scoped({ base, name }: { base: string; name: string | undefined }) {
   const me = useMeQuery()
   const leave = useLeave()
+  const walking = useWalking(base)
   // An old link, or one from another builder.
   if (me.data && !me.data.society)
     return (
-      <>
-        <InsideStrip name={undefined} />
-        <Empty icon={Buildings} title="This is not one of your societies" action={<Button onClick={leave}>See all societies</Button>}>The link may be old, or it was meant for somebody else.</Empty>
-      </>
+      <Inside name={undefined}>
+        <div className="pt-[var(--strip)]">
+          <Empty icon={Buildings} title="This is not one of your societies" action={<Button onClick={leave}>See all societies</Button>}>The link may be old, or it was meant for somebody else.</Empty>
+        </div>
+      </Inside>
     )
-  if (me.data)
-    return (
-      <MeProvider me={me.data}>
-        <BaseProvider base={base}>
-          <Inside base={base} />
-        </BaseProvider>
-      </MeProvider>
-    )
-  if (me.isError) return <><InsideStrip name={name} /><Trouble error={me.error} retry={() => void me.refetch()} /></>
-  return <Entering name={name} />
-}
-function Inside({ base }: { base: string }) {
-  const me = useMe()
-  const adminNav = useAdminNav(base)
-  const walking = useWalking(base)
   return (
-    <div className={cx('inside contents', walking)}>
-      <Shell nav={adminNav} banner={<InsideStrip name={me.society?.name} />}>
-        <AdminPages home={base} />
-      </Shell>
-    </div>
+    <Inside name={me.data?.society?.name ?? name} className={walking}>
+      {me.data ? (
+        <MeProvider me={me.data}>
+          <BaseProvider base={base}>
+            <Rooms base={base} />
+          </BaseProvider>
+        </MeProvider>
+      ) : me.isError ? (
+        <div className="pt-[var(--strip)]"><Trouble error={me.error} retry={() => void me.refetch()} /></div>
+      ) : (
+        <Entering />
+      )}
+    </Inside>
+  )
+}
+function Rooms({ base }: { base: string }) {
+  const nav = useAdminNav(base)
+  return (
+    <Shell nav={nav}>
+      <AdminPages home={base} />
+    </Shell>
   )
 }

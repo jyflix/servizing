@@ -54,7 +54,8 @@ export function Ahead({ children }: { children: ReactNode }) {
   return (
     <div className="contents" onPointerOver={aim} onPointerDown={aim} onFocus={aim}>
       {children}
-      {aimed && <AskAhead societyId={aimed} />}
+      {/* A mouse on its way across the table passes over every society. Only where it stops is worth asking. */}
+      {aimed && <AskAhead societyId={aimed} after={120} />}
     </div>
   )
 }

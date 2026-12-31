@@ -126,7 +126,7 @@ export function NewSociety() {
   if (!wide)
     return (
       <div>
-        <div className="sticky top-0 z-20 h-48">
+        <div className="sticky top-[var(--strip,0px)] z-20 h-48">
           {site}
           <div className="absolute left-3 top-[calc(0.5rem+var(--safe-top))] rounded-full bg-card/85"><BackButton to="/hq" className="!ml-0" /></div>
         </div>
