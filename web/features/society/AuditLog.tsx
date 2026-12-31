@@ -1,6 +1,6 @@
 import { CalendarBlank, CaretDown, CaretRight, ClockCounterClockwise, MagnifyingGlass, X } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { count } from '@shared/money'
 import { endOfDay, fmtDate, fmtDayName, fmtTime, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
@@ -27,12 +27,14 @@ export function AuditLog() {
   const [who, setWho] = useParam('who')
   const [day, setDay] = useParam('day')
   const [asked, setAsked] = useParam('q')
+  const [, setParams] = useSearchParams()
   const [typed, setTyped] = useState(asked ?? '')
   const settled = useSettled(typed.trim(), 300)
   useEffect(() => {
     if (settled !== (asked ?? '')) setAsked(settled || null)
   }, [settled]) // eslint-disable-line react/exhaustive-deps
   const [back, setBack] = useState(false)
+  const upTo = useId()
   const dated = back || Boolean(day)
   const chosen = part && part in parts ? (part as Part) : null
   const search = who ?? settled
@@ -50,8 +52,9 @@ export function AuditLog() {
   const filtered = Boolean(chosen || search || day)
   const clear = () => {
     setTyped('')
-    // One change to the address at a time: each of these reads what the one before it left.
-    for (const f of [setPart, setWho, setDay, setAsked]) f(null)
+    setBack(false)
+    // All of them in one change: two in a row would each start from the address as it is now, and only the last would count.
+    setParams({}, { replace: true })
   }
   return (
     <Page wide title="History" sub="Kept for three years. Nobody can change it" actions={<TopActions />}>
@@ -59,10 +62,10 @@ export function AuditLog() {
         <div className="flex flex-wrap items-center gap-2.5">
           <SearchInput value={typed} onChange={setTyped} placeholder="A flat, a name, or what was done" className="min-w-0 flex-1" />
           <IconButton icon={CalendarBlank} label="Look further back" tone="slab" aria-expanded={dated} onClick={() => { if (dated) setDay(null); setBack(!dated) }} className="min-[700px]:hidden" />
-          <label className={cx('flex w-full items-center gap-2.5 min-[700px]:w-auto', !dated && 'max-[699px]:hidden')}>
-            <span className="shrink-0 t-label text-ink-2">Up to</span>
-            <Input type="date" value={day ?? ''} max={istDay()} onChange={(e) => setDay(e.target.value || null)} className="min-[700px]:w-44" />
-          </label>
+          <div className={cx('flex w-full items-center gap-2.5 min-[700px]:w-auto', !dated && 'max-[699px]:hidden')}>
+            <label htmlFor={upTo} className="shrink-0 t-label text-ink-2">Up to</label>
+            <Input id={upTo} type="date" value={day ?? ''} max={istDay()} onChange={(e) => setDay(e.target.value || null)} className="min-[700px]:w-44" />
+          </div>
         </div>
         <Chips scroll className="min-[900px]:!mx-0 min-[900px]:flex-wrap min-[900px]:!px-0" label="Part of the app" value={chosen ?? 'all'} onChange={(p) => setPart(p === 'all' || p === chosen ? null : p)} options={[{ value: 'all' as Part | 'all', label: 'Everything' }, ...(Object.keys(parts) as Part[]).map((p) => ({ value: p, label: parts[p].label, icon: parts[p].icon }))]} />
         {who && (
@@ -113,7 +116,7 @@ function Sentence({ entry, text, onWho }: { entry: Entry; text: string; onWho: (
   if (!text.startsWith(entry.who)) return <>{withPlates(text)}</>
   return (
     <>
-      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onWho(entry.who) }} title={`Everything ${entry.who} did`} className="rounded font-[660] underline-offset-[3px] hover:text-enamel-text hover:underline">{entry.who}</button>
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onWho(entry.who) }} title={`Everything ${entry.who} did`} className="relative z-[1] rounded font-[660] underline-offset-[3px] hover:text-enamel-text hover:underline">{entry.who}</button>
       {withPlates(text.slice(entry.who.length))}
     </>
   )
@@ -141,10 +144,10 @@ function HistoryLine({ line, onWho }: { line: Line; onWho: (who: string) => void
   if (folded.length)
     return (
       <li>
-        {/* The name inside is a button of its own, so the row around it cannot be one as well. */}
-        <div className={cx(row, tap, 'cursor-pointer')} onClick={() => setOpen(!open)}>
+        {/* The arrow's button reaches over the whole row. The name lies above it, because it leads somewhere else. */}
+        <div className={cx(row, tap, 'relative')}>
           {inner}
-          <button type="button" aria-expanded={open} aria-label={open ? 'Fold these up' : `Show all ${count(folded.length)}`} className="grid size-9 shrink-0 place-items-center self-center rounded-full text-ink-3 hover:bg-slab-2">
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Fold these up' : `Show all ${count(folded.length)}`} className="grid size-9 shrink-0 place-items-center self-center rounded-full text-ink-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-3px] focus-visible:after:outline-enamel-text">
             <CaretDown size={16} weight="bold" className={cx('transition-transform duration-150', open && 'rotate-180')} aria-hidden />
           </button>
         </div>

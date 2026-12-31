@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, HANDOVER_STAGES, SKILLS } from './catalog'
+import { CATEGORIES, HANDOVER_STAGES, SKILLS, SLA, WORK_FROM, WORK_TO } from './catalog'
 import { receives, type LiveEvent, type Listener } from './live'
 import { can, PERMISSIONS, ROLES } from './roles'
 import { defaultSettings } from './settings'
 import { addServiceMinutes, deadlines, heldAfterResume, nps, quarterOf, serviceMinutesBetween } from './sla'
+import { clockOf } from './ticketClock'
 import { atTime, HOUR, MINUTE } from './time'
-import { isOpen, nextTicketStatus, resolveClock, ticketActions, TICKET_FLOW, TICKET_STATUSES, type TicketAction } from './tickets'
+import { isOpen, nextTicketStatus, PRIORITIES, resolveClock, ticketActions, TICKET_FLOW, TICKET_STATUSES, type TicketAction } from './tickets'
 import { nextVisitStatus, VISIT_STATUSES } from './visits'
 
 describe('service clock', () => {
@@ -45,6 +46,59 @@ describe('time on hold', () => {
     const resolveBy = at('2026-12-30', '12:00')
     const heldMs = heldAfterResume({ priority: 'high', resolveBy, heldMs: 0, heldAt: at('2026-12-30', '14:00') }, at('2026-12-30', '18:00'))
     expect(new Date(resolveBy.getTime() + heldMs)).toEqual(at('2026-12-30', '16:00'))
+  })
+})
+
+describe('a promise, counted minute by minute', () => {
+  // A fixed sequence of dice, so a failure can be repeated.
+  let seed = 11
+  const dice = (n: number) => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0
+    return ((seed ^ (seed >>> 13)) >>> 0) % n
+  }
+  // Over the end of February in a leap year.
+  const at = (minute: number) => new Date(atTime('2028-02-27', '00:00').getTime() + minute * MINUTE)
+
+  it('gives the crew exactly the time they were promised, however often the job waits', () => {
+    for (let k = 0; k < 1000; k++) {
+      const priority = PRIORITIES[dice(4)]!
+      const { always, resolve } = SLA[priority]
+      const promise = always ? resolve : 30 + dice(3000)
+      const start = dice(3 * 1440)
+      const resolveBy = addServiceMinutes(at(start), promise, always)
+      const waits: [from: number, to: number][] = []
+      for (let i = dice(4), t = start; i > 0; i--) {
+        const from = t + dice(900)
+        waits.push([from, (t = from + 1 + dice(3000))])
+      }
+      const heldMs = waits.reduce((ms, [from, to]) => heldAfterResume({ priority, resolveBy, heldMs: ms, heldAt: at(from) }, at(to)), 0)
+      const counts = (m: number) => (always || (m % 1440 >= WORK_FROM && m % 1440 < WORK_TO)) && !waits.some(([from, to]) => m >= from && m < to)
+      let [left, m, lateBeforeWait] = [promise, start, false]
+      for (; left > 0; m++) if (counts(m)) left--
+      for (const [from] of waits) if (from >= m) lateBeforeWait = true
+      // A job that was late before it was put on hold stays late: that is the next test.
+      if (lateBeforeWait) continue
+      const deadline = new Date(resolveBy.getTime() + heldMs)
+      // Eight in the evening and eight the next morning are the same moment on this clock.
+      expect(serviceMinutesBetween(at(m), deadline, always), `${priority}, ${promise} minutes from ${at(start).toISOString()}, waits ${JSON.stringify(waits)}`).toBe(0)
+    }
+  })
+
+  it('runs from nothing to all of it, never backwards, and stands still while nobody works', () => {
+    for (let k = 0; k < 200; k++) {
+      const priority = PRIORITIES[dice(4)]!
+      const clockFrom = at(dice(1440))
+      const t = { status: 'assigned' as const, priority, clockFrom, resolveBy: deadlines(clockFrom, 'plumbing', priority).resolveBy, heldAt: null, heldMs: 0, resolvedAt: null }
+      let before = 0
+      for (let now = clockFrom.getTime(); now < t.resolveBy.getTime(); now += 17 * MINUTE) {
+        const { used } = clockOf(t, now)
+        expect(used).toBeGreaterThanOrEqual(before)
+        const night = new Date(now - 17 * MINUTE)
+        if (!SLA[priority].always && serviceMinutesBetween(night, new Date(now), false) === 0) expect(used).toBeCloseTo(before)
+        before = used
+      }
+      expect([clockOf(t, clockFrom.getTime()).used, clockOf(t, t.resolveBy.getTime()).used]).toEqual([0, 1])
+    }
   })
 })
 
@@ -123,6 +177,19 @@ describe('live events', () => {
     expect(receives(event, who({ unitIds: ['u2'] }))).toBe(false)
     expect(receives(event, who({ unitIds: ['u1'], societyId: 's2' }))).toBe(false)
     expect(receives(event, who({ unitIds: ['u1'], orgId: 'o2' }))).toBe(false)
+  })
+  it('leaves an owner who has let the flat out of what happens at its gate', () => {
+    const atTheGate: LiveEvent = { ...event, to: { unitIds: ['u1'], livingThere: true, roles: ['guard'] } }
+    expect(receives(atTheGate, who({ unitIds: ['u1'], livesIn: ['u1'] }))).toBe(true)
+    expect(receives(atTheGate, who({ unitIds: ['u1'] }))).toBe(false)
+    expect(receives(atTheGate, who({ role: 'guard' }))).toBe(true)
+  })
+  it('tells somebody the office has not confirmed only what is meant for them by name', () => {
+    const newcomer = who({})
+    expect(receives({ ...event, to: undefined }, newcomer)).toBe(false)
+    expect(receives({ ...event, to: { roles: ['resident'] } }, newcomer)).toBe(false)
+    expect(receives({ ...event, to: { userIds: ['x'] } }, newcomer)).toBe(true)
+    expect(receives({ ...event, to: { roles: ['resident'] } }, who({ unitIds: ['u1'] }))).toBe(true)
   })
   it('lets head office hear every society in its own organisation only', () => {
     const open: LiveEvent = { type: 'refresh', orgId: 'o1', societyId: 's1', touch: ['tickets'] }

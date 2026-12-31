@@ -1,4 +1,4 @@
-import { CheckCircle } from '@phosphor-icons/react'
+import { CalendarBlank, CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
@@ -38,8 +38,8 @@ function useFind(id: string | null, known: Booking | null) {
   })
 }
 
-/** One booking for the office: whose it is, how to reach them, and yes, no or cancel. */
-export function BookingPanel({ id, known, onClose }: { id: string | null; known: Booking | null; onClose: () => void }) {
+/** One booking for the office: whose it is, how to reach them, and yes, no or cancel. `day` is the one on the board behind it. */
+export function BookingPanel({ id, known, day, onDay, onClose }: { id: string | null; known: Booking | null; day: string; onDay: (day: string) => void; onClose: () => void }) {
   const found = useFind(id, known)
   const b = known ?? found.data ?? null
   const [kept, setKept] = useState(b)
@@ -47,12 +47,12 @@ export function BookingPanel({ id, known, onClose }: { id: string | null; known:
   const show = b ?? (id ? null : kept)
   return (
     <Sheet open={Boolean(id)} onClose={onClose} kind="side" width={470} title={show?.amenity ?? 'Booking'} sub={show?.when}>
-      {show ? <Body key={show.id} booking={show} onClose={onClose} /> : <Await query={found} skeleton={<div className="space-y-4"><Skeleton className="h-36" /><Skeleton className="h-24" /></div>}>{() => <Empty compact title="We could not find this booking">It may be more than a month old, or it was for a place that has been removed.</Empty>}</Await>}
+      {show ? <Body key={show.id} booking={show} onDay={istDay(show.startsAt) === day ? undefined : () => onDay(istDay(show.startsAt))} onClose={onClose} /> : <Await query={found} skeleton={<div className="space-y-4"><Skeleton className="h-36" /><Skeleton className="h-24" /></div>}>{() => <Empty compact title="We could not find this booking">It may be more than a month old, or it was for a place that has been removed.</Empty>}</Await>}
     </Sheet>
   )
 }
 
-function Body({ booking: b, onClose }: { booking: Booking; onClose: () => void }) {
+function Body({ booking: b, onDay, onClose }: { booking: Booking; onDay?: () => void; onClose: () => void }) {
   const api = useApi()
   const span = useSpan()
   const [asking, setAsking] = useState<'decline' | 'cancel' | null>(null)
@@ -69,7 +69,7 @@ function Body({ booking: b, onClose }: { booking: Booking; onClose: () => void }
         <div className="min-w-0 flex-1"><p className="truncate font-[680]">{b.byOffice ? 'Booked by the office' : b.bookedBy}</p><p className="text-ink-2 t-label">{b.byOffice ? b.bookedBy : `Asked ${midWhen(b.createdAt)}`}</p></div>
         <CallButton phone={b.phone} name={b.bookedBy} />
       </div>
-      <Status tone={s.tone}>{s.en}</Status>
+      <div className="flex min-h-11 items-center justify-between gap-3"><Status tone={s.tone}>{s.en}</Status>{onDay && <Button size="s" tone="ghost" icon={CalendarBlank} onClick={onDay}>See that day</Button>}</div>
       <Facts
         items={[
           ['Time', span(b)],

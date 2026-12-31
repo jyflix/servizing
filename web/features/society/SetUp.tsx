@@ -93,7 +93,8 @@ export function SetUp() {
       )}
       <Opening left={left} />
       {!wide && moves}
-      {!wide && finished}
+      {/* With nothing left to do this side would be one button and a hole. */}
+      {(!wide || !left.length) && finished}
     </div>
   ) : failed ? (
     <div className="card"><Trouble error={failed.error} retry={() => void failed.refetch()} /></div>
@@ -105,7 +106,7 @@ export function SetUp() {
       <div className="space-y-7">
         {building}
         {moves}
-        {finished}
+        {left.length > 0 && finished}
       </div>
       {todo}
     </div>

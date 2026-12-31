@@ -75,8 +75,10 @@ export function beforeName(p: Period, lang: Lang): string {
   const hi = lang === 'hi'
   if (p.by === 'week') return p.running ? (hi ? 'पिछले हफ़्ते के इन्हीं दिनों' : 'the same days last week') : hi ? 'उससे पिछले हफ़्ते' : 'the week before'
   if (p.by === 'month') return p.running ? (hi ? `${monthWord(p.before.from.slice(0, 7), lang, false)} के इन्हीं दिनों` : `the same days of ${monthWord(p.before.from.slice(0, 7), lang, false)}`) : monthWord(p.before.from.slice(0, 7), lang, false)
-  if (p.by === 'quarter') return hi ? 'पिछली तिमाही' : p.running ? 'as many days of the last quarter' : 'the quarter before'
-  return hi ? 'उससे पहले उतने ही दिनों' : 'as many days before'
+  if (p.by === 'quarter') return hi ? 'पिछली तिमाही' : p.running ? 'the same part of the last quarter' : 'the quarter before'
+  const n = daysBetween(p.from, p.to) + 1
+  if (n === 1) return hi ? 'उससे पहले के दिन' : 'the day before'
+  return hi ? `उससे पहले के ${n} दिनों` : `the ${n} days before`
 }
 
 const WEEKDAYS_HI: Record<string, string> = { Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि', Sun: 'रवि' }

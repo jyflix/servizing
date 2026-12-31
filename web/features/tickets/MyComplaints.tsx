@@ -183,7 +183,12 @@ function CommonList({ query }: { query: ReturnType<typeof useCommon> }) {
   const { t } = useWords()
   return (
     <Await query={query} isEmpty={(d) => !d.items.length} empty={<div className="card"><Empty compact icon={CheckCircle} title={t('All well in the shared areas', 'साझा जगहों में सब ठीक है')}>{t('If you see something broken, report it and your neighbours can join in.', 'कुछ खराब दिखे तो बताएं, पड़ोसी भी जुड़ सकते हैं।')}</Empty></div>}>
-      {(d) => <Rows>{d.items.slice(0, 60).map((x) => <CommonRow key={x.id} ticket={x} />)}</Rows>}
+      {(d) => (
+        <>
+          <Rows>{d.items.map((x) => <CommonRow key={x.id} ticket={x} />)}</Rows>
+          {d.more && <p className="mt-3 text-center text-ink-2 t-small">{t(`The newest ${d.items.length} are shown`, `सबसे नई ${d.items.length} दिखाई गई हैं`)}</p>}
+        </>
+      )}
     </Await>
   )
 }

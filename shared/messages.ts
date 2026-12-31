@@ -138,7 +138,7 @@ export const messages = {
     hi: { title: `${p.count} निवासियों ने हाज़िरी नहीं दी`, body: 'कृपया अभी फ़ोन करें।' },
   }),
   licence: (p: { title: string; days: number }): Both => ({
-    en: { title: p.days < 0 ? `${p.title} has expired` : `${p.title} expires in ${p.days} days`, body: 'Start the renewal.' },
+    en: { title: p.days < 0 ? `${p.title} has expired` : `${p.title} expires in ${p.days} ${p.days === 1 ? 'day' : 'days'}`, body: 'Start the renewal.' },
     hi: { title: `${p.title}: ${p.days < 0 ? 'समाप्त' : `${p.days} दिन बाकी`}`, body: 'नवीनीकरण शुरू करें।' },
   }),
   expense_waiting: (p: { title: string; amount: number }): Both => ({

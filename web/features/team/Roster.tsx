@@ -87,9 +87,10 @@ function Board() {
   const copy = () => {
     if (!week || !before.data) return
     const { draft: next, copied, kept } = copyWeek(d.draft, before.data, week, today)
+    // Nothing is saved yet, and the painted days, the bar at the bottom and its undo say the rest.
     if (!copied) return toast(kept ? t('Every day that is left this week is already planned.', 'इस हफ़्ते के बाकी दिन पहले से तय हैं।') : t('Last week was not planned, so there is nothing to copy.', 'पिछला हफ़्ता तय नहीं था, दोहराने को कुछ नहीं।'))
     d.change(() => next)
-    toast(t(`${plural(copied, 'day')} copied from last week.${kept ? ` ${kept} already planned ${kept === 1 ? 'was' : 'were'} left alone.` : ''}`, `पिछले हफ़्ते से ${copied} दिन लिए।${kept ? ` ${kept} पहले से तय थे।` : ''}`), { action: { label: t('Undo', 'वापस'), run: d.undo } })
+    toast(t(`${plural(copied, 'day')} copied from last week.${kept ? ` ${kept} already planned ${kept === 1 ? 'was' : 'were'} left alone.` : ''}`, `पिछले हफ़्ते से ${copied} दिन लिए।${kept ? ` ${kept} पहले से तय थे।` : ''}`))
   }
   const goTo = (w: Warning) => {
     if (!wide) {
@@ -110,7 +111,7 @@ function Board() {
   const nav = (
     <div className="flex items-center gap-1">
       <IconButton icon={CaretLeft} label={t('Week before', 'पिछला हफ़्ता')} disabled={monday <= addDays(thisWeek, -BACK)} onClick={() => move(-1)} />
-      <p className="min-w-[13rem] text-center max-[899px]:flex-1" aria-live="polite">
+      <p className="text-center max-[899px]:min-w-0 max-[899px]:flex-1 min-[900px]:min-w-[13rem]" aria-live="polite">
         <span className="block t-heading">{monday === thisWeek ? t('This week', 'यह हफ़्ता') : monday === addDays(thisWeek, 7) ? t('Next week', 'अगला हफ़्ता') : monday === addDays(thisWeek, -7) ? t('Last week', 'पिछला हफ़्ता') : t('Week', 'हफ़्ता')}</span>
         <span className="block t-small text-ink-2">{span(monday, addDays(monday, 6))}</span>
       </p>
@@ -141,7 +142,7 @@ function Board() {
                   </div>
                 )}
                 {grid(w)}
-                <p className="mt-3 px-1 t-small text-ink-3">{t('Pale cells are normal shifts nobody has planned. Keys: arrows move, M G E N O paint, Shift with an arrow paints along, Ctrl Z takes back.', 'हल्के खाने आम शिफ्ट हैं जो तय नहीं हुईं।')}</p>
+                <p className="mt-3 px-1 t-small text-ink-3">{t('Pale cells are normal shifts nobody has planned. Keys: arrows move, M G E N O paint, Shift with an arrow paints along, Ctrl Z takes back.', 'हल्के खाने आम शिफ्ट हैं जो तय नहीं हुईं। कीबोर्ड: तीर से चलें, M G E N O से भरें, Shift और तीर से भरते जाएं, Ctrl Z से वापस।')}</p>
                 <div className="pointer-events-none sticky bottom-5 z-20 mt-4">{bar}</div>
               </div>
             ) : (

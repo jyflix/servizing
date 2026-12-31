@@ -11,6 +11,8 @@ import type { RosterDraft } from './useRosterDraft'
 import { jobTitle, shiftFace, useDays } from './words'
 
 const KEYS: Record<string, RosterShift> = { m: 'A', g: 'G', e: 'B', n: 'C', o: 'OFF', 1: 'A', 2: 'G', 3: 'B', 4: 'C', 5: 'OFF' }
+/** The days stay in view right under the shifts to paint with. Paper lies behind their rounded corners, so nothing shows there while the chart runs past. */
+const HEAD = 'sticky top-[calc(var(--strip,0px)+8.4rem)] z-10 bg-paper'
 type Sort = { title: [string, string]; people: Member[] }
 export const inGroups = (people: Member[]): Sort[] =>
   [
@@ -95,22 +97,24 @@ export function RosterGrid({ week, d, brush, onBrush, gate, flagged }: { week: W
       aria-label={t('Roster for the week', 'हफ़्ते का रोस्टर')}
       onPointerDown={press}
       onKeyDown={keys}
-      className="card grid select-none pb-3 outline-none"
+      className="card grid select-none pb-3 pr-2.5 outline-none"
       style={{ gridTemplateColumns: 'minmax(11rem, 14.5rem) repeat(7, minmax(0, 1fr))' }}
     >
       <div role="row" className="contents">
-        <span role="columnheader" aria-label={t('Name', 'नाम')} className="sticky top-[calc(var(--strip,0px)+8.75rem)] z-10 rounded-tl-card bg-card shadow-[inset_1px_1px_0_var(--line)]" />
+        <span role="columnheader" aria-label={t('Name', 'नाम')} className={HEAD}><span className="block h-full rounded-tl-card bg-card shadow-[inset_1px_1px_0_var(--line)]" /></span>
         {week.days.map((x, i) => (
-          <span key={x.day} role="columnheader" aria-label={date(x.day)} className={cx('sticky top-[calc(var(--strip,0px)+8.75rem)] z-10 flex flex-col items-center bg-card pb-1.5 pt-3', i === 6 ? 'rounded-tr-card shadow-[inset_-1px_1px_0_var(--line)]' : 'shadow-[inset_0_1px_0_var(--line)]', x.past && 'text-ink-3')}>
-            <span className={cx('flex items-center gap-1 t-small', x.today ? 'font-[720] text-enamel-text' : 'text-ink-3')}>{x.past && <LockSimple size={11} weight="fill" aria-hidden />}{lang === 'hi' ? date(x.day).split(',')[0] : fmtWeekday(x.day, false)}</span>
-            <span className={cx('grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-lg font-[720] t-num', x.today && 'bg-enamel text-white')}>{Number(x.day.slice(8))}</span>
+          <span key={x.day} role="columnheader" aria-label={date(x.day)} className={cx(HEAD, i === 6 && '-mr-2.5')}>
+            <span className={cx('flex h-full flex-col items-center bg-card pb-1.5 pt-3', i === 6 ? 'rounded-tr-card pr-2.5 shadow-[inset_-1px_1px_0_var(--line)]' : 'shadow-[inset_0_1px_0_var(--line)]', x.past && 'text-ink-3')}>
+              <span className={cx('flex items-center gap-1 t-small', x.today ? 'font-[720] text-enamel-text' : 'text-ink-3')}>{x.past && <LockSimple size={11} weight="fill" aria-hidden />}{lang === 'hi' ? date(x.day).split(',')[0] : fmtWeekday(x.day, false)}</span>
+              <span className={cx('grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-lg font-[720] t-num', x.today && 'bg-enamel text-white')}>{Number(x.day.slice(8))}</span>
+            </span>
           </span>
         ))}
       </div>
       <Cover week={week} d={d} gate={gate} />
       {groups.map((group) => (
         <div key={group.title[0]} role="rowgroup" className="contents">
-          <p className="col-span-8 border-t border-line px-4 pb-1 pt-3 t-small font-[640] text-ink-3">{t(...group.title)}</p>
+          <p className="col-span-8 -mr-2.5 border-t border-line px-4 pb-1 pt-3 t-small font-[640] text-ink-3">{t(...group.title)}</p>
           {group.people.map((m) => {
             r++
             const row = r

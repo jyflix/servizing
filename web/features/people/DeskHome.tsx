@@ -73,6 +73,7 @@ export function DeskHome() {
 /** Between calls: the flats just spoken to, and the ones most likely to ring, because something there is still open. */
 function Idle({ seen, onPick }: { seen: Seen[]; onPick: (s: { unitId: string }) => void }) {
   const api = useApi()
+  const wide = useWide()
   const [box, width] = useWidth('desk')
   const q = useQuery(api.society.facade.queryOptions({ lens: 'complaints' }))
   const flats = useQuery(api.people.flats.queryOptions())
@@ -81,35 +82,51 @@ function Idle({ seen, onPick }: { seen: Seen[]; onPick: (s: { unitId: string }) 
   const towers = useMemo(() => q.data?.towers ?? [], [q.data])
   const paint = useCallback((f: Window, light: Light) => ['', '#ffd66b', '#ffb52e', '#e8552b', '#d3221a'][f.level] || mix(light.wall, light.glass, light.dark ? 0.34 : 0.3), [])
   const say = useCallback((f: Window) => f.reason, [])
-  const open = towers.reduce((n, t) => n + t.flats.filter((f) => f.level > 0).length, 0)
-  const late = towers.reduce((n, t) => n + t.flats.filter((f) => f.level > 2).length, 0)
+  const ringing = useMemo(() => towers.flatMap((t) => t.flats).filter((f) => f.level > 0).sort((a, b) => b.level - a.level), [towers])
+  const open = ringing.length
+  const late = ringing.filter((f) => f.level > 2).length
   return (
     <div ref={box} className="space-y-6">
       {seen.length > 0 && (
         <Section title={<span className="flex items-center gap-2 text-ink-2"><ClockCounterClockwise size={20} weight="bold" aria-hidden />Last calls</span>}>
           <ul className="flex flex-wrap gap-2">
-            {seen.map((s) => <li key={s.unitId}><button type="button" onClick={() => onPick(s)} className="flex min-h-12 items-center gap-2.5 rounded-control bg-card py-1.5 pl-2 pr-3.5 font-[580] shadow-[inset_0_0_0_1px_var(--line)] transition-transform duration-100 active:scale-[0.98]"><Plate label={s.unit} size="s" />{flats.data && who(s.unitId)}</button></li>)}
+            {seen.map((s) => <Door key={s.unitId} unit={s.unit} who={flats.data && who(s.unitId)} onPick={() => onPick(s)} />)}
           </ul>
         </Section>
       )}
       <Section title={open ? 'Who may ring today' : 'All quiet'}>
         {width > 0 && towers.length ? (
           <figure>
-            <Facade towers={towers} paint={paint} say={say} onPick={(f) => onPick({ unitId: f.id })} cell={Math.max(11, cellFor(towers, width, 380, 28))} className="rounded-card" />
+            <Facade towers={towers} paint={paint} say={say} onPick={(f) => onPick({ unitId: f.id })} cell={Math.max(11, cellFor(towers, width, 380, 28))} className={wide ? 'rounded-card' : 'pointer-events-none rounded-card'} />
             <figcaption className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 px-1 t-small text-ink-2">
               {open ? (
                 <>
                   <span className="flex items-center gap-2"><span className="h-3.5 w-4 rounded-[3px] bg-[#ffc04a]" aria-hidden />{open - late} with something open</span>
                   <span className="flex items-center gap-2"><span className="h-3.5 w-4 rounded-[3px] bg-[#e8552b]" aria-hidden />{late} past the promised time</span>
-                  <span>Pick a window to open the flat.</span>
+                  {wide && <span>Pick a window to open the flat.</span>}
                 </>
-              ) : 'No flat has an open complaint. Pick a window to open the flat.'}
+              ) : `No flat has an open complaint.${wide ? ' Pick a window to open the flat.' : ''}`}
             </figcaption>
+            {/* A window on a phone is smaller than a fingertip. */}
+            {!wide && open > 0 && <ul className="mt-3 flex flex-wrap gap-2">{ringing.slice(0, 12).map((f) => <Door key={f.id} unit={f.label} who={flats.data && who(f.id)} late={f.level > 2} onPick={() => onPick({ unitId: f.id })} />)}</ul>}
           </figure>
         ) : (
           <Skeleton className="h-80 rounded-card" />
         )}
       </Section>
     </div>
+  )
+}
+
+/** A flat to open with one tap: its plate and who to ask for. */
+function Door({ unit, who, late, onPick }: { unit: string; who: string | undefined; late?: boolean; onPick: () => void }) {
+  return (
+    <li className="min-w-0">
+      <button type="button" onClick={onPick} className="flex min-h-12 max-w-full items-center gap-2.5 rounded-control bg-card py-1.5 pl-2 pr-3.5 text-left font-[580] shadow-[inset_0_0_0_1px_var(--line)] transition-transform duration-100 active:scale-[0.98]">
+        <Plate label={unit} size="s" />
+        <span className="min-w-0 truncate">{who}</span>
+        {late && <span className="shrink-0 t-small font-[650] text-stop-text">Late</span>}
+      </button>
+    </li>
   )
 }

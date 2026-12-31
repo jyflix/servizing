@@ -1,4 +1,4 @@
-import { holdWords, inWords, type Detail, type StoryEvent } from './words'
+import { holdWords, inWords, reasonIn, type Detail, type StoryEvent } from './words'
 import { roleInfo, type Role } from '@shared/roles'
 import type { Priority } from '@shared/tickets'
 import { priorityWords } from './face'
@@ -33,7 +33,7 @@ export function lineOf(e: StoryEvent, x: Pick<Detail, 'source' | 'unitId'>, word
       if (x.source === 'walkin') return { text: t(`${who} took this at the desk`, `${who} ने डेस्क पर दर्ज की`) }
       return { text: t(`${who} raised this`, `${who} ने शिकायत दर्ज की`) }
     case 'assigned':
-      return { text: d.auto ? t(`Given to ${text(d.to)} by the app`, `ऐप ने ${text(d.to)} को सौंपा`) : t(`${who} gave it to ${text(d.to)}`, `${who} ने ${text(d.to)} को सौंपा`), note: note ?? (text(d.reason) || undefined) }
+      return { text: d.auto ? t(`Given to ${text(d.to)} by the app`, `ऐप ने ${text(d.to)} को सौंपा`) : t(`${who} gave it to ${text(d.to)}`, `${who} ने ${text(d.to)} को सौंपा`), note: note ?? (reasonIn(text(d.reason), t) || undefined) }
     case 'accepted':
       return { text: t(`${who} said yes`, `${who} ने हां कहा`) }
     case 'declined':

@@ -24,6 +24,7 @@ export async function runDueJobs(services: Services, jobs: readonly Job[]): Prom
   const now = services.platform.now()
   const before = (ms: number) => sql`${new Date(now.getTime() - ms).toISOString()}::timestamptz`
   const done = sql`${JSON.stringify(istDay(now))}::jsonb`
+  const started = sql`${JSON.stringify({ started: istDay(now) })}::jsonb`
   for (const job of jobs) {
     const key = `job:${job.name}`
     const daily = 'dailyAt' in job.every
@@ -34,14 +35,15 @@ export async function runDueJobs(services: Services, jobs: readonly Job[]): Prom
         ? sql`insert into app_state (key, value, updated_at) values (${key}, '"run"'::jsonb, ${before(0)})
               on conflict (key) do update set updated_at = excluded.updated_at
               where app_state.updated_at <= ${before(job.every.seconds * 1000)} returning key`
-        : sql`insert into app_state (key, value, updated_at) values (${key}, ${JSON.stringify({ started: istDay(now) })}::jsonb, ${before(0)})
+        : sql`insert into app_state (key, value, updated_at) values (${key}, ${started}, ${before(0)})
               on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at
               where app_state.value is distinct from ${done} and (app_state.value is distinct from excluded.value or app_state.updated_at <= ${before(TRY_AGAIN_MS)}) returning key`,
     )
     if (!claimed.length) continue
     try {
       await job.run(services)
-      if (daily) await services.db.execute(sql`update app_state set value = ${done} where key = ${key}`)
+      // Unless it took so long that the next day's work has begun.
+      if (daily) await services.db.execute(sql`update app_state set value = ${done} where key = ${key} and value = ${started}`)
       ran.push(job.name)
     } catch (error) {
       console.error(`job ${job.name} failed`, error)

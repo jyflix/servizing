@@ -87,7 +87,7 @@ export function Board() {
         <Page
           wide
           title={title}
-          sub={list ? undefined : items ? sum : ' '}
+          sub={list ? undefined : <span className="block truncate" title={sum}>{items ? sum : '\u00a0'}</span>}
           actions={
             wide ? (
               <>
@@ -115,14 +115,8 @@ export function Board() {
               {(d) => {
                 const lanes = intoLanes(d.items)
                 if (!wide) return <BoardPhone lanes={lanes} lane={lane} onLane={(l) => setParams(l === 'new' ? {} : { status: l }, { replace: true })} onOpen={show} onGive={setGiving} />
-                return (
-                  <>
-                    <div className="sticky top-[calc(4rem+var(--strip,0px))] z-10 -mx-6 bg-paper/95 px-6 pb-2.5 !-mt-1">
-                      {people ? <CrewStrip people={people} carrying={carry.carrying} over={carry.over} only={only} onOnly={setOnly} /> : <Skeleton className="h-16" />}
-                    </div>
-                    <div className="!mt-1"><BoardColumns lanes={lanes} open={open} only={only} carrying={carry.carrying} onOpen={(x) => show(open === x.id ? null : x)} onGive={setGiving} onGrab={triage ? carry.grab : undefined} /></div>
-                  </>
-                )
+                const strip = people ? <CrewStrip people={people} carrying={carry.carrying} over={carry.over} only={only} onOnly={setOnly} /> : <Skeleton className="h-16" />
+                return <BoardColumns strip={strip} lanes={lanes} open={open} only={only} carrying={carry.carrying} onOpen={(x) => show(open === x.id ? null : x)} onGive={setGiving} onGrab={triage ? carry.grab : undefined} />
               }}
             </Await>
           )}

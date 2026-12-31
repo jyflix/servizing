@@ -38,6 +38,9 @@ function Home() {
   const { t } = useWords()
   const [id, setId] = useParam('id')
   const waiting = useQuery(api.expenses.list.queryOptions({ status: 'pending' }))
+  const asked = waiting.data?.items.find((e) => e.id === id)
+  // Decided by somebody else in the meantime, or opened from an older message: it is among all the others then.
+  const decided = useQuery(api.expenses.list.queryOptions({}, { enabled: Boolean(id) && Boolean(waiting.data) && !asked }))
   return (
     <Page wide title={t('Committee', 'कमेटी')} sub={society.name} back={`${base}/society`} className="!max-w-6xl">
       <div className="grid items-start gap-7 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -65,7 +68,7 @@ function Home() {
           <Letter />
         </Section>
       </div>
-      <ExpenseSheet expense={waiting.data?.items.find((e) => e.id === id) ?? null} onClose={() => setId(null)} />
+      <ExpenseSheet id={id} expense={asked ?? decided.data?.items.find((e) => e.id === id) ?? null} onClose={() => setId(null)} />
     </Page>
   )
 }

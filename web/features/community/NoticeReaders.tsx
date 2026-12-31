@@ -5,6 +5,7 @@ import { plural } from '@shared/money'
 import { fmtAgo, fmtDate, fmtTime } from '@shared/time'
 import { useApi, type Out } from '@/lib/api'
 import { download } from '@/lib/download'
+import { useWide } from '@/lib/hooks'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -43,6 +44,7 @@ function Readers({ stats: s, flats }: { stats: Stats; flats: Out['gate']['flats'
   const [tower, setTower] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('left')
   const [shown, setShown] = useState(40)
+  const wide = useWide()
   const ack = n.needsAck
 
   const { groups, towers } = useMemo(() => {
@@ -105,7 +107,7 @@ function Readers({ stats: s, flats }: { stats: Stats; flats: Out['gate']['flats'
           label="Which ones"
           value={tab}
           onChange={(v) => { setTab(v); setShown(40) }}
-          options={[{ value: 'left', label: ack ? 'Still to confirm' : 'Still to read', count: lists.left.length }, { value: 'done', label: ack ? 'Confirmed' : 'Read', count: lists.done.length }, ...(n.asksRsvp ? [{ value: 'coming' as const, label: 'Answered', count: lists.coming.length }] : [])]}
+          options={[{ value: 'left', label: !wide ? 'Not yet' : ack ? 'Still to confirm' : 'Still to read', count: lists.left.length }, { value: 'done', label: ack ? 'Confirmed' : 'Read', count: lists.done.length }, ...(n.asksRsvp ? [{ value: 'coming' as const, label: 'Answered', count: lists.coming.length }] : [])]}
           className="mb-3"
         />
         {list.length ? (

@@ -15,11 +15,11 @@ import { useGo, useMorph, useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { DayStrip, MonthGrid, MonthNav } from '@/ui/Calendar'
 import { Await, Skeleton, Trouble } from '@/ui/Feedback'
-import { Chips } from '@/ui/Form'
 import { Lamp } from '@/ui/Lamp'
 import { BackButton, Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
 import { BookingBar } from './BookingBar'
+import { FlatChoice } from './FlatChoice'
 import { OnHold, PICTURE } from './places'
 import { SlotGrid } from './SlotGrid'
 import { TornTicket, type Torn } from './TornTicket'
@@ -124,7 +124,7 @@ function Booker({ place: a }: { place: Place }) {
   const beside = wide && a.advanceDays > 13
   const times = (
     <div className={beside ? 'grid grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] items-start gap-7' : 'space-y-5'}>
-      {homes.length > 1 && <Chips className={beside ? 'col-span-2' : undefined} label={t('Which flat', 'कौन सा फ्लैट')} value={unitId ?? null} onChange={(v) => { setUnitId(v); setPicked([]) }} options={homes.map((h) => ({ value: h.unitId, label: h.label }))} />}
+      {homes.length > 1 && <FlatChoice className={beside ? 'col-span-2' : undefined} label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => { setUnitId(id); setPicked([]) }} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
       <Days place={a} day={day} today={today} lastDay={lastDay} onPick={pickDay} marked={new Set(mine?.upcoming.filter((b) => b.amenityId === a.id).map((b) => istDay(b.startsAt)))} />
       {q.isError && !d ? (
         <Trouble error={q.error} retry={() => void q.refetch()} compact />

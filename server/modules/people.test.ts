@@ -671,7 +671,7 @@ describe('the neighbours’ list', () => {
   })
   it('is closed to a stranger who has only asked to join', async () => {
     const stranger = await w.person('resident', soc.id, { unitIds: [a102], status: 'pending' })
-    for (const call of [stranger.api.people.directory({}), stranger.api.people.myHome(), stranger.api.people.addFamily({ unitId: a102, name: 'Friend' })]) expect(await message(call)).toBe('The office has to confirm your flat first.')
+    for (const call of [() => stranger.api.people.directory({}), () => stranger.api.people.myHome(), () => stranger.api.people.addFamily({ unitId: a102, name: 'Friend' })]) expect(await message(call())).toBe('The office has to confirm your flat first.')
   })
 })
 

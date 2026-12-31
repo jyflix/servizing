@@ -14,6 +14,7 @@ import { Button, IconButton } from '@/ui/Button'
 import { Textarea } from '@/ui/Form'
 import { Segmented } from '@/ui/Segmented'
 import { useKeep } from './acts'
+import { useDraft } from './draft'
 import { lineOf } from './story'
 import type { Detail, StoryEvent } from './words'
 
@@ -105,14 +106,14 @@ export function Composer({ ticket: x, stage = 'issue' }: { ticket: Detail; stage
   const { t } = useWords()
   const keep = useKeep()
   const id = useId()
-  const [note, setNote] = useState('')
+  const [note, setNote, sent] = useDraft(`${x.id}/message`, '')
   const over = x.status === 'closed' || x.status === 'cancelled'
   const staff = me.active.role !== 'resident'
   const [to, setTo] = useState<To>('resident')
   const inside = staff && (to === 'staff' || over)
   const [sending, setSending] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const say = useAct(api.tickets.comment.mutationOptions(), { touch: ['tickets'], onDone: (now) => { keep(now); setNote('') } })
+  const say = useAct(api.tickets.comment.mutationOptions(), { touch: ['tickets'], onDone: (now) => { keep(now); sent() } })
   const add = useAct(api.tickets.addPhoto.mutationOptions(), { touch: ['tickets'], done: t('Photo added', 'फ़ोटो जोड़ी गई'), onDone: keep })
   const writes = x.you.owner || x.you.desk || x.you.worker || me.can('ticket.viewAll') || me.can('ticket.work')
   const acts = x.you.owner || x.you.desk || x.you.worker

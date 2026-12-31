@@ -65,7 +65,7 @@ function Body({ helper: h, onClose }: { helper: MyHelper; onClose: () => void })
         busy={remove.busy}
         onYes={() => void remove.run({ linkId: h.linkId })}
       />
-      <AddHelper open={retime} onClose={() => setRetime(false)} />
+      <AddHelper open={retime} onClose={() => setRetime(false)} known={h} />
     </div>
   )
 }

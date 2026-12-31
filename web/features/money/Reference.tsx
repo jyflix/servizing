@@ -50,10 +50,10 @@ export function ReferenceInput({ method, value, onChange, error, autoFocus, brie
           autoFocus={autoFocus}
           spellCheck={false}
           className={cx('font-[700] t-num', upi && 'text-xl tracking-[0.09em]')}
-          end={value && !problem ? <CheckCircle size={26} weight="fill" className="mr-1.5 text-go-text" aria-label={t('Looks right', 'ठीक है')} /> : undefined}
+          end={value && !problem && !error ? <CheckCircle size={26} weight="fill" className="mr-1.5 text-go-text" aria-label={t('Looks right', 'ठीक है')} /> : undefined}
         />
       </Field>
-      {upi && !wrong && (
+      {upi && !wrong && !error && (
         <div className="mt-2.5 flex items-center gap-3">
           <span className="flex flex-1 gap-2.5" aria-hidden>
             {[0, 4, 8].map((g) => (

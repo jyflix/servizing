@@ -21,7 +21,7 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Row, Rows, Section } from '@/ui/Surface'
 import { MorningWindows, type MorningTower } from './MorningWindows'
-import { ToCall, type How } from './ToCall'
+import { heardLately, ToCall, type How } from './ToCall'
 
 type Board = Out['care']['board']
 const FIRST = 12
@@ -68,6 +68,8 @@ function Morning({ board: b }: { board: Board }) {
   }, [b.done, held, drop])
 
   const overdue = now >= b.dueBy.getTime()
+  // Whoever was not heard from yesterday either comes first.
+  const toCall = useMemo(() => [...b.waiting].sort((x, y) => Number(heardLately(x, b.day)) - Number(heardLately(y, b.day))), [b])
   const towers = useMemo((): MorningTower[] => {
     const at = new Map((flats.data ?? []).map((f) => [f.id, f]))
     const by = new Map<string, MorningTower>()
@@ -109,9 +111,9 @@ function Morning({ board: b }: { board: Board }) {
             <Section title={overdue ? t('Call them now', 'अभी फ़ोन करें') : t('Not yet this morning', 'आज अभी तक नहीं')} count={waiting}>
               <ul className="card ruled overflow-clip">
                 <AnimatePresence initial={false}>
-                  {b.waiting.slice(0, many).map((w) => (
+                  {toCall.slice(0, many).map((w) => (
                     <motion.li key={w.residentId} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
-                      <ToCall person={w} day={b.day} held={held[w.residentId]} onHow={(how) => hold(w.residentId, how)} onUndo={() => undo(w.residentId)} />
+                      <ToCall person={w} day={b.day} early={!overdue} held={held[w.residentId]} onHow={(how) => hold(w.residentId, how)} onUndo={() => undo(w.residentId)} />
                     </motion.li>
                   ))}
                 </AnimatePresence>

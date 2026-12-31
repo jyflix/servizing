@@ -16,7 +16,9 @@ export function SpendPanel({ category, onCategory, month }: { category: string |
       {(s) => {
         // Months before the society was billing hold nothing, so the picture starts where the records do.
         const first = s.months.findIndex((m) => m.spentPaise || m.collectedPaise)
-        const months = s.months.slice(Math.max(0, first))
+        // A new society: the list beside this says what to do, and an empty chart would add nothing.
+        if (first < 0) return null
+        const months = s.months.slice(first)
         // With a month chosen the bars answer for that month alone, or they would argue with the list.
         const at = month ? s.months.findIndex((m) => m.month === month) : -1
         const cats = s.categories.map((c) => ({ ...c, paise: at >= 0 ? c.byMonth[at]! : c.totalPaise })).filter((c) => c.paise > 0 || c.category === category).sort((a, b) => b.paise - a.paise)
@@ -25,7 +27,7 @@ export function SpendPanel({ category, onCategory, month }: { category: string |
           <div className="space-y-5">
             <ChartCard
               title={at >= 0 ? `What it went on in ${fmtMonth(month!).split(' ')[0]}` : 'What it went on'}
-              sub={`${rupees(all)} in all. Choose one to see its bills.`}
+              sub={cats.length ? `${rupees(all)} approved or paid. Choose one to see its bills.` : undefined}
             >
               {cats.length ? (
                 <Bars data={cats.map((c) => ({ key: c.category, label: <span className={cx(category === c.category && 'font-[740] text-enamel-text')}>{c.label}</span>, value: c.paise, text: rupeesShort(c.paise), onClick: () => onCategory(category === c.category ? null : c.category) }))} />

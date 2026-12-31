@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { newId } from '@shared/ids'
 import type { Area, LiveEvent } from '@shared/live'
 import { messages, type MessageKind, type MessageParams } from '@shared/messages'
@@ -9,7 +9,7 @@ import type { Services } from './context'
 
 export interface Audience {
   userIds?: string[]
-  /** Active members with these roles in the society. `hq` reaches head office. */
+  /** Active members with these roles in the society: of the residents, those the office has confirmed. `hq` reaches head office. */
   roles?: Role[]
   /** Adults linked to these flats who have the app. */
   unitIds?: string[]
@@ -42,6 +42,11 @@ export interface NotifyInput<K extends MessageKind> {
 export async function findRecipients(db: Db, orgId: string, societyId: string | null, to: Audience): Promise<string[]> {
   const ids = new Set(to.userIds ?? [])
   if (to.roles?.length) {
+    // Anybody can sign up and say which flat is theirs. Until the office agrees, what is said to residents is not for them.
+    const confirmed = db
+      .select({ one: sql`1` })
+      .from(schema.residents)
+      .where(and(eq(schema.residents.userId, schema.memberships.userId), eq(schema.residents.societyId, schema.memberships.societyId), eq(schema.residents.status, 'active')))
     const found = await db
       .select({ userId: schema.memberships.userId })
       .from(schema.memberships)
@@ -50,6 +55,7 @@ export async function findRecipients(db: Db, orgId: string, societyId: string | 
           eq(schema.memberships.orgId, orgId),
           inArray(schema.memberships.role, to.roles),
           eq(schema.memberships.status, 'active'),
+          or(ne(schema.memberships.role, 'resident'), exists(confirmed)),
           societyId ? or(eq(schema.memberships.societyId, societyId), isNull(schema.memberships.societyId)) : undefined,
         ),
       )

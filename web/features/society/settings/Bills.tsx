@@ -68,7 +68,7 @@ export function Bills({ saved }: { saved: Saved }) {
         title: dearer ? 'Change what every flat pays?' : 'Change the billing rules?',
         yes: 'Save the change',
         blocked: needsConsent && consent.trim().length < 5,
-        body: (
+        body: (tried) => (
           <>
             <Changes list={list} />
             {dearer && sizes.length > 0 && (
@@ -78,7 +78,7 @@ export function Bills({ saved }: { saved: Saved }) {
               </div>
             )}
             {needsConsent && (
-              <Field className="mt-4" label="When did the committee agree?" hint="A higher management fee or reserve needs their consent. Residents can ask to see this note.">
+              <Field className="mt-4" label="When did the committee agree?" error={tried && consent.trim().length < 5 ? 'Write down when they agreed, such as the day of the meeting.' : null} hint="A higher management fee or reserve needs their consent. Residents can ask to see this note.">
                 <Input value={consent} maxLength={200} onChange={(e) => setConsent(e.target.value)} placeholder="Committee meeting, 14 December" />
               </Field>
             )}

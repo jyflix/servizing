@@ -37,9 +37,9 @@ export function deskFinding(d: DeskReport, before: DeskReport | undefined, p: Pe
           : t(`${now}% of repairs were on time${was === null ? '' : `, much as in ${then}`}`, `${now}% काम समय पर हुए${was === null ? '' : `, लगभग ${then} जितने`}`)
   const worst = [...d.byCategory].sort((a, b) => b.late - a.late)[0]
   const parts = [
-    d.fixed > 0 && d.medianMs !== null && t(`Half of them were done within ${length(roughly(d.medianMs))}.`, `आधे काम ${length(roughly(d.medianMs))} के अंदर हो गए।`),
+    d.fixed > 0 && d.medianMs !== null && (d.fixed === 1 ? t(`It took ${length(roughly(d.medianMs))}.`, `इसमें ${length(roughly(d.medianMs))} लगे।`) : t(`Half of them were done within ${length(roughly(d.medianMs))}.`, `आधे काम ${length(roughly(d.medianMs))} के अंदर हो गए।`)),
     d.late > 0 && worst && worst.late > 0
-      ? t(`${count(d.late)} missed the promised time${d.byCategory.length > 1 && worst.late > 1 ? `, ${count(worst.late)} of them in ${categoryOf(worst.category).en.toLowerCase()}` : ''}.`, `${count(d.late)} में वादे से देर हुई${d.byCategory.length > 1 && worst.late > 1 ? `, जिनमें ${count(worst.late)} ${categoryOf(worst.category).hi} की थीं` : ''}।`)
+      ? t(`${count(d.late)} missed the promised time${d.byCategory.length > 1 && worst.late > 1 ? `, ${count(worst.late)} of them under ${categoryOf(worst.category).en}` : ''}.`, `${count(d.late)} में वादे से देर हुई${d.byCategory.length > 1 && worst.late > 1 ? `, जिनमें ${count(worst.late)} ${categoryOf(worst.category).hi} की थीं` : ''}।`)
       : d.raised > 0 && t('None missed the promised time.', 'किसी में देर नहीं हुई।'),
     d.reopened > 0 && t(`${count(d.reopened)} came back because the problem was still there.`, `${count(d.reopened)} दोबारा खुलीं क्योंकि दिक्कत बनी रही।`),
   ]

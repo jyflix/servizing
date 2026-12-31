@@ -65,6 +65,8 @@ interface Props<F extends FacadeFlat> {
   cell: number
   /** This flat's window is ringed. */
   ring?: string | null
+  /** The window that is named at first, as if the mouse were on it. */
+  start?: string | null
   /** Writes the number in each window. For windows a thumb can hit. */
   numbers?: boolean
   /** Where a flat's page is, so its plate can travel there. */
@@ -73,12 +75,12 @@ interface Props<F extends FacadeFlat> {
 }
 
 /** The society's own towers. Every window is a flat, says who it is, and opens. */
-export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell, ring, numbers, to, className }: Props<F>) {
+export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell, ring, start = null, numbers, to, className }: Props<F>) {
   const society = useSociety()
   const tree = society.tree as TreeId
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const [over, setOver] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(start)
   const now = useNow(60_000)
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const light = lights[dayPart(now)]

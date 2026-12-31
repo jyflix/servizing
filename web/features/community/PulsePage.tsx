@@ -11,7 +11,7 @@ import { fade, spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await } from '@/ui/Feedback'
 import { BackButton } from '@/ui/Page'
-import { nextAsk, onDay, onDayHi, praise, trouble, useHere } from './words'
+import { nextAsk, onDay, onDayHi, ownWords, praise, trouble, useHere } from './words'
 
 const night = lights.night
 const LIT = '#ffd36e'
@@ -42,7 +42,7 @@ export function PulsePage() {
                   <>
                     <p className="text-[5.5rem] font-[800] leading-none t-num [font-stretch:112%]">{p.answer.score}</p>
                     <p className="mt-2 text-xl font-[680]">{t(`You answered ${onDay(day(p.answer.at))}`, `आपने ${onDayHi(day(p.answer.at))} जवाब दिया`)}</p>
-                    {p.answer.comment && <p className="mx-auto mt-3 max-w-[34ch] text-white/80">“{p.answer.comment}”</p>}
+                    {p.answer.comment && <p className="mx-auto mt-3 max-w-[34ch] text-white/80">“{ownWords(p.answer.comment, t)}”</p>}
                     <p className="mt-6 text-white/75">{t(`We ask once every three months. Next time is in ${nextAsk(p.quarter, t)}.`, `हम तीन महीने में एक बार पूछते हैं। अगली बार ${nextAsk(p.quarter, t)} में।`)}</p>
                   </>
                 ) : (

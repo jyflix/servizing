@@ -11,7 +11,7 @@ import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
-import { ChartCard, Lines } from '@/ui/charts'
+import { ChartCard, Lines, Split } from '@/ui/charts'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Chips, Field, Select, Textarea } from '@/ui/Form'
 import { Page } from '@/ui/Page'
@@ -75,7 +75,7 @@ export function PulseResults() {
                 {!wide && <ToCall list={calls} named={me.can('people.manage')} onOpen={setId} />}
                 <Said key={r.quarter} answers={r.answers} more={r.more} onOpen={setId} picked={id} />
               </div>
-              {wide && <div className="sticky top-20"><ToCall list={calls} named={me.can('people.manage')} onOpen={setId} /></div>}
+              {wide && <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto pb-2"><ToCall list={calls} named={me.can('people.manage')} onOpen={setId} /></div>}
             </div>
           )
         }}
@@ -91,8 +91,6 @@ function Score({ results: r }: { results: Results }) {
   const before = r.quarters[at - 1]
   if (!now || now.nps === null) return <div className="card"><Empty compact icon={Heartbeat} title="No answers in this quarter yet" /></div>
   const change = before && before.nps !== null ? now.nps - before.nps : null
-  const spread = Array.from({ length: 11 }, (_, s) => r.answers.filter((a) => a.score === s).length)
-  const most = Math.max(1, ...spread)
   return (
     <section className="card p-5 min-[900px]:p-6">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -102,7 +100,25 @@ function Score({ results: r }: { results: Results }) {
           <span className="mt-0.5 block text-ink-2 t-label">{change === null ? 'The first quarter with answers.' : change === 0 ? `The same as ${quarterWords(before!.quarter, english)}.` : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} from ${quarterWords(before!.quarter, english)}.`}</span>
         </p>
       </div>
-      <ol className="mt-7 grid grid-cols-11 gap-1 min-[520px]:gap-1.5" aria-label="How many people gave each score">
+      <div className="mt-7">
+        {/* The page gets the first 200 answers. Beyond that only the three groups are counted in full. */}
+        {r.more ? (
+          <Split tall parts={[{ label: 'Unhappy, 0 to 6', value: now.unhappy, color: 'var(--stop)' }, { label: 'So-so, 7 or 8', value: now.answers - now.unhappy - now.happy, color: 'var(--ink-3)' }, { label: 'Happy, 9 or 10', value: now.happy, color: 'var(--go)' }]} />
+        ) : (
+          <Spread answers={r.answers} />
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** How many people gave each score, from never to for sure. */
+function Spread({ answers }: { answers: Answer[] }) {
+  const spread = Array.from({ length: 11 }, (_, s) => answers.filter((a) => a.score === s).length)
+  const most = Math.max(1, ...spread)
+  return (
+    <>
+      <ol className="grid grid-cols-11 gap-1 min-[520px]:gap-1.5" aria-label="How many people gave each score">
         {spread.map((n, s) => (
           <li key={s} className="flex flex-col items-stretch text-center" aria-label={`${s}: ${plural(n, 'person', 'people')}`}>
             <span className="flex h-28 flex-col justify-end">
@@ -116,18 +132,19 @@ function Score({ results: r }: { results: Results }) {
       <div className="mt-1 grid grid-cols-11 gap-1 text-center leading-tight t-small min-[520px]:gap-1.5" aria-hidden>
         <span className="col-span-7 text-stop-text">Unhappy</span><span className="col-span-2 text-ink-2">So-so</span><span className="col-span-2 text-go-text">Happy</span>
       </div>
-    </section>
+    </>
   )
 }
 
 const ScoreChip = ({ score, big }: { score: number; big?: boolean }) => <span className={cx('grid shrink-0 place-items-center rounded-xl font-[760] t-num', chip[groupOf(score)], big ? 'size-16 text-[2rem]' : 'size-10 text-lg')} aria-label={`${score} out of 10`}>{score}</span>
 
 function ToCall({ list, named, onOpen }: { list: Answer[]; named: boolean; onOpen: (id: string) => void }) {
+  const [shown, setShown] = useState(12)
   return (
     <Section title="Still to call back" count={list.length || undefined}>
       {list.length ? (
         <ul className="ruled card overflow-clip">
-          {list.map((a) => (
+          {list.slice(0, shown).map((a) => (
             <li key={a.id} className="flex items-start gap-3 px-4 py-3.5">
               <ScoreChip score={a.score} />
               <button type="button" onClick={() => onOpen(a.id)} className="min-w-0 flex-1 text-left">
@@ -138,6 +155,7 @@ function ToCall({ list, named, onOpen }: { list: Answer[]; named: boolean; onOpe
               <CallButton phone={a.phone} name={a.name ?? ''} />
             </li>
           ))}
+          {list.length > shown && <li><button type="button" onClick={() => setShown(shown + 30)} className="w-full py-4 font-[640] text-enamel-text hover:bg-slab/50">Show more</button></li>}
         </ul>
       ) : (
         <div className="card flex items-center gap-3.5 p-4"><CheckCircle size={30} weight="duotone" className="shrink-0 text-go-text" aria-hidden /><p><span className="block font-[660]">Everyone unhappy has been called</span><span className="block text-ink-2 t-label">A score of 6 or less puts a name here.</span></p></div>
@@ -173,7 +191,7 @@ function Said({ answers, more, onOpen, picked }: { answers: Answer[]; more: bool
             {!list.length && <li className="px-4 py-7 text-center text-ink-2">Nobody in this group left a word.</li>}
             {list.length > shown && <li><button type="button" onClick={() => setShown(shown + 40)} className="w-full py-4 font-[640] text-enamel-text hover:bg-slab/50">Show more</button></li>}
           </ul>
-          {more && <p className="mt-3 text-ink-3 t-small">The latest 200 answers are shown. The score above counts all of them.</p>}
+          {more && <p className="mt-3 text-ink-3 t-small">200 answers are listed, the unhappy ones first. The score above counts every one.</p>}
         </>
       ) : (
         <div className="card"><Empty compact icon={ChatCircleText} title="Scores only, no words yet" /></div>

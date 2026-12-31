@@ -226,6 +226,13 @@ export const trouble: Both[] = [
   { en: 'Noise or parking', hi: 'शोर या पार्किंग' },
 ]
 
+/** The reasons someone tapped, given back in the language they tapped them in. What they typed stays as it is. */
+export const ownWords = (comment: string, t: T): string => {
+  const [first = '', ...typed] = comment.split('. ')
+  const tapped = first.split(', ').map((r) => [...praise, ...trouble].find((b) => b.en.toLowerCase() === r.toLowerCase()))
+  return tapped.every((b) => b !== undefined) ? t(comment, [tapped.map((b) => b.hi).join(', '), ...typed].join('। ')) : comment
+}
+
 const DAYS_HI = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार']
 /** `Sunday`, for when the date itself is already in sight. */
 export const longWeekday = (at: Date, t: T): string => t(fmtWeekday(istDay(at)), DAYS_HI[istWeekday(at)]!)

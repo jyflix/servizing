@@ -6,6 +6,7 @@ import { Button } from '@/ui/Button'
 import { Chips, Choice, Field, Input, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { useKeep, useStep } from './acts'
+import { useDraft } from './draft'
 import { priorityWords } from './face'
 import { promiseFor, useRules } from './promise'
 import { inWords, type Detail } from './words'
@@ -61,9 +62,9 @@ export function CloseSheet({ ticket, open, onClose }: SheetFor) {
 }
 function CloseForm({ ticket: x, onClose }: { ticket: Detail; onClose: () => void }) {
   const { t } = useWords()
-  const [note, setNote] = useState('')
+  const [note, setNote, sent] = useDraft(`${x.id}/close`, '')
   const must = Boolean(x.unitId) && !x.you.owner
-  const step = useStep(x.id, { done: t('Closed', 'बंद हो गई'), onDone: onClose })
+  const step = useStep(x.id, { done: t('Closed', 'बंद हो गई'), onDone: () => { sent(); onClose() } })
   return (
     <div className="space-y-4 pb-2">
       {must && <Chips label={t('How you know', 'कैसे पता')} value={note} onChange={setNote} options={howKnown.map(([en, hi]) => ({ value: en, label: t(en.replace(/\.$/, ''), hi) }))} />}

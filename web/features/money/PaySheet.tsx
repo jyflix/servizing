@@ -18,6 +18,7 @@ import { Qr } from '@/ui/Qr'
 import { Segmented } from '@/ui/Segmented'
 import { Sheet } from '@/ui/Sheet'
 import { useRound } from './hooks'
+import { NoSignal } from './NoSignal'
 import { ReferenceInput, referenceProblem } from './Reference'
 import { useDates, whole, type MyBillsData } from './words'
 
@@ -108,7 +109,8 @@ function PayFlow({ open, data: d, start, draft, onClose, onAway }: { open: boole
           <Button tone={away ? 'enamel' : 'line'} size="l" full disabled={!amount} onClick={tell}>{t('I have paid', 'मैंने भुगतान कर दिया')}</Button>
         ) : (
           <div className="grid grid-cols-[auto_1fr] gap-2.5">
-            <Button tone="slab" size="l" aria-label={t('Back', 'वापस')} onClick={() => setStep('pay')}><ArrowLeft size={22} weight="bold" /></Button>
+            <NoSignal sending={claim.busy} className="col-span-2" />
+            <Button tone="slab" size="l" aria-label={t('Back', 'वापस')} disabled={claim.busy} onClick={() => setStep('pay')}><ArrowLeft size={22} weight="bold" /></Button>
             <Button type="submit" form={id} size="l" full busy={claim.busy} disabled={!ready}>{t('Tell the office', 'ऑफ़िस को बताएं')}</Button>
           </div>
         )

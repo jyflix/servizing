@@ -1,6 +1,6 @@
 import { CaretRight, CheckCircle, Phone } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { fmtPhone } from '@shared/format'
@@ -24,6 +24,9 @@ import { DateLeaf } from './NoticePaper'
 import { PlaceCard } from './places'
 import { Ticket } from './Ticket'
 import { asksOf, onDay, toVisits, useHere } from './words'
+
+/** Hundreds of windows, drawn again only when the hour moves them, and not with every answer that comes in below. */
+const Portrait = memo(SocietyPortrait)
 
 /** How far along the row of places someone was, so coming back from one finds it where it was. */
 let stripAt = 0
@@ -97,7 +100,7 @@ export function SocietyHub() {
           </div>
           <div className={cx('flex shrink-0 items-center gap-1.5', light.dark ? '[&>button:first-child]:text-white' : '[&>button:first-child]:text-[#14201a]')}><TopActions /></div>
         </div>
-        {towers.data ? <SocietyPortrait towers={towers.data} tree={society.tree as TreeId} seed={society.id} at={now} className="block h-[15.25rem] w-full" /> : <Skeleton className="h-[15.25rem] !rounded-none" />}
+        {towers.data ? <Portrait towers={towers.data} tree={society.tree as TreeId} seed={society.id} at={now} className="block h-[15.25rem] w-full" /> : <Skeleton className="h-[15.25rem] !rounded-none" />}
       </header>
       <div className={cx('relative px-4 pb-8 md:px-6', wide ? 'mt-7 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-8' : '-mt-6 space-y-8')}>
         <div className="space-y-8">{wide ? <Section title={t('New for you', 'आपके लिए नया')}><WhatIsNew /></Section> : <WhatIsNew />}{book}</div>

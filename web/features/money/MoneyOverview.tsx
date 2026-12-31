@@ -66,7 +66,7 @@ function Ages({ o }: { o: Overview }) {
   const go = useGo()
   const base = useBase()
   return (
-    <ChartCard title="How old the dues are" sub={`${rupees(o.outstandingPaise)} from ${plural(o.flatsOwing, 'flat')}`}>
+    <ChartCard title="How old the dues are" sub={`${rupees(o.outstandingPaise)} from ${plural(o.flatsOwing, 'flat')}, each bill by its own date`}>
       <Bars data={o.ageing.map((a) => ({ key: a.label, label: a.label, value: a.amountPaise, text: a.amountPaise ? rupees(a.amountPaise) : 'None', tone: tones[a.bucket], onClick: a.amountPaise ? () => go(`${base}/dues?age=${a.bucket}`) : undefined }))} />
     </ChartCard>
   )

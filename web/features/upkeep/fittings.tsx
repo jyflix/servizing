@@ -41,7 +41,7 @@ const plate = {
 export function RatingPlate({ code, size = 's', className }: { code: string; size?: keyof typeof plate; className?: string }) {
   const rivet = 'absolute size-[var(--rivet)] rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8b9690_60%,#5c6862)]'
   return (
-    <span className={cx('relative inline-block max-w-full shrink-0 truncate whitespace-nowrap text-center font-[720] leading-[1.35] tracking-[0.02em] text-[#1d2521] [font-stretch:84%] t-num', plate[size], className)} style={{ background: 'linear-gradient(172deg,#f3f5f3,#cdd5d0 46%,#e4e9e5 70%,#c2cbc6)', boxShadow: 'inset 0 0 0 1px #97a39c, 0 1px 1.5px rgb(0 0 0 / 0.28)' }}>
+    <span className={cx('relative inline-block max-w-full shrink-0 truncate whitespace-nowrap text-center align-middle font-[720] leading-[1.35] tracking-[0.02em] text-[#1d2521] [font-stretch:84%] t-num', plate[size], className)} style={{ background: 'linear-gradient(172deg,#f3f5f3,#cdd5d0 46%,#e4e9e5 70%,#c2cbc6)', boxShadow: 'inset 0 0 0 1px #97a39c, 0 1px 1.5px rgb(0 0 0 / 0.28)' }}>
       {size === 's' ? (
         <>
           <span className={cx(rivet, 'left-[var(--in)] top-1/2 -translate-y-1/2')} aria-hidden />

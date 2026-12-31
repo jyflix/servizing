@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { addDays, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { useAct, useApi } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { goto, useGo, useMorph } from '@/lib/nav'
@@ -17,11 +17,13 @@ import { Confirm } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { CheckReadings } from './CheckReadings'
 import { MachineForm } from './MachineForm'
+import { useOnce } from './once'
 import { Papers } from './Papers'
 import { PlanSheet, type PlanAsk } from './PlanSheet'
 import { PlatesSheet } from './Plates'
 import { Room } from './Room'
 import { StateSwitch } from './StateSwitch'
+import { faultOf } from './history'
 import { Story } from './Story'
 import { first, often, stateFace, useUpkeepWords, type Detail, type Work } from './words'
 
@@ -31,21 +33,21 @@ export function EquipmentPage() {
   const api = useApi()
   const base = useBase()
   const me = useMe()
-  const { name } = useUpkeepWords()
+  const { name, kind, place } = useUpkeepWords()
   const q = useQuery(api.assets.get.queryOptions({ assetId: id }))
+  const m = q.data
   const back = me.active.role === 'technician' ? `${base}/upkeep` : `${base}/equipment`
   return (
-    <Page className="!max-w-[78rem]" back={back} title={<span className="t-heading">{q.data ? name(q.data.name) : ' '}</span>} actions={q.data && <Actions machine={q.data} />}>
+    <Page className="!max-w-[78rem]" back={back} title={m ? name(m.name) : ' '} sub={m && [kind(m.kind), place(m.place)].filter((x) => x && x !== name(m.name)).join(', ')} actions={m && <Actions machine={m} />}>
       <Await query={q} skeleton={<Waiting />}>
-        {(m) => <OneMachine key={m.id} machine={m} here={`${base}/equipment/${m.id}`} />}
+        {(x) => <OneMachine key={x.id} machine={x} here={`${base}/equipment/${x.id}`} />}
       </Await>
     </Page>
   )
 }
 
 function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
-  const words = useUpkeepWords()
-  const { t, name, place, kind } = words
+  const { t } = useUpkeepWords()
   const api = useApi()
   const me = useMe()
   const wide = useWide()
@@ -61,11 +63,11 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
     <div className="space-y-3">
       <section style={morph} className="card overflow-clip">
         <Room kind={m.kind} height={wide ? 270 : 208} lamp={{ tone: m.archivedAt ? 'off' : stateFace[m.status].tone }} code={m.code} />
-        <div className="px-5 pb-5 pt-4">
-          <h2 className="t-title [overflow-wrap:anywhere]">{name(m.name)}</h2>
-          <p className="mt-1 text-lg text-ink-2">{[kind(m.kind), place(m.place)].filter((x, i, all) => x && all.indexOf(x) === i && x !== name(m.name)).join(', ')}</p>
-          {m.note && <p className={cx('mt-3 border-l-[3px] pl-3.5 text-[1.0625rem] font-[560] leading-snug [overflow-wrap:anywhere]', m.status === 'down' ? 'border-stop' : m.status === 'attention' ? 'border-bay' : 'border-slab-2')}>{m.note}</p>}
-        </div>
+        {m.note && (
+          <div className="p-4">
+            <p className={cx('border-l-[3px] pl-3.5 text-[1.0625rem] font-[580] leading-snug [overflow-wrap:anywhere]', m.status === 'down' ? 'border-stop' : m.status === 'attention' ? 'border-bay' : 'border-slab-2')}>{m.note}</p>
+          </div>
+        )}
       </section>
       {m.archivedAt ? <OutOfUse machine={m} /> : <StateSwitch machine={m} />}
     </div>
@@ -73,14 +75,14 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
   const open = faults.filter((f) => f.open)
   const next = (
     <>
-      {open.map((f) => <OpenFault key={f.id} fault={f} />)}
+      {open.map((f) => <OpenFault key={f.id} fault={f} about={m.name} />)}
       {!m.archivedAt && <Due machine={m} onPlan={runs ? () => setPlan({ plan: null, assetId: m.id }) : undefined} onOpen={runs ? (planId) => { const p = m.plans.find((x) => x.id === planId); if (p) setPlan({ plan: p }) } : undefined} />}
     </>
   )
   const past = (
     <>
       {done.some((w) => w.status === 'done') && <Section title={t('What it has read', 'अब तक के नंबर')} className="empty:hidden"><CheckReadings work={done} wide={wide} /></Section>}
-      <Section title={t('What has been done, and what broke', 'क्या हुआ और क्या खराब हुआ')}><Story work={done} faults={faults} more={m.tickets.more && <p className="px-4 pb-3 pt-1 text-ink-3 t-small">{t('Older complaints are on the complaints page.', 'पुरानी शिकायतें शिकायत वाले पेज पर हैं।')}</p>} /></Section>
+      <Section title={t('What has been done, and what broke', 'क्या हुआ और क्या खराब हुआ')}><Story work={done} faults={faults} about={m.name} more={m.tickets.more && <p className="px-4 pb-3 pt-1 text-ink-3 t-small">{t('Older complaints are on the complaints page.', 'पुरानी शिकायतें शिकायत वाले पेज पर हैं।')}</p>} /></Section>
     </>
   )
   return (
@@ -99,14 +101,14 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
   )
 }
 
-function OpenFault({ fault: f }: { fault: Detail['tickets']['items'][number] }) {
-  const { t } = useUpkeepWords()
+function OpenFault({ fault: f, about }: { fault: Detail['tickets']['items'][number]; about: string }) {
+  const { t, problem } = useUpkeepWords()
   const base = useBase()
   return (
     <Link to={`${base}/complaints/${f.id}`} viewTransition onClick={() => goto('push')} className="flex min-h-16 items-center gap-3.5 rounded-card bg-stop-soft px-4 py-3 text-stop-text transition-transform duration-100 active:scale-[0.985]">
       <Warning size={26} weight="fill" className="shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block font-[680] leading-snug [overflow-wrap:anywhere]">{f.title}</span>
+        <span className="block font-[680] leading-snug [overflow-wrap:anywhere]">{problem(faultOf(f.title, about))}</span>
         <span className="block t-label">{t(`Complaint #${f.number} is open`, `शिकायत #${f.number} खुली है`)}</span>
       </span>
       <CaretRight size={18} weight="bold" className="shrink-0" aria-hidden />
@@ -181,7 +183,7 @@ function OutOfUse({ machine: m }: { machine: Detail }) {
   const { t, date } = useUpkeepWords()
   const me = useMe()
   const api = useApi()
-  const back = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
+  const back = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: t('Back in use. Its checks have to be started again.', 'फिर चालू सूची में। जांच दोबारा शुरू करनी होगी।') })
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-slab p-4">
       <p className="min-w-0 flex-1 font-[620]"><Archive size={22} weight="duotone" className="mr-2 inline-block align-[-0.3em] text-ink-2" aria-hidden />{t(`Taken out of use on ${date(istDay(m.archivedAt!))}`, `${date(istDay(m.archivedAt!))} को हटाई गई`)}</p>
@@ -199,7 +201,7 @@ function Actions({ machine: m }: { machine: Detail }) {
   const [edit, setEdit] = useState(false)
   const [plate, setPlate] = useState(false)
   const [out, setOut] = useState(false)
-  const archive = useAct(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Taken out of use. Its history is kept.', 'सूची से हटा दी। पुराना रिकॉर्ड सुरक्षित है।'), onDone: () => setOut(false) })
+  const archive = useOnce(api.assets.archive.mutationOptions(), { touch: ['assets', 'society'], feel: 'light', done: t('Taken out of use. Its history is kept.', 'सूची से हटा दी। पुराना रिकॉर्ड सुरक्षित है।'), onDone: () => setOut(false) })
   if (!me.can('asset.manage')) return null
   return (
     <>

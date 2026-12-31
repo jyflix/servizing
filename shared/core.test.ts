@@ -22,6 +22,18 @@ describe('IST time', () => {
     expect(daysInMonth('2028-02')).toBe(29)
     expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3)
   })
+  it('comes back to where it started from every day of eight years', () => {
+    for (let i = 0; i < 3000; i++) {
+      const day = addDays('2023-01-01', i)
+      const n = ((i * 37) % 800) - 400
+      expect(addDays(addDays(day, n), -n)).toBe(day)
+      expect(daysBetween(day, addDays(day, n))).toBe(n)
+      expect([istDay(startOfDay(day)), istDay(startOfDay(day).getTime() - 1)]).toEqual([day, addDays(day, -1)])
+      const month = day.slice(0, 7)
+      expect(addMonths(addMonths(month, n), -n)).toBe(month)
+      expect(addDays(`${month}-01`, daysInMonth(month))).toBe(`${addMonths(month, 1)}-01`)
+    }
+  })
   it('names days and lengths the way people say them', () => {
     const now = atTime('2026-12-31', '10:00')
     expect(fmtDayName(atTime('2026-12-30', '23:59'), now)).toBe('Yesterday')

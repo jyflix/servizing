@@ -3,7 +3,7 @@ import { categoryOf } from '@shared/catalog'
 import { count } from '@shared/money'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
-import { categoryIcon } from '@/features/tickets/face'
+import { CategoryIcon } from '@/features/tickets/face'
 import { Avatar } from '@/ui/Avatar'
 import { Bars, ChartCard, Lines, Meter, series } from '@/ui/charts'
 import { Section } from '@/ui/Surface'
@@ -119,10 +119,9 @@ export const fairNote = (t: (en: string, hi: string) => string): string =>
 
 function KindName({ id }: { id: string }) {
   const { pick } = useWords()
-  const I = categoryIcon(id)
   return (
     <span className="flex items-center gap-2.5 font-[600]">
-      <I size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />
+      <CategoryIcon id={id} size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />
       {pick(categoryOf(id))}
     </span>
   )

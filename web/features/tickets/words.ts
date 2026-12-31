@@ -1,5 +1,5 @@
 import { HandsPraying, Lightning, RoadHorizon, Sparkle, type Icon } from '@phosphor-icons/react'
-import { HOLD_REASONS, subOf, type Skill } from '@shared/catalog'
+import { HOLD_REASONS, SKILLS, subOf, type Skill } from '@shared/catalog'
 import type { Out } from '@/lib/api'
 
 export type Detail = Out['tickets']['get']
@@ -58,6 +58,11 @@ export const crewWords: Record<Skill, Both> = {
   pest: { en: 'The pest control team', hi: 'पेस्ट कंट्रोल टीम' },
   multi_skill: { en: 'The maintenance team', hi: 'मेंटेनेंस टीम' },
 }
+
+const dutyHi: Record<string, string> = { 'here now': 'अभी यहां', 'shift not started': 'शिफ्ट शुरू नहीं हुई', 'not in yet': 'अभी नहीं आए', 'gone for the day': 'घर जा चुके', 'on leave today': 'आज छुट्टी पर', 'absent today': 'आज ग़ैरहाज़िर', 'day off today': 'आज साप्ताहिक छुट्टी', 'no open jobs': 'कोई काम नहीं', 'No trade recorded': 'हुनर दर्ज नहीं' }
+/** Why somebody is where they are in the list of who could go: `Plumber, here now, 3 open jobs`. The server says it in English only. */
+export const reasonIn = (reason: string, t: T): string =>
+  t(reason, reason.split(', ').map((part) => dutyHi[part] ?? Object.values(SKILLS).find((s) => s.en === part.replace(/ by trade$/, ''))?.hi ?? part.replace(/^(\d+) open jobs?$/, '$1 काम हाथ में')).join(', '))
 
 export type Thanks = 'quick' | 'polite' | 'neat' | 'extra_mile'
 /** A thank-you card has its own colours, the same wherever it is seen. */

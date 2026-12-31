@@ -1,5 +1,5 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useBlocker } from 'react-router'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -45,9 +45,10 @@ export function useSave(onSaved: () => void) {
 
 interface Review {
   title: string
-  body: ReactNode
+  /** `tried` is true once somebody has pressed the button with something still missing here. */
+  body: ReactNode | ((tried: boolean) => ReactNode)
   yes: string
-  /** Something still missing in the review itself. */
+  /** Something still missing in the review itself. The body says what, once `tried`. */
   blocked?: boolean
 }
 
@@ -55,22 +56,26 @@ interface Review {
 export function Group({ title, line, dirty, busy, error, onUndo, onSave, review, children, ready = true }: { title: string; line: string; dirty: boolean; busy: boolean; error: string | null; onUndo: () => void; onSave: () => Promise<unknown>; review?: Review | null; children: ReactNode; ready?: boolean }) {
   const wide = useWide()
   const [ask, setAsk] = useState(false)
-  const alarm = useRef<HTMLParagraphElement>(null)
+  const [tried, setTried] = useState(false)
   // Leaving with changes nobody saved is nearly always a mistake.
   const leaving = useBlocker(({ currentLocation: a, nextLocation: b }) => dirty && a.pathname + a.search !== b.pathname + b.search)
-  useEffect(() => {
-    if (error) alarm.current?.scrollIntoView({ block: 'nearest' })
-  }, [error])
+  // A double tap comes before the button has had time to go grey.
+  const saving = useRef(false)
   const save = async () => {
-    const ok = await onSave()
+    if (saving.current) return
+    saving.current = true
+    await onSave()
+    saving.current = false
     setAsk(false)
-    return ok
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    setTried(false)
     if (review) setAsk(true)
     else void save()
   }
+  // Right above the button that was pressed. Anywhere else on a phone it would be off the screen or under this bar.
+  const alarm = error && <p role="alert" className="mb-3 rounded-control bg-stop-soft p-3.5 font-[560] text-stop-text">{error}</p>
   const buttons = (
     <div className={cx('flex items-center gap-2.5', !wide && '[&>button:first-child]:flex-1')}>
       <Button type="submit" size={wide ? 'm' : 'l'} busy={busy} disabled={!dirty || !ready}>Save</Button>
@@ -82,11 +87,10 @@ export function Group({ title, line, dirty, busy, error, onUndo, onSave, review,
       {wide && <h2 className="t-title">{title}</h2>}
       <p className={cx('max-w-[60ch] text-ink-2', wide && 'mt-1.5')}>{line}</p>
       <fieldset disabled={busy} className="mt-6 min-w-0 space-y-7">{children}</fieldset>
-      {error && <p ref={alarm} role="alert" className="mt-6 rounded-control bg-stop-soft p-3.5 font-[560] text-stop-text">{error}</p>}
-      {wide ? <div className="mt-7 border-t border-line pt-5">{buttons}</div> : dirty && <ActionBar className="mt-4">{buttons}</ActionBar>}
+      {wide ? <div className="mt-7 border-t border-line pt-5">{alarm}{buttons}</div> : dirty && <ActionBar className="mt-4">{alarm}{buttons}</ActionBar>}
       {review && (
-        <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title={review.title} yes={review.yes} busy={busy} onYes={() => !review.blocked && void save()}>
-          {review.body}
+        <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title={review.title} yes={review.yes} busy={busy} onYes={() => { if (review.blocked) setTried(true); else void save() }}>
+          {typeof review.body === 'function' ? review.body(tried) : review.body}
         </Confirm>
       )}
       <Confirm open={leaving.state === 'blocked'} onClose={() => leaving.reset?.()} title="Leave without saving?" body={`What you changed under ${title} will be lost.`} yes="Leave" onYes={() => leaving.proceed?.()} />

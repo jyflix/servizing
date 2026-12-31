@@ -4,11 +4,12 @@ import { useApi, type Out } from '@/lib/api'
 type Full = Out['community']['notice']
 type Page = Out['community']['notices']
 
-/** The same notice as a list on this phone has it. Lists do not say whether it was sent to me, so nothing is asked of the reader yet. */
+/** The same notice as a list on this phone has it. Everything on my own board was sent to me; the office's list holds other people's too. */
 function fromLists(cache: QueryClient, id: string): Full | undefined {
-  for (const [, list] of cache.getQueriesData<Page | { pages: Page[] }>({ queryKey: [['community', 'notices']] })) {
+  for (const [key, list] of cache.getQueriesData<Page | { pages: Page[] }>({ queryKey: [['community', 'notices']] })) {
     const found = list && ('pages' in list ? list.pages : [list]).flatMap((p) => p.items).find((n) => n.id === id)
-    if (found) return { ...found, mine: false }
+    const { view = 'mine' } = (key[1] as { input?: { view?: string } } | undefined)?.input ?? {}
+    if (found) return { ...found, mine: view === 'mine' }
   }
 }
 

@@ -106,7 +106,8 @@ function oddOnes(soc: Soc, coming: Map<string, Coming[]>, months: string[]) {
   const paid = (k: number, days: number, time: string): Coming => ({ at: clock.at(daysBetween(clock.today, `${months[k]}-01`) + days, time), upTo: k, method: 'upi' })
   // One of Meera's bills was paid six days late. This month's is waiting for her.
   coming.set(soc.flat('B-904').id, [paid(0, 2, '09:15'), paid(1, 4, '21:05'), paid(2, settings.billing.dueDays + 6, '20:10'), paid(3, settings.billing.dueDays > 20 ? 12 : 6, '08:40'), paid(4, 1, '19:25')])
-  const usual = soc.livedIn.filter((u) => u.label !== 'B-904' && (coming.get(u.id)?.length ?? 0) >= months.length - 1)
+  // The third of these months is the one that two of them pay a year ahead with, so they must have paid it.
+  const usual = soc.livedIn.filter((u) => u.label !== 'B-904' && (coming.get(u.id)?.length ?? 0) >= months.length - 1 && coming.get(u.id)!.some((x) => x.upTo === 2))
   const [ahead, alsoAhead, half, alsoHalf] = soc.d.some(usual, 4)
   for (const flat of [ahead, alsoAhead]) coming.get(flat!.id)!.find((x) => x.upTo === 2)!.amount = (owed) => Math.ceil((owed * 5) / 1000_00) * 1000_00
   for (const flat of [half, alsoHalf]) coming.get(flat!.id)!.find((x) => x.upTo >= months.length - 2)!.amount = (owed) => Math.round((owed * 0.6) / 500_00) * 500_00

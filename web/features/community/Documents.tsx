@@ -1,5 +1,5 @@
 import { FilePlus, Files, Trash } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fmtDate } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -9,7 +9,7 @@ import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
-import { Await, Empty, Skeleton } from '@/ui/Feedback'
+import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
 import { Page } from '@/ui/Page'
 import { Confirm } from '@/ui/Sheet'
@@ -17,6 +17,9 @@ import { AddPaper } from './AddPaper'
 import { PaperIcon } from './files'
 import { FileActions, FileSheet, FileView, useFile } from './FileView'
 import { fileSize, isPdf, sentTo, shelves, useHere, type Paper, type StoredFile, type T } from './words'
+
+/** How many of a full shelf stand in front, so the shelves below it stay in sight. */
+const SHELF = 5
 
 /** The society's papers, shelf by shelf. Each says who may see it, and opens beside the list or over it. */
 export function Documents() {
@@ -31,18 +34,25 @@ export function Documents() {
   const manage = me.can('document.manage')
   const resident = me.active.role === 'resident'
   const { query, items, more, loadMore, loadingMore } = usePages('community', 'documents', {}, (before) => client.community.documents.query({ before }), (d) => d.createdAt)
+  const none = query.isSuccess && !items.length
   const word = search.trim().toLowerCase()
   const shown = word ? items.filter((d) => `${d.title} ${d.fileName ?? ''}`.toLowerCase().includes(word)) : items
   const filled = shelves.map((s) => ({ ...s, papers: shown.filter((d) => d.category === s.id) })).filter((s) => s.papers.length)
   // On a desk there is room to have one open all the time, so the first on the shelf is.
   const open = items.find((d) => d.id === id) ?? (wide && !id ? filled[0]?.papers[0] : undefined) ?? null
+  // A word is looked for in every paper, so the ones that have not come yet are fetched while someone searches.
+  const rest = more && !query.isFetchNextPageError
+  useEffect(() => {
+    if (word && rest && !loadingMore) loadMore()
+  }, [word, rest, loadingMore]) // eslint-disable-line react/exhaustive-deps
+  const [whole, setWhole] = useState<string[]>([])
   const add = manage && <Button icon={FilePlus} full={!wide} size={wide ? 'm' : 'l'} onClick={() => setAdding(true)}>Add a document</Button>
   return (
-    <Page title={t('Documents', 'दस्तावेज़')} back={resident ? here : undefined} wide={wide} actions={resident ? undefined : wide ? add : <TopActions />}>
+    <Page title={t('Documents', 'दस्तावेज़')} back={resident ? here : undefined} wide={wide} actions={resident ? undefined : wide ? !none && add : <TopActions />}>
       {!wide && items.length > 0 && add}
       <Await
         query={query}
-        isEmpty={() => !items.length}
+        isEmpty={() => none}
         skeleton={<div className={wide ? 'grid grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] gap-7' : ''}><div className="card ruled">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3 px-4 py-3"><Skeleton className="h-12 w-10" /><Skeleton className="h-4 w-1/2" /></div>)}</div>{wide && <Skeleton className="h-[70dvh] !rounded-card" />}</div>}
         empty={<Empty icon={Files} title={t('No documents yet', 'अभी कोई दस्तावेज़ नहीं')} action={add || undefined}>{manage ? 'Put up the by-laws, minutes and certificates people ask for, and choose who may see each one.' : t('The rules, minutes of meetings and certificates will be kept here.', 'नियम, बैठकों का ब्योरा और प्रमाणपत्र यहां रखे जाएंगे।')}</Empty>}
       >
@@ -52,17 +62,23 @@ export function Documents() {
               {items.length > 8 && <SearchInput value={search} onChange={setSearch} placeholder={t('Find a paper', 'कागज़ खोजें')} />}
               {filled.length ? (
                 <div className="card overflow-clip">
-                  {filled.map((s, i) => (
-                    <section key={s.id} aria-label={t(s.en, s.hi)}>
-                      <h2 className={cx('flex items-center gap-2 bg-slab/55 px-4 py-2 text-ink-2 t-label', i > 0 && 'border-t border-line')}><s.icon size={18} weight="duotone" aria-hidden />{t(s.en, s.hi)}</h2>
-                      <ul className="ruled border-t border-line">{s.papers.map((d) => <PaperRow key={d.id} paper={d} on={wide && open?.id === d.id} onOpen={() => setId(d.id)} />)}</ul>
-                    </section>
-                  ))}
+                  {filled.map((s, i) => {
+                    const all = whole.includes(s.id) || Boolean(word) || s.papers.length <= SHELF + 1 || s.papers.findIndex((d) => d.id === open?.id) >= SHELF
+                    return (
+                      <section key={s.id} aria-label={t(s.en, s.hi)}>
+                        <h2 className={cx('flex items-center gap-2 bg-slab/55 px-4 py-2 text-ink-2 t-label', i > 0 && 'border-t border-line')}><s.icon size={18} weight="duotone" aria-hidden />{t(s.en, s.hi)}</h2>
+                        <ul className="ruled border-t border-line">
+                          {(all ? s.papers : s.papers.slice(0, SHELF)).map((d) => <PaperRow key={d.id} paper={d} on={wide && open?.id === d.id} onOpen={() => setId(d.id)} />)}
+                          {!all && <li><button type="button" onClick={() => setWhole([...whole, s.id])} className="min-h-12 w-full px-4 text-left font-[640] text-enamel-text transition-colors duration-100 hover:bg-slab/50 active:bg-slab">{t(`Show all ${s.papers.length}`, `सभी ${s.papers.length} देखें`)}</button></li>}
+                        </ul>
+                      </section>
+                    )
+                  })}
                 </div>
               ) : (
-                <Empty compact icon={Files} title={t('Nothing by that name', 'इस नाम का कुछ नहीं')} />
+                rest ? <SkeletonRows rows={3} /> : <Empty compact icon={Files} title={t('Nothing by that name', 'इस नाम का कुछ नहीं')} />
               )}
-              {more && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>{t('Show older', 'और पुराने')}</Button>}
+              {more && (!word || !rest) && <Button tone="slab" full busy={loadingMore} onClick={loadMore}>{t('Show older', 'और पुराने')}</Button>}
             </div>
             {wide ? open && <Pane key={open.id} paper={open} onGone={() => setId(null)} /> : <OverSheet paper={open} onClose={() => setId(null)} />}
           </div>

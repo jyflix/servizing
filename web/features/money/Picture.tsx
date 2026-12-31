@@ -16,12 +16,13 @@ export function Picture({ id, alt, most, className }: { id: string; alt: string;
   const [shape, setShape] = useState<number | 'file' | null>(null)
   useEffect(() => {
     if (!url) return
+    let on = true
     const img = new Image()
-    img.onload = () => setShape(img.naturalWidth / Math.max(1, img.naturalHeight))
-    img.onerror = () => setShape('file')
+    img.addEventListener('load', () => on && setShape(img.naturalWidth / Math.max(1, img.naturalHeight)))
+    img.addEventListener('error', () => on && setShape('file'))
     img.src = url
     return () => {
-      img.onload = img.onerror = null
+      on = false
     }
   }, [url])
   if (failed) return <p className={cx('flex items-center gap-2.5 rounded-2xl bg-slab p-4 t-label text-ink-2', className)}><ImageBroken size={24} weight="duotone" className="shrink-0" aria-hidden />{t('This picture can no longer be opened.', 'यह फ़ोटो अब नहीं खुल सकती।')}</p>

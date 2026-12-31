@@ -65,7 +65,9 @@ async function findVendor(ctx: InSociety, id: string) {
   return v
 }
 async function checkFile(ctx: InSociety, id: string, what: 'photo' | 'scan') {
-  const [file] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, id), eq(files.societyId, ctx.society.id)))
+  // Everyone who may see the equipment can open a scan once it hangs on a licence, so it has to be this person's own upload and not somebody else's paper.
+  const fits = what === 'photo' ? eq(files.kind, 'upkeep') : and(eq(files.kind, 'document'), eq(files.ownerId, ctx.me.userId))
+  const [file] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, id), eq(files.societyId, ctx.society.id), fits))
   if (!file) throw refuse(`We could not find that ${what}. Please add it again.`)
 }
 async function checkCrew(ctx: InSociety, userId: string) {
@@ -616,9 +618,9 @@ export const assetsRouter = router({
       const { db, society, me, platform } = ctx
       const { id: known, ...fields } = input
       if (fields.issuedOn && fields.expiresOn < fields.issuedOn) throw refuse('The licence must end after the day it was issued.')
-      if (fields.fileId) await checkFile(ctx, fields.fileId, 'scan')
       const [before] = known ? await db.select().from(compliances).where(and(eq(compliances.id, known), eq(compliances.societyId, society.id))) : []
       if (known && !before) throw notFound('licence')
+      if (fields.fileId && fields.fileId !== before?.fileId) await checkFile(ctx, fields.fileId, 'scan')
       const id = known ?? newId('lic')
       if (before) await db.update(compliances).set(fields).where(eq(compliances.id, id))
       else await db.insert(compliances).values({ ...fields, id, societyId: society.id, createdAt: platform.now() })

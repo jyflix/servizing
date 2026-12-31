@@ -10,11 +10,19 @@ import type { Booking, Place } from './words'
 const LANE = 36
 const DAY_MIN = 24 * 60
 
-/** Where a place is open on the day being shown, in minutes. One that runs past midnight is cut at the end of the day. */
-const openSpan = (a: Place): [number, number] => {
-  const from = minutesOf(a.opensAt)
-  const to = a.closesAt === '23:59' ? DAY_MIN : minutesOf(a.closesAt)
-  return to <= from ? [0, DAY_MIN] : [from, to]
+type Span = [from: number, to: number]
+const hoursOf = (a: Place): Span => [minutesOf(a.opensAt), a.closesAt === '23:59' ? DAY_MIN : minutesOf(a.closesAt)]
+/** When a place is shut on the day being shown, in minutes. One that stays open past midnight is shut in the middle of the day. */
+const shutHours = (a: Place): Span[] => {
+  const [from, to] = hoursOf(a)
+  return to > from ? [[0, from], [to, DAY_MIN]] : to === 0 ? [[0, from]] : [[to, from]]
+}
+/** The minutes at which a booking can start on that day, counted from the opening of the day itself and of the night before. */
+const startsOf = (a: Place): number[] => {
+  const [from, to] = hoursOf(a)
+  const open = to > from ? to - from : to + DAY_MIN - from
+  const slot = Math.min(a.slotMinutes, open)
+  return [from - DAY_MIN, from].flatMap((opening) => Array.from({ length: Math.floor(open / slot) }, (_, i) => opening + i * slot)).filter((m) => m >= 0 && m < DAY_MIN)
 }
 export interface Busy {
   from: number
@@ -43,7 +51,7 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
   const scroller = useRef<HTMLDivElement>(null)
   const start = startOfDay(day).getTime()
   const [first, last] = useMemo(() => {
-    const spans = places.filter((a) => openSpan(a)[1] - openSpan(a)[0] < DAY_MIN).map(openSpan)
+    const spans = places.map(hoursOf).filter(([from, to]) => to > from && to - from < DAY_MIN)
     if (!spans.length) return [6 * 60, DAY_MIN]
     return [Math.floor(Math.min(...spans.map((s) => s[0])) / 60) * 60, Math.ceil(Math.max(...spans.map((s) => s[1])) / 60) * 60]
   }, [places])
@@ -70,7 +78,7 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
           </div>
           {places.map((a) => {
             const list = bookings.filter((b) => b.amenityId === a.id && b.startsAt < endOfDay(day) && b.endsAt.getTime() > start)
-            const [opens, closes] = openSpan(a)
+            const starts = startsOf(a)
             const shut = a.status === 'closed'
             const lanes = a.shared || busy ? [] : toLanes(list)
             const height = a.shared || busy ? 60 : Math.max(60, lanes.length * LANE + 18)
@@ -78,19 +86,19 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
             const click = (e: React.MouseEvent<HTMLButtonElement>) => {
               const box = e.currentTarget.getBoundingClientRect()
               const m = first + ((e.clientX - box.left) / box.width) * (last - first)
-              const from = opens + Math.floor((m - opens) / a.slotMinutes) * a.slotMinutes
-              if (m >= opens && m < closes) onEmpty?.(a, new Date(start + from * MINUTE))
+              const from = starts.find((s) => s <= m && m < s + a.slotMinutes)
+              if (from !== undefined) onEmpty?.(a, new Date(start + from * MINUTE))
             }
             return (
               <div key={a.id} className="grid grid-cols-[11.5rem_minmax(0,1fr)] border-b border-line last:border-b-0">
                 <div className="sticky left-0 z-20 flex items-center gap-2.5 bg-card py-2 pl-3 pr-1.5 shadow-[1px_0_0_var(--line)]">
                   <Plan kind={a.kind} className={cx('h-9 w-12 shrink-0 rounded-md', shut && 'opacity-50 grayscale')} />
-                  <span className="min-w-0 flex-1 leading-tight"><span className="line-clamp-2 font-[640] t-label">{a.name}</span></span>
+                  <span className="min-w-0 flex-1 leading-tight" title={a.name}><span className="line-clamp-2 hyphens-auto font-[640] t-label [overflow-wrap:anywhere]">{a.name}</span></span>
                   {menu && <span className="-ml-2 [&>button]:!size-9"><Menu items={menu(a)} label={`More for ${a.name}`} /></span>}
                 </div>
                 <div className="relative" style={{ height, backgroundImage: 'linear-gradient(to right, var(--line) 1px, transparent 1px)', backgroundSize: `calc(100% / ${hours.length}) 100%` }}>
                   {/* The hours it is not open. */}
-                  {[[first, opens], [closes, last]].map(([f, t]) => t! > f! && <span key={f} className="absolute inset-y-0 bg-slab/70" style={{ left: `${at(f!)}%`, width: `${at(t!) - at(f!)}%` }} aria-hidden />)}
+                  {shutHours(a).map(([f, t]) => at(t) > at(f) && <span key={f} className="absolute inset-y-0 bg-slab/70" style={{ left: `${at(f)}%`, width: `${at(t) - at(f)}%` }} aria-hidden />)}
                   {shut ? (
                     <span className="absolute inset-0 [background:repeating-linear-gradient(-55deg,var(--stop-soft)_0_12px,transparent_12px_24px)]">
                       <span className="absolute inset-y-0 z-[6] flex items-center px-3 font-[620] text-stop-text t-label" style={gap}><span className="line-clamp-2 rounded-lg bg-card px-2.5 py-1">Closed. {a.closedNote}</span></span>
@@ -101,7 +109,7 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
                   {busy ? (
                     busy.get(a.id)?.map((b) => <Level key={b.from} left={at(b.from)} width={at(b.to) - at(b.from)} people={b.people} of={a.capacity} taken={!a.shared} />)
                   ) : a.shared ? (
-                    slotsOf(a, opens, closes).map((from) => {
+                    starts.map((from) => {
                       const s = new Date(start + from * MINUTE)
                       const e = new Date(s.getTime() + a.slotMinutes * MINUTE)
                       const there = list.filter((b) => b.startsAt < e && b.endsAt > s)
@@ -147,12 +155,6 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
       </div>
     </div>
   )
-}
-
-const slotsOf = (a: Place, opens: number, closes: number): number[] => {
-  const out: number[] = []
-  for (let m = opens; m + a.slotMinutes <= closes; m += a.slotMinutes) out.push(m)
-  return out
 }
 
 /** The longest stretch of a row with nothing booked in it, where a few words can stand. In shares of its width. */

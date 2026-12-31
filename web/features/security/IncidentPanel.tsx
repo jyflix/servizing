@@ -41,16 +41,19 @@ function useIncident(id: string | null, loaded: Incident[]) {
   return { incident: here ?? q.data ?? null, gone: !here && (q.data === null || q.isError) }
 }
 
+/** A long report starts with its own headline. In full there is no need to read that sentence twice, so the kind stands above it. */
+const saidTwice = (i: Incident): boolean => i.detail.startsWith(i.title.replace(/ \.\.\.$/, ''))
+
 /** One incident in full, and the only place where it is closed. */
 export function IncidentPanel({ id, loaded, onClose }: { id: string | null; loaded: Incident[]; onClose: () => void }) {
-  const { t } = useWords()
+  const { t, pick } = useWords()
   const { incident, gone } = useIncident(id, loaded)
   // Held while the panel slides away, and while a closed one moves from the open list to the other.
   const [kept, setKept] = useState<Incident | null>(null)
   if (incident && incident !== kept) setKept(incident)
   const i = incident ?? (kept && (!id || kept.id === id) ? kept : null)
   return (
-    <Sheet open={Boolean(id)} onClose={onClose} kind="side" title={i ? sayAgain(i.title, t) : gone ? t('Not found', 'नहीं मिली') : ' '} footer={i?.canClose ? <CloseIt key={i.id} incident={i} /> : undefined}>
+    <Sheet open={Boolean(id)} onClose={onClose} kind="side" title={i ? (saidTwice(i) ? pick(INCIDENT_KINDS[i.kind]) : sayAgain(i.title, t)) : gone ? t('Not found', 'नहीं मिली') : ' '} footer={i?.canClose ? <CloseIt key={i.id} incident={i} /> : undefined}>
       {i ? <Body incident={i} /> : gone ? <Empty compact title={t('This incident is no longer on record', 'यह घटना अब रिकॉर्ड में नहीं है')} /> : <SkeletonRows rows={4} />}
     </Sheet>
   )
@@ -71,7 +74,7 @@ function Body({ incident: i }: { incident: Incident }) {
       {i.detail && <p className="whitespace-pre-line text-[1.0625rem] [overflow-wrap:anywhere]">{i.detail}</p>}
       <Facts
         items={[
-          [t('What', 'क्या'), pick(INCIDENT_KINDS[i.kind])],
+          [t('What', 'क्या'), saidTwice(i) ? null : pick(INCIDENT_KINDS[i.kind])],
           [t('Where', 'कहां'), i.place],
           [t('Reported by', 'किसने बताया'), i.reportedById === me.user.id ? t('You', 'आपने') : i.reportedBy],
           [t('When', 'कब'), `${day(i.createdAt)}, ${time(i.createdAt)}`],

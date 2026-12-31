@@ -11,8 +11,9 @@ import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
-import { useKeys } from './hooks'
+import { useChosenInView, useKeys } from './hooks'
 import { Kbd } from './Kbd'
+import { NoSignal } from './NoSignal'
 import { Picture } from './Picture'
 import { ago, methodName, readable, referenceName, type OfficePayment } from './words'
 
@@ -28,17 +29,20 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   const now = useNow(60_000)
   const at = Math.max(0, claims.findIndex((c) => c.id === selected))
   const c = claims[at]!
-  const [saying, setSaying] = useState(false)
-  const [own, setOwn] = useState<string | null>(null)
+  // What is being answered belongs to one payment. When another takes its place, the question goes with it.
+  const [answer, setAnswer] = useState<{ to: string; own: string | null } | null>(null)
+  const saying = answer?.to === c.id
+  const own = saying ? answer.own : null
+  const setSaying = (on: boolean) => setAnswer(on ? { to: c.id, own: null } : null)
+  const setOwn = (text: string | null) => setAnswer({ to: c.id, own: text })
   const decide = useAct(api.billing.decide.mutationOptions(), { touch: ['billing'], feel: 'yes' })
   // Room for the picture beside the sums, or only under them.
   const beside = useMedia('(min-width: 1100px)')
+  const list = useChosenInView<HTMLUListElement>(c.id)
   const reasons = useRef<HTMLDivElement>(null)
   const since = useRef(0)
   useEffect(() => {
     since.current = performance.now()
-    setSaying(false)
-    setOwn(null)
   }, [c.id])
   useEffect(() => {
     if (saying) reasons.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -61,8 +65,8 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   }
   useKeys({
     ArrowDown: () => step(1), ArrowUp: () => step(-1),
-    y: mayDecide ? () => read() && void done('confirm') : undefined,
-    n: mayDecide ? () => setSaying(true) : undefined,
+    y: mayDecide && !saying ? () => read() && void done('confirm') : undefined,
+    n: mayDecide && !saying ? () => setSaying(true) : undefined,
     Escape: saying ? () => setSaying(false) : undefined,
     ...(saying ? Object.fromEntries(USUAL.map((r, i) => [String(i + 1), () => void done('reject', r)])) : {}),
     ...(saying ? { 5: () => setOwn('') } : {}),
@@ -70,7 +74,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
 
   return (
     <div className="card grid overflow-clip min-[900px]:grid-cols-[17.5rem_minmax(0,1fr)]">
-      <ul className={cx('min-[900px]:max-h-[31rem] min-[900px]:overflow-y-auto', claims.length < 2 && 'max-[899px]:hidden', 'max-[899px]:scroll-x max-[899px]:flex max-[899px]:border-b max-[899px]:border-line')} aria-label="Payments to check">
+      <ul ref={list} className={cx('min-[900px]:max-h-[36rem] min-[900px]:overflow-y-auto', claims.length < 2 && 'max-[899px]:hidden', 'max-[899px]:scroll-x max-[899px]:flex max-[899px]:border-b max-[899px]:border-line')} aria-label="Payments to check">
         <AnimatePresence initial={false}>
           {claims.map((x) => (
             <motion.li key={x.id} exit={{ opacity: 0, x: 40, transition: { duration: 0.14 } }} className="shrink-0 min-[900px]:border-b min-[900px]:border-line">
@@ -88,22 +92,21 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
 
       <div className={cx('min-w-0 p-5 min-[900px]:border-l min-[900px]:border-line min-[900px]:p-7', c.photoId && 'min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_14.5rem] min-[1100px]:gap-9')}>
         <div className="min-w-0">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={c.id} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>
-              <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Plate label={c.unit} size="l" />
-                <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.claimedBy ?? c.billedTo ?? c.unit}</span><span className="t-small text-ink-3">told us {ago(c.createdAt, now)}</span></p>
-              </header>
-              <Compare c={c} />
-              <Proof c={c} />
-              {c.photoId && !beside && (
-                <figure className="mt-5 flex items-center gap-4 rounded-2xl bg-slab/60 p-3">
-                  <span className="shrink-0"><Picture id={c.photoId} alt={`${proofName(c)} from ${c.unit}`} most={9} className="min-w-16" /></span>
-                  <figcaption><span className="block font-[640]">{proofName(c)}</span><span className="t-small text-ink-2">Tap it to see it large.</span></figcaption>
-                </figure>
-              )}
-            </motion.div>
-          </AnimatePresence>
+          {/* The next one steps into this one's place at once: an empty desk between two payments would be felt fifty times a morning. */}
+          <motion.div key={c.id} initial={{ opacity: 0.4, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={spring.quick}>
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Plate label={c.unit} size="l" />
+              <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.claimedBy ?? c.billedTo ?? c.unit}</span><span className="t-small text-ink-3">told us {ago(c.createdAt, now)}</span></p>
+            </header>
+            <Compare c={c} />
+            <Proof c={c} />
+            {c.photoId && !beside && (
+              <figure className="mt-5 flex items-center gap-4 rounded-2xl bg-slab/60 p-3">
+                <span className="shrink-0"><Picture id={c.photoId} alt={`${proofName(c)} from ${c.unit}`} most={9} className="min-w-16" /></span>
+                <figcaption><span className="block font-[640]">{proofName(c)}</span><span className="t-small text-ink-2">Tap it to see it large.</span></figcaption>
+              </figure>
+            )}
+          </motion.div>
 
           {!mayDecide ? (
             <p className="mt-6 t-label text-ink-3">Accounts and the society admin confirm payments.</p>
@@ -141,6 +144,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
               <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="whitespace-nowrap max-[899px]:!px-3 min-[900px]:min-w-60">In the bank<Kbd>Y</Kbd></Button>
             </div>
           )}
+          <NoSignal sending={decide.busy} className="mt-3 max-w-lg" />
         </div>
         {c.photoId && beside && (
           <figure key={c.photoId} className="flex flex-col items-center">

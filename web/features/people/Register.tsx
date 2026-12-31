@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { HELPER_KINDS, type HelperKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
+import { useSearchBox } from '@/features/money/hooks'
 import { useApi, type Out } from '@/lib/api'
 import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
@@ -17,7 +18,6 @@ import { Table, type Column } from '@/ui/Table'
 import { HelperFormSheet } from './HelperForm'
 import { HelperPanel } from './HelperPanel'
 import { PoliceCheck, useWhere } from './helperBits'
-import { useSearch } from './search'
 import { helperWords } from './words'
 
 export type Helper = Out['helpers']['list']['items'][number]
@@ -30,7 +30,7 @@ export function Register() {
   const wide = useWide()
   const [id, setId] = useParam('id')
   const [check, setCheck] = useParam('check')
-  const { text, setText, typed: search } = useSearch()
+  const { text, setText, query: search } = useSearchBox()
   const [lens, setLens] = useState<Lens>('all')
   const [kind, setKind] = useState<HelperKind | ''>('')
   const [adding, setAdding] = useState(false)

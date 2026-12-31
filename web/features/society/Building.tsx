@@ -1,6 +1,6 @@
 import { CaretRight } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
@@ -38,7 +38,8 @@ function useSize() {
   const [size, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const el = ref.current!
-    const measure = () => setSize({ width: el.clientWidth, height: el.offsetHeight })
+    // Printing and picture tools squeeze the page to nothing for an instant. No tower can be drawn in that.
+    const measure = () => el.clientWidth > 120 && setSize({ width: el.clientWidth, height: el.offsetHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -79,11 +80,15 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
   // Towers do not change with the question, so they are laid out once.
   const shape = data.towers.map((t) => `${t.id}:${t.floors}:${t.perFloor}`).join()
   const towers = useMemo(() => data.towers, [shape]) // eslint-disable-line react/exhaustive-deps
+  const api = useApi()
+  const queryClient = useQueryClient()
+  // The page behind a window is fetched while somebody is still reading its plate. Then the plate can travel straight into it.
+  const near = useCallback((f: FlatData) => void (lens === 'dues' ? queryClient.prefetchQuery(api.billing.account.queryOptions({ unitId: f.id })) : queryClient.prefetchQuery(api.people.flat.queryOptions({ unitId: f.id }))), [api, queryClient, lens])
   const link = (f: FlatData) => flatPage(base, lens, f.id)
   const open = (f: FlatData) => go(link(f))
   const above = Math.max(wide ? 104 : 112, said + (wide ? 22 : 14))
   const more: Foot | undefined = lens === 'complaints' ? { title: 'Lifts, lobbies and gardens', sub: data.common?.reason ?? '', to: '/complaints' } : foot?.[lens]
-  const picture = { light, tree: society.tree as TreeId, seed: society.code, data, lens, waiting, only, onOpen: open, link }
+  const picture = { light, tree: society.tree as TreeId, seed: society.code, data, lens, waiting, only, onOpen: open, onNear: near, link }
 
   return (
     <section aria-label="The building" className={cx('relative', wide && 'card overflow-hidden')}>
@@ -121,7 +126,7 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
   )
 }
 
-interface Picture extends Pick<Parameters<typeof Facade>[0], 'light' | 'tree' | 'seed' | 'data' | 'lens' | 'waiting' | 'only' | 'onOpen' | 'link'> {}
+interface Picture extends Pick<Parameters<typeof Facade>[0], 'light' | 'tree' | 'seed' | 'data' | 'lens' | 'waiting' | 'only' | 'onOpen' | 'onNear' | 'link'> {}
 
 /** Every tower beside the others, on a desk. */
 function WideStreet({ width, above, towers, now, picture }: { width: number; above: number; towers: TowerData[]; now: number; picture: Picture }) {

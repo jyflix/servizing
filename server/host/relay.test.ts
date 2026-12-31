@@ -22,13 +22,15 @@ describe('packing an event for the other servers', () => {
   })
   it('sends one for a crowd in parts, reaching everyone once', () => {
     const [userIds, unitIds] = [people(1000), people(400).map((p) => p.replace('usr', 'unt'))]
-    const texts = pack('ins_a', event({ type: 'notify', to: { roles: ['admin'], userIds, unitIds }, data: { title: 'Water off tomorrow' } }))
+    const texts = pack('ins_a', event({ type: 'notify', to: { roles: ['admin'], userIds, unitIds, livingThere: true }, data: { title: 'Water off tomorrow' } }))
     expect(texts.length).toBeGreaterThan(4)
     for (const t of texts) expect(Buffer.byteLength(t)).toBeLessThanOrEqual(7500)
     const parts = opened(texts)
     expect(parts.flatMap((e) => e.to!.userIds!).sort()).toEqual(userIds)
     expect(parts.flatMap((e) => e.to!.unitIds!).sort()).toEqual(unitIds)
     expect(parts.filter((e) => e.to!.roles)).toHaveLength(1)
+    // Losing this on the way would tell an owner who has let the flat about its gate.
+    expect(parts.every((e) => e.to!.livingThere)).toBe(true)
   })
 })
 

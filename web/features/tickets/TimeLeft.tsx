@@ -1,10 +1,8 @@
 import { Pause } from '@phosphor-icons/react'
-import { motion } from 'motion/react'
 import { clockOf } from '@shared/ticketClock'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { spring } from '@/motion/tokens'
 import type { OnClock } from './clock'
 
 const tones = { ok: 'go', soon: 'bay', late: 'stop', paused: 'off', done: 'off' } as const
@@ -30,7 +28,7 @@ export function TimeLeft({ ticket: x, bar = true, big, className }: { ticket: On
       </span>
       {bar && c.state !== 'done' && c.state !== 'paused' && (
         <span className="block h-1 w-full min-w-16 overflow-hidden rounded-full bg-slab-2" aria-hidden>
-          <motion.span className={cx('block h-full origin-left rounded-full', fill[tone])} initial={false} animate={{ scaleX: c.state === 'late' ? 1 : Math.max(0.03, 1 - c.used) }} transition={spring.calm} />
+          <span className={cx('block h-full origin-left rounded-full', fill[tone])} style={{ transform: `scaleX(${c.state === 'late' ? 1 : Math.max(0.03, 1 - c.used)})` }} />
         </span>
       )}
     </span>

@@ -136,7 +136,7 @@ function SayNo({ open, onClose, request: r }: { open: boolean; onClose: () => vo
       width={480}
       footer={<div className="grid grid-cols-2 gap-3"><Button tone="slab" onClick={onClose}>Go back</Button><Button tone="stop" busy={decide.busy} disabled={why.trim().length < 3} onClick={() => void decide.run({ residentId: r.id, answer: 'reject', reason: why.trim() })}>Say no</Button></div>}
     >
-      <Chips label="Usual reasons" value={why} onChange={setWhy} options={reasons.map((x) => ({ value: x, label: x }))} className="[&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-left" />
+      <Chips label="Usual reasons" value={why} onChange={setWhy} options={reasons.map((x) => ({ value: x, label: x }))} className="[&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-left" />
       <Field label="Your words" className="mt-4"><Textarea value={why} onChange={(e) => setWhy(e.target.value)} maxLength={200} /></Field>
     </Sheet>
   )

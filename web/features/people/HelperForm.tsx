@@ -8,10 +8,11 @@ import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
-import { Chips, Field, Input, PhoneInput, useFields } from '@/ui/Form'
+import { Chips, Field, Input, PhoneInput } from '@/ui/Form'
 import { PhotoPicker } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
+import { useKeptFields } from './fields'
 import { GateCard } from './GateCard'
 import { first, helperWords } from './words'
 
@@ -59,10 +60,11 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
   const known = (h?.flats ?? []).filter((f): f is { unitId: string; unit: string } => typeof f !== 'string')
   // A guard's list shows only plates, without the flats behind them. Then the flats are left as they are.
   const canLink = !h || known.length === (h.flats?.length ?? 0)
-  const [kind, setKind] = useState<HelperKind>(h?.kind ?? 'maid')
-  const [photos, setPhotos] = useState<string[]>(h?.photoId ? [h.photoId] : [])
-  const [flats, setFlats] = useState(known.map((f) => ({ id: f.unitId, label: f.unit })))
-  const f = useFields({ name: h?.name ?? '', phone: h?.phone ?? '', idLast4: h?.idLast4 ?? '', verifiedOn: h?.verifiedOn ?? '' })
+  const f = useKeptFields(`helper-${h?.id ?? 'new'}`, {
+    name: h?.name ?? '', phone: h?.phone ?? '', idLast4: h?.idLast4 ?? '', verifiedOn: h?.verifiedOn ?? '',
+    kind: h?.kind ?? ('maid' as HelperKind), photos: h?.photoId ? [h.photoId] : ([] as string[]), flats: known.map((x) => ({ id: x.unitId, label: x.unit })),
+  }, Boolean(h))
+  const { kind, photos, flats } = f.v
   const save = useAct(api.helpers.save.mutationOptions(), { touch: ['helpers', 'people'], feel: 'yes', quiet: true, done: h ? t('Saved', 'सेव हो गया') : undefined })
   const hidden = Boolean(h) && !office
   const send = async () => {
@@ -72,13 +74,15 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
       ...(office ? { verifiedOn: f.v.verifiedOn || null } : {}),
       ...(canLink ? { unitIds: flats.map((x) => x.id) } : {}),
     })
-    if (out) onDone({ name: out.name, code: out.code, kind, photoId: photos[0] ?? null })
+    if (!out) return
+    f.sent()
+    onDone({ name: out.name, code: out.code, kind, photoId: photos[0] ?? null })
   }
   return (
-    <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
-      <PhotoPicker ids={photos} onChange={setPhotos} kind="helper" max={1} prompt={t('Take a photo of their face', 'चेहरे की फ़ोटो लें')} />
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void send() }}>
+      <PhotoPicker ids={photos} onChange={(ids) => f.set('photos', ids)} kind="helper" max={1} prompt={t('Take a photo of their face', 'चेहरे की फ़ोटो लें')} />
       <Field label={t('Full name', 'पूरा नाम')}><Input {...f.bind('name')} autoComplete="off" autoCapitalize="words" maxLength={80} className="text-lg font-[600]" /></Field>
-      <Field label={t('What they do', 'क्या काम करते हैं')}><Chips label={t('What they do', 'क्या काम करते हैं')} value={kind} onChange={setKind} options={HELPER_KINDS.map((k) => ({ value: k, label: t(helperWords[k].en, helperWords[k].hi) }))} /></Field>
+      <Field label={t('What they do', 'क्या काम करते हैं')}><Chips label={t('What they do', 'क्या काम करते हैं')} value={kind} onChange={(k) => f.set('kind', k)} options={HELPER_KINDS.map((k) => ({ value: k, label: t(helperWords[k].en, helperWords[k].hi) }))} /></Field>
       {!hidden && (
         <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
           <Field label={t('Mobile', 'मोबाइल')} optional><PhoneInput {...f.bind('phone')} autoComplete="off" /></Field>
@@ -92,12 +96,13 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
       {canLink && (
         <section>
           <h3 className="mb-2 t-label">{t('Flats they work in', 'किन फ्लैट में काम करते हैं')}{flats.length > 0 && <span className="ml-1.5 text-ink-3">{flats.length}</span>}</h3>
-          {flats.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{flats.map((x) => <button key={x.id} type="button" onClick={() => setFlats(flats.filter((y) => y.id !== x.id))} aria-label={t(`Remove ${x.label}`, `${x.label} हटाएं`)} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-slab px-1.5 pr-3 t-small font-[640] active:scale-95"><Plate label={x.label} size="s" />{t('Remove', 'हटाएं')}</button>)}</div>}
-          <FlatPicker picked={flats.map((x) => x.id)} many onPick={(flat, on) => setFlats((list) => (on ? [...list, { id: flat.id, label: flat.label }] : list.filter((x) => x.id !== flat.id)))} />
+          {flats.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{flats.map((x) => <button key={x.id} type="button" onClick={() => f.set('flats', flats.filter((y) => y.id !== x.id))} aria-label={t(`Remove ${x.label}`, `${x.label} हटाएं`)} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-slab px-1.5 pr-3 t-small font-[640] active:scale-95"><Plate label={x.label} size="s" />{t('Remove', 'हटाएं')}</button>)}</div>}
+          <FlatPicker picked={flats.map((x) => x.id)} many onPick={(flat, on) => f.set('flats', on ? [...flats, { id: flat.id, label: flat.label }] : flats.filter((x) => x.id !== flat.id))} />
         </section>
       )}
       {save.error && <p role="alert" className="rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}
-      <div className="sticky bottom-0 -mx-5 bg-paper px-5 pb-1 pt-2"><Button type="submit" size="l" full busy={save.busy} disabled={f.v.name.trim().length < 2}>{h ? t('Save', 'सेव करें') : t('Register and make the card', 'रजिस्टर करें और कार्ड बनाएं')}</Button></div>
+      {/* Reaches over the sheet's own padding, or the flats would show in a strip under the button. */}
+      <div className="sticky bottom-[calc(-1rem-var(--safe-bottom))] -mx-5 -mb-[calc(1rem+var(--safe-bottom))] bg-paper px-5 pb-[calc(1rem+var(--safe-bottom))] pt-2"><Button type="submit" size="l" full busy={save.busy} disabled={f.v.name.trim().length < 2}>{h ? t('Save', 'सेव करें') : t('Register and make the card', 'रजिस्टर करें और कार्ड बनाएं')}</Button></div>
     </form>
   )
 }

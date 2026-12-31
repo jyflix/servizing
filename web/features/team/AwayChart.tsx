@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, fmtMonth, fmtWeekday, istDay, istWeekday, startOfDay } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -7,15 +8,33 @@ import { first, useDays } from './words'
 
 export type LeaveItem = Out['team']['leaves']['items'][number]
 const roleOrder = ['guard', 'technician', 'supervisor', 'helpdesk', 'accountant', 'admin']
+const LETTERS_HI = ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श']
+/** Columns narrower than this many rem run their dates together. */
+const NARROWEST = 1.06
 
 /** Who is away when, over the coming weeks. Agreed leave is solid, a request still open is an outline, so a clash shows itself. */
 export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picked: string | null; onPick: (id: string) => void }) {
   const wide = useWide()
   const { t, span, date, lang } = useDays()
   const today = istDay()
+  const box = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(14)
+  // Two weeks on a phone, or as many days as larger text leaves room for.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || wide) return
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+      setFits(Math.max(7, Math.min(14, Math.floor((el.clientWidth / rem - 4.75) / NARROWEST))))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [wide])
   const last = items.reduce((d, l) => (l.status !== 'rejected' && l.toDay > d ? l.toDay : d), today)
   // As far ahead as somebody has asked, within what can still be read.
-  const length = wide ? Math.min(42, Math.max(21, daysBetween(today, last) + 8)) : 14
+  const length = wide ? Math.min(42, Math.max(21, daysBetween(today, last) + 8)) : fits
   const days = Array.from({ length }, (_, i) => addDays(today, i))
   const end = days[length - 1]!
   const shown = items.filter((l) => l.status !== 'rejected' && l.toDay >= today && l.fromDay <= end)
@@ -29,14 +48,15 @@ export function AwayChart({ items, picked, onPick }: { items: LeaveItem[]; picke
     return <p className="rounded-card bg-slab px-5 py-4 font-[600] text-ink-2">{wide ? t('Nobody is away in the next three weeks.', 'अगले तीन हफ़्तों में कोई छुट्टी पर नहीं।') : t('Nobody is away in the next two weeks.', 'अगले दो हफ़्तों में कोई छुट्टी पर नहीं।')}</p>
   return (
     <div className="card overflow-clip px-4 pb-4 pt-3" role="group" aria-label={t('Who is away when', 'कौन कब छुट्टी पर')}>
-      <div className="grid" style={{ gridTemplateColumns: `${wide ? '9.5rem' : '4.75rem'} repeat(${days.length}, minmax(0, 1fr))` }}>
+      <div ref={box} className="grid" style={{ gridTemplateColumns: `${wide ? '9.5rem' : '4.75rem'} repeat(${days.length}, minmax(0, 1fr))` }}>
         <span />
         {days.map((d, i) => {
-          const head = i === 0 || d.endsWith('-01')
+          // The month we are in goes without its name when the next one begins right beside it.
+          const head = d.endsWith('-01') || (i === 0 && !days.slice(1, 3).some((x) => x.endsWith('-01')))
           return (
             <span key={d} className={cx('relative pb-2 pt-4 text-center leading-tight', d === today ? 'text-enamel-text' : istWeekday(startOfDay(d)) === 0 ? 'text-stop-text' : 'text-ink-3')}>
               {head && <span className="absolute left-0 top-0 whitespace-nowrap text-[0.75rem] font-[680] text-ink-2">{fmtMonth(d.slice(0, 7), false).split(' ')[0]}</span>}
-              <span className="block text-[0.6875rem]">{fmtWeekday(d, false).slice(0, 1)}</span>
+              <span className="block text-[0.6875rem]">{lang === 'hi' ? LETTERS_HI[istWeekday(startOfDay(d))] : fmtWeekday(d, false).slice(0, 1)}</span>
               <span className={cx('block text-[0.75rem] font-[660] t-num', d === today && 'font-[800]')}>{Number(d.slice(8))}</span>
             </span>
           )

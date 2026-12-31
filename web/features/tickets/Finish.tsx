@@ -11,6 +11,7 @@ import { PhotoPicker } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { useStep } from './acts'
+import { useDraft } from './draft'
 import { kitFor, sayDone } from './kit'
 import type { Detail } from './words'
 
@@ -43,9 +44,9 @@ export function Finish({ ticket: x, open, onClose, onNext }: { ticket: Detail; o
 function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: Detail; at: At; onStep: (at: At) => void; closed: boolean; onFinished: (withCode: boolean) => void; onNext: () => void }) {
   const { t, lang } = useWords()
   const kit = kitFor(x.category, x.sub)
-  const [photos, setPhotos] = useState<string[]>([])
-  const [picked, setPicked] = useState<string[]>([])
-  const [words, setWords] = useState('')
+  const [photos, setPhotos, shot] = useDraft<string[]>(`${x.id}/after`, [])
+  const [picked, setPicked, said] = useDraft<string[]>(`${x.id}/did`, [])
+  const [words, setWords, wrote] = useDraft(`${x.id}/done`, '')
   const [code, setCode] = useState('')
   const [shake, setShake] = useState(0)
   // What went wrong is said under the digits, where the eyes are, and goes away with the next try.
@@ -55,7 +56,10 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
   const note = sayDone(kit.did.filter(([en]) => picked.includes(en)), words)
   const finish = async (withCode?: string) => {
     const now = await step.run('resolve', { note, photoIds: photos, code: withCode })
-    if (now) return onFinished(now.status === 'closed')
+    if (now) {
+      for (const sent of [shot, said, wrote]) sent()
+      return onFinished(now.status === 'closed')
+    }
     if (withCode) {
       setShake((n) => n + 1)
       setCode('')
@@ -74,7 +78,7 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
         )}
         {at === 'words' && (
           <div className="space-y-5">
-            <Chips label={t('What did you do?', 'क्या किया?')} value={picked} onChange={(v) => setPicked((l) => (l.includes(v) ? l.filter((y) => y !== v) : [...l, v]))} options={kit.did.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
+            <Chips label={t('What did you do?', 'क्या किया?')} value={picked} onChange={(v) => setPicked(picked.includes(v) ? picked.filter((y) => y !== v) : [...picked, v])} options={kit.did.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
             <Field label={t('Anything else', 'और कुछ')} optional={picked.length > 0}>
               <Textarea value={words} onChange={(e) => setWords(e.target.value)} maxLength={300} rows={2} lang={lang} />
             </Field>

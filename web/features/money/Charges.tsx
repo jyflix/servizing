@@ -1,6 +1,6 @@
 import { HandHeart, Plus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { rupees, type Paise } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useAct, useApi, type Out } from '@/lib/api'
@@ -72,6 +72,7 @@ function AddCharge({ onClose, ...props }: { open: boolean; onClose: () => void; 
 }
 function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClose: () => void; onSent: () => void; unitId: string; unit: string }) {
   const api = useApi()
+  const id = useId()
   const [source, setSource] = useState<'other' | 'fine'>('other')
   const [label, setLabel] = useState('')
   const [amount, setAmount] = useState<Paise | null>(null)
@@ -81,8 +82,15 @@ function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClo
   const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: onSent })
   const ready = Boolean(amount) && label.trim().length > 0
   return (
-    <Sheet open={open} onClose={onClose} title={`Add a charge for ${unit}`} sub="It goes on their next bill, and they are told today.">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={`Add a charge for ${unit}`}
+      sub="It goes on their next bill, and they are told today."
+      footer={<Button type="submit" form={id} size="l" full busy={add.busy} disabled={!ready}>{amount ? `Add ${rupees(amount)}` : 'Add the charge'}</Button>}
+    >
       <form
+        id={id}
         className="space-y-5 pb-1"
         onSubmit={(e) => {
           e.preventDefault()
@@ -93,7 +101,6 @@ function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClo
         <Field label="What it is for" hint="They read these words on the bill, so say it plainly."><Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={source === 'fine' ? 'Parking in slot B-112, 28 Dec' : 'New door lock, supplied and fitted'} autoFocus autoComplete="off" /></Field>
         <Field label="Amount" hint={amount && taxed ? `With 18% GST it comes to ${rupees(Math.round((amount * 1.18) / 100) * 100)}, if the society charges GST.` : ' '}><MoneyInput value={amount} onChange={setAmount} /></Field>
         <div className="card px-4"><Switch checked={taxed} onChange={setTaxable} label="Add GST" sub="Services carry it. Fines do not." /></div>
-        <Button type="submit" size="l" full busy={add.busy} disabled={!ready}>{amount ? `Add ${rupees(amount)}` : 'Add the charge'}</Button>
       </form>
     </Sheet>
   )

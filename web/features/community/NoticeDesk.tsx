@@ -60,8 +60,10 @@ export function NoticeDesk() {
   const asked = past ? ('archive' as const) : ('all' as const)
   const { query, items, more, loadMore, loadingMore } = usePages('community', 'notices', { view: asked }, (before) => client.community.notices.query({ view: asked, before }), (n) => n.createdAt)
   const write = <Button icon={NotePencil} full={!wide} size={wide ? 'm' : 'l'} onClick={() => go(`${here}/notices?new=1`)}>Write a notice</Button>
+  // An empty board has the button in its middle, and one is enough.
+  const bare = query.isSuccess && !items.length && !past
   return (
-    <Page wide title="Notices" actions={wide ? write : <TopActions />}>
+    <Page wide title="Notices" actions={wide ? !bare && write : <TopActions />}>
       {!wide && items.length > 0 && write}
       <Segmented label="Which notices" className="max-w-sm" value={past ? 'past' : 'up'} onChange={(v) => setView(v === 'past' ? 'past' : null)} options={[{ value: 'up', label: 'On the board' }, { value: 'past', label: 'Past' }]} />
       <Await

@@ -10,9 +10,10 @@ import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
-import { Choice, Field, Input, PhoneInput, Switch, useFields } from '@/ui/Form'
+import { Choice, Field, Input, PhoneInput, Switch } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
+import { useKeptFields } from './fields'
 import type { MyFlat, MyPerson } from './MyHome'
 import { appAddress, SendMessage } from './share'
 import { dated, first, relationWords } from './words'
@@ -65,8 +66,8 @@ function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson;
   const api = useApi()
   const society = useSociety()
   const { t } = useWords()
-  const [age, setAge] = useState<Age>('adult')
-  const f = useFields({ name: person?.name ?? '', phone: '' })
+  const f = useKeptFields(`family-${person?.id ?? flat.id}`, { name: person?.name ?? '', phone: '', age: 'adult' as Age }, Boolean(person))
+  const { age } = f.v
   const add = useAct(api.people.addFamily.mutationOptions(), { touch: ['people'], feel: 'yes', quiet: true })
   const child = age === 'child'
   const digits = f.v.phone.replace(/\D/g, '').slice(-10)
@@ -74,13 +75,16 @@ function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson;
   const send = async () => {
     const phone = child ? '' : f.v.phone
     const out = await add.run({ unitId: flat.id, name: f.v.name, phone, child, senior: age === 'senior' })
-    if (out) onDone({ name: f.v.name.trim(), phone: child ? '' : digits })
+    if (!out) return
+    const made = { name: f.v.name.trim(), phone: child ? '' : digits }
+    f.sent()
+    onDone(made)
   }
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (ready) void send() }}>
       {!person && (
         <>
-          <Choice<Age> label={t('Who are you adding?', 'किसे जोड़ रहे हैं?')} columns={3} value={age} onChange={setAge} options={[{ value: 'adult', label: t('Grown-up', 'बड़े') }, { value: 'senior', label: t('Elder', 'बुज़ुर्ग') }, { value: 'child', label: t('Child', 'बच्चा') }]} />
+          <Choice<Age> label={t('Who are you adding?', 'किसे जोड़ रहे हैं?')} columns={3} value={age} onChange={(a) => f.set('age', a)} options={[{ value: 'adult', label: t('Grown-up', 'बड़े') }, { value: 'senior', label: t('Elder', 'बुज़ुर्ग') }, { value: 'child', label: t('Child', 'बच्चा') }]} />
           <Field label={t('Their name', 'उनका नाम')} error={child ? add.error : undefined}><Input {...f.bind('name')} autoComplete="off" autoCapitalize="words" maxLength={80} autoFocus /></Field>
         </>
       )}

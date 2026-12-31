@@ -97,7 +97,7 @@ export function SaveBar({ d, told, busy, undo, onSave, onDiscard, className }: {
   )
 }
 
-const face = { night: Moon, gate: ShieldWarning, rest: WarningCircle }
+const face = { night: Moon, gate: ShieldWarning, rest: WarningCircle, off: shiftFace.OFF.icon }
 
 /**
  * Things a supervisor would rather hear now than at two in the morning. None of them stops the roster from being saved. The
@@ -109,13 +109,14 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
   const [all, setAll] = useState(false)
   const say = (w: Warning) => {
     if (w.kind === 'night') return t(`${date(w.day)}: no guard at night`, `${date(w.day)}: रात में कोई गार्ड नहीं`)
+    if (w.kind === 'off') return w.people === 1 ? t(`${first(w.name!)} has no day off`, `${first(w.name!)} की कोई छुट्टी नहीं`) : t(`${w.people} people have no day off`, `${w.people} लोगों की कोई छुट्टी नहीं`)
     if (w.kind === 'gate') return w.shift === 'C' ? t(`${date(w.day)}: nobody at ${gate} at night`, `${date(w.day)}: रात में ${gate} पर कोई नहीं`) : t(`${date(w.day)}: nobody at ${gate} in the ${shiftFace[w.shift!].en.toLowerCase()}`, `${date(w.day)}: ${pick(shiftFace[w.shift!])} में ${gate} पर कोई नहीं`)
     return w.shift === 'A'
       ? t(`${date(w.day)}: ${first(w.name!)}, morning after a night`, `${date(w.day)}: ${first(w.name!)}, रात के बाद सुबह`)
       : t(`${date(w.day)}: ${first(w.name!)}, 3 h rest after a night`, `${date(w.day)}: ${first(w.name!)}, रात के बाद 3 घंटे आराम`)
   }
   if (!list.length)
-    return <p className="flex h-12 items-center gap-2.5 rounded-control bg-go-soft px-4 t-label font-[620] text-go-text"><CheckCircle size={20} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{t(`${gate} is covered day and night, and everyone gets their rest.`, `${gate} पर दिन-रात कोई है, और सबको आराम मिलता है।`)}</span></p>
+    return <p className="flex h-12 items-center gap-2.5 rounded-control bg-go-soft px-4 t-label font-[620] text-go-text"><CheckCircle size={20} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{t(`${gate} is covered, and everyone gets rest.`, `${gate} पर दिन-रात कोई है, और सबको आराम मिलता है।`)}</span></p>
   const line = (w: Warning, sheet?: boolean) => {
     const I = face[w.kind]
     return (
@@ -124,7 +125,7 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
       </button>
     )
   }
-  const shown = wide ? list.slice(0, 3) : []
+  const shown = wide ? list.slice(0, 3) : list.length === 1 ? list : []
   const more = list.length - shown.length
   return (
     <section aria-label={t('Worth a look', 'ध्यान दें')} className="flex h-12 items-center gap-1 rounded-control bg-bay-soft px-1.5 text-bay-text">
@@ -132,7 +133,7 @@ export function Checks({ list, gate, onGo }: { list: Warning[]; gate: string; on
       {more > 0 && (
         <button type="button" onClick={() => setAll(true)} className={cx('flex h-9 min-w-0 items-center gap-2 rounded-[0.7rem] px-2.5 t-label font-[720] hover:bg-bay/25 active:bg-bay/30', wide ? 'ml-auto shrink-0' : 'flex-1')}>
           {!wide && <WarningCircle size={19} weight="fill" className="shrink-0" aria-hidden />}
-          <span className="truncate">{wide ? t(`${more} more`, `${more} और`) : t(`${more === 1 ? 'One thing' : `${more} things`} to look at`, `${more} बातों पर ध्यान दें`)}</span>
+          <span className="truncate">{wide ? t(`${more} more`, `${more} और`) : t(`${more === 1 ? 'One thing' : `${more} things`} to look at`, more === 1 ? '1 बात पर ध्यान दें' : `${more} बातों पर ध्यान दें`)}</span>
           <CaretRight size={14} weight="bold" className={cx('shrink-0 opacity-60', !wide && 'ml-auto')} aria-hidden />
         </button>
       )}

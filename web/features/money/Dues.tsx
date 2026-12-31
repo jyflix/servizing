@@ -30,7 +30,7 @@ const tones = ['plain', 'bay', 'bay', 'stop', 'stop'] as const
 
 const columns: Column<Owing>[] = [
   { key: 'unit', head: 'Flat', sort: (u) => u.unit, cell: (u) => <Plate label={u.unit} size="s" />, phone: 'title' },
-  { key: 'to', head: 'Billed to', sort: (u) => u.billedTo, cell: (u) => <span className="block leading-snug min-[900px]:min-w-44"><span className="[overflow-wrap:anywhere]">{u.billedTo ?? <span className="text-ink-3">Nobody on record</span>}</span>{u.phone && <span className="block t-small text-ink-3 t-num">{fmtPhone(u.phone)}</span>}</span> },
+  { key: 'to', head: 'Billed to', sort: (u) => u.billedTo, cell: (u) => <span className="block leading-snug min-[900px]:min-w-44"><span className="[overflow-wrap:anywhere]">{u.billedTo ?? <span className="text-ink-3">Nobody on record</span>}</span>{u.phone && <span className="block t-small text-ink-3 t-num max-[899px]:hidden">{fmtPhone(u.phone)}</span>}</span> },
   { key: 'owes', head: 'Owes', align: 'right', sort: (u) => u.outstandingPaise, cell: (u) => <span className="font-[680] t-num">{rupees(u.outstandingPaise)}</span>, phone: 'end' },
   {
     key: 'age', head: 'How old', sort: (u) => u.daysLate,
@@ -93,7 +93,8 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
         {more && <p className="px-1 t-small text-ink-3">The 300 oldest are listed. The sums above count everyone.</p>}
       </div>
       <aside className="hidden pt-1 min-[1180px]:sticky min-[1180px]:top-20 min-[1180px]:block">
-        <h2 className="mb-4 t-heading">How old it is</h2>
+        <h2 className="t-heading">How late each flat is</h2>
+        <p className="mb-4 mt-1 t-small text-ink-2">All that a flat owes stands under its oldest bill.</p>
         <Bars data={ages.map((a) => ({ key: a.label, label: <span className={cx(bucket === a.i && 'font-[720] text-enamel-text')}>{a.label}</span>, value: a.paise, text: a.count ? rupeesShort(a.paise) : 'None', tone: tones[a.i], onClick: a.count ? () => pick(a.i) : undefined }))} />
         {bucket !== null && <Button tone="ghost" size="s" className="-ml-3 mt-4" onClick={() => setBucket(null)}>Show every age</Button>}
       </aside>

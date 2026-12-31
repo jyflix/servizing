@@ -1,3 +1,4 @@
+import { HouseLine } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useParams } from 'react-router'
@@ -9,7 +10,8 @@ import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { useWide } from '@/lib/hooks'
 import { useGo, useMorph } from '@/lib/nav'
-import { Await, Skeleton, SkeletonRows } from '@/ui/Feedback'
+import { ButtonLink } from '@/ui/Button'
+import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { buildingsOf, Facade, facadeHeight, lamplight } from './Facade'
@@ -31,6 +33,12 @@ export function FlatPage() {
   const q = useQuery(api.people.flat.queryOptions({ unitId: id }))
   const list = useQuery(api.people.flats.queryOptions())
   const line = list.data?.find((f) => f.id === id)
+  if (q.isError && list.isSuccess && !line)
+    return (
+      <Page back={`${base}/people`} title="Flat not found" actions={<TopActions />} wide>
+        <Empty icon={HouseLine} title="We could not find this flat" action={<ButtonLink to={`${base}/people`}>See all flats</ButtonLink>}>The link may be old, or the flat is in another society.</Empty>
+      </Page>
+    )
   return (
     <Page back={`${base}/people`} title={<span className="sr-only">{q.data?.label ?? line?.label ?? 'Flat'}</span>} actions={<TopActions />} wide className="-mt-2">
       <Head id={id} flat={q.data} line={line} all={list.data} />

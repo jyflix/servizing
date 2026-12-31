@@ -101,7 +101,7 @@ function OfficeMenu({ bill: b }: { bill: Invoice }) {
             ? `A bill is never edited. This cancels ${b.number} for good, puts the ${rupees(b.paidPaise)} already paid back on the flat's account, and frees the month to be billed again.`
             : `A bill is never edited. This cancels ${b.number} for good and frees the month, so ${b.unit} can be billed again with the right amounts.`
         }
-        yes="Cancel the bill"
+        yes="Cancel bill"
         busy={cancel.busy}
         hint={`${b.billedTo ?? b.unit} reads this.`}
         most={200}

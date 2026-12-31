@@ -14,8 +14,8 @@ import { Button } from '@/ui/Button'
 import { Meter } from '@/ui/charts'
 import { Status } from '@/ui/Lamp'
 import { Ticker } from '@/ui/Moments'
-import { Plate } from '@/ui/Plate'
 import { Confirm } from '@/ui/Sheet'
+import { FlatChoice } from './FlatChoice'
 import { Prose } from './NoticePaper'
 import { Tank } from './Tank'
 import { onDay, onDayHi, type T } from './words'
@@ -72,14 +72,7 @@ export function PollCard({ poll, bare }: { poll: Poll; bare?: boolean }) {
         {!bare && <h2 className="text-[1.375rem] font-[760] leading-[1.18] [font-stretch:108%] [overflow-wrap:anywhere]">{p.question}</h2>}
         {p.detail && <Prose text={p.detail} className="mt-2 !space-y-2 !text-[0.9375rem] text-ink-2" />}
         {able.length > 1 && (
-          <div role="radiogroup" aria-label={t('Voting for', 'किसका वोट')} className="mt-4 flex flex-wrap items-center gap-2">
-            {p.myFlats.map((f) => (
-              <button key={f.unitId} type="button" role="radio" aria-checked={f.unitId === unitId} disabled={!f.canVote} onClick={() => { setUnitId(f.unitId); setRise(false) }} className={cx('flex min-h-11 items-center gap-2 rounded-2xl px-2.5 disabled:opacity-45', f.unitId === unitId ? 'bg-enamel-soft shadow-[inset_0_0_0_2px_var(--enamel-text)]' : 'bg-slab')}>
-                <Plate label={f.unit} size="s" />
-                <span className="t-small">{f.optionId ? t('voted', 'वोट हो गया') : t('to vote', 'वोट बाकी')}</span>
-              </button>
-            ))}
-          </div>
+          <FlatChoice label={t('Voting for', 'किसका वोट')} className="mt-4" value={unitId} onChange={(id) => { setUnitId(id); setRise(false) }} flats={p.myFlats.map((f) => ({ unitId: f.unitId, unit: f.unit, off: !f.canVote, note: f.optionId ? t('voted', 'वोट हो गया') : t('to vote', 'वोट बाकी') }))} />
         )}
       </header>
 

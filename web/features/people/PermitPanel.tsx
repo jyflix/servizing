@@ -108,7 +108,7 @@ export function RefuseSheet({ permit, undo, onClose }: { permit: Permit | null; 
       width={460}
       footer={<div className="grid grid-cols-2 gap-3"><Button tone="slab" onClick={onClose}>Go back</Button><Button tone="stop" busy={busy} disabled={why.trim().length < 3} onClick={() => permit && void (undo ? cancel.run({ permitId: permit.id, note: why.trim() }) : refuse.run({ permitId: permit.id, approve: false, note: why.trim() }))}>{undo ? 'Take it back' : 'Say no'}</Button></div>}
     >
-      <Chips label="Usual reasons" value={why} onChange={setWhy} options={list.map((r) => ({ value: r, label: r }))} className="[&_button]:whitespace-normal [&_button]:text-left" />
+      <Chips label="Usual reasons" value={why} onChange={setWhy} options={list.map((r) => ({ value: r, label: r }))} className="[&_button]:max-w-full [&_button]:whitespace-normal [&_button]:text-left" />
       <Field label="Your words" className="mt-4"><Textarea value={why} onChange={(e) => setWhy(e.target.value)} maxLength={200} rows={3} /></Field>
     </Sheet>
   )

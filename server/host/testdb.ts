@@ -16,7 +16,8 @@ export async function freshPostgres(): Promise<{ url: string; admin: pg.Client; 
     url: url.href,
     admin,
     drop: async () => {
-      await admin.query(`drop database ${name} with (force)`)
+      // Postgres gives connections that are just closing a few seconds. Only what still hangs on after that is cut off.
+      await admin.query(`drop database ${name}`).catch(() => admin.query(`drop database ${name} with (force)`))
       await admin.end()
     },
   }

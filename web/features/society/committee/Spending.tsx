@@ -118,7 +118,7 @@ export function Spending() {
           </div>
         )}
       </Await>
-      <ExpenseSheet expense={items.find((e) => e.id === id) ?? null} onClose={() => setId(null)} />
+      <ExpenseSheet id={id} expense={items.find((e) => e.id === id) ?? null} onClose={() => setId(null)} />
     </Page>
   )
 }

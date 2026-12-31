@@ -8,13 +8,13 @@ import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Lamp } from '@/ui/Lamp'
-import { storyOf, type Happening } from './history'
+import { faultOf, storyOf, type Happening } from './history'
 import { first, useUpkeepWords, type Detail, type Work } from './words'
 
 const FIRST = 8
 
 /** Everything that was done to it and everything that broke, on one line of time. Clean checks fold together, so trouble stands out. */
-export function Story({ work, faults, more }: { work: Work[]; faults: Detail['tickets']['items']; /** There is more than the server sent. */ more?: ReactNode }) {
+export function Story({ work, faults, about, more }: { work: Work[]; faults: Detail['tickets']['items']; about: string; /** There is more than the server sent. */ more?: ReactNode }) {
   const { t } = useUpkeepWords()
   const story = useMemo(() => storyOf(work, faults), [work, faults])
   const [shown, setShown] = useState(FIRST)
@@ -22,7 +22,7 @@ export function Story({ work, faults, more }: { work: Work[]; faults: Detail['ti
   return (
     <div className="card overflow-clip py-2">
       <ol>
-        {story.slice(0, shown).map((h, i, list) => <Entry key={h.id} h={h} last={i === list.length - 1 && shown >= story.length} />)}
+        {story.slice(0, shown).map((h, i, list) => <Entry key={h.id} h={h} about={about} last={i === list.length - 1 && shown >= story.length} />)}
       </ol>
       {story.length > shown && <Button tone="ghost" full onClick={() => setShown(shown + 20)}>{t('Earlier', 'इससे पहले')}</Button>}
       {story.length <= shown && more}
@@ -30,7 +30,7 @@ export function Story({ work, faults, more }: { work: Work[]; faults: Detail['ti
   )
 }
 
-function Entry({ h, last }: { h: Happening; last: boolean }) {
+function Entry({ h, about, last }: { h: Happening; about: string; last: boolean }) {
   const words = useUpkeepWords()
   const { t, say, date } = words
   const base = useBase()
@@ -69,7 +69,7 @@ function Entry({ h, last }: { h: Happening; last: boolean }) {
       <Line last={last} mark={<Dot tone={h.fault.open ? 'stop' : 'bay'}><Warning size={13} weight="fill" /></Dot>} at={date(istDay(h.at))}>
         <Link to={`${base}/complaints/${h.fault.id}`} viewTransition onClick={() => goto('push')} className="-mx-2 flex min-h-11 items-start gap-2 rounded-xl px-2 py-1 hover:bg-slab/50">
           <span className="min-w-0 flex-1">
-            <span className="block font-[680] leading-snug [overflow-wrap:anywhere]">{h.fault.title}</span>
+            <span className="block font-[680] leading-snug [overflow-wrap:anywhere]">{words.problem(faultOf(h.fault.title, about))}</span>
             <span className="mt-0.5 flex items-center gap-1.5 text-ink-2 t-label"><Lamp tone={s.tone} live={s.live} />{t(s.en, s.hi)}<span className="text-ink-3 t-num">#{h.fault.number}</span></span>
           </span>
           <CaretRight size={16} weight="bold" className="mt-1 shrink-0 text-ink-3" aria-hidden />
@@ -77,7 +77,7 @@ function Entry({ h, last }: { h: Happening; last: boolean }) {
       </Line>
     )
   }
-  const w = h.work
+  const { work: w, raised } = h
   const skipped = w.status === 'skipped'
   const wrong = w.problems.length > 0
   return (
@@ -91,6 +91,12 @@ function Entry({ h, last }: { h: Happening; last: boolean }) {
         </span>
         <CaretRight size={16} weight="bold" className="mt-1 shrink-0 text-ink-3" aria-hidden />
       </Link>
+      {raised && (
+        <Link to={`${base}/complaints/${raised.id}`} viewTransition onClick={() => goto('push')} className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-enamel-text t-label hover:bg-slab/50">
+          <Lamp tone={statusWords[raised.status].tone} live={statusWords[raised.status].live} />
+          {t(`Complaint #${raised.number}, ${statusWords[raised.status].en.toLowerCase()}`, `शिकायत #${raised.number}, ${statusWords[raised.status].hi}`)}
+        </Link>
+      )}
     </Line>
   )
 }

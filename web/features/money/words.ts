@@ -19,8 +19,9 @@ type Say = (en: string, hi: string) => string
 const MONTHS_HI: Record<string, string> = {
   Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर',
 }
+const DAYS_HI: Record<string, string> = { Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
 /** `10 Jan` and `January 2027` in Hindi. The day itself still comes from `shared/time`. */
-const inHindi = (text: string) => text.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, m: string) => MONTHS_HI[m]!).replace(' to ', ' से ')
+const inHindi = (text: string) => text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b/g, (d) => DAYS_HI[d]!).replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/g, (_, m: string) => MONTHS_HI[m]!).replace(' to ', ' से ')
 
 /** Dates and bill names in the reader's language. */
 export function useDates() {

@@ -12,7 +12,8 @@ import { cx } from '@/lib/cx'
  * one thing: going in it grows into the whole building, coming out it steps back onto its panel, and the words on it change on the way.
  * The rules have to outlive both pages, so they are here and not in either of them.
  */
-const page = (part: 'old' | 'new', on = ''): string => ['street', 'page', 'page-a', 'page-b'].map((name) => `${on}::view-transition-${part}(${name})`).join(', ')
+/** The page under every name it goes by while it changes: ours on the street, the shell's everywhere else. */
+const page = (part: 'old' | 'new', on = ''): string => ['street', 'page', 'leaving', 'arriving'].map((name) => `${on}::view-transition-${part}(${name})`).join(', ')
 const WAY = `
 @media (prefers-reduced-motion: no-preference) {
   .walking [data-picture] { view-transition-name: walk; }

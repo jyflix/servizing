@@ -780,7 +780,11 @@ export const societyRouter = router({
         const [row] = await tx.select({ settings: societies.settings }).from(societies).where(eq(societies.id, society.id)).for('no key update')
         const before = row!.settings
         const after = { ...before, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) } as SocietySettings
-        if (given.billing) checkBilling(before.billing, after.billing, society.state, await ratesLocked(tx, society.id), consentNote)
+        // The form does not know of a merchant's account, so it must not take that away.
+        if (given.billing) {
+          after.billing = { ...before.billing, ...given.billing }
+          checkBilling(before.billing, after.billing, society.state, await ratesLocked(tx, society.id), consentNote)
+        }
         const changed = settingChanges(before, after)
         if (!changed.length) return changed
         await tx.update(societies).set({ settings: after }).where(eq(societies.id, society.id))

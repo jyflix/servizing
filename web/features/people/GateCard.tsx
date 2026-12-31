@@ -47,14 +47,17 @@ export function GateCard({ helper: h }: { helper: { name: string; kind: HelperKi
           <span className="truncate font-[720] [font-stretch:108%]">{society.name}</span>
           <span className="shrink-0 t-small text-white/85">{society.gates[0] ?? 'Main gate'}</span>
         </div>
-        <div className="flex items-center gap-3.5 p-4">
+        <div className="flex items-center gap-3.5 px-4 pt-4">
           <Avatar name={h.name} photoId={h.photoId} size={92} className="!rounded-2xl" />
           <div className="min-w-0 flex-1">
-            <p className="text-xl font-[760] leading-tight text-[#14201a] [overflow-wrap:anywhere]">{h.name}</p>
-            <p className="mt-0.5 t-label text-[#47564d]">{helperWords[h.kind].en} · {helperWords[h.kind].hi}</p>
-            <p className="mt-2.5 select-all text-[2rem] font-[800] leading-none tracking-[0.02em] text-[#14201a] [font-stretch:90%] t-num">{h.code.slice(0, 3)} {h.code.slice(3)}</p>
+            <p className="text-[1.375rem] font-[760] leading-tight text-[#14201a] [overflow-wrap:anywhere]">{h.name}</p>
+            <p className="mt-1 t-label text-[#47564d]">{helperWords[h.kind].en}<span className="block">{helperWords[h.kind].hi}</span></p>
           </div>
-          <span className="-my-2 -mr-2.5 shrink-0"><Qr text={h.code} size={84} label={t('The code as a QR', 'कोड का QR')} /></span>
+        </div>
+        {/* A line of its own: a guard reads the code from an arm's length away. */}
+        <div className="flex items-center justify-between gap-3 px-4 pb-2.5 pt-1.5">
+          <p className="select-all whitespace-nowrap text-[2.5rem] font-[800] leading-none tracking-[0.02em] text-[#14201a] [font-stretch:90%] t-num">{h.code.slice(0, 3)} {h.code.slice(3)}</p>
+          <span className="-mr-2 shrink-0"><Qr text={h.code} size={92} label={t('The code as a QR', 'कोड का QR')} /></span>
         </div>
       </div>
       <Button tone="slab" full icon={Printer} className="mt-4" onClick={() => card.current && printOnly(card.current, `${h.name}, gate card`)}>{t('Print the card', 'कार्ड प्रिंट करें')}</Button>

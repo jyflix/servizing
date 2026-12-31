@@ -44,8 +44,9 @@ const audiences: Audience[] = ['residents', 'owners', 'tenants', 'staff', 'every
 /** `from` is an earlier notice to start from, or anything else for a clean page. */
 export function PublishNotice({ from }: { from: string }) {
   const api = useApi()
+  const { active } = useMe()
   const { id } = useSociety()
-  const [kept, keep] = useStored<Draft>(`notice-draft-${id}`, blank)
+  const [kept, keep] = useStored<Draft>(`notice-draft-${active.id}-${id}`, blank)
   const again = from.startsWith('ntc_')
   const old = useQuery(api.community.notice.queryOptions({ noticeId: from }, { enabled: again }))
   if (!again) return <Composer initial={{ ...blank, ...kept }} onKeep={keep} />
@@ -173,17 +174,18 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
       </Field>
     </div>
   )
+  const clear = (d.title || d.body) && <Button size="s" tone="ghost" onClick={() => { setD(blank); onKeep(blank); setNew('1') }}>Start with a clean page</Button>
   const send1 = <Button size="l" full icon={missing ? undefined : PaperPlaneTilt} tone={missing ? 'slab' : 'enamel'} disabled={Boolean(missing)} onClick={() => setAsk(true)}>{missing ?? `Publish for ${to.replace(/^./, (c) => c.toLowerCase())}`}</Button>
 
   return (
-    <Page wide title="Write a notice" back={`${here}/notices`} actions={<>{!wide && <Button size="s" tone="slab" icon={Eye} onClick={() => setLook(true)}>Preview</Button>}{(d.title || d.body) && <Button size="s" tone="ghost" onClick={() => { setD(blank); onKeep(blank); setNew('1') }}>Clear</Button>}</>}>
+    <Page wide title="Write a notice" back={`${here}/notices`} actions={wide ? clear : <Button size="s" tone="slab" icon={Eye} onClick={() => setLook(true)}>Preview</Button>}>
       {wide ? (
         <div className="grid grid-cols-[minmax(0,48rem)_auto] items-start justify-start gap-10 min-[1500px]:gap-20">
           <div>{form}<div className="mt-7">{send1}</div></div>
           <div className="sticky top-20"><PhonePreview notice={notice} /></div>
         </div>
       ) : (
-        <>{form}{send1}</>
+        <>{form}<div className="space-y-2 text-center">{send1}{clear}</div></>
       )}
       <Sheet open={look} onClose={() => setLook(false)} title="On their phone"><PhonePreview notice={notice} /></Sheet>
       <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title="Publish it now?" yes="Publish" busy={publish.busy} onYes={() => void send()} body={`${to} get it at once${d.kind === 'urgent' ? ', even if they have muted notices' : ''}. An alert that has gone out cannot be called back.`}>

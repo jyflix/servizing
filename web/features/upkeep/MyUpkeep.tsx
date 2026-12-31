@@ -1,10 +1,11 @@
-import { ArrowRight, CaretRight, CellSignalSlash, CloudArrowUp, QrCode } from '@phosphor-icons/react'
+import { ArrowRight, CaretRight, CellSignalSlash, CloudArrowUp, Gauge as Dial, QrCode } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { addDays, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -16,8 +17,10 @@ import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
+import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { useOutbox } from './answers'
+import { EnterReadings, inUse } from './EnterReadings'
 import { PilotLamp } from './fittings'
 import { useMachine } from './known'
 import { MachinePicture } from './machineArt'
@@ -74,6 +77,7 @@ export function MyUpkeep() {
                     </ol>
                   </Section>
                 )}
+                <Meters />
                 {!wide && more}
                 <ScanRow />
               </div>
@@ -246,6 +250,34 @@ function Ahead({ list }: { list: Work[] }) {
         })}
       </div>
     </Section>
+  )
+}
+
+/** The plant operator reads the meters every morning. The book is the office's; the figures are his. */
+function Meters() {
+  const api = useApi()
+  const me = useMe()
+  const { t, date } = useUpkeepWords()
+  const [open, setOpen] = useState(false)
+  const mine = me.active.skills.includes('plant')
+  const { data } = useQuery(api.assets.readings.queryOptions(undefined, { enabled: mine }))
+  if (!mine || !data) return null
+  const kinds = inUse(data)
+  const left = kinds.filter((k) => !k.loggedToday).length
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={cx('flex min-h-[4.75rem] w-full items-center gap-4 rounded-card px-4 py-3 text-left transition-transform duration-100 active:scale-[0.985]', left ? 'bg-bay-soft text-bay-text' : 'card')}>
+        <Dial size={36} weight="duotone" className={cx('shrink-0', !left && 'text-ink-2')} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.0625rem] font-[700] leading-snug">{t('Today’s meters', 'आज के मीटर')}</span>
+          <span className={cx('block t-label', !left && 'text-ink-2')}>{left ? t(`${left} ${left === 1 ? 'figure' : 'figures'} still to write`, `${left} आंकड़े लिखने हैं`) : t('All written down', 'सब लिख दिए')}</span>
+        </span>
+        <CaretRight size={18} weight="bold" className="shrink-0" aria-hidden />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('Today’s meters', 'आज के मीटर')} sub={date(data.days.at(-1)!)}>
+        <div className="pb-2"><EnterReadings book={data} day={data.days.at(-1)!} tall /></div>
+      </Sheet>
+    </>
   )
 }
 

@@ -1,13 +1,14 @@
-import { Broom, HouseLine, Phone, Plus, Truck, UserPlus } from '@phosphor-icons/react'
+import { Broom, CaretRight, HouseLine, Phone, Plus, Truck, UserPlus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
 import { count } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { useMe, useSociety } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
-import { useParam } from '@/lib/nav'
+import { goto, useParam } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Await, Empty, Skeleton, SkeletonRows } from '@/ui/Feedback'
@@ -155,10 +156,13 @@ function Known({ flat }: { flat: MyFlat }) {
   return (
     <section className="card overflow-hidden">
       {flat.livesHere && (
-        <div className="p-4">
+        <div className="px-4 pb-1.5 pt-4">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 className="t-heading">{t('What the gate knows', 'गेट को क्या पता है')}</h2></div>
           <Lines items={gate} />
-          <p className="mt-3.5 t-small text-ink-3">{t('Change how visitors are let in under Gate, Standing rules.', 'यह नियम गेट पेज के स्थायी नियम में बदलें।')}</p>
+          <Link to="/resident/gate" viewTransition onClick={() => goto('push')} className="mt-1.5 flex min-h-11 items-center gap-1.5 t-label text-enamel-text">
+            <span className="min-w-0">{t('Change this in Standing rules, on the gate page', 'गेट पेज के स्थायी नियम में बदलें')}</span>
+            <CaretRight size={14} weight="bold" className="shrink-0" aria-hidden />
+          </Link>
         </div>
       )}
       <div className={flat.livesHere ? 'border-t border-line p-4' : 'p-4'}>

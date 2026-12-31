@@ -2,6 +2,7 @@ import { Copy, PhoneCall, WhatsappLogo } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { fmtPhone } from '@shared/format'
 import { useMe, useSociety } from '@/app/me'
+import { useDraft } from '@/features/community/useDraft'
 import { buttonClass, Button } from '@/ui/Button'
 import { Chips, Field, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
@@ -34,9 +35,9 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
   const me = useMe()
   const society = useSociety()
   const copy = useCopy()
-  const [id, setId] = useState(people[0]!.id)
   const [picked, setPicked] = useState('')
-  const [text, setText] = useState('')
+  const [{ id, text }, keep, sent] = useDraft(`tell-${flat.id}`, { id: people[0]!.id, text: '' })
+  const setText = (words: string) => keep({ text: words })
   const box = useRef<HTMLDivElement>(null)
   const to = people.find((p) => p.id === id) ?? people[0]!
   const gate = to.id === 'gate'
@@ -58,7 +59,7 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
           {gate ? (
             <a href={`tel:+91${to.phone}`} className={buttonClass('go', 'l')}><PhoneCall size={24} weight="bold" aria-hidden />Call the gate and tell them</a>
           ) : (
-            <a href={text.trim() ? whatsapp(to.phone, text) : undefined} aria-disabled={!text.trim()} target="_blank" rel="noreferrer" onClick={onClose} className={`${buttonClass('go', 'l')} aria-disabled:pointer-events-none aria-disabled:opacity-45`}><WhatsappLogo size={24} weight="bold" aria-hidden />Send on WhatsApp</a>
+            <a href={text.trim() ? whatsapp(to.phone, text) : undefined} aria-disabled={!text.trim()} target="_blank" rel="noreferrer" onClick={() => { sent(); onClose() }} className={`${buttonClass('go', 'l')} aria-disabled:pointer-events-none aria-disabled:opacity-45`}><WhatsappLogo size={24} weight="bold" aria-hidden />Send on WhatsApp</a>
           )}
           <Button tone="slab" size="l" icon={Copy} disabled={!text.trim()} onClick={() => void copy(text)}>Copy</Button>
         </div>
@@ -66,7 +67,7 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
     >
       <div className="space-y-5">
         <Field label="Who">
-          <Chips label="Who" value={id} onChange={(v) => { setId(v); setPicked(''); setText('') }} options={people.map((p) => ({ value: p.id, label: p.label }))} className="[&_button]:max-w-full [&_button]:whitespace-normal [&_button]:text-left" />
+          <Chips label="Who" value={to.id} onChange={(v) => { setPicked(''); keep({ id: v, text: '' }) }} options={people.map((p) => ({ value: p.id, label: p.label }))} className="[&_button]:max-w-full [&_button]:whitespace-normal [&_button]:text-left" />
         </Field>
         <a href={`tel:+91${to.phone}`} className="flex min-h-14 items-center gap-3 rounded-control bg-go-soft px-4 font-[640] text-go-text active:scale-[0.99]">
           <PhoneCall size={24} weight="fill" aria-hidden />
@@ -74,7 +75,7 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
           <span className="select-all text-lg t-num">{fmtPhone(to.phone)}</span>
         </a>
         <Field label={gate ? 'What to say' : 'Or send a message'}>
-          <Chips label="Usual messages" value={picked} onChange={write} options={to.lines.map((l) => ({ value: l, label: l }))} className="[&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-left" />
+          <Chips label="Usual messages" value={picked} onChange={write} options={to.lines.map((l) => ({ value: l, label: l }))} className="[&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-left" />
           <div ref={box} className="scroll-mb-4 pt-3"><Textarea value={text} onChange={(e) => { setText(e.target.value); setPicked('') }} placeholder="Or write it yourself" maxLength={400} aria-label="Message" /></div>
         </Field>
       </div>

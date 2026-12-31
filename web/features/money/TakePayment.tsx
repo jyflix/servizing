@@ -22,6 +22,7 @@ import { ActionBar, Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Section } from '@/ui/Surface'
 import { FlatFinder } from './FlatFinder'
+import { NoSignal } from './NoSignal'
 import { DocActions } from './Print'
 import { ReceiptPaper } from './ReceiptPaper'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -134,7 +135,12 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   useKeys({ Escape: onChange })
   const ready = Boolean(amount) && !referenceProblem(method, reference, en)
   const how = { cash: 'in cash', cheque: 'by cheque', upi: 'by UPI', bank: 'by transfer', card: 'by card' }[method]
-  const submit = <Button type="submit" size="xl" full busy={record.busy} disabled={!ready}>{amount ? `Take ${rupees(amount)} ${how}` : 'Enter the amount'}</Button>
+  const submit = (
+    <div className="space-y-2.5">
+      <NoSignal sending={record.busy} />
+      <Button type="submit" size="xl" full busy={record.busy} disabled={!ready}>{amount ? `Take ${rupees(amount)} ${how}` : 'Enter the amount'}</Button>
+    </div>
+  )
   return (
     <form
       className="grid items-start gap-8 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] min-[900px]:gap-14"
@@ -146,7 +152,7 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
       <div className="space-y-6">
         <header className="flex items-center gap-4">
           <Plate label={a.unit} size="l" />
-          <p className="min-w-0 flex-1 leading-snug"><span className="block text-lg font-[700] [overflow-wrap:anywhere]">{a.billedTo ?? 'Nobody on record'}</span><span className="t-label text-ink-2">{a.layout}, Tower {a.tower}</span></p>
+          <p className="min-w-0 flex-1 leading-snug"><span className="line-clamp-2 text-lg font-[700] [overflow-wrap:anywhere]">{a.billedTo ?? 'Nobody on record'}</span><span className="t-label text-ink-2">{a.layout}, Tower {a.tower}</span></p>
           <Button tone="slab" size="s" onClick={onChange}>Change<Kbd>Esc</Kbd></Button>
         </header>
         <Claims account={a} />
@@ -161,7 +167,8 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
         <Field label="How">
           <Choice<PaymentMethod> label="How" columns={wide ? 5 : 3} value={method} onChange={(m) => { setMethod(m); record.reset() }} options={WAYS} />
         </Field>
-        {method !== 'cash' && <ReferenceInput brief method={method} value={reference} onChange={(v) => { setReference(v); if (record.error) record.reset() }} error={record.error} />}
+        {/* On a phone the number is out of sight under the button, so choosing how brings it up. On a desk the arrow keys are still walking the choices. */}
+        {method !== 'cash' && <ReferenceInput key={wide ? 'desk' : method} autoFocus={!wide} brief method={method} value={reference} onChange={(v) => { setReference(v); if (record.error) record.reset() }} error={record.error} />}
         <div className="grid gap-4 min-[700px]:grid-cols-2">
           <Field label="Paid on"><Input type="date" value={on} max={today} min={addDays(today, -365)} onChange={(e) => e.target.value && setOn(e.target.value)} /></Field>
           <Field label="Note for the receipt" optional><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} placeholder={method === 'cheque' ? 'Bank and date on the cheque' : ''} autoComplete="off" /></Field>

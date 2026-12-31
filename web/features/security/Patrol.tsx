@@ -154,7 +154,8 @@ function Walk({ round, end, ending, onFinish, onDone }: { round: Round; end: End
   })
 
   const seen = round.points.filter((p) => p.at).sort((a, b) => a.at!.getTime() - b.at!.getTime())
-  const held = waiting.map((s) => ({ ...s, point: round.points.find((p) => p.id === s.pointId && !p.at) }))
+  // One that is on its way for the first time needs no line of its own: the sheet is still open, and the answer is a moment off.
+  const held = waiting.filter((s) => s.tried).map((s) => ({ ...s, point: round.points.find((p) => p.id === s.pointId && !p.at) }))
   const left = round.points.filter((p) => !p.at && !held.some((h) => h.point === p))
   const complete = !left.length && !held.length && round.total > 0
   // A saved sticker nobody can name yet was most likely the next point in the order.

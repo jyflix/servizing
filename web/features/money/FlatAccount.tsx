@@ -9,7 +9,7 @@ import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useStored, useWide } from '@/lib/hooks'
+import { useSlow, useStored, useWide } from '@/lib/hooks'
 import { useGo, useParam } from '@/lib/nav'
 import { CallButton } from '@/ui/Call'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -31,9 +31,10 @@ export function FlatAccount() {
   const { id = '' } = useParams()
   const api = useApi()
   const base = useBase()
+  const wide = useWide()
   const q = useQuery(api.billing.account.queryOptions({ unitId: id }))
   return (
-    <Page title={q.data ? <span className="flex min-w-0 items-center gap-3"><Plate label={q.data.unit} size="l" /><span className="min-w-0 truncate pt-1">{q.data.billedTo ?? 'Nobody on record'}</span></span> : 'Flat'} back={`${base}/dues`} wide>
+    <Page title={q.data ? <span className="flex min-w-0 items-center gap-3"><Plate label={q.data.unit} size={wide ? 'l' : 'm'} /><span className="line-clamp-2 min-w-0 pt-1 max-[899px]:text-[1.25rem] max-[899px]:leading-[1.15]">{q.data.billedTo ?? 'Nobody on record'}</span></span> : 'Flat'} back={`${base}/dues`} wide>
       <Await query={q} skeleton={<div className="space-y-6"><Skeleton className="h-24 w-80" /><SkeletonRows rows={8} /></div>}>
         {(a) => <Book account={a} />}
       </Await>
@@ -104,11 +105,12 @@ function Ledger({ account: a, onPayment }: { account: Account; onPayment: (id: s
   // The day-by-day late charge is in the bills themselves. They come together in one request.
   const details = useQueries({ queries: late.map((b) => api.billing.invoice.queryOptions({ invoiceId: b.id })) })
   const ready = details.every((d) => !d.isPending)
+  const slow = useSlow(!ready)
   const got = details.map((d) => d.dataUpdatedAt).join()
   const { rows, before } = useMemo(() => ledgerOf(a, details.flatMap((d) => (d.data ? [d.data] : []))), [a, got]) // eslint-disable-line react/exhaustive-deps
   const shown = oldFirst ? rows : rows.toReversed()
   const open = (r: LedgerRow) => ('bill' in r.opens ? go(`${base}/bills/${r.opens.bill}`) : onPayment(r.opens.payment))
-  if (!ready) return <SkeletonRows rows={8} />
+  if (!ready) return slow ? <SkeletonRows rows={8} /> : null
   if (!rows.length) return <p className="px-1 text-ink-2">No bill has gone to this flat yet, and nothing has been paid.</p>
   const forward = before !== 0 && <Forward paise={before} wide={wide} />
   return (
@@ -182,9 +184,12 @@ function Reach({ account: a }: { account: Account }) {
     <Section title="People in the flat">
       <ul className="card ruled px-4">
         {people.map((p) => (
-          <li key={p.id} className="flex min-h-[3.75rem] items-center gap-3 py-2">
-            <span className="min-w-0 flex-1"><span className="block truncate font-[620]">{p.name}</span><span className="block t-small text-ink-2">{{ owner: 'Owner', tenant: 'Tenant', family: 'Family' }[p.relation]}{p.name === a.billedTo && ', gets the bill'}{!p.livesHere && ', lives elsewhere'}</span></span>
-            {p.phone && <span className="hidden t-label text-ink-2 min-[900px]:inline t-num">{fmtPhone(p.phone)}</span>}
+          <li key={p.id} className="flex min-h-[3.75rem] items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block font-[620] leading-snug [overflow-wrap:anywhere]">{p.name}</span>
+              <span className="mt-0.5 block t-small text-ink-2">{{ owner: 'Owner', tenant: 'Tenant', family: 'Family' }[p.relation]}{p.name === a.billedTo && ', gets the bill'}{!p.livesHere && ', lives elsewhere'}</span>
+              {p.phone && <span className="mt-0.5 block t-label text-ink-2 t-num">{fmtPhone(p.phone)}</span>}
+            </span>
             <CallButton phone={p.phone} name={p.name} />
           </li>
         ))}

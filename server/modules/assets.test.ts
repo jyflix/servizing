@@ -1,6 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newId } from '@shared/ids'
+import { messages } from '@shared/messages'
 import { addDays, DAY, HOUR, istDay } from '@shared/time'
 import { isAnswered, isFine, problemText, rangeText } from '@shared/upkeep'
 import { runDueJobs } from '../core/jobs'
@@ -545,6 +546,9 @@ describe('by itself', () => {
     w.later(7 * DAY)
     await runDueJobs(w.services, assetJobs)
     expect((await heard(anil)).slice(2)).toEqual(['2027-01-11 Fire NOC has expired'])
+  })
+  it('says one day as people do', () => {
+    expect([2, 1, -1].map((days) => messages.licence({ title: 'Lift licence', days }).en.title)).toEqual(['Lift licence expires in 2 days', 'Lift licence expires in 1 day', 'Lift licence has expired'])
   })
 })
 

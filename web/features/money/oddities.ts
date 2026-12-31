@@ -4,6 +4,9 @@ import type { Out } from '@/lib/api'
 export type Preview = Out['billing']['preview']
 export type Draft = Preview['flats'][number]
 
+/** What every bill has. Anything else on it is an extra charge. */
+export const BASE_LINES: readonly string[] = ['fixed', 'service', 'capital', 'power', 'water']
+
 export interface Odd {
   /** Higher is stranger. Zero is an ordinary bill. */
   score: number
@@ -15,7 +18,7 @@ export interface Odd {
  * so nobody has to open a bill to find out there was a hall booking.
  */
 export function oddity(f: Draft, before: string, hadBefore: boolean): Odd {
-  const extra = f.lines.filter((l) => !['fixed', 'service', 'capital', 'power', 'water'].includes(l.key))
+  const extra = f.lines.filter((l) => !BASE_LINES.includes(l.key))
   const named = extra.length === 1 ? extra[0]!.label : extra.length > 1 ? `${extra[0]!.label} and ${extra.length - 1} more` : ''
   if (!f.areaSqft) return { score: 1e9, words: 'No area on record, so no upkeep is billed' }
   if (f.lastPaise === null) return hadBefore ? { score: 1e8, words: `No bill in ${before}` } : { score: 0, words: named }

@@ -401,7 +401,7 @@ describe('who may do what', () => {
     expect(await message(arun.api.security.cancelPermit({ permitId: id }))).toBe('We could not find that permit.')
     expect((await arun.api.security.permits({ only: 'all' })).items).toHaveLength(0)
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
-    for (const call of [newcomer.api.security.permits({ only: 'all' }), newcomer.api.security.askPermit(ask)]) expect(await message(call)).toBe('The office has to confirm your flat first.')
+    for (const call of [() => newcomer.api.security.permits({ only: 'all' }), () => newcomer.api.security.askPermit(ask)]) expect(await message(call())).toBe('The office has to confirm your flat first.')
   })
   it('keeps one society out of another', async () => {
     const other = await w.society('NEE')

@@ -46,15 +46,16 @@ export function Polls() {
     const next = await client.community.polls.query({ before: last.closesAt }).catch(() => null)
     setOlder({ list: [...(older?.list ?? []), ...(next?.closed ?? [])], more: next ? next.more : more, busy: false })
   }
+  const none = Boolean(q.data && !q.data.open.length && !q.data.closed.length)
   const ask = manage && <Button icon={Plus} full={!wide} size={wide ? 'm' : 'l'} onClick={() => setAsking(true)}>Ask a question</Button>
 
   return (
-    <Page title={t('Polls', 'वोटिंग')} back={resident ? here : undefined} wide={wide} actions={resident ? undefined : wide ? ask : <TopActions />}>
+    <Page title={t('Polls', 'वोटिंग')} back={resident ? here : undefined} wide={wide} actions={resident ? undefined : wide ? !none && ask : <TopActions />}>
       {!wide && Boolean(q.data?.open.length) && ask}
       <Await
         query={q}
         skeleton={<div className="card max-w-2xl space-y-4 p-5"><Skeleton className="h-6 w-4/5" />{[0, 1, 2].map((i) => <div key={i} className="flex items-center gap-4"><Skeleton className="h-14 w-12" /><Skeleton className="h-4 w-1/2" /></div>)}</div>}
-        isEmpty={(d) => !d.open.length && !d.closed.length}
+        isEmpty={() => none}
         empty={<Empty icon={HandPalm} title={t('No votes yet', 'अभी कोई वोटिंग नहीं')} action={ask || undefined}>{manage ? 'Ask the flats something. Each one gets a single vote, and the count is there for all to see.' : t('When the office asks something, each flat gets one vote, and you get an alert.', 'ऑफिस कुछ पूछेगा तो हर फ्लैट एक वोट दे सकेगा, और आपको अलर्ट मिलेगा।')}</Empty>}
       >
         {(d) => (

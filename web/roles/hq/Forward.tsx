@@ -105,7 +105,7 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <Avatar name={s.admin.name} size={40} className="max-[559px]:hidden" />
               <p className="min-w-0 leading-tight">
-                <span className="block truncate font-[640]">{s.admin.name}</span>
+                <span className="line-clamp-2 font-[640] leading-[1.15] [overflow-wrap:anywhere] max-[559px]:text-[0.9375rem] max-[559px]:[font-stretch:88%]">{s.admin.name}</span>
                 <span className="t-small text-ink-2">runs it, day to day</span>
               </p>
               <CallButton phone={s.admin.phone} name={s.admin.name} />

@@ -331,7 +331,7 @@ describe('who may do what', () => {
   it('gives a resident who is still waiting for approval nothing', async () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [a101], status: 'pending' })
     const { code } = await register({ unitIds: [a101] })
-    for (const call of [newcomer.api.helpers.mine({}), newcomer.api.helpers.link({ unitId: a101, code })]) expect(await message(call)).toBe('The office has to confirm your flat first.')
+    for (const call of [() => newcomer.api.helpers.mine({}), () => newcomer.api.helpers.link({ unitId: a101, code })]) expect(await message(call())).toBe('The office has to confirm your flat first.')
   })
   it('keeps the record when a helper has worked for a month and a flat changes hands', async () => {
     const { id, code } = await register({ unitIds: [a101] })

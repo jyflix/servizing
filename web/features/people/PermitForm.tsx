@@ -8,7 +8,8 @@ import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
-import { Chips, Field, Input, PhoneInput, Stepper, Switch, Textarea, useFields } from '@/ui/Form'
+import { Chips, Field, Input, PhoneInput, Stepper, Switch, Textarea } from '@/ui/Form'
+import { useKeptFields } from './fields'
 import { sameLift } from './PermitPanel'
 import type { Permit } from './words'
 
@@ -21,6 +22,8 @@ export function permitNeeds(kind: PermitKind, t: (en: string, hi: string) => str
 }
 
 export interface Draft {
+  /** The earlier permit, when somebody asks again. */
+  id?: string
   kind: PermitKind
   /** The flat it was for, when somebody asks again. */
   unitId?: string
@@ -37,11 +40,13 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
   const { t } = useWords()
   const rule = PERMIT_KINDS[kind]
   const soonest = addDays(istDay(), rule.noticeDays)
-  const [unitId, setUnitId] = useState(flats.find((x) => x.id === from?.unitId)?.id ?? flats[0]?.id ?? '')
-  const [workers, setWorkers] = useState(from?.workers ?? 0)
+  const f = useKeptFields(`permit-${kind}-${office ? flats[0]?.id : (from?.id ?? 'new')}`, {
+    unitId: flats.find((x) => x.id === from?.unitId)?.id ?? flats[0]?.id ?? '', fromDay: soonest, toDay: soonest,
+    detail: from?.detail ?? '', contractor: from?.contractor ?? '', contractorPhone: from?.contractorPhone ?? '', vehicleNo: from?.vehicleNo ?? '', workers: from?.workers ?? 0,
+  })
+  const { unitId, workers } = f.v
   const [atOnce, setAtOnce] = useState(true)
-  const f = useFields({ fromDay: soonest, toDay: soonest, detail: from?.detail ?? '', contractor: from?.contractor ?? '', contractorPhone: from?.contractorPhone ?? '', vehicleNo: from?.vehicleNo ?? '' })
-  const [more, setMore] = useState(Boolean(from?.contractorPhone || from?.vehicleNo || from?.workers))
+  const [more, setMore] = useState(Boolean(f.v.contractorPhone || f.v.vehicleNo || f.v.workers || (kind !== 'goods_out' && f.v.detail)))
   const ask = useAct(api.security.askPermit.mutationOptions(), { touch: ['security'], feel: 'yes', quiet: true })
   const approve = useAct(api.security.decidePermit.mutationOptions(), { touch: ['security'], done: (p) => `Approved. ${p.unit} has the code.` })
   const work = kind === 'renovation'
@@ -59,16 +64,17 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
     ask.reset()
   }
   const send = async () => {
-    const out = await ask.run({ ...f.v, unitId, kind, workers })
+    const out = await ask.run({ ...f.v, kind })
     if (!out) return
+    f.sent()
     if (office && atOnce) await approve.run({ permitId: out.id, approve: true })
     onDone()
   }
   const phone = <Field label={t('Their mobile', 'उनका मोबाइल')} optional><PhoneInput {...f.bind('contractorPhone')} autoComplete="off" /></Field>
-  const people = <div className="flex items-center justify-between gap-4"><span className="t-label">{t('Workers coming', 'कितने लोग आएंगे')}</span><Stepper value={workers} onChange={setWorkers} min={0} max={100} label={t('Workers coming', 'कितने लोग आएंगे')} /></div>
+  const people = <div className="flex items-center justify-between gap-4"><span className="t-label">{t('Workers coming', 'कितने लोग आएंगे')}</span><Stepper value={workers} onChange={(n) => f.set('workers', n)} min={0} max={100} label={t('Workers coming', 'कितने लोग आएंगे')} /></div>
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (!missing) void send() }}>
-      {flats.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={setUnitId} options={flats.map((x) => ({ value: x.id, label: x.label }))} /></Field>}
+      {flats.length > 1 && <Field label={t('Which flat', 'कौन सा फ्लैट')}><Chips label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => f.set('unitId', id)} options={flats.map((x) => ({ value: x.id, label: x.label }))} /></Field>}
       <div>
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('First day', 'पहला दिन')}><Input type="date" min={soonest} max={addDays(istDay(), 180)} value={f.v.fromDay} onChange={(e) => first(e.target.value)} required className="px-3" /></Field>

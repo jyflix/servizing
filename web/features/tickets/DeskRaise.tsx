@@ -46,6 +46,13 @@ export function DeskRaise() {
   const [worse, setWorse] = useState<Priority | null>(null)
   const [draft, setDraft] = useState<Draft>(blankDraft)
   usePreset(setCaller, setDraft)
+  const [, setParams] = useSearchParams()
+  /** The flat stays in the address too, so looking at one of its complaints and coming back finds it still chosen. */
+  const choose = (c: Caller | null, who?: { name: string; phone: string | null }) => {
+    setCaller(c)
+    setDraft({ ...draft, name: who?.name ?? '', phone: who?.phone ?? '' })
+    setParams(c ? (c.unitId ? { unit: c.unitId } : { place: c.place }) : {}, { replace: true, preventScrollReset: true })
+  }
   const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
 
   const priority = problem ? (worse && PRIORITIES.indexOf(worse) > PRIORITIES.indexOf(problem.sub.priority) ? worse : problem.sub.priority) : 'normal'
@@ -79,7 +86,7 @@ export function DeskRaise() {
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-10' : 'space-y-6'}>
         <div className="min-w-0 space-y-7">
           <Section title={t('Who is it for?', 'किसके लिए?')} action={<Segmented<Source> className="w-60" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
-            {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => { setCaller(null); setDraft({ ...draft, name: '', phone: '' }) }} /> : <FindCaller onPick={(c, who) => { setCaller(c); setDraft({ ...draft, name: who?.name ?? '', phone: who?.phone ?? '' }) }} />}
+            {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => choose(null)} /> : <FindCaller onPick={choose} />}
           </Section>
           {caller && <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-7">
             <FindProblem home={Boolean(caller.unitId)} value={problem} onPick={(p) => { setProblem(p); setWorse(null) }} />
@@ -122,8 +129,8 @@ export function DeskRaise() {
 function usePreset(setCaller: (c: Caller) => void, setDraft: (d: Draft) => void) {
   const api = useApi()
   const [params] = useSearchParams()
-  const unitId = params.get('unit') ?? params.get('unitId')
-  const place = params.get('place')
+  // Only what the page was opened with. Later on the address follows what is chosen here.
+  const [{ unitId, place }] = useState({ unitId: params.get('unit') ?? params.get('unitId'), place: params.get('place') })
   const flat = useQuery(api.people.flat.queryOptions({ unitId: unitId ?? '' }, { enabled: Boolean(unitId) }))
   const [used, setUsed] = useState(false)
   useEffect(() => {

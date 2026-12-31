@@ -2,13 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import type { AssetKind } from '@shared/upkeep'
 import { istDay } from '@shared/time'
-import { useAct, useApi } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { arrowKeys, tabStop } from '@/lib/keys'
 import { Button } from '@/ui/Button'
 import { Field, Input, Select, Textarea, useFields } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { MachinePicture } from './machineArt'
+import { useOnce } from './once'
+import { SheetFoot } from './SheetFoot'
 import { KINDS, useUpkeepWords, type Detail } from './words'
 
 /** Adding a machine, or putting its details right. The kind, the name and the place are enough; the rest can wait for the papers. */
@@ -38,7 +40,7 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
   const list = useQuery(api.assets.list.queryOptions({}))
   const vendors = useQuery(api.assets.vendors.queryOptions())
   const known = useMemo(() => [...new Set((list.data?.items ?? []).map((x) => x.place).filter(Boolean))].sort(), [list.data])
-  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
+  const save = useOnce(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => onSaved(r.id) })
   const { v } = f
   const missing = !kind ? t('Choose what it is', 'क्या है, चुनें') : !v.name.trim() ? t('Give it a name', 'नाम लिखें') : null
   return (
@@ -89,9 +91,9 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
         </div>
         <Field label={t('Note', 'नोट')}><Textarea {...f.bind('note')} rows={2} maxLength={300} /></Field>
       </fieldset>
-      <div className="sticky bottom-0 -mx-5 bg-paper px-5 pb-1 pt-3">
+      <SheetFoot>
         <Button type="submit" size="l" full tone={missing ? 'slab' : 'enamel'} busy={save.busy} disabled={Boolean(missing)}>{missing ?? (m ? t('Save', 'सेव करें') : t('Add it', 'जोड़ें'))}</Button>
-      </div>
+      </SheetFoot>
     </form>
   )
 }

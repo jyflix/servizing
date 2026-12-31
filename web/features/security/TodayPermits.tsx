@@ -8,6 +8,7 @@ import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { useNow, useStored, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
+import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
@@ -34,14 +35,15 @@ export function TodayPermits() {
   // Codes this phone has checked today. It only saves asking the same truck twice.
   const [checked, setChecked] = useStored<Record<string, number>>(`codes-${today}`, {})
   const done = useOnce(api.security.finishPermit.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('Marked as finished', 'पूरा लिख दिया'), onDone: () => setFinish(null) })
-  // The office may take a permit back while the guard is asking about it.
+  // The office may take a permit back, or the other gate may finish it, while this guard is asking about it.
   const { data } = q
+  const asking = check ?? finish
   useEffect(() => {
-    if (!data) return
-    const gone = (p: Permit | null) => p !== null && !data.some((x) => x.id === p.id)
-    if (gone(check)) setCheck(null)
-    if (gone(finish)) setFinish(null)
-  }, [data, check, finish])
+    if (!data || !asking || data.some((x) => x.id === asking.id)) return
+    setCheck(null)
+    setFinish(null)
+    toast(t(`The permit for ${asking.unit} has just been closed`, `${asking.unit} का परमिट अभी बंद हो गया`))
+  }, [data, asking]) // eslint-disable-line react/exhaustive-deps
   const group = (list: Permit[]) => (
     <ul className="grid items-start gap-3 min-[900px]:grid-cols-2 min-[900px]:gap-4">
       <AnimatePresence initial={false} mode="popLayout">

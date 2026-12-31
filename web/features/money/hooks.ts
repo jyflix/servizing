@@ -26,6 +26,19 @@ export function useDraft(open: boolean): { key: number; sent: () => void } {
   return { key: s.key, sent: () => set((now) => ({ ...now, sent: true })) }
 }
 
+/** Keeps the chosen one in view inside a row or list that scrolls, without moving the page. Put the ref on what scrolls. */
+export function useChosenInView<T extends HTMLElement>(chosen: unknown) {
+  const box = useRef<T>(null)
+  useEffect(() => {
+    const el = box.current?.querySelector('[aria-selected="true"], [aria-checked="true"], [aria-current="true"]')
+    if (!el) return
+    const [at, frame] = [el.getBoundingClientRect(), box.current!.getBoundingClientRect()]
+    if (at.left < frame.left || at.right > frame.right) box.current!.scrollLeft += at.left - frame.left - (frame.width - at.width) / 2
+    if (at.top < frame.top || at.bottom > frame.bottom) box.current!.scrollTop += at.top - frame.top - (frame.height - at.height) / 2
+  }, [chosen])
+  return box
+}
+
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 /**
  * Keys that act on the page, for people who work without a mouse. They stay quiet while something is being typed, while a sheet

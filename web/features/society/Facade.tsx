@@ -1,5 +1,5 @@
 import { CaretRight } from '@phosphor-icons/react'
-import { memo, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { TREES, type TreeId } from '@shared/catalog'
 import type { Light } from '@/art/light'
 import { seedOf } from '@/art/light'
@@ -70,7 +70,7 @@ const Buildings = memo(function Buildings({ spots, width, height, light, tree, s
               ))}
               {floors &&
                 Array.from({ length: Math.floor(tall.tower.floors / 3) }, (_, i) => (i + 1) * 3).map((f) => (
-                  <text key={f} x={row[0]!.left - 12} y={windowBox(tall, f, 1).y - g + tall.cell * 0.4} textAnchor="end" fontSize={12} fontWeight={600} fill={light.dark ? '#fff' : '#14201a'} opacity={0.62} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  <text key={f} x={row[0]!.left - 12} y={windowBox(tall, f, 1).y - g + tall.cell * 0.4} textAnchor="end" fontSize={12} fontWeight={600} fill={light.dark ? '#c3cbe0' : '#33485c'} stroke={light.sky[1]} strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke" style={{ fontVariantNumeric: 'tabular-nums' }}>
                     {f}
                   </text>
                 ))}
@@ -86,9 +86,10 @@ const Buildings = memo(function Buildings({ spots, width, height, light, tree, s
  * The society itself as the picture of how it is doing. Every tower has its real floors, and a window's light is that flat's
  * answer to the question on the switch. Point at a window, tap it, or walk with the arrow keys: it says which flat and why.
  */
-export function Facade({ spots, width, height, light, tree, seed, data, lens, waiting, only, still, floors, onOpen, link }: { spots: readonly Spot[]; width: number; height: number; light: Light; tree: TreeId; seed: string; data: FacadeData; lens: Lens; waiting: boolean; only: number | null; still?: boolean; floors?: boolean; onOpen: (flat: FlatData) => void; link: (flat: FlatData) => string }) {
+export function Facade({ spots, width, height, light, tree, seed, data, lens, waiting, only, still, floors, onOpen, onNear, link }: { spots: readonly Spot[]; width: number; height: number; light: Light; tree: TreeId; seed: string; data: FacadeData; lens: Lens; waiting: boolean; only: number | null; still?: boolean; floors?: boolean; onOpen: (flat: FlatData) => void; /** Somebody has stopped at this window, and may well open it. */ onNear: (flat: FlatData) => void; link: (flat: FlatData) => string }) {
   const calm = useCalm()
   const box = useRef<HTMLDivElement>(null)
+  const id = useId()
   const [at, setAt] = useState<Point | null>(null)
   const [touch, setTouch] = useState(false)
   const n = seedOf(seed)
@@ -102,6 +103,14 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
   const q = questions[data.lens]
   // The spot remembers the flat as it was when the street was laid out. What it says must be what is true now.
   const now = at && !waiting ? { ...at, flat: flats.get(at.flat.id) ?? at.flat } : null
+
+  const near = at?.flat
+  useEffect(() => {
+    if (!near) return
+    // Not for every window a mouse crosses on its way.
+    const timer = setTimeout(() => onNear(near), 90)
+    return () => clearTimeout(timer)
+  }, [near, onNear])
 
   const find = (e: { clientX: number; clientY: number }) => {
     const r = box.current!.getBoundingClientRect()
@@ -128,8 +137,9 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
     <div
       ref={box}
       // One stop for the keyboard, not three hundred: the arrows walk from window to window inside it.
-      role="application"
+      role="listbox"
       aria-label={`The building, by ${q.label.toLowerCase()}. Use the arrow keys to go from flat to flat, and Enter to open one.`}
+      aria-activedescendant={now ? id : undefined}
       tabIndex={0}
       onKeyDown={keys}
       onPointerMove={move}
@@ -153,7 +163,8 @@ export function Facade({ spots, width, height, light, tree, seed, data, lens, wa
       <Lights width={width} height={height} panes={panes} question={lens} levels={levels} colours={q.lights} flash={q.flash} alarm={q.alarm} glow={light.dark} only={only} still={calm || Boolean(still)} />
       {!waiting && data.lens === 'complaints' && spots.flatMap((s) => s.tower.flats.filter((f) => flats.get(f.id)?.level === 4).map((f) => <Alarm key={f.id} box={windowBox(s, f.floor, f.place)} />))}
       {now && <Finger point={now} width={width} touch={touch} to={link(now.flat)} onOpen={() => onOpen(now.flat)} />}
-      <span className="sr-only" aria-live="polite">{now && `${now.flat.label}: ${now.flat.reason}`}</span>
+      {now && <span id={id} role="option" aria-selected className="sr-only">{now.flat.label}: {now.flat.reason}</span>}
+      <span className="sr-only" aria-live="polite">{now && touch && `${now.flat.label}: ${now.flat.reason}`}</span>
     </div>
   )
 }

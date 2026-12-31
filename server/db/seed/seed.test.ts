@@ -1,16 +1,25 @@
 import { PGlite } from '@electric-sql/pglite'
-import { is } from 'drizzle-orm'
+import { is, sql, type SQL } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { buildBill } from '@shared/billing'
 import { PERSONAS } from '@shared/personas'
 import { deadlines, heldAfterResume } from '@shared/sla'
-import { addMonths, atTime, daysBetween, financialYear, istDay, MINUTE } from '@shared/time'
+import { addMonths, atTime, financialYear, istDay, MINUTE } from '@shared/time'
 import { TICKET_FLOW, type TicketAction, type TicketStatus } from '@shared/tickets'
+import { Bus } from '../../core/bus'
+import { createContext, type Services } from '../../core/context'
+import { runDueJobs } from '../../core/jobs'
+import { basePlatform } from '../../core/platform'
+import { startSession } from '../../core/session'
+import { createCaller } from '../../core/trpc'
+import { allJobs } from '../../jobs'
 import { groupBy, spread, standing } from '../../modules/billing.books'
 import { lateLevel } from '../../modules/tickets.jobs'
-import { schema } from '../client'
-import { compose } from './index'
+import { appRouter } from '../../router'
+import type { Caller } from '../../test/harness'
+import { migrate, rows as read, schema, wrapPglite, type Db } from '../client'
+import { compose, seed } from './index'
 import type { Row, Rows } from './save'
 
 /** Whoever opens the demo does so at a moment of their own, and half of it is told backwards from there. These are the awkward ones. */
@@ -252,4 +261,104 @@ describe.each(MOMENTS)('the demo, opened %s', (_when, day, time) => {
   it('balances to the paisa', () => expect(unbalanced(rows, now)).toEqual([]))
   it('counts its store right', () => expect(miscounted(rows)).toEqual([]))
 })
-void [PGlite, PERSONAS, addMonths, daysBetween]
+
+// ── In the running app ───────────────────────────────────────────────
+/** Everything the background jobs could change that somebody would notice. */
+const noticed = async (db: Db) =>
+  (
+    await read(
+      db,
+      sql`select (select count(*) from notifications)::int messages, (select count(*) from ticket_events)::int steps, (select sum(escalation) from tickets)::int late, (select count(*) from tickets where status = 'resolved')::int unconfirmed, (select count(*) from work_orders)::int upkeep,
+            (select count(*) from visits where status = 'inside')::int inside, (select count(*) from visits where name = 'Visitor')::int forgotten, (select sum(late_paise + paid_paise) from invoices)::float8 money, (select count(*) from allocations)::int paid`,
+    )
+  )[0]
+const following = (number: string, n = 1) => number.replace(/\d{5}$/, (digits) => String(Number(digits) + n).padStart(5, '0'))
+
+describe('the demo in the running app', () => {
+  let db: Db
+  let errors: MockInstance
+  beforeAll(async () => {
+    db = wrapPglite(await PGlite.create())
+    await migrate(db)
+  })
+  beforeEach(() => void (errors = vi.spyOn(console, 'error')))
+  afterEach(() => errors.mockRestore())
+
+  type Look = (tx: Db, services: Services, as: (persona: string) => Promise<Caller>) => Promise<void>
+  /** Fills the database, lets a test look around in it, and takes everything back. */
+  const opened = async (now: Date, look: Look) => {
+    class Enough extends Error {}
+    const run = db.transaction(async (tx) => {
+      await seed(tx, { now })
+      const services: Services = { db: tx, bus: new Bus(), platform: basePlatform({ now: () => new Date(now) }) }
+      const context = (headers = {}) => createContext(services, new Request('http://test/', { headers }))
+      await look(tx, services, async (id) => {
+        const [user] = await read<{ id: string }>(tx, sql`select id from users where phone = ${PERSONAS.find((p) => p.id === id)!.phone}`)
+        const token = await startSession({ ...(await context()), userAgent: 'test' }, user!.id)
+        return createCaller(appRouter)(() => context({ authorization: `Bearer ${token}` }))
+      })
+      throw new Enough()
+    })
+    await expect(run).rejects.toThrow(Enough)
+  }
+
+  it.each([MOMENTS[0], MOMENTS[1], MOMENTS[3], MOMENTS[5]])('is ready to be used %s', async (_when, day, time) => {
+    await opened(atTime(day, time), async (tx, services, as) => {
+      // The first round of work finds nothing to tell: all of it has been told already.
+      const before = await noticed(tx)
+      expect((await runDueJobs(services, allJobs)).length).toBeGreaterThan(3)
+      expect(await noticed(tx)).toEqual(before)
+      expect(errors).not.toHaveBeenCalled()
+
+      for (const p of PERSONAS)
+        expect(await read(tx, sql`select u.name, m.role, m.title from users u join memberships m on m.user_id = u.id where u.phone = ${p.phone}`)).toEqual([{ name: p.name, role: p.role, title: p.title }])
+      const [meera, suresh, ramesh, anil] = [await as('resident'), await as('guard'), await as('crew'), await as('supervisor')]
+      const [pooja, vikram, farah, arjun] = [await as('helpdesk'), await as('accountant'), await as('admin'), await as('hq')]
+
+      // Somebody on the way, something to confirm, a bill, a guest and a parcel, and the court tomorrow.
+      expect((await meera.tickets.mine({})).items.map((t) => t.status)).toEqual(expect.arrayContaining(['on_the_way', 'resolved']))
+      const { toPayPaise, overduePaise } = await meera.billing.myBills({})
+      expect(toPayPaise).toBeGreaterThan(0)
+      expect(overduePaise).toBe(0)
+      expect((await meera.gate.passes()).map((x) => x.name)).toContain('Priya Menon')
+      expect(await meera.gate.parcels({})).toMatchObject([{ status: 'held', unit: 'B-904' }])
+      expect((await meera.amenities.mine()).upcoming).toHaveLength(1)
+
+      const gate = await suresh.gate.board()
+      expect(gate.inside.length).toBeGreaterThan(3)
+      expect(gate.expected.map((x) => x.name)).toContain('Priya Menon')
+      expect(gate.parcelsHeld).toBe(4)
+      expect((await ramesh.tickets.jobs()).open.map((t) => t.status)).toEqual(expect.arrayContaining(['on_the_way', 'accepted', 'assigned', 'on_hold']))
+      expect((await ramesh.team.myDay()).today).toMatchObject({ state: 'on_duty' })
+      expect((await anil.tickets.board()).items.filter((t) => t.status === 'new')).toHaveLength(3)
+      expect((await anil.team.leaves({})).items.some((l) => l.status === 'pending')).toBe(true)
+      expect((await pooja.people.requests()).items).toHaveLength(2)
+      expect(await vikram.billing.payments({ status: 'submitted' })).toMatchObject({ count: 3 })
+      expect((await farah.expenses.list({})).totals.pending.count).toBeGreaterThanOrEqual(2)
+
+      // One screen says what the next one does.
+      const society = await farah.society.overview()
+      const { overduePaise: overdue } = society.money!
+      expect(society).toMatchObject({ complaints: { late: 1, unassigned: 3 }, gate: { inside: gate.inside.length, parcelsHeld: 4 }, money: { toCheck: 3 } })
+      const all = await arjun.org.portfolio()
+      expect(all.societies).toHaveLength(8)
+      expect(all.attention.length).toBeGreaterThan(3)
+      expect(all.societies.find((x) => x.code === 'GUL')).toMatchObject({ late: 1, unassigned: 3, overduePaise: overdue })
+      expect((await vikram.billing.overview()).overduePaise).toBe(overdue)
+
+      // The app goes on counting where the demo stopped. On 1 April both series of papers begin again.
+      const last = async (what: SQL, from: SQL) => (await read<{ n: string | null }>(tx, sql`select max(${what}) n from ${from}`))[0]!.n
+      const complaints = Number(await last(sql`number`, sql`tickets where society_id = 'soc_gul'`))
+      expect(await meera.tickets.raise({ category: 'plumbing', sub: 'leak', unitId: 'unt_gul_b904' })).toMatchObject({ number: complaints + 1 })
+      const year = financialYear(day)
+      const receipt = await last(sql`receipt_no`, sql`payments where society_id = 'soc_gul' and receipt_no like ${`GUL-R/${year}/%`}`)
+      expect((await vikram.billing.record({ unitId: 'unt_gul_b904', amountPaise: 100_00, method: 'cash' })).receiptNo).toBe(following(receipt ?? `GUL-R/${year}/00000`))
+      const bill = await last(sql`number`, sql`invoices where society_id = 'soc_gul' and number like ${`GUL/${year}/%`}`)
+      const month = addMonths(day.slice(0, 7), 1)
+      const { created } = await vikram.billing.issue({ month })
+      const sent = await read<{ number: string }>(tx, sql`select number from invoices where society_id = 'soc_gul' and period = ${month} order by number`)
+      expect(sent.map((b) => b.number)).toEqual(Array.from({ length: created }, (_, i) => following(bill ?? `GUL/${year}/00000`, i + 1)))
+      expect(created).toBe(168)
+    })
+  })
+})

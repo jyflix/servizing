@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { count, rupees, rupeesShort as short, type Paise } from '@shared/money'
 import { useBase } from '@/app/base'
+import { spoken } from '@/features/money/words'
 import { useApi, type Out } from '@/lib/api'
-import { useWords } from '@/lib/i18n'
+import { useWords, type Lang } from '@/lib/i18n'
 import { Bars, ChartCard, Lines, series } from '@/ui/charts'
 import { Await, SkeletonRows } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
@@ -12,12 +13,15 @@ import { monthWord } from '../period'
 import { kindOfSpending } from './words'
 
 type Summary = Out['expenses']['summary']
-/** `₹5.4 L`, kept on one line. */
-const rupeesShort = (paise: Paise) => short(paise).replace(' ', '\u00a0')
+/** `₹5.4 L` on an axis, `₹5.4 lakh` or `₹5.4 लाख` in a sentence, and never across two lines. */
+const oneLine = (sum: string) => sum.replace(' ', '\u00a0')
+const onAxis = (paise: Paise) => oneLine(short(paise))
+const inWords = (lang: Lang) => (paise: Paise) => oneLine(spoken(paise, lang))
 
 /** What the figures come to, for somebody who does not read tables. */
 export function useMoneyFinding(s: Summary | undefined): { say: string; why: string } | null {
   const { t, lang } = useWords()
+  const sum = inWords(lang)
   if (!s?.months.length) return null
   const now = s.months[s.months.length - 1]!
   const known = s.months.filter((m) => m.spentPaise || m.collectedPaise)
@@ -25,10 +29,10 @@ export function useMoneyFinding(s: Summary | undefined): { say: string; why: str
   const left = s.collectedPaise - s.spentPaise
   const months = known.length
   return {
-    say: left >= 0 ? t(`${rupeesShort(left)} more came in than went out`, `खर्च से ${rupeesShort(left)} ज़्यादा जमा हुए`) : t(`${rupeesShort(-left)} more went out than came in`, `जमा से ${rupeesShort(-left)} ज़्यादा खर्च हुए`),
+    say: left >= 0 ? t(`${sum(left)} more came in than went out`, `खर्च से ${sum(left)} ज़्यादा जमा हुए`) : t(`${sum(-left)} more went out than came in`, `जमा से ${sum(-left)} ज़्यादा खर्च हुए`),
     why: t(
-      `Over ${months === 1 ? 'one month' : `${months} months`}, ${rupeesShort(s.collectedPaise)} was collected and ${rupeesShort(s.spentPaise)} spent. In ${monthWord(now.month, lang, false)} so far, ${rupeesShort(now.collectedPaise)} came in and ${rupeesShort(now.spentPaise)} went out.`,
-      `${months} महीनों में ${rupeesShort(s.collectedPaise)} जमा हुए और ${rupeesShort(s.spentPaise)} खर्च हुए। ${monthWord(now.month, lang, false)} में अब तक ${rupeesShort(now.collectedPaise)} आए और ${rupeesShort(now.spentPaise)} गए।`,
+      `Over ${months === 1 ? 'one month' : `${months} months`}, ${sum(s.collectedPaise)} was collected and ${sum(s.spentPaise)} spent. In ${monthWord(now.month, lang, false)} so far, ${sum(now.collectedPaise)} came in and ${sum(now.spentPaise)} went out.`,
+      `${months} महीनों में ${sum(s.collectedPaise)} जमा हुए और ${sum(s.spentPaise)} खर्च हुए। ${monthWord(now.month, lang, false)} में अब तक ${sum(now.collectedPaise)} आए और ${sum(now.spentPaise)} गए।`,
     ),
   }
 }
@@ -64,7 +68,7 @@ export function Money() {
                         labels={months.map((m) => word(m.month))}
                         fullLabels={months.map((m) => monthWord(m.month, lang))}
                         lines={[{ name: t('collected', 'जमा'), values: months.map((m) => m.collectedPaise), color: series[1] }, { name: t('spent', 'खर्च'), values: months.map((m) => m.spentPaise), color: series[3] }]}
-                        format={rupeesShort}
+                        format={onAxis}
                       />
                     </ChartCard>
                   )}
@@ -81,7 +85,7 @@ export function Money() {
                 </div>
                 {s.categories.length > 0 && (
                   <ChartCard title={t('Where it went', 'कहां खर्च हुआ')} sub={t('Over the same months', 'इन्हीं महीनों में')}>
-                    <Bars data={s.categories.map((c) => ({ key: c.category, label: pick(kindOfSpending(c.category)), value: c.totalPaise, text: `${rupeesShort(c.totalPaise)}, ${Math.round(c.sharePct)}%` }))} />
+                    <Bars data={s.categories.map((c) => ({ key: c.category, label: pick(kindOfSpending(c.category)), value: c.totalPaise, text: `${lang === 'hi' ? inWords(lang)(c.totalPaise) : onAxis(c.totalPaise)}, ${Math.round(c.sharePct)}%` }))} />
                   </ChartCard>
                 )}
               </div>

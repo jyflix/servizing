@@ -156,7 +156,7 @@ function Import({ flats }: { flats: FlatLine[] }) {
   const states: RowState[] = rows.map((r, i) => ({ problem: refused.get(r) ?? judged[i]!.problem, where: refused.has(r) ? null : judged[i]!.where, readAs: judged[i]!.readAs }))
   return (
     <div className="space-y-5">
-      {sent && <Summary added={added} listed={listed} left={rows.length} flats={flats} onAgain={restart} />}
+      {sent && <Summary added={added} listed={listed} left={wrong} waiting={ready} busy={progress !== null} flats={flats} onAgain={restart} />}
       {rows.length > 0 && (
         <>
           <ColumnPicker raw={raw} places={places} headed={headed} everyoneIs={everyoneIs} open={mapping} onOpen={() => setMapping(!mapping)} onChange={remap} locked={sent} />
@@ -188,7 +188,7 @@ function Import({ flats }: { flats: FlatLine[] }) {
 }
 
 /** What went in, to the last person, and what did not. */
-function Summary({ added, listed, left, flats, onAgain }: { added: Result['added']; listed: Result['rejected']; left: number; flats: FlatLine[]; onAgain: () => void }) {
+function Summary({ added, listed, left, waiting, busy, flats, onAgain }: { added: Result['added']; listed: Result['rejected']; left: number; waiting: number; busy: boolean; flats: FlatLine[]; onAgain: () => void }) {
   const base = useBase()
   const [all, setAll] = useState(false)
   const fresh = added.filter((a) => !a.already)
@@ -205,11 +205,13 @@ function Summary({ added, listed, left, flats, onAgain }: { added: Result['added
           <ul className="mt-2 space-y-0.5 t-label text-ink-2">
             {numbered > 0 && <li>{plural(numbered, 'person was', 'people were')} listed before and now {numbered === 1 ? 'has' : 'have'} a mobile number.</li>}
             {listed.length > 0 && <li>{plural(listed.length, 'person was', 'people were')} listed already. Nothing to do.</li>}
-            {left > 0 ? <li className="font-[640] text-bay-text">{plural(left, 'row', 'rows')} could not be added. {left === 1 ? 'It is' : 'They are'} below with the reason: put {left === 1 ? 'it' : 'them'} right here and add again, or save {left === 1 ? 'it' : 'them'} as a file.</li> : <li>Nothing was left out.</li>}
+            {waiting > 0 && !busy && <li className="font-[640] text-bay-text">{plural(waiting, 'row has', 'rows have')} not been sent yet. {waiting === 1 ? 'It is' : 'They are'} below, ready to add.</li>}
+            {left > 0 && <li className="font-[640] text-bay-text">{plural(left, 'row', 'rows')} could not be added. {left === 1 ? 'It is' : 'They are'} below with the reason: put {left === 1 ? 'it' : 'them'} right here and add again, or save {left === 1 ? 'it' : 'them'} as a file.</li>}
+            {!left && !waiting && !busy && <li>Nothing was left out.</li>}
             {fresh.length > 0 && <li>Everyone with a number can sign in with it now. Send joining links from a flat’s page to those who need one.</li>}
           </ul>
         </div>
-        <span className="flex flex-wrap gap-2.5"><Button tone="slab" icon={ArrowCounterClockwise} onClick={onAgain}>Another sheet</Button><ButtonLink to={`${base}/people`} tone={left ? 'slab' : 'enamel'}>See the flats</ButtonLink></span>
+        <span className="flex flex-wrap gap-2.5"><Button tone="slab" icon={ArrowCounterClockwise} onClick={onAgain}>Another sheet</Button><ButtonLink to={`${base}/people`} tone={left || waiting ? 'slab' : 'enamel'}>See the flats</ButtonLink></span>
       </div>
       {by.length > 0 && (
         <div className="mt-4 border-t border-line pt-3">

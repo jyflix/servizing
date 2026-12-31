@@ -2,7 +2,7 @@ import { Trash } from '@phosphor-icons/react'
 import { CATEGORIES, SLA } from '@shared/catalog'
 import { plural } from '@shared/money'
 import type { Priority } from '@shared/tickets'
-import { categoryIcon } from '@/features/tickets/face'
+import { CategoryIcon } from '@/features/tickets/face'
 import { IconButton } from '@/ui/Button'
 import { Field, Select } from '@/ui/Form'
 import { Changes, Group, Part, useDraft, useSave, type Saved } from './frame'
@@ -75,11 +75,10 @@ export function Promises({ saved: { settings: s } }: { saved: Saved }) {
         {own.length > 0 && (
           <ul className="ruled">
             {own.map((c) => {
-              const I = categoryIcon(c.id)
               const x = v.sla[c.id]!
               return (
                 <li key={c.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2.5 gap-y-2 py-3 min-[620px]:grid-cols-[minmax(0,1fr)_10.5rem_11.5rem_auto]">
-                  <span className="col-span-3 flex items-center gap-2.5 font-[620] min-[620px]:col-span-1 min-[620px]:min-h-11"><I size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{c.en}</span>
+                  <span className="col-span-3 flex items-center gap-2.5 font-[620] min-[620px]:col-span-1 min-[620px]:min-h-11"><CategoryIcon id={c.id} size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{c.en}</span>
                   <Field label="Answered within"><Select value={x.respond} onChange={(e) => give(c.id, { respond: Number(e.target.value) })} className="!h-11">{options(ANSWER, x.respond, promiseWord)}</Select></Field>
                   <Field label="Fixed within"><Select value={x.resolve} onChange={(e) => give(c.id, { resolve: Number(e.target.value) })} className="!h-11">{options(FIX, x.resolve, promiseWord)}</Select></Field>
                   <IconButton icon={Trash} label={`${c.en}: back to the usual times`} className="text-ink-3" onClick={() => { const { [c.id]: _gone, ...rest } = v.sla; set('sla', rest) }} />

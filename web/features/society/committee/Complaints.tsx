@@ -5,7 +5,7 @@ import { clockOf } from '@shared/ticketClock'
 import { count } from '@shared/money'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
-import { categoryIcon, TicketRow } from '@/features/tickets/face'
+import { CategoryIcon, TicketRow } from '@/features/tickets/face'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
@@ -43,17 +43,14 @@ export function Complaints() {
               {d.byCategory.length > 0 && (
                 <Section title={t('What people complained about', 'लोगों ने किस बारे में शिकायत की')}>
                   <ul className="card ruled overflow-clip">
-                    {d.byCategory.map((c) => {
-                      const I = categoryIcon(c.category)
-                      return (
-                        <li key={c.category} className="flex items-center gap-3 px-4 py-3">
-                          <I size={22} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />
-                          <span className="min-w-0 flex-1 font-[600]">{w.pick(categoryOf(c.category))}</span>
-                          {c.late > 0 && <span className="t-small font-[620] text-stop-text">{t(`${count(c.late)} late`, `${count(c.late)} में देर`)}</span>}
-                          <span className={cx('w-8 text-right text-[1.125rem] t-figure t-num', !c.raised && 'text-ink-3')}>{count(c.raised)}</span>
-                        </li>
-                      )
-                    })}
+                    {d.byCategory.map((c) => (
+                      <li key={c.category} className="flex items-center gap-3 px-4 py-3">
+                        <CategoryIcon id={c.category} size={22} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />
+                        <span className="min-w-0 flex-1 font-[600]">{w.pick(categoryOf(c.category))}</span>
+                        {c.late > 0 && <span className="t-small font-[620] text-stop-text">{t(`${count(c.late)} late`, `${count(c.late)} में देर`)}</span>}
+                        <span className={cx('w-8 text-right text-[1.125rem] t-figure t-num', !c.raised && 'text-ink-3')}>{count(c.raised)}</span>
+                      </li>
+                    ))}
                   </ul>
                   <p className="mt-2.5 px-1 t-small text-ink-2">{t('Flats and names are left out here. What happens inside a home stays between the family and the office.', 'यहां फ्लैट और नाम नहीं दिखते। घर के अंदर की बात परिवार और ऑफ़िस के बीच रहती है।')}</p>
                 </Section>

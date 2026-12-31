@@ -16,14 +16,15 @@ const GREEN = '#12613a'
 const RED = '#a92414'
 
 const en = (text: string) => text
-/** The fonts inside every PDF reader know Latin letters and no rupee sign. */
+/** The fonts inside every PDF reader know Latin letters and no rupee sign. A sum keeps its `Rs.` with it at the end of a line. */
+const RS = 'Rs.\xa0'
 const plain = (s: string): string =>
   s
-    .replace(/₹\s?/g, 'Rs. ')
+    .replace(/₹\s?/g, RS)
     .replace(/[−–—]/g, '-')
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[^\x20-\x7e\xa1-\xff]/g, '')
+    .replace(/[^\x20-\x7e\xa0-\xff]/g, '')
     .trim()
 /** `5,801.00` for a column that already says it is in rupees. */
 const sum = (paise: Paise) => rupees(paise, { always2: true }).replace('₹', '')
@@ -269,7 +270,7 @@ export function receiptPdf(r: Receipt): Blob {
   written('Received with thanks from', `${plain(r.from) || r.unit}, ${r.unit}`)
   written('the sum of', r.inWords)
   written('by', [methodName(r.method, en), r.reference && `reference ${readable(r.reference)}`].filter(Boolean).join(', '))
-  const towards = [...r.appliedTo.map((a) => `${a.title} (${a.number}) Rs. ${sum(a.amountPaise)}`), ...(r.advancePaise > 0 ? [`advance Rs. ${sum(r.advancePaise)}`] : [])]
+  const towards = [...r.appliedTo.map((a) => `${a.title} (${a.number}) ${RS}${sum(a.amountPaise)}`), ...(r.advancePaise > 0 ? [`advance ${RS}${sum(r.advancePaise)}`] : [])]
   // A long payment can clear many months. The rest are named on the bills themselves.
   written('towards', towards.length > 4 ? `${towards.slice(0, 3).join('; ')}; and ${towards.length - 3} more` : towards.join('; '), false)
   if (r.note) written('Note', r.note, false)

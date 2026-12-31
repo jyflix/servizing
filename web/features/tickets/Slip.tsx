@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { categoryOf } from '@shared/catalog'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useCalm } from '@/lib/hooks'
+import { useCalm, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useMorph } from '@/lib/nav'
 import { sound } from '@/lib/sound'
@@ -73,6 +73,7 @@ export interface SlipTicket {
 export function Slip({ ticket: x, land, unstamped, small, to }: { ticket: SlipTicket; land?: boolean; unstamped?: boolean; small?: boolean; to?: string }) {
   const words = useWords()
   const { t } = words
+  const now = useNow(60_000)
   const morph = useMorph(to ?? NOWHERE)
   const over = x.status === 'closed' || x.status === 'cancelled'
   // The stamp's place is kept from the moment the work is done, so nothing moves when it lands.
@@ -111,7 +112,9 @@ export function Slip({ ticket: x, land, unstamped, small, to }: { ticket: SlipTi
                 ? t(`On hold since ${inWords(x.heldAt, words)}`, `${when(x.heldAt)} से रुकी हुई`)
               : x.resolvedAt
                 ? t(`Work finished ${inWords(x.resolvedAt, words)}`, `काम पूरा: ${when(x.resolvedAt)}`)
-              : t(`${crew.en} will fix it by ${inWords(x.dueAt, words)}`, `${crew.hi} ${when(x.dueAt)} तक ठीक करेंगे`)}
+              : x.dueAt.getTime() < now
+                ? t(`We promised it by ${inWords(x.dueAt, words)}`, `${when(x.dueAt)} तक का वादा था`)
+                : t(`${crew.en} will fix it by ${inWords(x.dueAt, words)}`, `${crew.hi} ${when(x.dueAt)} तक ठीक करेंगे`)}
           </p>}
         </div>
         {over && !unstamped && (

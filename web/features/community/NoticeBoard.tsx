@@ -47,7 +47,7 @@ export function NoticeBoard() {
             <div className="space-y-6">
               {top.length > 0 && (
                 <Section title={t('Read these first', 'पहले ये पढ़ें')}>
-                  <ul className="ruled card overflow-clip shadow-[inset_0_0_0_2px_var(--stop)]">{top.map(row)}</ul>
+                  <ul className="ruled card overflow-clip border-2 border-stop">{top.map(row)}</ul>
                 </Section>
               )}
               {rest.length > 0 && (

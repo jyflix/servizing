@@ -31,18 +31,22 @@ const StandingTag = ({ person: p }: { person: Staff }) => {
 
 const works = (p: Staff) => can(p.role, 'ticket.work')
 
-const columnsIn = ({ t, lang, pick, shift }: ReturnType<typeof useDays>): Column<Staff>[] => [
-  {
-    key: 'name', head: t('Name', 'नाम'), sort: (p) => p.name,
-    cell: (p) => <span className="flex items-center gap-3"><Avatar name={p.name} photoId={p.photoId} size={36} /><span className="min-w-0"><span className="flex items-center gap-2 font-[640]">{p.name}<StandingTag person={p} /></span><span className="block t-small text-ink-2">{jobTitle(p, lang)}</span></span></span>,
-  },
-  { key: 'shift', head: t('Shift', 'शिफ्ट'), sort: (p) => 'AGBC'.indexOf(p.shift), cell: (p) => <span className="flex items-center gap-2"><ShiftPatch shift={p.shift} size={15} className="size-7 !rounded-lg" />{shift(p.shift)}</span> },
-  { key: 'post', head: t('Post', 'जगह'), sort: (p) => p.post || null, cell: (p) => <span className="text-ink-2">{p.post || pick(skillWord(p.skills[0] ?? ''))}</span> },
-  { key: 'open', head: t('Open jobs', 'बाकी काम'), align: 'right', sort: (p) => (works(p) ? p.openJobs : null), cell: (p) => (works(p) ? p.openJobs : null) },
-  { key: 'done', head: t('Done this month', 'इस महीने पूरे'), align: 'right', sort: (p) => (works(p) ? p.done : null), cell: (p) => (works(p) ? p.done : null) },
-  { key: 'onTime', head: t('On time', 'समय पर'), align: 'right', sort: (p) => p.onTimePct, cell: (p) => (works(p) && p.onTimePct !== null ? `${p.onTimePct}%` : null) },
-  { key: 'rating', head: t('Rating', 'रेटिंग'), align: 'right', sort: (p) => p.rating, cell: (p) => <RatingWord rating={p.rating} ratings={p.ratings} /> },
-]
+const columnsIn = ({ t, lang, pick, shift }: ReturnType<typeof useDays>): Column<Staff>[] => {
+  // Guards stand somewhere, the crew can do something.
+  const postOf = (p: Staff) => p.post || p.skills.map((k) => pick(skillWord(k))).join(', ')
+  return [
+    {
+      key: 'name', head: t('Name', 'नाम'), sort: (p) => p.name,
+      cell: (p) => <span className="flex items-center gap-3"><Avatar name={p.name} photoId={p.photoId} size={36} /><span className="min-w-0"><span className="flex items-center gap-2 font-[640]">{p.name}<StandingTag person={p} /></span><span className="block t-small text-ink-2">{jobTitle(p, lang)}</span></span></span>,
+    },
+    { key: 'shift', head: t('Shift', 'शिफ्ट'), sort: (p) => 'AGBC'.indexOf(p.shift), cell: (p) => <span className="flex items-center gap-2"><ShiftPatch shift={p.shift} size={15} className="size-7 !rounded-lg" />{shift(p.shift)}</span> },
+    { key: 'post', head: t('Post or skills', 'जगह या हुनर'), sort: (p) => postOf(p) || null, cell: (p) => <span className="block max-w-56 text-ink-2">{postOf(p)}</span> },
+    { key: 'open', head: t('Open jobs', 'बाकी काम'), align: 'right', sort: (p) => (works(p) ? p.openJobs : null), cell: (p) => (works(p) ? p.openJobs : null) },
+    { key: 'done', head: t('Done this month', 'इस महीने पूरे'), align: 'right', sort: (p) => (works(p) ? p.done : null), cell: (p) => (works(p) ? p.done : null) },
+    { key: 'onTime', head: t('On time', 'समय पर'), align: 'right', sort: (p) => p.onTimePct, cell: (p) => (works(p) && p.onTimePct !== null ? `${p.onTimePct}%` : null) },
+    { key: 'rating', head: t('Rating', 'रेटिंग'), align: 'right', sort: (p) => p.rating, cell: (p) => <RatingWord rating={p.rating} ratings={p.ratings} /> },
+  ]
+}
 
 /** Everybody, working today or not, with how this month is going. */
 export function StaffAll({ staff }: { staff: Staff[] }) {

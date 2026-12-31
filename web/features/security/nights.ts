@@ -56,6 +56,8 @@ export function median(list: number[]): number | null {
 
 /** Nobody is worried by a short pause, whatever is usual here. */
 const FINE = 2.5 * HOUR
+/** The round that ends on the stroke of ten is the first of the night, not the last of the day. */
+const NEARLY = 20 * MINUTE
 /** Until a few nights are on record there is nothing to compare with. */
 const NEW_HERE = 4 * HOUR
 
@@ -72,7 +74,7 @@ export function byNight<R extends Walked>(rounds: R[], now: number, more: boolea
   const nights = days.map((day) => {
     const mine = rounds.filter((r) => nightOf(r.startedAt) === day).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
     const watch = watchOf(day)
-    const late = mine.filter((r) => (r.endedAt?.getTime() ?? now) > watch.from && r.startedAt.getTime() < watch.to)
+    const late = mine.filter((r) => (r.endedAt?.getTime() ?? now) > watch.from - NEARLY && r.startedAt.getTime() < watch.to)
     return { day, rounds: mine, late, gap: longestGap(day, mine, now), long: false, now: now < watch.to }
   })
   const over = nights.filter((n) => !n.now && n.late.length)

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { DAY, MINUTE } from '@shared/time'
 import { createApp } from '../app'
+import { checkPin, hashPin, isEasyPin } from '../core/pin'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
 
@@ -36,6 +37,15 @@ describe('signing in with a code', () => {
     w.later(11 * MINUTE)
     expect(await message(api.auth.verifyCode({ phone, code: again.shown! }))).toContain('expired')
   })
+  it('judges five guesses and no more, however many are sent at the same moment', async () => {
+    const api = await anyone()
+    const phone = '9811100031'
+    const { shown } = await api.auth.requestCode({ phone })
+    const wrong = Array.from({ length: 40 }, (_, i) => String(200000 + i)).filter((c) => c !== shown)
+    const said = await Promise.all(wrong.map((code) => message(api.auth.verifyCode({ phone, code }))))
+    expect(said.filter((s) => s.includes('not right'))).toHaveLength(5)
+    expect(await message(api.auth.verifyCode({ phone, code: shown! }))).toContain('Too many wrong tries')
+  })
   it('limits how many codes one number can ask for', async () => {
     const api = await anyone()
     for (let i = 0; i < 6; i++) await api.auth.requestCode({ phone: '9811100002' })
@@ -65,6 +75,37 @@ describe('PIN', () => {
     expect((await api.auth.pinLogin({ phone: guard.phone, pin: '4826' })).token).toHaveLength(32)
     for (let i = 0; i < 5; i++) expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: '0000' }))).toContain('do not match')
     expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: '4826' }))).toContain('Too many wrong PINs')
+  })
+  it('stops somebody who comes back every quarter of an hour to guess on', async () => {
+    const soc = await w.society()
+    const guard = await w.person('guard', soc.id)
+    await guard.api.auth.setPin({ pin: '4826' })
+    const api = await anyone()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      for (let i = 0; i < 25; i++) {
+        if (i % 5 === 0) vi.advanceTimersByTime(16 * MINUTE)
+        expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: String(5000 + i) }))).toContain('do not match')
+      }
+      vi.advanceTimersByTime(16 * MINUTE)
+      expect(await message(api.auth.pinLogin({ phone: guard.phone, pin: '4826' }))).toContain('Too many wrong PINs today')
+      vi.advanceTimersByTime(DAY)
+      expect((await api.auth.pinLogin({ phone: guard.phone, pin: '4826' })).token).toHaveLength(32)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('refuses the PINs people try first', () => {
+    for (const pin of ['1111', '1122', '1212', '2580', '1234', '4321', '0987', '1985', '2001']) expect(isEasyPin(pin), pin).toBe(pin !== '2580')
+    for (const pin of ['4826', '7391', '1357', '9042']) expect(isEasyPin(pin), pin).toBe(false)
+  })
+  it('does the same work for a number it does not know, so the time it takes gives nobody away', async () => {
+    const work = vi.spyOn(crypto.subtle, 'deriveBits')
+    const stored = await hashPin('4826')
+    work.mockClear()
+    expect([await checkPin('4826', stored), await checkPin('1357', stored), await checkPin('4826', null), await checkPin('4826', undefined)]).toEqual([true, false, false, false])
+    expect(work.mock.calls.map(([how]) => (how as Pbkdf2Params).iterations)).toEqual([120_000, 120_000, 120_000, 120_000])
+    work.mockRestore()
   })
 })
 
@@ -114,6 +155,48 @@ describe('joining links', () => {
     expect(await message(me.auth.setPin({ pin: '4826' }))).toContain('sign in with your mobile number')
     expect(await message((await anyone()).auth.acceptInvite({ token: await link(p) }))).toContain('You already use the app')
   })
+  it('cannot be turned into a flat somewhere else by asking to join one', async () => {
+    const work = await w.society('ONE')
+    const home = await w.society('TWO')
+    const p = await w.person('guard', work.id)
+    const me = await w.as((await (await anyone()).auth.acceptInvite({ token: await link(p) })).token)
+    // The same person lives in another society, and is a resident there by now.
+    await w.db.insert(schema.memberships).values({ id: newId('mem'), userId: p.userId, orgId: w.orgId, societyId: home.id, role: 'resident' })
+    await w.db.insert(schema.residents).values({ id: newId('res'), societyId: home.id, unitId: home.units[0]!.id, userId: p.userId, name: p.name, relation: 'owner' })
+    expect(await message(me.auth.joinFlat({ societyId: home.id, unitLabel: 'A-102', name: 'Raju', relation: 'family' }))).toContain('came in with a joining link')
+    expect((await me.me.get()).active!.role).toBe('guard')
+    // With their own number and PIN they may.
+    await w.db.update(schema.users).set({ pinHash: await hashPin('4826') }).where(eq(schema.users.id, p.userId))
+    const proven = await w.as((await (await anyone()).auth.pinLogin({ phone: p.phone, pin: '4826' })).token)
+    await proven.auth.joinFlat({ societyId: home.id, unitLabel: 'A-102', name: 'Raju', relation: 'family' })
+    expect((await proven.me.get()).active!.role).toBe('resident')
+  })
+  it('shuts out whoever opened the first link, once the right person has used the second', async () => {
+    const soc = await w.society()
+    const admin = await w.person('admin', soc.id)
+    const first = await admin.api.team.invite({ name: 'Raju Kumar', phone: '9811100032', role: 'guard' })
+    const api = await anyone()
+    const stranger = await w.as((await api.auth.acceptInvite({ token: first.token! })).token)
+    await stranger.auth.setPin({ pin: '4826' })
+    const second = await admin.api.team.reinvite({ id: first.id })
+    expect((await stranger.me.get()).active!.role).toBe('guard')
+    const raju = await w.as((await api.auth.acceptInvite({ token: second.token })).token)
+    expect(await message(stranger.gate.board())).toBe('Please sign in again.')
+    expect(await message(api.auth.pinLogin({ phone: '9811100032', pin: '4826' }))).toContain('do not match')
+    expect((await raju.me.get()).user.hasPin).toBe(false)
+  })
+  it('leaves a person who proved who they are signed in on their other phones', async () => {
+    const soc = await w.society()
+    const p = await w.person('guard', soc.id)
+    await p.api.auth.setPin({ pin: '4826' })
+    const sent: string[] = []
+    w.platform.sendSms = async (_phone, code) => void sent.push(code)
+    const api = await anyone()
+    const token = await link(p)
+    await api.auth.acceptInvite({ token })
+    await api.auth.acceptInvite({ token, code: sent[0]! })
+    expect((await p.api.me.get()).user.hasPin).toBe(true)
+  })
 })
 
 describe('a newcomer', () => {
@@ -133,7 +216,7 @@ describe('a newcomer', () => {
     expect(await newcomer.me.get()).toMatchObject({ waiting: true, homes: [{ label: 'A-101', status: 'pending' }] })
     expect((await desk.api.me.notifications({})).items[0]!.title).toBe('Kavya Rao wants to join A-101')
     // Until the office answers there is nothing to see, but help is always there.
-    for (const peek of [newcomer.community.notices({}), newcomer.people.directory({}), newcomer.tickets.common({}), newcomer.gate.board()]) expect(await message(peek)).toMatch(/has to confirm your flat|does not allow/)
+    for (const peek of [() => newcomer.community.notices({}), () => newcomer.people.directory({}), () => newcomer.tickets.common({}), () => newcomer.gate.board()]) expect(await message(peek())).toMatch(/has to confirm your flat|does not allow/)
     expect((await newcomer.care.mySos()).open).toEqual([])
     await newcomer.care.raiseSos({ kind: 'medical' })
   })
@@ -148,6 +231,16 @@ describe('a newcomer', () => {
     await w.db.update(schema.residents).set({ status: 'moved_out' }).where(eq(schema.residents.userId, p.userId))
     await Promise.all([ask(), ask()])
     expect((await rows()).map((r) => r.status).sort()).toEqual(['moved_out', 'pending'])
+  })
+})
+
+describe('a society that is still being set up', () => {
+  it('cannot be joined or looked into by somebody who knows its id', async () => {
+    const soc = await w.society()
+    await w.db.update(schema.societies).set({ status: 'onboarding' }).where(eq(schema.societies.id, soc.id))
+    const p = await w.person('resident', (await w.society('TWO')).id)
+    expect(await p.api.auth.societyTowers({ societyId: soc.id })).toEqual([])
+    expect(await message(p.api.auth.joinFlat({ societyId: soc.id, unitLabel: 'A-101', name: 'Kavya Rao', relation: 'owner' }))).toBe('We could not find that society.')
   })
 })
 
@@ -200,6 +293,7 @@ describe('first start', () => {
     expect((await api.auth.status()).setupNeeded).toBe(true)
     const form = { orgName: 'Vriksha Homes', name: 'Arjun Mehta', phone: '9811100020', pin: '4826' }
     expect(await message(api.auth.setup({ ...form, setupKey: 'nope' }))).toContain('setup key')
+    expect(await message(api.auth.setup({ ...form, pin: '1234', setupKey: 'KEY123' }))).toContain('harder to guess')
     const { token } = await api.auth.setup({ ...form, setupKey: 'KEY123' })
     expect((await (await f.as(token)).me.get()).active!.role).toBe('hq')
     expect(await message(api.auth.setup({ ...form, setupKey: 'KEY123' }))).toContain('already set up')
@@ -218,9 +312,33 @@ describe('over HTTP', () => {
     const res = await post({ origin: 'http://chowk.test' })
     expect(res.status).toBe(200)
     expect(res.headers.get('set-cookie')).toMatch(/chowk_session=\w{32}; Path=\/; HttpOnly; SameSite=Lax/)
-    expect((await post({ origin: 'http://evil.test' })).status).toBe(403)
+    // `null` is what a page in a sandbox says about itself.
+    for (const origin of ['http://evil.test', 'null', '::::']) expect((await post({ origin })).status, origin).toBe(403)
     expect((await app.request('/api/nothing')).status).toBe(404)
     expect((await app.request('/api/health')).status).toBe(200)
+  })
+  it('answers what it cannot read in words, and never with what went wrong inside', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const g = await w.person('guard', soc.id)
+    const headers = { 'content-type': 'application/json', authorization: `Bearer ${g.token}` }
+    const post = async (procedure: string, body: unknown) => {
+      const res = await app.request(`http://test/api/trpc/${procedure}`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) })
+      return { status: res.status, message: ((await res.json()) as { error: { json: { message: string } } }).error.json.message }
+    }
+    const unread = { status: 400, message: 'We could not read that. Please reload the page and try again.' }
+    expect(await post('gate.checkCode', '{bad')).toEqual(unread)
+    expect(await post('gate.checkCode', { json: { code: '123456' }, meta: { values: { code: ['nonsense'] } } })).toEqual(unread)
+    expect(await post('gate.checkCode', `{"json":{"code":${'['.repeat(5000)}${']'.repeat(5000)}}}`)).toEqual(unread)
+    // A null character and half an emoji are fine in JSON and in nothing behind it.
+    const strange = { status: 400, message: 'There is a sign in that text that we cannot keep. Please type it again.' }
+    expect(await post('gate.keepParcel', { json: { unitId: soc.units[0]!.id, courier: 'Blue\u0000Dart' } })).toEqual(strange)
+    expect(await post('security.addLog', { json: { kind: 'key_out', detail: { key: 'Pump \ud83d', person: 'Raju' } } })).toEqual(strange)
+    const far = await app.request(`http://test/api/trpc/gate.log?input=${encodeURIComponent(JSON.stringify({ json: { before: '+275760-09-13T00:00:00.000Z' }, meta: { values: { before: ['Date'] } } }))}`, { headers })
+    expect([far.status, await far.text()]).toEqual([400, expect.stringContaining('Check the date.')])
+    // A cookie that is not ours is no session, and no reason to fall over.
+    expect((await app.request('http://test/api/trpc/auth.status', { headers: { cookie: 'chowk_session=%E0%A4%A' } })).status).toBe(200)
+    for (const id of ['a%00b', '..%2f..%2fetc', '%E0%A4%A']) expect((await app.request(`http://test/api/files/${id}`, { headers })).status, id).toBe(404)
   })
   it('streams only what the listener may see', async () => {
     const app = createApp(w.services)
@@ -293,6 +411,22 @@ describe('over HTTP', () => {
     w.later(DAY)
     const kavya = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], relation: 'tenant' })
     expect([await open(meera.token), await open(kavya.token), await open(guard.token)]).toEqual([404, 404, 200])
+  })
+
+  it('takes nothing but a face from somebody the office has not confirmed', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
+    const send = async (kind: string) => {
+      const res = await app.request(`/api/files?kind=${kind}&name=me%00.jpg`, { method: 'POST', headers: { authorization: `Bearer ${newcomer.token}` }, body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) })
+      return { status: res.status, id: ((await res.json()) as { id?: string }).id }
+    }
+    expect((await send('ticket')).status).toBe(403)
+    const face = await send('avatar')
+    expect(face.status).toBe(200)
+    await newcomer.api.me.update({ photoId: face.id })
+    const guard = await w.person('guard', soc.id)
+    expect(await message(guard.api.me.update({ photoId: face.id }))).toContain('did not upload properly')
   })
 
   it('keeps papers for owners to owners and the committee', async () => {

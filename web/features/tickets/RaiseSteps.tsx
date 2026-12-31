@@ -2,6 +2,7 @@ import { ArrowRight, CaretRight, Siren } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { Category, SubCategory } from '@shared/catalog'
 import { rupees } from '@shared/money'
+import { useMe } from '@/app/me'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -16,6 +17,8 @@ import { TowerGrid } from './TowerGrid'
 /** Your own door first, as its plate. Then the places people point at. */
 export function Where({ homes, groups, onHome, onPlace, askTower }: { homes: { unitId: string; label: string }[]; groups: ReturnType<typeof placesFor>; onHome: (unitId: string) => void; onPlace: (place: string, first: string[]) => void; askTower?: boolean }) {
   const { t } = useWords()
+  // With larger letters the largest plate would push the words beside it off their line.
+  const large = useMe().user.largeText
   const [text, setText] = useState('')
   const towers = groups.slice(0, -1)
   const go = (p: Place) => {
@@ -29,7 +32,7 @@ export function Where({ homes, groups, onHome, onPlace, askTower }: { homes: { u
           {homes.map((h) => (
             <li key={h.unitId}>
               <button type="button" onClick={() => { haptic('light'); onHome(h.unitId) }} className="flex min-h-28 w-full items-center gap-4 rounded-card bg-card px-4 py-4 text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 active:scale-[0.985]">
-                <Plate label={h.label} size="xl" />
+                <Plate label={h.label} size={large ? 'l' : 'xl'} />
                 <span className="min-w-0 flex-1 t-heading">{t('Inside my flat', 'मेरे फ्लैट में')}</span>
                 <CaretRight size={22} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
               </button>

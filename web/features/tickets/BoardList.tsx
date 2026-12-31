@@ -60,7 +60,9 @@ function useFilters() {
     assigneeId: get('who') === 'nobody' ? null : get('who') || undefined, unitId: get('unit') || undefined, lateOnly: Boolean(get('lateOnly')), defectOnly: Boolean(get('defect')), from: get('from') || undefined, to: get('to') || undefined,
   }
   const used = FILTERS.filter((f) => f !== 'status' && f !== 'q' && get(f)).length
-  return { get, set, input, status: groups[status] ? status : status ? '' : 'all', used, clear: () => set(Object.fromEntries(FILTERS.map((f) => [f, '']))) }
+  // A link may name one exact status. The chip that means the same lights up.
+  const chip = groups[status] ? status : status ? (Object.keys(groups).find((k) => groups[k]!.has.length === 1 && groups[k]!.has[0] === status) ?? '') : 'all'
+  return { get, set, input, status: chip, used, clear: () => set(Object.fromEntries(FILTERS.map((f) => [f, '']))) }
 }
 
 /** Everything there has ever been, to search, narrow down and take away as a spreadsheet. */

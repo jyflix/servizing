@@ -4,25 +4,40 @@ import { useWords } from '@/lib/i18n'
 import { SearchInput, Select } from '@/ui/Form'
 import { useKeys } from './hooks'
 import { Kbd } from './Kbd'
+import { intoRows } from './Walk'
 import { useDates } from './words'
 
 /** One row of filters over a table: the search first, because that is what most people come for. `/` goes straight to it. */
 export function Filters({ text, onText, placeholder, children }: { text: string; onText: (v: string) => void; placeholder: string; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
-  useKeys({ '/': () => box.current?.querySelector('input')?.focus() })
-  // Escape empties the search first, and leaves it the second time.
+  useKeys({
+    '/': () => {
+      const input = box.current?.querySelector('input')
+      input?.focus()
+      input?.select()
+    },
+  })
+  // Escape empties the search first, and leaves it the second time. The down arrow and Enter go on to what it found.
   const latest = useRef({ text, onText })
   latest.current = { text, onText }
+  const typed = useRef(0)
+  useEffect(() => void (typed.current = performance.now()), [text])
   useEffect(() => {
     const el = box.current!
-    const leave = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      if (latest.current.text) latest.current.onText('')
-      else (e.target as HTMLElement).blur()
+    const press = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault()
+        e.stopPropagation()
+        // Typed faster than the list can follow: give it a moment, or the hand lands on a row that is about to go.
+        setTimeout(() => el.contains(document.activeElement) && intoRows(e.key === 'Enter'), Math.max(0, 500 - (performance.now() - typed.current)))
+      } else if (e.key === 'Escape') {
+        e.stopPropagation()
+        if (latest.current.text) latest.current.onText('')
+        else (e.target as HTMLElement).blur()
+      }
     }
-    el.addEventListener('keydown', leave)
-    return () => el.removeEventListener('keydown', leave)
+    el.addEventListener('keydown', press)
+    return () => el.removeEventListener('keydown', press)
   }, [])
   return (
     <div className="grid gap-2.5 min-[700px]:flex min-[700px]:flex-wrap min-[700px]:items-center">

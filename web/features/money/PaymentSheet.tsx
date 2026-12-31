@@ -13,7 +13,7 @@ import { AskReason } from './AskReason'
 import { useKept, useRound } from './hooks'
 import { DocActions } from './Print'
 import { ReceiptPaper } from './ReceiptPaper'
-import { PaymentFacts } from './ReceiptSheet'
+import { PaymentFacts, Sent } from './ReceiptSheet'
 import { type OfficePayment } from './words'
 
 /** One payment beside the list: its receipt, and the two rare things that undo it. */
@@ -23,7 +23,7 @@ export function PaymentSheet({ id, known, onClose }: { id: string | null; known?
   const p = row?.id === kept ? row : null
   return (
     <Sheet open={id !== null} onClose={onClose} kind="side" width={560} title={p?.status === 'rejected' ? (p.reversed ? 'Taken back' : 'Not accepted') : 'Receipt'}>
-      <div className="pb-4">{kept && (p?.status === 'rejected' ? <Refused p={p} /> : <Confirmed id={kept} onClose={onClose} />)}</div>
+      <div className="pb-4">{kept && (p?.status === 'rejected' ? <Refused p={p} /> : <Confirmed id={kept} known={p} onClose={onClose} />)}</div>
     </Sheet>
   )
 }
@@ -36,11 +36,12 @@ function Refused({ p }: { p: OfficePayment }) {
         <p className="mt-1 t-label">{[p.receiptNo && `Receipt ${p.receiptNo} is cancelled`, p.decidedBy && `by ${p.decidedBy}`, p.decidedAt && fmtDate(p.decidedAt)].filter(Boolean).join(', ')}</p>
       </div>
       <PaymentFacts p={p} />
+      <Sent p={p} office />
     </div>
   )
 }
 
-function Confirmed({ id, onClose }: { id: string; onClose: () => void }) {
+function Confirmed({ id, known, onClose }: { id: string; known: OfficePayment | null; onClose: () => void }) {
   const api = useApi()
   const me = useMe()
   const [ask, setAsk] = useState<'bounce' | 'cancel' | null>(null)
@@ -53,6 +54,7 @@ function Confirmed({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="space-y-5">
           <ReceiptPaper receipt={r} />
           <DocActions doc={{ kind: 'receipt', receipt: r }} />
+          {known && <Sent p={known} office />}
           {me.can('bill.manage') && (
             <div className="grid gap-2 border-t border-line pt-4">
               {r.method === 'cheque' && <Button tone="line" icon={ArrowUUpLeft} onClick={() => setAsk('bounce')}>The cheque came back</Button>}
@@ -63,9 +65,9 @@ function Confirmed({ id, onClose }: { id: string; onClose: () => void }) {
           <AskReason
             open={ask === 'cancel'}
             onClose={() => setAsk(null)}
-            title={`Cancel receipt ${r.receiptNo}?`}
-            body={`${rupees(r.amountPaise)} comes off ${r.unit}, and the bills it paid are open again. The number stays used, and ${r.from} is told why.`}
-            yes="Cancel the receipt"
+            title="Cancel this receipt?"
+            body={`${rupees(r.amountPaise)} comes off ${r.unit}, and the bills it paid are open again. The number ${r.receiptNo} stays used, and ${r.from} is told why.`}
+            yes="Cancel receipt"
             busy={cancel.busy}
             usual={['Wrong flat', 'Wrong amount', 'Entered twice']}
             onYes={(reason) => void cancel.run({ paymentId: id, reason })}

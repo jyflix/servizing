@@ -33,24 +33,28 @@ function Docked({ id, over, onClose }: { id: string; over: boolean; onClose: () 
   const q = useQuery(api.tickets.get.queryOptions({ ticketId: id }, { placeholderData: (before) => glimpse(id) ?? before }))
   const title = useRef<HTMLHeadingElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const from = useRef(document.activeElement as HTMLElement | null)
-  const close = useRef(onClose)
-  close.current = onClose
+  /** The card it was last opened from. */
+  const from = useRef<HTMLElement | null>(null)
+  /** The card has the focus again before the panel has left. */
+  const leave = () => {
+    if (from.current?.isConnected) from.current.focus({ preventScroll: true })
+    onClose()
+  }
+  const latest = useRef(leave)
+  latest.current = leave
   useEffect(() => {
+    const at = document.activeElement
+    if (at instanceof HTMLElement && at !== document.body && !at.closest('aside')) from.current = at
     title.current?.focus({ preventScroll: true })
     scroller.current?.scrollTo({ top: 0 })
   }, [id])
   useEffect(() => {
-    const back = from.current
     const key = (e: KeyboardEvent) => {
       // A sheet above the panel has the first claim on Escape.
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) close.current()
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) latest.current()
     }
     window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('keydown', key)
-      if (back?.isConnected) back.focus({ preventScroll: true })
-    }
+    return () => window.removeEventListener('keydown', key)
   }, [])
   const here = `${base}/complaints/${id}`
   return (
@@ -66,10 +70,10 @@ function Docked({ id, over, onClose }: { id: string; over: boolean; onClose: () 
       <header className="flex min-h-16 shrink-0 items-center gap-1 pl-5 pr-3">
         <h2 ref={title} tabIndex={-1} className="min-w-0 flex-1 truncate t-heading outline-none">{q.data ? t(`Complaint #${q.data.number}`, `शिकायत #${q.data.number}`) : ''}</h2>
         <IconButton icon={ArrowsOutSimple} label={t('Open on its own page', 'पूरे पेज पर खोलें')} onClick={() => go(here)} />
-        <IconButton icon={X} label={t('Close', 'बंद करें')} onClick={onClose} />
+        <IconButton icon={X} label={t('Close', 'बंद करें')} onClick={leave} />
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 pt-1.5">
-        {isMissing(q.error) ? <NotHere panel onLeave={onClose} /> : <Await query={q} skeleton={<TicketSkeleton panel />}>
+        {isMissing(q.error) ? <NotHere panel onLeave={leave} /> : <Await query={q} skeleton={<TicketSkeleton panel />}>
           {(x) => (
             <motion.div key={x.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
               <TicketBody ticket={x} here={here} panel early={q.isPlaceholderData && x.id === id} onLeave={onClose} />

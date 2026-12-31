@@ -19,7 +19,7 @@ export const gateJobs: Job[] = [
         .returning({ societyId: visits.societyId, unitId: visits.unitId })
       if (!done.length) return
       const orgs = new Map((await liveSocieties(s)).map((x) => [x.id, x.orgId]))
-      for (const v of done) touch(s, orgs.get(v.societyId)!, v.societyId, ['gate'], { unitIds: [v.unitId], roles: ['guard', 'admin'] })
+      for (const v of done) touch(s, orgs.get(v.societyId)!, v.societyId, ['gate'], { unitIds: [v.unitId], livingThere: true, roles: ['guard', 'admin'] })
     },
   },
   {

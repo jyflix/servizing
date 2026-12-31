@@ -60,10 +60,10 @@ function sketch(x: Known, me: MeNow): Detail {
 }
 
 /** The same list with this complaint as it now stands: changed where it is, moved to where it belongs, or gone. */
-function withNow(d: Lists, now: Detail, add: boolean): Lists {
+function withNow(name: string, d: Lists, now: Detail, add: boolean): Lists {
   const fresh = (x: Known): Known => (x.id === now.id ? ({ ...x, ...Object.fromEntries(Object.entries(now).filter(([k]) => k in x)) } as Known) : x)
   // Shared areas are listed while something is wrong there, and no longer.
-  const stays = (x: Known) => x.id !== now.id || x.following === undefined || isOpen(x.status)
+  const stays = (x: Known) => name !== 'common' || x.id !== now.id || isOpen(x.status)
   const first = (list: Known[] = []) => (add && !list.some((x) => x.id === now.id) ? [now, ...list] : list).map(fresh).filter(stays)
   if (d.pages) return { ...d, pages: d.pages.map((p, i) => ({ ...p, items: i ? p.items?.map(fresh) : first(p.items) })) }
   if (d.items) return { ...d, items: first(d.items) }
@@ -81,9 +81,10 @@ export function useTellLists(now: Detail | undefined, raised: boolean): void {
   useEffect(() => {
     if (!now) return
     const holds = (q: Query) => rowsOf(q.state.data as Lists | undefined).some((x) => x.id === now.id)
-    const wants = (q: Query) => fresh.current && ['mine', 'board'].includes((q.queryKey[0] as string[])[1]!)
+    const nameOf = (q: Query) => (q.queryKey[0] as string[])[1] ?? ''
+    const wants = (q: Query) => fresh.current && ['mine', 'board'].includes(nameOf(q))
     const lists = queryClient.getQueryCache().findAll({ ...ALL, predicate: (q) => q.state.data !== undefined && (holds(q) || wants(q)) })
-    for (const q of lists) queryClient.setQueryData(q.queryKey, withNow(q.state.data as Lists, now, wants(q)), { updatedAt: q.state.dataUpdatedAt })
+    for (const q of lists) queryClient.setQueryData(q.queryKey, withNow(nameOf(q), q.state.data as Lists, now, wants(q)), { updatedAt: q.state.dataUpdatedAt })
     // This one is right now, but others may have moved as well: ask again when a list is next looked at.
     if (lists.length) void queryClient.invalidateQueries({ ...ALL, refetchType: 'none', predicate: (q) => lists.includes(q) })
   }, [now, queryClient])

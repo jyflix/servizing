@@ -129,7 +129,7 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
           <div className="relative h-full overflow-clip" style={{ width: plan.total }}>
             <Backdrop id={id} light={light} minutes={istMinutes(now)} width={plan.total} sky={sky} height={sky + ROAD + plan.foot} clear={headroom} />
             <Verge gap={plan.gap} places={plan.places} light={light} sky={sky} total={plan.total} />
-            <div role="group" aria-label={label}>
+            <div role="group" aria-label={label} className="isolate">
               {plots.map((p, i) => {
                 const at = plan.places[i]!
                 const on = picked.includes(p.id)
@@ -160,11 +160,12 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
                     <Standing plot={p} at={at} sky={sky} cell={plan.cell} light={light} order={i} away={away === p.id} still={still} />
                     <span className={cx('absolute inset-x-0 flex flex-col items-center px-1 pb-2 pt-2 text-center', on ? (many ? 'text-white' : 'text-ink') : light.dark ? 'text-white' : 'text-[#14201a]')} style={{ top: sky + ROAD }}>
                       {on && <motion.span layoutId={many ? undefined : `on-${id}`} initial={many ? { opacity: 0, scale: 0.9 } : false} animate={{ opacity: 1, scale: 1 }} transition={spring.lively} className={cx('absolute inset-0 rounded-xl', many ? 'bg-enamel enamelled' : 'bg-card shadow-lift')} />}
-                      <span className="relative flex max-w-full items-center gap-1.5 text-[0.9375rem] font-[760] leading-tight t-num">
+                      {/* Above the plate, also while it slides past on its way to somebody else. */}
+                      <span className="relative z-[1] flex max-w-full items-center gap-1.5 text-[0.9375rem] font-[760] leading-tight t-num">
                         {many ? on && <Check size={15} weight="bold" aria-hidden className="shrink-0" /> : p.tone && <Lamp tone={p.tone} size={9} />}
                         <span className="truncate [font-stretch:92%]">{p.figure}</span>
                       </span>
-                      <span className="relative mt-0.5 line-clamp-2 max-w-full text-balance t-small font-[600] leading-[1.18] [font-stretch:90%]">{p.name}</span>
+                      <span className="relative z-[1] mt-0.5 line-clamp-2 max-w-full text-balance t-small font-[600] leading-[1.18] [font-stretch:90%]">{p.name}</span>
                     </span>
                   </button>
                 )

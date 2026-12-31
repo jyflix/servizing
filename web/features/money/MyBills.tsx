@@ -1,7 +1,7 @@
 import { ChartPieSlice, Hourglass, Receipt as ReceiptIcon, WarningCircle } from '@phosphor-icons/react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router'
 import { rupees } from '@shared/money'
 import { DAY } from '@shared/time'
@@ -22,6 +22,7 @@ import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { allBeingChecked, Due } from './Due'
 import { OpenedBills } from './OpenedBill'
 import { Passbook } from './Passbook'
+import { useChosenInView } from './hooks'
 import { PaySheet, type PayStep } from './PaySheet'
 import { RateNews } from './RateNews'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -221,8 +222,7 @@ function Whereabouts() {
 /** More than one flat: each by its plate, with what it owes, so the one that needs paying is plain. */
 function Flats({ flats, value, onChange }: { flats: MyBillsData['flats']; value: string; onChange: (id: string) => void }) {
   const { t } = useWords()
-  const row = useRef<HTMLDivElement>(null)
-  useEffect(() => row.current!.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [value])
+  const row = useChosenInView<HTMLDivElement>(value)
   return (
     <div ref={row} role="radiogroup" aria-label={t('Which flat', 'कौन सा फ्लैट')} className="scroll-x -mx-4 flex gap-2.5 px-4 py-0.5 md:mx-0 md:px-0">
       {flats.map((f) => {

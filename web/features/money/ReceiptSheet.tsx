@@ -6,10 +6,10 @@ import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button, buttonClass } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
-import { Photo } from '@/ui/Photo'
 import { Sheet } from '@/ui/Sheet'
 import { Facts, Tile } from '@/ui/Surface'
 import { useKept } from './hooks'
+import { Picture } from './Picture'
 import { DocActions } from './Print'
 import { ReceiptPaper } from './ReceiptPaper'
 import { methodName, readable, referenceName, useDates, type Payment } from './words'
@@ -71,8 +71,22 @@ function Waiting({ p }: { p: Payment }) {
         <p className="font-[560] leading-snug">{t('The office is matching it with the bank. The receipt comes here by itself. Please do not pay again.', 'ऑफ़िस इसे बैंक से मिला रहा है। रसीद अपने आप यहां आ जाएगी। कृपया दोबारा भुगतान न करें।')}</p>
       </div>
       <PaymentFacts p={p} />
-      {p.photoId && <Photo id={p.photoId} alt={t('Your screenshot', 'आपका स्क्रीनशॉट')} className="h-40 w-28" />}
+      <Sent p={p} />
     </div>
+  )
+}
+
+/** The picture that went with it, for whoever wants to see what they sent. */
+export function Sent({ p, office }: { p: Payment; office?: boolean }) {
+  const { t } = useWords()
+  if (!p.photoId) return null
+  const cheque = p.method === 'cheque'
+  const name = office ? (cheque ? 'Photo of the cheque' : 'Their screenshot') : cheque ? t('Your photo of the cheque', 'आपकी चेक की फ़ोटो') : t('Your screenshot', 'आपका स्क्रीनशॉट')
+  return (
+    <figure>
+      <figcaption className="mb-2 t-label">{name}</figcaption>
+      <Picture id={p.photoId} alt={name} most={16} />
+    </figure>
   )
 }
 
@@ -93,6 +107,7 @@ function Refused({ p, onTellAgain }: { p: Payment; onTellAgain?: () => void }) {
         </div>
       </div>
       <PaymentFacts p={p} />
+      <Sent p={p} />
       <div className="grid gap-2.5">
         {onTellAgain && !p.reversed && <Button size="l" full onClick={onTellAgain}>{t('Send the number again', 'नंबर फिर से भेजें')}</Button>}
         {helpdesk.phone && (

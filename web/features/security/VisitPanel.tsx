@@ -58,7 +58,7 @@ export function VisitPanel({ id, loaded, onClose, onLookUp }: { id: string | nul
   const v = visit ?? (kept && (!id || kept.id === id) ? kept : null)
   return (
     <Sheet open={Boolean(id)} onClose={onClose} kind="side" width={480} title={v ? visitorName(v) : gone ? t('Not found', 'नहीं मिला') : ' '} sub={v ? pick(kindFace[v.kind]) : undefined}>
-      {v ? <Body visit={v} onLookUp={onLookUp} /> : gone ? <Empty compact title={t('This visit is no longer in the log', 'यह एंट्री अब रजिस्टर में नहीं है')}>{t('Visitor names are kept only for a while.', 'आने वालों के नाम कुछ समय तक ही रखे जाते हैं।')}</Empty> : <SkeletonRows rows={5} />}
+      {v ? <Body visit={v} onLookUp={onLookUp} /> : gone ? <Empty compact title={t('We could not find this visit', 'यह एंट्री नहीं मिली')}>{t('It may be from long ago. Look for the name, or pick the day it was.', 'शायद बहुत पुरानी है। नाम से खोजें या उसका दिन चुनें।')}</Empty> : <SkeletonRows rows={5} />}
     </Sheet>
   )
 }

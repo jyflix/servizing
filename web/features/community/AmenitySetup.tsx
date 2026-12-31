@@ -40,7 +40,7 @@ export function AmenitySetup() {
 
   if (!wide && form) return <Page title={making ? 'Add a place' : place!.name} back={`${here}/bookings/setup`} key="form">{form}</Page>
   return (
-    <Page wide title="Places and rules" back={`${here}/bookings`} actions={wide ? add : undefined}>
+    <Page wide title="Places and rules" back={`${here}/bookings`} actions={wide && !(places.isSuccess && !list.length) ? add : undefined}>
       <Await query={places} skeleton={<SkeletonRows rows={6} />} empty={making ? undefined : <Empty icon={SlidersHorizontal} title="No places yet" action={add || undefined}>Start with the one people ask about most. You can change its hours, price and rules at any time.</Empty>}>
         {() => (
           <div className={wide ? 'grid grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)] items-start gap-8' : undefined}>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useSociety } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
 
 const drafts = new Map<string, unknown>()
 
@@ -8,7 +8,8 @@ const drafts = new Map<string, unknown>()
  * kept here until they are sent. `clear` is for when they have been, and leaves the panel as it was, or as `next`.
  */
 export function useDraft<T extends object>(name: string, blank: T): [draft: T, set: (change: Partial<T>) => void, clear: (next?: T) => void] {
-  const key = `${useSociety().id} ${name}`
+  // The office computer is shared: what one person was typing is not for the next one who signs in.
+  const key = `${useMe().active.id} ${useSociety().id} ${name}`
   const [draft, setDraft] = useState<T>(() => (drafts.get(key) as T | undefined) ?? blank)
   const latest = useRef(draft)
   const set = (change: Partial<T>) => {

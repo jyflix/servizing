@@ -22,6 +22,9 @@ interface Props {
   flagged: Set<string>
 }
 
+/** Which day, or whose week, stays in view while the list runs: without it the next tap might paint the wrong one. */
+const Kept = ({ children }: { children: ReactNode }) => <div className="sticky top-[calc(var(--strip,0px)+3.25rem+var(--safe-top))] z-10 -mx-4 bg-paper px-4 pb-1.5 pt-3">{children}</div>
+
 /** One day at a time: everybody down the page, one tap each. */
 export function RosterByDay({ week, d, brush, gate, flagged, day, onDay }: Props & { day: string; onDay: (day: string) => void }) {
   const { t, lang, pick } = useDays()
@@ -30,8 +33,8 @@ export function RosterByDay({ week, d, brush, gate, flagged, day, onDay }: Props
   const cover = gateCover(week.people, d.draft, index, gate)
   const dot = (x: string) => ([...d.draft.values()].some((s) => s.day === x) ? <span className={cx('size-1.5 rounded-full', x === at.day ? 'bg-white' : 'bg-ink')} /> : null)
   return (
-    <div className="-mt-3 space-y-4">
-      <DayStrip days={week.days.map((x) => x.day)} value={at.day} onChange={onDay} label={t('Day', 'दिन')} mark={dot} />
+    <div className="-mt-5 space-y-4">
+      <Kept><DayStrip days={week.days.map((x) => x.day)} value={at.day} onChange={onDay} label={t('Day', 'दिन')} mark={dot} /></Kept>
       {at.past ? (
         <Locked>{t('This day has passed. Correct it in the attendance book.', 'यह दिन बीत चुका है। इसे हाज़िरी में ठीक करें।')}</Locked>
       ) : (
@@ -72,14 +75,18 @@ export function RosterByPerson({ week, d, brush, flagged, person, onPerson }: Pr
   if (!m) return null
   const step = (n: number) => onPerson(people[(at + n + people.length) % people.length]!.userId)
   return (
-    <div className="-mt-3 space-y-4">
-      <div className="flex items-center gap-1.5">
-        <IconButton icon={CaretLeft} label={t('Person before', 'पिछला व्यक्ति')} onClick={() => step(-1)} className="-ml-2" />
-        <Select aria-label={t('Person', 'व्यक्ति')} value={m.userId} onChange={(e) => onPerson(e.target.value)} className="font-[660]">
-          {inGroups(week.people).map((g) => <optgroup key={g.title[0]} label={t(...g.title)}>{g.people.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}</optgroup>)}
-        </Select>
-        <IconButton icon={CaretRight} label={t('Next person', 'अगला व्यक्ति')} onClick={() => step(1)} className="-mr-2" />
-      </div>
+    <div className="-mt-5 space-y-3">
+      <Kept>
+        <div className="flex items-center gap-1.5">
+          <IconButton icon={CaretLeft} label={t('Person before', 'पिछला व्यक्ति')} onClick={() => step(-1)} className="-ml-2" />
+          <div className="min-w-0 flex-1">
+            <Select aria-label={t('Person', 'व्यक्ति')} value={m.userId} onChange={(e) => onPerson(e.target.value)} className="font-[660]">
+              {inGroups(week.people).map((g) => <optgroup key={g.title[0]} label={t(...g.title)}>{g.people.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}</optgroup>)}
+            </Select>
+          </div>
+          <IconButton icon={CaretRight} label={t('Next person', 'अगला व्यक्ति')} onClick={() => step(1)} className="-mr-2" />
+        </div>
+      </Kept>
       <p className="px-1 t-label text-ink-2">{jobTitle(m, lang)}{m.post && `, ${m.post}`}</p>
       <ul className="card ruled overflow-clip">
         {m.cells.map((c, i) => (

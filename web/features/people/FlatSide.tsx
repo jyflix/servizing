@@ -38,7 +38,7 @@ export function Dues({ flat }: { flat: Flat }) {
   const me = useMe()
   const base = useBase()
   const q = useAccount(flat.id)
-  if (!q.data) return q.isPending && q.fetchStatus !== 'idle' ? <Skeleton className="h-36 rounded-card" /> : null
+  if (!q.data) return q.isPending && q.fetchStatus !== 'idle' ? <Section title="Dues"><Skeleton className="h-[9.75rem] rounded-card" /></Section> : null
   const a = q.data
   const late = a.daysLate > 0
   const last = a.payments.find((p) => p.status === 'confirmed' && !p.reversed)

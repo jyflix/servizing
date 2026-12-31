@@ -133,6 +133,21 @@ describe('every society side by side', () => {
     ])
   })
 
+  it('forgets licences and machines that were taken off the list', async () => {
+    const soc = await named('GUL', 'Gulmohar Greens')
+    const { api } = await w.person('admin', soc.id)
+    const licence = await api.assets.saveLicence({ title: 'Lift licence', expiresOn: '2026-12-01' })
+    const pump = await api.assets.save({ name: 'Old pump', kind: 'pump' })
+    await api.assets.setStatus({ assetId: pump.id, status: 'down' })
+    const shown = async () => {
+      const { totals, societies, attention } = await hq.api.org.portfolio()
+      return [(await api.society.overview()).licences.length, totals.licencesDue, societies[0]!.outOfOrder, attention.length]
+    }
+    expect(await shown()).toEqual([1, 1, 1, 2])
+    await api.assets.archive({ what: 'licence', id: licence.id })
+    await api.assets.archive({ what: 'asset', id: pump.id })
+    expect(await shown()).toEqual([0, 0, 0, 0])
+  })
   it('gives each society its towers, flats and figures, the same ones its own dashboard shows', async () => {
     const soc = await named('PAL', 'Palash Enclave')
     await w.db.update(schema.units).set({ occupancy: 'vacant' }).where(eq(schema.units.id, soc.units[0]!.id))

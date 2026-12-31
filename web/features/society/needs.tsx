@@ -36,7 +36,7 @@ export function needsOf(o: Overview, base: string, d: Details): Need[] {
 
   const rise = c.late - c.lateLastWeek
   const since = !rise ? 'The same as a week ago' : rise > 0 ? `${count(rise)} more than a week ago` : `${count(-rise)} fewer than a week ago`
-  const today = c.dueToday ? `${count(c.dueToday)} ${c.late ? 'others' : 'complaints'} ${is(c.dueToday)} due by tonight` : ''
+  const today = c.dueToday ? `${plural(c.dueToday, c.late ? 'other' : 'complaint')} ${is(c.dueToday)} due by tonight` : ''
   list.push(c.late > 0 && { id: 'late', weight: 84 + Math.min(10, c.late), figure: c.late, text: `${c.late === 1 ? 'complaint is past its' : 'complaints are past their'} deadline`, sub: [since, today].filter(Boolean).join('. '), to: `${base}/complaints?lateOnly=1` })
   list.push(!c.late && c.dueToday > 0 && { id: 'today', weight: 38, figure: c.dueToday, text: `${c.dueToday === 1 ? 'complaint has' : 'complaints have'} to be fixed by tonight`, sub: 'None is late yet', to: `${base}/complaints` })
   list.push(c.unassigned > 0 && { id: 'unassigned', weight: 72, figure: c.unassigned, text: `new ${c.unassigned === 1 ? 'complaint has' : 'complaints have'} nobody on ${c.unassigned === 1 ? 'it' : 'them'}`, to: `${base}/complaints?status=new` })

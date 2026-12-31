@@ -1,21 +1,24 @@
-import { MagnifyingGlass, WarningCircle } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { count, rupees } from '@shared/money'
 import { fmtMonth, addMonths } from '@shared/time'
 import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
+import { Button } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { Chips, SearchInput } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Table, type Column } from '@/ui/Table'
 import { useKept, useKeys } from './hooks'
+import { Kbd } from './Kbd'
 import { oddity, type Draft, type Odd, type Preview } from './oddities'
 import { Walk } from './Walk'
 import { lineBasis } from './words'
 
 type Row = Draft & { odd: Odd; at: number }
-type Show = 'all' | 'odd' | 'extras' | 'sent'
+type Show = 'all' | 'new' | 'odd' | 'extras' | 'sent'
 const en = (s: string) => s
 
 const columnsFor = (before: string): Column<Row>[] => [
@@ -31,7 +34,7 @@ const columnsFor = (before: string): Column<Row>[] => [
   { key: 'total', head: 'This bill', align: 'right', sort: (r) => r.totalPaise, cell: (r) => <span className="font-[680] t-num">{rupees(r.totalPaise)}</span>, phone: 'end' },
 ]
 
-/** Every flat's bill for the month, the strange ones first. A row opens the bill it would get, line by line. */
+/** Every flat's bill for the month: those still to be sent first, and of them the strange ones. A row opens the bill it would get, line by line. */
 export function IssueTable({ plan }: { plan: Preview }) {
   const [asked, setShow] = useParam('show')
   const show = (asked as Show | null) ?? 'all'
@@ -40,13 +43,13 @@ export function IssueTable({ plan }: { plan: Preview }) {
   const before = fmtMonth(addMonths(plan.month, -1)).split(' ')[0]!
   const rows = useMemo(() => {
     const had = plan.totals.lastMonthPaise > 0
-    return plan.flats.map((f, at): Row => ({ ...f, at, odd: f.isNew ? oddity(f, before, had) : { score: 0, words: '' } })).sort((a, b) => b.odd.score - a.odd.score || a.at - b.at)
+    return plan.flats.map((f, at): Row => ({ ...f, at, odd: f.isNew ? oddity(f, before, had) : { score: 0, words: '' } })).sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.odd.score - a.odd.score || a.at - b.at)
   }, [plan, before])
   const columns = useMemo(() => columnsFor(before), [before])
   const odd = rows.filter((r) => r.odd.score > 0).length
   const extras = rows.filter((r) => r.extras > 0).length
   const s = search.trim().toUpperCase().replace(/[\s-]/g, '')
-  const shown = rows.filter((r) => (show === 'odd' ? r.odd.score > 0 : show === 'extras' ? r.extras > 0 : show === 'sent' ? !r.isNew : true) && (!s || r.unit.toUpperCase().replace('-', '').includes(s)))
+  const shown = rows.filter((r) => (show === 'odd' ? r.odd.score > 0 : show === 'extras' ? r.extras > 0 : show === 'sent' ? !r.isNew : show === 'new' ? r.isNew : true) && (!s || r.unit.toUpperCase().replace('-', '').includes(s)))
 
   return (
     <section className="space-y-3.5">
@@ -57,6 +60,7 @@ export function IssueTable({ plan }: { plan: Preview }) {
           onChange={(v) => setShow(v === 'all' ? null : v)}
           options={[
             { value: 'all', label: 'Every flat', count: rows.length },
+            ...(plan.totals.alreadyIssued && plan.totals.newBills ? [{ value: 'new' as const, label: 'Not sent yet', count: plan.totals.newBills }] : []),
             ...(odd ? [{ value: 'odd' as const, label: 'Look at these', count: odd }] : []),
             ...(extras ? [{ value: 'extras' as const, label: 'With extra charges', count: extras }] : []),
             ...(plan.totals.alreadyIssued && plan.totals.newBills ? [{ value: 'sent' as const, label: 'Sent already', count: plan.totals.alreadyIssued }] : []),
@@ -74,13 +78,28 @@ export function IssueTable({ plan }: { plan: Preview }) {
 }
 
 function DraftSheet({ rows, picked, onPick, plan }: { rows: Row[]; picked: string | null; onPick: (id: string | null) => void; plan: Preview }) {
+  const wide = useWide()
   const at = rows.findIndex((r) => r.unitId === picked)
   const r = useKept(rows[at])
   const step = (d: number) => rows[at + d] && onPick(rows[at + d]!.unitId)
   // Reading through the odd ones is a job of its own: the arrows go to the next bill without closing this one.
   useKeys({ ArrowDown: () => step(1), ArrowUp: () => step(-1), ArrowRight: () => step(1), ArrowLeft: () => step(-1) }, { inSheet: true, on: picked !== null })
   return (
-    <Sheet open={picked !== null && at >= 0} onClose={() => onPick(null)} kind="side" width={460} title={r && <span className="flex items-center gap-3"><Plate label={r.unit} size="l" />{r.isNew ? 'would get this' : 'has this'}</span>} sub={r && `${plan.title}. ${r.isNew ? 'Not sent yet.' : `Sent as ${r.number}.`} Arrow keys go to the next flat.`}>
+    <Sheet
+      open={picked !== null && at >= 0}
+      onClose={() => onPick(null)}
+      kind="side"
+      width={460}
+      title={r && <span className="flex items-center gap-3"><Plate label={r.unit} size="l" />{r.isNew ? 'would get this' : 'has this'}</span>}
+      sub={r && `${plan.title}. ${r.isNew ? 'Not sent yet.' : `Sent as ${r.number}.`}`}
+      footer={
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <Button tone="slab" icon={wide ? undefined : CaretLeft} disabled={at <= 0} onClick={() => step(-1)}>Before<Kbd>←</Kbd></Button>
+          <span className="min-w-16 text-center t-label text-ink-2 t-num">{at + 1} of {rows.length}</span>
+          <Button tone="slab" after={wide ? undefined : CaretRight} disabled={at >= rows.length - 1} onClick={() => step(1)}>Next<Kbd>→</Kbd></Button>
+        </div>
+      }
+    >
       {r && (
         <div className="space-y-5 pb-4">
           {r.odd.score > 0 && <p className="flex items-start gap-2.5 rounded-card bg-bay-soft p-4 font-[620] text-bay-text"><WarningCircle size={22} weight="fill" className="shrink-0" aria-hidden />{r.odd.words}</p>}

@@ -56,6 +56,46 @@ describe('allocation', () => {
   })
 })
 
+describe('any rates, any flat, any money', () => {
+  // A fixed sequence of dice, so a failure can be repeated.
+  let seed = 3
+  const dice = (n: number) => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0
+    return ((seed ^ (seed >>> 13)) >>> 0) % n
+  }
+  const sum = (list: readonly { amountPaise: number }[]) => list.reduce((n, x) => n + x.amountPaise, 0)
+
+  it('makes a bill whose lines add up to its total, with tax on what is taxed, to the nearest rupee', () => {
+    for (let k = 0; k < 3000; k++) {
+      const gst = (['always', 'above_7500', 'none'] as const)[dice(3)]!
+      const r = { ...rules, gst, fixedPaisePerSqft: dice(1200), servicePct: dice(500) / 10, capitalPaisePerSqft: dice(300), commonPowerPaise: dice(2000_00), waterPaise: dice(900_00) }
+      const extras = Array.from({ length: dice(4) }, (_, i) => ({ key: `x${i}`, label: 'Tap washer', basis: '', amountPaise: 1 + dice(5000_00), taxable: dice(2) === 0 }))
+      const area = dice(4000)
+      const bill = buildBill(r, area, extras)
+      const about = JSON.stringify([r, area, extras])
+      for (const n of [bill.gstPaise, ...bill.lines.map((l) => l.amountPaise)]) expect(Number.isSafeInteger(n) && n >= 0, about).toBe(true)
+      expect([sum(bill.lines), bill.subtotalPaise + bill.gstPaise], about).toEqual([bill.subtotalPaise, bill.totalPaise])
+      const taxed = sum(bill.lines.filter((l) => l.taxable))
+      const applies = gst === 'always' || (gst === 'above_7500' && taxed > 7500_00)
+      expect(Math.abs(bill.gstPaise - (applies ? taxed * 0.18 : 0)), about).toBeLessThanOrEqual(50)
+    }
+  })
+  it('puts every paisa on a bill or in the advance, and never on a bill while an older one is open', () => {
+    for (let k = 0; k < 3000; k++) {
+      const bills = Array.from({ length: dice(6) }, (_, i) => ({ id: `b${i}`, dueOn: `2026-${String(1 + dice(12)).padStart(2, '0')}-10`, outstandingPaise: dice(3) ? dice(9000_00) : 0 }))
+      const money = dice(20000_00)
+      const { applied, advancePaise } = allocate(money, bills)
+      const about = JSON.stringify([bills, money])
+      const left = (id: string) => bills.find((b) => b.id === id)!.outstandingPaise - sum(applied.filter((a) => a.invoiceId === id))
+      expect(sum(applied) + advancePaise, about).toBe(money)
+      expect(bills.every((b) => left(b.id) >= 0) && applied.every((a) => a.amountPaise > 0), about).toBe(true)
+      if (advancePaise) expect(bills.every((b) => left(b.id) === 0), about).toBe(true)
+      const newest = applied.map((a) => bills.find((b) => b.id === a.invoiceId)!.dueOn).sort().at(-1) ?? ''
+      expect(bills.every((b) => b.dueOn >= newest || left(b.id) === 0), about).toBe(true)
+    }
+  })
+})
+
 describe('ageing and UPI', () => {
   it('sorts dues into buckets', () => {
     expect(ageBucket('2026-12-31', '2026-12-31')).toBe(0)

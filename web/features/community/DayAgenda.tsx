@@ -11,19 +11,20 @@ import { Row, Rows, Section } from '@/ui/Surface'
 import type { Booking, Place } from './words'
 
 /** The same day for a phone: what is on in the order it happens, then the places themselves. */
-export function DayAgenda({ places, bookings, loading, onPick, menu }: { places: Place[]; bookings: Booking[]; loading: boolean; onPick: (b: Booking) => void; menu?: (a: Place) => MenuItem[] }) {
+export function DayAgenda({ places, bookings, today, loading, onPick, menu }: { places: Place[]; bookings: Booking[]; today: boolean; loading: boolean; onPick: (b: Booking) => void; menu?: (a: Place) => MenuItem[] }) {
   const [all, setAll] = useState(false)
-  // What is over today is folded away: the question is always what comes next.
+  // What is over today is folded away: the question is always what comes next. On a day gone by, all of it is the answer.
   const now = Date.now()
-  const over = bookings.filter((b) => b.endsAt.getTime() <= now)
-  const shown = all || over.length === bookings.length ? bookings : bookings.filter((b) => !over.includes(b))
+  const over = today && !all ? bookings.filter((b) => b.endsAt.getTime() <= now) : []
+  const shown = bookings.filter((b) => !over.includes(b))
   return (
     <div className="space-y-7">
       {loading ? (
         <SkeletonRows rows={4} />
       ) : bookings.length ? (
         <Rows>
-          {shown.length < bookings.length && <li><button type="button" onClick={() => setAll(true)} className="w-full py-3.5 text-center font-[640] text-enamel-text active:bg-slab">{plural(over.length, 'booking')} earlier today</button></li>}
+          {over.length > 0 && <li><button type="button" onClick={() => setAll(true)} className="w-full py-3.5 text-center font-[640] text-enamel-text active:bg-slab">{plural(over.length, 'booking')} earlier today</button></li>}
+          {!shown.length && <li className="px-4 py-6 text-center text-ink-2">Nothing more today.</li>}
           {shown.slice(0, 60).map((b) => (
             <Row
               key={b.id}

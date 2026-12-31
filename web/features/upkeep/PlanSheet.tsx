@@ -1,17 +1,22 @@
-import { ListChecks, PauseCircle, PlayCircle } from '@phosphor-icons/react'
+import { CaretRight, ListChecks, PauseCircle, PlayCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
 import { SKILLS, type Skill } from '@shared/catalog'
 import { addDays, istDay } from '@shared/time'
 import { ASSET_KINDS } from '@shared/upkeep'
-import { useAct, useApi } from '@/lib/api'
+import { useBase } from '@/app/base'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Skeleton } from '@/ui/Feedback'
 import { Field, Input, Select } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { asLines, ChecklistEditor, type LineDraft } from './ChecklistEditor'
 import { MachinePicture } from './machineArt'
+import { useOnce } from './once'
+import { SheetFoot } from './SheetFoot'
 import { forTowers, STARTERS, type Starter } from './starters'
 import { KINDS, often, RHYTHMS, SKILL_LIST, useUpkeepWords, type Machine, type Plan } from './words'
 import { WhoPicker } from './WhoPicker'
@@ -37,6 +42,8 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   const words = useUpkeepWords()
   const { t, say, date, name, place } = words
   const api = useApi()
+  const { pathname } = useLocation()
+  const base = useBase()
   const today = istDay()
   const first = plan ? plan.assetId : ask.plan === null ? ask.assetId : undefined
   /** A machine, `round` for a walk without one, or nothing chosen yet. */
@@ -49,9 +56,10 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   const [lines, setLines] = useState<LineDraft[]>(() => asLines(plan?.checklist ?? []))
   const [stop, setStop] = useState(false)
   const machine = machines.find((m) => m.id === about)
+  const itsPage = `${base}/equipment/${about}`
   const towers = useMemo(() => [...new Set(machines.flatMap((m) => /\bTower (\w+)/.exec(m.place)?.[1] ?? []))], [machines])
   const ready = about ? STARTERS[about === 'round' ? 'round' : (machine?.kind ?? 'other')] : []
-  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone })
+  const save = useOnce(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone })
 
   const take = (s: Starter) => {
     const its = forTowers(s, towers)
@@ -72,10 +80,10 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
   return (
     <form className="space-y-6 pb-2" onSubmit={(e) => { e.preventDefault(); if (!missing && days) send() }}>
       {first !== undefined && machine ? (
-        <div className="flex items-center gap-4 rounded-card bg-slab/70 px-4 py-3">
+        <About to={pathname === itsPage ? null : itsPage}>
           <MachinePicture kind={machine.kind} height={48} className="shrink-0" />
-          <p className="min-w-0"><span className="block t-heading">{name(machine.name)}</span><span className="block text-ink-2 t-label">{place(machine.place)}</span></p>
-        </div>
+          <span className="min-w-0 flex-1"><span className="block t-heading">{name(machine.name)}</span><span className="block text-ink-2 t-label">{place(machine.place)}</span></span>
+        </About>
       ) : (
         <Field label={t('For which machine?', 'किस मशीन के लिए?')}>
           <Select value={about} onChange={(e) => setAbout(e.target.value)}>
@@ -131,11 +139,23 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
           </div>
         </>
       )}
-      <div className="sticky bottom-0 -mx-5 flex gap-3 bg-paper px-5 pb-1 pt-3">
+      <SheetFoot>
         {plan?.active && <Button type="button" size="l" tone="slab" icon={PauseCircle} onClick={() => setStop(true)}>{t('Stop', 'रोकें')}</Button>}
         <Button type="submit" size="l" full tone={missing || !days ? 'slab' : 'enamel'} icon={plan && !plan.active ? PlayCircle : undefined} busy={save.busy} disabled={Boolean(missing) || !days}>{missing ?? (!plan ? t('Plan it', 'प्लान बनाएं') : plan.active ? t('Save', 'सेव करें') : t('Start it again', 'फिर शुरू करें'))}</Button>
-      </div>
+      </SheetFoot>
       <Confirm open={stop} onClose={() => setStop(false)} title={t('Stop this plan?', 'यह प्लान रोकें?')} body={t('Nothing more comes up for it, and the one that is waiting goes. What was done stays on record, and you can start it again at any time.', 'इसकी कोई नई जांच नहीं आएगी। पुराना रिकॉर्ड रहेगा और इसे कभी भी फिर शुरू कर सकते हैं।')} yes={t('Stop it', 'रोक दें')} busy={save.busy} onYes={end} />
     </form>
+  )
+}
+
+/** The machine it is about. It leads to that machine, unless that is the page we are on. */
+function About({ to, children }: { to: string | null; children: ReactNode }) {
+  const look = 'flex items-center gap-4 rounded-card bg-slab/70 px-4 py-3'
+  if (!to) return <div className={look}>{children}</div>
+  return (
+    <Link to={to} viewTransition onClick={() => goto('push')} className={cx(look, 'transition-colors hover:bg-slab')}>
+      {children}
+      <CaretRight size={16} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
+    </Link>
   )
 }

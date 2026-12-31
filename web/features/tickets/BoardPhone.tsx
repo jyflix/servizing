@@ -1,19 +1,26 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { useBase } from '@/app/base'
 import { useWords } from '@/lib/i18n'
 import { useMorph } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
+import { Button } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { Segmented } from '@/ui/Segmented'
 import { BoardCard } from './BoardCard'
 import { LANES, type Lane } from './board'
 import type { Item } from './words'
 
+/** Cards drawn before it asks, so that a cheap phone stays quick on a bad day. */
+const PAGE = 40
+
 /** The board on a phone: the same four groups, one at a time, the most pressing complaint on top. */
 export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Record<Lane, Item[]>; lane: Lane; onLane: (l: Lane) => void; onOpen: (x: Item) => void; onGive: (x: Item) => void }) {
   const { t } = useWords()
-  const list = lanes[lane].slice(0, 60)
+  const [shown, setShown] = useState(PAGE)
+  const list = lanes[lane].slice(0, shown)
+  const more = lanes[lane].length - list.length
   const info = LANES.find((l) => l.id === lane)!
   return (
     <div className="relative -mx-4 space-y-4 overflow-x-clip px-4">
@@ -27,6 +34,7 @@ export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Rec
               </motion.li>
             ))}
           </AnimatePresence>
+          {more > 0 && <li><Button tone="slab" full onClick={() => setShown(shown + PAGE)}>{t(`Show ${Math.min(more, PAGE)} more`, `${Math.min(more, PAGE)} और दिखाएं`)}</Button></li>}
         </ul>
       ) : (
         <div className="card">

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMe } from '@/app/me'
-import { useAct, useApi } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { toast } from '@/lib/toast'
@@ -8,6 +8,7 @@ import { Button } from '@/ui/Button'
 import { Field, Textarea } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { PilotLamp } from './fittings'
+import { useOnce } from './once'
 import { STATES, stateFace, useUpkeepWords, type Detail, type State } from './words'
 
 /** Three lamps, and only one of them is on. Touching another one is how the state of a machine is changed. */
@@ -49,7 +50,7 @@ function Change({ machine: m, to, onDone }: { machine: Detail; to: State; onDone
   const api = useApi()
   const { t, lang } = useUpkeepWords()
   const [note, setNote] = useState(to === 'running' ? '' : m.note)
-  const set = useAct(api.assets.setStatus.mutationOptions(), { touch: ['assets', 'society'], feel: to === 'running' ? 'yes' : 'light', done: { running: t('Marked as running', 'चालू लिख दिया'), attention: t('Marked as needing attention', '"ध्यान देना है" लिख दिया'), down: t('Marked as not working', 'बंद लिख दिया') }[to], onDone })
+  const set = useOnce(api.assets.setStatus.mutationOptions(), { touch: ['assets', 'society'], feel: to === 'running' ? 'yes' : 'light', done: { running: t('Marked as running', 'चालू लिख दिया'), attention: t('Marked as needing attention', '"ध्यान देना है" लिख दिया'), down: t('Marked as not working', 'बंद लिख दिया') }[to], onDone })
   const need = to !== 'running'
   return (
     <form className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (!set.busy) void set.run({ assetId: m.id, status: to, note: note.trim() }) }}>

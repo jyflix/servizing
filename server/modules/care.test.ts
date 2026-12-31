@@ -135,13 +135,40 @@ describe('raising an SOS', () => {
     expect(await message(newcomer.api.care.raiseSos({ kind: 'security', unitId: soc.units[1]!.id }))).toBe('We could not find that flat.')
   })
 
+  it('does not let somebody nobody has confirmed ring the guards over and over, and still hears them', async () => {
+    // The job also rings for alerts that earlier tests left open, so only this guard's phone counts.
+    await guard.api.me.subscribePush({ endpoint: `https://push.example/${guard.userId}`, p256dh: 'k', auth: 'a' })
+    const newcomer = await w.person('resident', soc.id, { name: 'Zoya', unitIds: [soc.units[0]!.id], status: 'pending' })
+    const press = async (who: Person) => (await who.api.care.raiseSos({ kind: 'fire' })).id
+    const rang = async () => {
+      await settled()
+      return w.pushes.filter((p) => p.title.startsWith('SOS') && p.endpoint.endsWith(guard.userId)).length
+    }
+    for (let i = 0; i < 8; i++) await newcomer.api.care.cancelSos({ alertId: await press(newcomer) })
+    expect(await rang()).toBe(3)
+    // One more, and this one stays. Every screen shows it at once, and the phones ring with the next round.
+    w.events.length = 0
+    const alertId = await press(newcomer)
+    expect(events('sos').map((e) => e.data?.id)).toEqual([alertId])
+    expect((await guard.api.care.active()).alerts.map((a) => a.id)).toEqual([alertId])
+    expect(await rang()).toBe(3)
+    w.later(MINUTE + 1000)
+    await runDueJobs(w.services, careJobs)
+    expect(await rang()).toBe(4)
+    // A flat the office knows is never slowed down.
+    for (let i = 0; i < 5; i++) await meera.api.care.cancelSos({ alertId: await press(meera) })
+    expect(await rang()).toBe(9)
+  })
+
   it('lets staff call for help at their post, or for any flat that phones them', async () => {
     await w.db.update(schema.memberships).set({ post: 'Main gate' }).where(eq(schema.memberships.id, guard.membershipId))
     expect(await guard.api.care.raiseSos({ kind: 'security' })).toMatchObject({ unit: 'Main gate', name: 'Suresh', unitId: null })
+    w.later(1000)
     const forFlat = await guard.api.care.raiseSos({ kind: 'medical', unitId: soc.units[0]!.id })
     expect(forFlat).toMatchObject({ unit: 'A-101', name: 'A-101', raisedBy: 'Suresh' })
     expect((await inbox(meera))[0]).toMatchObject({ title: 'SOS: Medical help at A-101', body: 'A-101 needs help now.' })
     // A second flat phoning in is a second emergency, not a correction of the first.
+    w.later(1000)
     await guard.api.care.raiseSos({ kind: 'fire', unitId: soc.units[1]!.id })
     expect((await helpdesk.api.care.active()).alerts.map((a) => [a.unit, a.kind])).toEqual([['Main gate', 'security'], ['A-101', 'medical'], ['A-102', 'fire']])
   })

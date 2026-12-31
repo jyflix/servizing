@@ -21,7 +21,8 @@ function PrintArea({ children }: { children: ReactNode }) {
   return createPortal(
     <div data-print className="hidden print:block">
       {children}
-      <style>{'@media print { body > :not([data-print]) { display: none !important } @page { margin: 12mm } }'}</style>
+      {/* Everything is in rem. At this size even a bill with late charges and three payments stays on one sheet. */}
+      <style>{'@media print { html { font-size: 13.5px !important } body > :not([data-print]) { display: none !important } @page { margin: 12mm } }'}</style>
     </div>,
     document.body,
   )

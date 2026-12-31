@@ -6,7 +6,8 @@ import { SOS_KINDS, type SosKind } from '@shared/visits'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { useAct, useApi, useApiClient, usePages, type Out } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -118,7 +119,7 @@ function OpenAlert({ alert: a }: { alert: Alert }) {
         <p className="mt-1 t-label text-ink-2">{a.name}{a.ackBy ? t(`. ${a.ackBy} is on it`, `। ${a.ackBy} देख रहे हैं`) : ''}</p>
       </div>
       <span className="text-2xl font-[760] t-num" role="timer">{clock(now - a.createdAt.getTime())}</span>
-      <Status tone={a.ackBy ? 'bay' : 'stop'} live>{a.ackBy ? t('Someone is there', 'कोई पहुंचा है') : t('Nobody has answered', 'किसी ने जवाब नहीं दिया')}</Status>
+      <Status tone={a.ackBy ? 'bay' : 'stop'} live>{a.ackBy ? t('Help is on the way', 'मदद जा रही है') : t('Nobody has answered', 'किसी ने जवाब नहीं दिया')}</Status>
       <CallButton phone={a.ackPhone ?? a.phone} name={a.ackBy ?? a.name} />
     </li>
   )
@@ -195,7 +196,7 @@ function DrillSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useWords()
   const [kind, setKind] = useState<SosKind>('medical')
   // The SOS page shows the running alert with its clock and who is coming, for a drill as for the real thing.
-  const start = useAct(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`Drill started. ${plural(r.told, 'person', 'people')} alerted.`, `अभ्यास शुरू। ${r.told} लोगों को खबर गई।`), onDone: () => { onClose(); go(`${base}/sos`) } })
+  const start = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`Drill started. ${plural(r.told, 'person', 'people')} alerted.`, `अभ्यास शुरू। ${r.told} लोगों को खबर गई।`), onDone: () => { onClose(); go(`${base}/sos`) } })
   return (
     <Sheet
       open={open}

@@ -96,7 +96,7 @@ function Waiting({ leave: l, onOpen }: { leave: LeaveItem; onOpen: () => void })
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-3"><span className="font-[680] leading-snug [overflow-wrap:anywhere]">{l.name}</span><span className={starts <= 1 ? 'shrink-0 t-small font-[680] text-bay-text' : 'shrink-0 t-small text-ink-3'}>{soon}</span></span>
             <span className="block t-small text-ink-3">{l.role && jobTitle({ title: l.title, role: l.role }, lang)}</span>
-            <span className="mt-2 block text-lg font-[720] leading-tight">{span(l.fromDay, l.toDay)}{l.days > 1 && <span className="font-[500] text-ink-2">, {lang === 'hi' ? `${l.days} दिन` : plural(l.days, 'day')}</span>}</span>
+            <span className="mt-2 block text-lg font-[720] leading-tight">{span(l.fromDay, l.toDay)}{l.days > 1 && <>, <span className="whitespace-nowrap font-[500] text-ink-2">{lang === 'hi' ? `${l.days} दिन` : plural(l.days, 'day')}</span></>}</span>
             <span className="mt-1 block text-ink-2 [overflow-wrap:anywhere]">{reasonIn(l.reason, lang)}</span>
           </span>
         </span>

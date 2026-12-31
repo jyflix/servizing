@@ -1,5 +1,6 @@
 import { CheckCircle, CurrencyInr, MagnifyingGlass } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { paymentLabels, type PaymentMethod } from '@shared/billing'
 import { plural, rupees } from '@shared/money'
 import { fmtDate } from '@shared/time'
@@ -44,6 +45,7 @@ export function Payments() {
   const [id, setId] = useParam('id')
   const claims = useQuery(api.billing.payments.queryOptions({ status: 'submitted' }))
   const waiting = claims.data?.items ?? []
+  const [row, setRow] = useState<OfficePayment | null>(null)
   const isClaim = waiting.some((c) => c.id === id)
   return (
     <Page title="Payments" wide actions={<>{me.can('payment.record') && <HeadAction quiet to={`${base}/take-payment`} icon={CurrencyInr} label="Take a payment" />}<TopActions /></>}>
@@ -58,14 +60,14 @@ export function Payments() {
           )
         }
       </Await>
-      <All onOpen={setId} selected={id} />
+      <All onOpen={(p) => { setRow(p); setId(p.id) }} selected={id} />
       {/* A claim opens in the desk above. The sheet waits until we know which it is. */}
-      <Opened id={claims.isPending || isClaim ? null : id} onClose={() => setId(null)} />
+      <Opened id={claims.isPending || isClaim ? null : id} row={row} onClose={() => setId(null)} />
     </Page>
   )
 }
 
-function All({ onOpen, selected }: { onOpen: (id: string) => void; selected: string | null }) {
+function All({ onOpen, selected }: { onOpen: (p: OfficePayment) => void; selected: string | null }) {
   const client = useApiClient()
   const { text, setText, query } = useSearchBox()
   const [method, setMethod] = useParam('method')
@@ -88,7 +90,7 @@ function All({ onOpen, selected }: { onOpen: (id: string) => void; selected: str
                 rows={d.items}
                 columns={columns}
                 rowKey={(p) => p.id}
-                onRow={(p) => onOpen(p.id)}
+                onRow={onOpen}
                 selected={selected}
                 initialSort={{ key: 'on', dir: -1 }}
                 empty={<div className="card"><Empty compact icon={MagnifyingGlass} title="No payment matches">{month.value !== 'any' ? 'Try any month, or look for part of the reference.' : 'Look for the flat, the receipt number or part of the reference.'}</Empty></div>}
@@ -105,13 +107,14 @@ function All({ onOpen, selected }: { onOpen: (id: string) => void; selected: str
 /** What the list adds up to, counting only money that really came in. */
 function Sum({ items, count: n, more }: { items: readonly OfficePayment[]; count: number; more: boolean }) {
   const received = items.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amountPaise : 0), 0)
-  return <span className="t-label text-ink-2 t-num">{more ? plural(n, 'payment') : `${rupees(received)} received, ${plural(n, 'payment')}`}</span>
+  return <span className="t-label text-ink-2 t-num">{more || !received ? plural(n, 'payment') : `${rupees(received)} received, ${plural(n, 'payment')}`}</span>
 }
 
-function Opened({ id, onClose }: { id: string | null; onClose: () => void }) {
+function Opened({ id, row, onClose }: { id: string | null; row: OfficePayment | null; onClose: () => void }) {
   const api = useApi()
-  // A refused payment has no receipt, so its reason has to come from the list. The search takes it by number.
-  const all = useQuery(api.billing.payments.queryOptions({ status: 'rejected' }, { enabled: id !== null }))
-  if (id && all.isPending) return null
-  return <PaymentSheet id={id} known={all.data?.items.find((p) => p.id === id)} onClose={onClose} />
+  const known = row?.id === id ? row : undefined
+  // A link names a payment and says no more. A refused one has no receipt, so its reason has to come from the list.
+  const all = useQuery(api.billing.payments.queryOptions({ status: 'rejected' }, { enabled: id !== null && !known }))
+  if (id && !known && all.isPending) return null
+  return <PaymentSheet id={id} known={known ?? all.data?.items.find((p) => p.id === id)} onClose={onClose} />
 }

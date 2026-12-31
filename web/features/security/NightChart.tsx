@@ -20,7 +20,7 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
   const step = to - from <= 11 * 60 && wide ? 60 : to - from > 14 * 60 && !wide ? 240 : 180
   const hours: number[] = []
   for (let m = Math.ceil((from + 360) / step) * step - 360; m <= to; m += step) hours.push(m)
-  const columns = wide ? '7.5rem minmax(0,1fr) 3.5rem 6rem' : '3.6rem minmax(0,1fr) 1.25rem'
+  const columns = wide ? '7.5rem minmax(0,1fr) 3.75rem 6rem' : '3.6rem minmax(0,1fr) 1.25rem'
   const evening = istMinutes(now) >= 1080 || istMinutes(now) < 360
   const word = (n: Night<Round>, i: number) => {
     if (i === 0) return evening ? t('Tonight', 'आज रात') : t('Today', 'आज')
@@ -44,7 +44,7 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
             )
           })}
         </span>
-        {wide && <span className="text-right t-small leading-none text-ink-3">{t('Rounds', 'गश्त')}</span>}
+        {wide && <span className="text-right t-small leading-none text-ink-3">{t('At night', 'रात में')}</span>}
         {wide && <span className="text-right t-small leading-none text-ink-3">{t('Longest gap', 'सबसे लंबा खाली')}</span>}
       </div>
       {nights.map((n, i) => {
@@ -52,6 +52,8 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
         const dark = [at(n.day, watch.from), at(n.day, watch.to)] as const
         const gap = n.long && n.gap ? ([at(n.day, n.gap.from), at(n.day, n.gap.to)] as const) : null
         const clockLine = i === 0 && now > dawnOf(n.day) + from * MINUTE ? at(n.day, now) : null
+        // The headline counts what was walked between ten and six, so this does too. A night that has not begun has nothing to count.
+        const walked = now < watch.from ? '' : n.late.length
         return (
           <div key={n.day} role="row" className="grid items-center gap-x-3 border-t border-line" style={{ gridTemplateColumns: columns }}>
             <span role="rowheader" className={cx('truncate t-label', i < 2 ? 'font-[700]' : 'text-ink-2')}>{word(n, i)}</span>
@@ -74,11 +76,11 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
             </span>
             {wide ? (
               <>
-                <span role="cell" className={cx('text-right t-label font-[700] t-num', !n.rounds.length && i > 0 && 'text-stop-text')}>{n.rounds.length}</span>
+                <span role="cell" className={cx('text-right t-label font-[700] t-num', walked === 0 && i > 0 && 'text-stop-text')}>{walked}</span>
                 <span role="cell" className={cx('text-right t-label t-num', n.long ? 'font-[700] text-stop-text' : 'text-ink-2')}>{n.gap && n.gap.to - n.gap.from > HOUR ? length(n.gap.to - n.gap.from) : ''}</span>
               </>
             ) : (
-              <span role="cell" className={cx('text-right t-label font-[700] t-num', n.long && 'text-stop-text')} aria-label={t(`${n.rounds.length} rounds`, `${n.rounds.length} गश्त`)}>{n.rounds.length}</span>
+              <span role="cell" className={cx('text-right t-label font-[700] t-num', n.long && 'text-stop-text')} aria-label={walked === '' ? undefined : t(`${walked} at night`, `रात में ${walked}`)}>{walked}</span>
             )}
           </div>
         )

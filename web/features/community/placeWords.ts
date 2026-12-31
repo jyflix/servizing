@@ -10,9 +10,10 @@ export function inWords(a: Terms): string {
   const opens = minutesOf(a.opensAt)
   const closes = minutesOf(a.closesAt)
   const allDay = a.opensAt === '00:00' && a.closesAt === '23:59'
+  const midnight = a.closesAt === '23:59' || a.closesAt === '00:00'
   const length = lengthWords(a.slotMinutes, english)
   return [
-    allDay ? 'Open all day and night.' : `Open from ${fmtClock(opens)} to ${a.closesAt === '23:59' ? 'midnight' : fmtClock(closes)}${closes <= opens ? ' the next day' : ''}.`,
+    allDay ? 'Open all day and night.' : `Open from ${fmtClock(opens)} to ${midnight ? 'midnight' : `${fmtClock(closes)}${closes <= opens ? ' the next day' : ''}`}.`,
     a.shared ? `People share it, up to ${a.capacity} at a time, for ${length} each.` : a.capacity === 1 ? `One flat has it to itself for ${length}.` : `${a.capacity} flats can have one each at the same time, for ${length}.`,
     a.pricePaise ? `It costs ${rupees(a.pricePaise)} a time, and goes on the flat’s next bill.` : 'It is free.',
     `A flat can book ${a.weeklyLimit ? `${a.weeklyLimit === 1 ? 'once' : a.weeklyLimit === 2 ? 'twice' : `${a.weeklyLimit} times`} a week` : 'as often as it likes'}, ${a.advanceDays ? `up to ${plural(a.advanceDays, 'day')} ahead` : 'on the day itself only'}.`,

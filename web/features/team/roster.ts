@@ -90,11 +90,13 @@ export function batches(draft: Draft, max = 1000): { userId: string; day: string
 // ── What a supervisor would want to be warned about ──────────────────
 
 export interface Warning {
-  kind: 'rest' | 'gate' | 'night'
-  /** The day to look at. For `rest` it is the morning after. */
+  kind: 'rest' | 'gate' | 'night' | 'off'
+  /** The day to look at. For `rest` it is the morning after, for `off` the first day that can still be given. */
   day: string
+  /** Whom it is about. For `off` the first of `people`. */
   userId?: string
   name?: string
+  people?: number
   shift?: RosterShift
 }
 const ROUND = ['A', 'B', 'C'] as const satisfies readonly Shift[]
@@ -126,5 +128,9 @@ export function warningsFor(week: Week, draft: Draft, today: string, gate: strin
       if (night.shift === 'C' && (next.shift === 'A' || next.shift === 'G')) out.push({ kind: 'rest', day: next.day, userId: m.userId, name: m.name, shift: next.shift })
     }
   }
+  // One line for all of them: a week nobody has planned yet would otherwise be nothing but this.
+  const without = week.people.filter((m) => m.cells.every((c) => !c.onLeave && cellNow(draft, m, c).shift !== 'OFF'))
+  const open = week.days.find(({ day }) => day >= today)
+  if (without[0] && open) out.push({ kind: 'off', day: open.day, userId: without[0].userId, name: without[0].name, people: without.length })
   return out
 }

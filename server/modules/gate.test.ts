@@ -142,6 +142,16 @@ describe('parcels', () => {
     await guard.api.gate.handOver({ parcelId: mine!.id, code: mine!.code, collectedBy: 'Dev' })
     expect(await meera.api.gate.parcels({})).toHaveLength(0)
   })
+  it('stops the gate from trying codes until one fits, and leaves the way that is written down', async () => {
+    const { id } = await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })
+    const [{ code } = { code: '' }] = await meera.api.gate.parcels({})
+    const wrong = Array.from({ length: 6 }, (_, i) => String(1000 + i)).filter((c) => c !== code).slice(0, 5)
+    for (const guess of wrong) expect(await message(guard.api.gate.handOver({ parcelId: id, code: guess, collectedBy: 'Nobody' }))).toContain('That code is not right')
+    expect(await message(guard.api.gate.handOver({ parcelId: id, code, collectedBy: 'Nobody' }))).toContain('Too many wrong codes')
+    await guard.api.gate.handOver({ parcelId: id, withoutCode: true, collectedBy: 'Meera, known to me' })
+    const admin = await w.person('admin', soc.id)
+    expect((await admin.api.society.audit({ search: 'without the code' })).items[0]!.summary).toBe("Suresh gave A-101's Blue Dart parcel to Meera, known to me without the code")
+  })
 })
 
 describe('who may do what', () => {
@@ -178,6 +188,19 @@ describe('who may do what', () => {
     const { code } = await meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) })
     expect(await message(outsider.api.gate.checkCode({ code }))).toContain('No pass has this code')
   })
+  it('lets a guard ring a flat, and never read a whole number afterwards', async () => {
+    await meera.api.gate.setRules({ unitId: soc.units[0]!.id, delivery: 'ask', cab: 'ask', homePhone: '9811200001', callFirst: true })
+    const v = await ask({ phone: '9811200002' })
+    expect(v).toMatchObject({ phone: '98xxxxxx02', homePhone: '9811200001' })
+    expect((await guard.api.gate.board()).waiting[0]).toMatchObject({ phone: '98xxxxxx02', homePhone: '9811200001' })
+    expect(await guard.api.gate.recordCall({ visitId: v.id, answer: 'approve' })).toMatchObject({ phone: '98xxxxxx02', homePhone: '98xxxxxx01' })
+    expect((await guard.api.gate.log({})).items[0]).toMatchObject({ phone: '98xxxxxx02', homePhone: '98xxxxxx01' })
+    const pass = await meera.api.gate.createPass({ unitId: soc.units[0]!.id, kind: 'guest', name: 'Priya', phone: '9811200003', validFrom: w.clock, validTo: new Date(w.clock.getTime() + HOUR) })
+    expect(await guard.api.gate.checkCode({ code: pass.code })).toMatchObject({ pass: { phone: '98xxxxxx03' } })
+    // The office and the flat itself see them whole.
+    const admin = await w.person('admin', soc.id)
+    for (const who of [admin, meera]) expect((who === admin ? await admin.api.gate.log({}) : await meera.api.gate.history({})).items[0]).toMatchObject({ phone: '9811200002', homePhone: '9811200001' })
+  })
   it('refuses roles that have no business at the gate', async () => {
     const plumber = await w.person('technician', soc.id)
     expect(await message(plumber.api.gate.board())).toBe('Your role does not allow this.')
@@ -188,7 +211,7 @@ describe('who may do what', () => {
   it('gives a resident who is still waiting for approval nothing to answer', async () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
     const v = await ask()
-    for (const call of [newcomer.api.gate.ringing(), newcomer.api.gate.decide({ visitId: v.id, answer: 'approve' })]) expect(await message(call)).toBe('The office has to confirm your flat first.')
+    for (const call of [() => newcomer.api.gate.ringing(), () => newcomer.api.gate.decide({ visitId: v.id, answer: 'approve' })]) expect(await message(call())).toBe('The office has to confirm your flat first.')
   })
   it('lets head office look into one society at a time, and only its own', async () => {
     const hq = await w.person('hq', null)

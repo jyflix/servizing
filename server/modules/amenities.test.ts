@@ -145,6 +145,51 @@ describe('booking', () => {
   })
 })
 
+describe('any place, on any day, at any hour', () => {
+  it('takes exactly the times it offers, says the same when it refuses, and never holds more than fit', async () => {
+    // A fixed sequence of dice, so a failure can be repeated.
+    let seed = 7
+    const dice = (n: number) => {
+      seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0
+      return ((seed ^ (seed >>> 13)) >>> 0) % n
+    }
+    const hour = (halves: number) => `${String(Math.floor(halves / 2)).padStart(2, '0')}:${halves % 2 ? '30' : '00'}`
+    const flats = soc.units.slice(0, 4)
+    const homes = await Promise.all(flats.map((u) => w.person('resident', soc.id, { unitIds: [u.id] })))
+    let [taken, refused] = [0, 0]
+    for (let round = 0; round < 25; round++) {
+      const shared = dice(2) === 0
+      const rules = { id: newId('amn'), societyId: soc.id, name: `Place ${round}`, kind: 'hall' as const, shared, capacity: 1 + dice(shared ? 5 : 2), slotMinutes: [15, 30, 45, 60, 90, 240, 1440][dice(7)]!, opensAt: hour(dice(48)), closesAt: dice(6) ? hour(dice(48)) : '23:59', weeklyLimit: dice(4), advanceDays: 1 + dice(9) }
+      await w.db.insert(schema.amenities).values(rules)
+      for (let k = 0; k < 14; k++) {
+        if (dice(4) === 0) w.later(dice(20) * HOUR + dice(60) * MINUTE)
+        const i = dice(4)
+        const day = addDays(istDay(w.clock), dice(rules.advanceDays + 3) - 1)
+        const { slots } = await homes[i]!.api.amenities.slots({ amenityId: rules.id, day })
+        if (!slots.length) continue
+        for (const [n, x] of slots.entries()) {
+          expect(istDay(x.startsAt)).toBe(day)
+          if (n) expect(x.startsAt >= slots[n - 1]!.endsAt).toBe(true)
+        }
+        const slot = slots[dice(slots.length)]!
+        const answer = await homes[i]!.api.amenities.book({ amenityId: rules.id, unitId: flats[i]!.id, startsAt: slot.startsAt }).then(() => null, (e: Error) => e.message)
+        if (answer === null) taken++
+        else refused++
+        const about = `${JSON.stringify(rules)}, ${slot.startsAt.toISOString()} asked at ${w.clock.toISOString()}`
+        expect(answer === null, about).toBe(slot.why === null)
+        if (slot.startsAt > w.clock) expect(answer, about).toBe(slot.why)
+      }
+      const all = await w.db.select().from(bookings).where(and(eq(bookings.amenityId, rules.id), eq(bookings.status, 'confirmed')))
+      for (const { startsAt } of all) {
+        const there = all.filter((b) => b.startsAt <= startsAt && startsAt < b.endsAt)
+        expect(shared ? there.reduce((n, b) => n + b.people, 0) : there.length).toBeLessThanOrEqual(rules.capacity)
+      }
+    }
+    expect(taken).toBeGreaterThan(20)
+    expect(refused).toBeGreaterThan(20)
+  }, 30_000)
+})
+
 describe('races', () => {
   const crowd = (n: number) => Promise.all(Array.from({ length: n }, async (_, i) => ({ unitId: soc.units[i % 6]!.id, who: await w.person('resident', soc.id, { unitIds: [soc.units[i % 6]!.id] }) })))
   const won = (tries: PromiseSettledResult<unknown>[]) => tries.filter((t) => t.status === 'fulfilled').length

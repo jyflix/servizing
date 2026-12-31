@@ -15,8 +15,8 @@ import { ChangeRate } from './ChangeRate'
 import { monthlyFor, rateLine, riseOver, type RatesData } from './rates'
 
 const perFoot = (p: number) => rupees(p, { always2: true })
-/** The axis may fall between two paise, and rounding it would put a wrong number on the line. */
-const onAxis = (p: number) => (Number.isInteger(Math.round(p * 10) / 10) ? perFoot(Math.round(p)) : `₹${(p / 100).toFixed(3)}`)
+/** The axis may fall between two paise. No rate can, so such a line goes without a number. */
+const onAxis = (p: number) => (Number.isInteger(Math.round(p * 10) / 10) ? perFoot(Math.round(p)) : '')
 
 /** What every bill is worked out from, and how it came to be that. */
 export function Rates() {
@@ -51,9 +51,9 @@ function Sheet({ r }: { r: RatesData }) {
           {r.next && <p className="mt-3 w-fit rounded-control bg-enamel-soft px-4 py-3 font-[620] text-enamel-text">Agreed: {perFoot(r.next.perSqftPaise)} from the {r.next.firstBill} bill.</p>}
           {me.can('bill.manage') && <Button size="l" icon={Scales} className="mt-6" onClick={() => setOpen(true)}>Change the rate</Button>}
         </section>
-        <ChartCard title="How it has changed" sub="The rate on the first day of each month" table={{ head: ['Month', 'Rate'], rows: line.months.map((m, i) => [fmtMonth(m, false), perFoot(line.values[i]!)]).toReversed() }}>
+        {r.history.length > 0 && <ChartCard title="How it has changed" sub="The rate on the first day of each month" table={{ head: ['Month', 'Rate'], rows: line.months.map((m, i) => [fmtMonth(m, false), perFoot(line.values[i]!)]).toReversed() }}>
           <Lines height={210} min0={false} labels={line.months.map((m) => fmtMonth(m, false).replace(/ 20/, ' '))} fullLabels={line.months.map((m) => fmtMonth(m))} lines={[{ name: 'a square foot', values: line.values }]} format={onAxis} />
-        </ChartCard>
+        </ChartCard>}
         <Section title="Every change">
           {r.history.length ? (
             <ol className="px-1">

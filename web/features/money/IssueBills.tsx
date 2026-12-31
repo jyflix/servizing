@@ -1,7 +1,7 @@
 import { CaretLeft, CaretRight, PaperPlaneTilt } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { animate, useMotionValue, useMotionValueEvent, type MotionValue } from 'motion/react'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { count, plural, rupees } from '@shared/money'
 import { addMonths, fmtDate, fmtMonth, istMonth } from '@shared/time'
@@ -19,7 +19,7 @@ import { Page } from '@/ui/Page'
 import { Confirm } from '@/ui/Sheet'
 import { Facade } from './Facade'
 import { IssueTable } from './IssueTable'
-import type { Preview } from './oddities'
+import { BASE_LINES, type Preview } from './oddities'
 
 /** Send a month's bills. Everything is on the table first; then one button, and the society lights up as its bills go out. */
 export function IssueBills() {
@@ -31,29 +31,35 @@ export function IssueBills() {
   const month = asked && /^\d{4}-\d{2}$/.test(asked) ? asked : now
   const allowed = me.can('bill.manage')
   const q = useQuery(api.billing.preview.queryOptions({ month }, { enabled: allowed }))
+  // While the windows light up one by one, the list below stays as it was. The server is done long before the picture is.
+  const [held, setHeld] = useState<Preview | null>(null)
   const move = (n: number) => setAsked(addMonths(month, n) === now ? null : addMonths(month, n))
   return (
     <Page title="Send bills" back={`${base}/bills`} wide>
       {allowed ? (
         <>
           <Await query={q} skeleton={<div className="space-y-6"><Skeleton className="h-[21rem] rounded-card" /><SkeletonRows rows={8} /></div>}>
-            {(plan) => (
-              <>
-                <Evening
-                  key={plan.month}
-                  plan={plan}
-                  months={
-                    <div className="-ml-2 flex items-center gap-1">
-                      <IconButton icon={CaretLeft} label="Month before" disabled={month <= addMonths(now, -12)} onClick={() => move(-1)} />
-                      <h2 className="min-w-[10.5rem] text-center text-xl font-[740]" aria-live="polite">{fmtMonth(month)}</h2>
-                      <IconButton icon={CaretRight} label="Next month" disabled={month >= addMonths(now, 1)} onClick={() => move(1)} />
-                    </div>
-                  }
-                />
-                <WhatIsNew plan={plan} />
-                <IssueTable plan={plan} />
-              </>
-            )}
+            {(fresh) => {
+              const plan = held?.month === fresh.month ? held : fresh
+              return (
+                <>
+                  <Evening
+                    key={plan.month}
+                    plan={plan}
+                    onSending={(on) => setHeld(on ? plan : null)}
+                    months={
+                      <div className="-ml-2 flex items-center gap-1">
+                        <IconButton icon={CaretLeft} label="Month before" disabled={month <= addMonths(now, -12)} onClick={() => move(-1)} />
+                        <h2 className="min-w-[10.5rem] text-center text-xl font-[740]" aria-live="polite">{fmtMonth(month)}</h2>
+                        <IconButton icon={CaretRight} label="Next month" disabled={month >= addMonths(now, 1)} onClick={() => move(1)} />
+                      </div>
+                    }
+                  />
+                  <WhatIsNew plan={plan} />
+                  <IssueTable plan={plan} />
+                </>
+              )
+            }}
           </Await>
         </>
       ) : (
@@ -77,7 +83,7 @@ function lightingOrder(ids: readonly string[], floorOf: (id: string) => number):
   return [...ids].sort((a, b) => when.get(a)! - when.get(b)!)
 }
 
-function Evening({ plan, months }: { plan: Preview; months: React.ReactNode }) {
+function Evening({ plan, months, onSending }: { plan: Preview; months: ReactNode; onSending: (on: boolean) => void }) {
   const api = useApi()
   const base = useBase()
   const society = useSociety()
@@ -99,6 +105,7 @@ function Evening({ plan, months }: { plan: Preview; months: React.ReactNode }) {
     sound.unlock()
     const flats = lightingOrder(plan.flats.filter((f) => f.isNew).map((f) => f.unitId), (id) => floors.get(id) ?? 0)
     setAsk(false)
+    onSending(true)
     setRun({ flats, before: sent, state: 'running' })
     progress.set(0)
     // About three seconds for a whole society. It waits near the end if the server is still writing, and goes dark again if it fails.
@@ -108,17 +115,18 @@ function Evening({ plan, months }: { plan: Preview; months: React.ReactNode }) {
     const result = await issue.run({ month: plan.month })
     if (!result) {
       playing.current.stop()
+      onSending(false)
       animate(progress, 0, { duration: calm ? 0 : 0.5, ease: 'linear', onComplete: () => setRun(null) })
       return
     }
     const wait = Math.max(0, seconds * 1000 + 250 - (Date.now() - began))
     await new Promise((r) => setTimeout(r, wait))
     playing.current.stop()
-    playing.current = animate(progress, flats.length, { duration: calm ? 0 : Math.min(0.6, flats.length * 0.03), ease: 'linear', onComplete: () => { sound.yes(); setRun({ flats, before: sent, state: 'done', result }) } })
+    playing.current = animate(progress, flats.length, { duration: calm ? 0 : Math.min(0.6, flats.length * 0.03), ease: 'linear', onComplete: () => { sound.yes(); onSending(false); setRun({ flats, before: sent, state: 'done', result }) } })
   }
 
   return (
-    <Facade towers={towers.data ?? []} tree={society.tree as TreeId} lit={lit} next={next} progress={progress} className="min-h-[29rem] rounded-card min-[900px]:min-h-[22rem]">
+    <Facade towers={towers.data ?? []} tree={society.tree as TreeId} lit={lit} next={next} progress={progress} className="min-h-[31.5rem] rounded-card min-[900px]:min-h-[22rem]">
       <div className="max-w-[27rem] p-5 min-[900px]:p-7">
         {!run && months}
         {run ? (
@@ -126,10 +134,10 @@ function Evening({ plan, months }: { plan: Preview; months: React.ReactNode }) {
             <h2 className="text-xl font-[740]">{plan.title}</h2>
             <p className="mt-3 text-[3.25rem] t-figure t-num"><Counter progress={progress} /> <span className="text-2xl font-[620] text-white/85">of {count(run.flats.length)}</span></p>
             {run.state === 'running' ? (
-              <p className="mt-2 max-w-[34ch] font-[560] text-white/90">bills sent. You can stay and watch, or carry on: it finishes by itself.</p>
+              <p className="mt-2 max-w-[34ch] font-[560] text-white/90">{run.flats.length === 1 ? 'bill' : 'bills'} sent. You can stay and watch, or carry on: it finishes by itself.</p>
             ) : (
               <>
-                <p className="mt-2 max-w-[36ch] font-[560] text-white/95">{run.result!.created === run.flats.length ? 'bills are out' : `${count(run.result!.created)} bills went out`}, {rupees(run.result!.totalPaise)} in all, to be paid by {fmtDate(run.result!.dueOn)}. Every flat has a message.{run.result!.fromAdvancePaise > 0 && ` ${rupees(run.result!.fromAdvancePaise)} came out of advances.`}</p>
+                <p className="mt-2 max-w-[36ch] font-[560] text-white/95">{run.result!.created === 1 ? 'bill is out' : run.result!.created === run.flats.length ? 'bills are out' : `${count(run.result!.created)} bills went out`}, {rupees(run.result!.totalPaise)}{run.result!.created === 1 ? '' : ' in all'}, to be paid by {fmtDate(run.result!.dueOn)}. {run.result!.created === 1 ? 'The flat' : 'Every flat'} has a message.{run.result!.fromAdvancePaise > 0 && ` ${rupees(run.result!.fromAdvancePaise)} came out of advances.`}</p>
                 <div className="mt-5 flex flex-wrap gap-2.5">
                   <ButtonLink to={`${base}/bills?month=${plan.month}`}>See the bills</ButtonLink>
                   <Button tone="slab" onClick={() => setRun(null)}>Done</Button>
@@ -190,11 +198,13 @@ function WhatIsNew({ plan }: { plan: Preview }) {
   const total = n.newPaise + n.alreadyPaise
   const change = total - n.lastMonthPaise
   const rate = plan.perSqftPaise - plan.lastPerSqftPaise
+  // Over every flat and not only those still to be sent, or both would read as nothing the moment the bills are out.
+  const extra = plan.flats.flatMap((f) => f.lines.filter((l) => !BASE_LINES.includes(l.key)))
+  const gst = plan.flats.reduce((sum, f) => sum + f.gstPaise, 0)
   const facts: [string, string][] = [
     ...(n.lastMonthPaise ? [[`Against ${before}`, change === 0 ? 'The same' : `${rupees(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`] as [string, string]] : []),
     ['Upkeep rate', rate === 0 ? `${rupees(plan.perSqftPaise, { always2: true })} a sq ft, no change` : `${rupees(plan.lastPerSqftPaise, { always2: true })} becomes ${rupees(plan.perSqftPaise, { always2: true })} a sq ft`],
-    ['Extra charges', n.extras ? `${rupees(n.extrasPaise)} on ${plural(n.extras, 'line')}` : 'None'],
-    ['GST in it', rupees(n.gstPaise)],
+    ...(plan.more ? [] : [['Extra charges', extra.length ? `${rupees(extra.reduce((sum, l) => sum + l.amountPaise, 0))} on ${plural(extra.length, 'line')}` : 'None'] as [string, string], ['GST in it', rupees(gst)] as [string, string]]),
   ]
   return (
     <dl className="grid grid-cols-2 gap-x-8 gap-y-4 px-1 min-[900px]:flex min-[900px]:flex-wrap min-[900px]:gap-x-14">

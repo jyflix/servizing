@@ -400,6 +400,14 @@ describe('what just happened', () => {
 })
 
 describe('settings', () => {
+  it('keeps what no screen shows: that the UPI account belongs to a merchant', async () => {
+    const [row] = await w.db.select({ settings: schema.societies.settings }).from(schema.societies).where(eq(schema.societies.id, soc.id))
+    await w.db.update(schema.societies).set({ settings: { ...row!.settings, billing: { ...row!.settings.billing, upiMerchant: true } } }).where(eq(schema.societies.id, soc.id))
+    const { settings } = await admin.api.society.settings()
+    const { upiMerchant: _, ...billing } = settings.billing
+    await admin.api.society.saveSettings({ billing: { ...billing, dueDays: 12 } })
+    expect((await admin.api.society.settings()).settings.billing).toMatchObject({ dueDays: 12, upiMerchant: true })
+  })
   const read = async () => (await admin.api.society.settings()).settings
   const billing = async (over: Partial<SocietySettings['billing']>) => ({ billing: { ...(await read()).billing, ...over } })
   const lastAudit = async () => (await admin.api.society.audit({})).items[0]!

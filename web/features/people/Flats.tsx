@@ -7,6 +7,7 @@ import type { Light } from '@/art/light'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { useSearchBox } from '@/features/money/hooks'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
@@ -19,15 +20,14 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Table, type Column } from '@/ui/Table'
 import { buildingsOf, cellFor, Facade, faded, lamplight } from './Facade'
-import { useSearch } from './search'
 import { occupancyWords } from './words'
 
 export type FlatLine = Out['people']['flats'][number]
 type Lens = 'all' | 'lived' | 'vacant' | 'rented' | 'owing'
 
 const inLens: Record<Exclude<Lens, 'owing'>, (f: FlatLine) => boolean> = { all: () => true, lived: (f) => f.occupancy !== 'vacant', vacant: (f) => f.occupancy === 'vacant', rented: (f) => f.occupancy === 'tenant' }
-/** How long the list was when a flat was opened from it. Coming back needs as many rows to find the same place. */
-let rowsShown = 0
+/** The flat opened last, from its window or its row, and how many rows there were. Coming back finds the same place, and the plate returns to where it came from. */
+let opened: { id: string; window: boolean; rows: number } | null = null
 /** From not yet due to long overdue. The words in the legend say the same. */
 const OWES = ['', '#ffe08a', '#f7a41d', '#ea6a27', '#cf2f1c']
 
@@ -96,9 +96,15 @@ function Building({ flats }: { flats: FlatLine[] }) {
   const [box, width] = useWidth('flats')
   const [param, setParam] = useParam('show')
   const [chosen, setChosen] = useParam('tower')
-  const { text, setText, typed } = useSearch(180)
-  const [limit] = useState(() => (document.documentElement.dataset.nav === 'pop' && rowsShown) || (wide ? 60 : 30))
-  const [fromWindow, setFromWindow] = useState(false)
+  const { text, setText, query: typed } = useSearchBox()
+  const [back] = useState(() => (document.documentElement.dataset.nav === 'pop' ? opened : null))
+  const limit = Math.max(back?.rows ?? 0, wide ? 60 : 30)
+  const [fromWindow, setFromWindow] = useState(back?.window ?? false)
+  const open = (f: FlatLine, window: boolean) => {
+    opened = { id: f.id, window, rows: box.current!.querySelectorAll('[data-flat]').length }
+    setFromWindow(window)
+    go(to(f))
+  }
   const money = me.can('bill.view')
   const lens: Lens = param === 'lived' || param === 'vacant' || param === 'rented' || (param === 'owing' && money) ? param : 'all'
   const dues = useQuery(api.society.facade.queryOptions({ lens: 'dues' }, { enabled: money }))
@@ -173,7 +179,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
 
   const picture = width > 0 && (
     <figure className="min-w-0">
-      <Facade towers={shownTowers} paint={paint} say={say} cell={cell} numbers={!wide} to={to} onPick={(f) => { setFromWindow(true); go(to(f)) }} className="rounded-card" />
+      <Facade towers={shownTowers} paint={paint} say={say} cell={cell} numbers={!wide} to={to} start={wide && back?.window ? back.id : null} onPick={(f) => open(f, true)} className="rounded-card" />
       <Legend lens={lens} searching={Boolean(found)} dues={dues.data?.legend} />
     </figure>
   )
@@ -191,7 +197,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
       <div className={beside ? 'grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-start gap-6' : 'space-y-5'}>
         {(wide || !found) && <div className={beside ? 'sticky top-20' : ''}>{picture}</div>}
         {/* Who owes longest comes first when that is the question. */}
-        <Table key={lens === 'owing' ? 'owing' : 'flats'} rows={rows} columns={columns} rowKey={(f) => f.id} onRow={(f) => { setFromWindow(false); rowsShown = box.current!.querySelectorAll('[data-flat]').length; go(to(f)) }} initialSort={{ key: lens === 'owing' ? 'owes' : 'flat', dir: 1 }} limit={limit} empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={found ? 'No flat matches' : 'No flat like that'}>{found ? 'Try part of the name, or the last four digits of the phone or the number plate.' : undefined}</Empty></div>} />
+        <Table key={lens === 'owing' ? 'owing' : 'flats'} rows={rows} columns={columns} rowKey={(f) => f.id} onRow={(f) => open(f, false)} initialSort={{ key: lens === 'owing' ? 'owes' : 'flat', dir: 1 }} limit={limit} empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={found ? 'No flat matches' : 'No flat like that'}>{found ? 'Try part of the name, or the last four digits of the phone or the number plate.' : undefined}</Empty></div>} />
       </div>
     </div>
   )

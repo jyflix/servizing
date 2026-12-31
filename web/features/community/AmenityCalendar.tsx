@@ -59,7 +59,7 @@ export function AmenityCalendar() {
   const setup = (setsUp || me.active.role === 'hq') && <Button tone="slab" icon={GearSix} full={!wide} onClick={() => go(`${here}/bookings/setup`)}>Places and rules</Button>
 
   return (
-    <Page wide title="Bookings" actions={wide ? <>{setup}{book}</> : <TopActions />}>
+    <Page wide title="Bookings" actions={wide ? places.data?.length !== 0 && <>{setup}{book}</> : <TopActions />}>
       <Await
         query={places}
         skeleton={<div className="space-y-5"><Skeleton className="h-18 max-w-3xl" /><Skeleton className="h-96 !rounded-card" /></div>}
@@ -79,7 +79,7 @@ export function AmenityCalendar() {
                   <p className="mt-3 text-ink-3 t-small">Click an empty hour to book it for a flat. Yellow is waiting for an answer.</p>
                 </div>
               ) : (
-                <DayAgenda places={list} bookings={bookings} loading={cal.isPlaceholderData || cal.isPending} onPick={(b) => setByBooking(b.id)} menu={setsUp ? menu : undefined} />
+                <DayAgenda key={day} places={list} bookings={bookings} today={day === today} loading={cal.isPlaceholderData || cal.isPending} onPick={(b) => setByBooking(b.id)} menu={setsUp ? menu : undefined} />
               )}
               {cal.data?.more && <p className="text-bay-text t-label">Only the first 500 bookings of the day are shown.</p>}
             </section>
@@ -87,7 +87,7 @@ export function AmenityCalendar() {
           </div>
         )}
       </Await>
-      <BookingPanel id={open} known={known} onClose={close} />
+      <BookingPanel id={open} known={known} day={day} onDay={(d) => go({ search: d === today ? '' : `?day=${d}` }, 'tab', { replace: true, viewTransition: false })} onClose={close} />
       <BookForFlat start={start} places={places.data ?? []} onClose={() => setStart(null)} onBooked={(d) => setAsked(d === today ? null : d)} />
       <ClosePlace place={closing} onClose={() => setClosing(null)} />
       <Sheet open={Boolean(there)} onClose={() => setThere(null)} title={there?.place.name} sub={there && `${fmtTime(there.from)}, ${plural(there.list.reduce((n, b) => n + b.people, 0), 'person', 'people')} of ${there.place.capacity}`}>

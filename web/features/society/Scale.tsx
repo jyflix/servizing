@@ -19,7 +19,7 @@ const icons: Record<Lens, Icon> = { complaints: Wrench, dues: CurrencyInr, occup
 export function LensSwitch({ lens, lenses, onChange, onAim }: { lens: Lens; lenses: readonly Lens[]; onChange: (l: Lens) => void; onAim: (l: Lens) => void }) {
   const id = useId()
   return (
-    <div role="radiogroup" aria-label="What the windows show" className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-slab p-1">
+    <div role="radiogroup" aria-label="What the windows show" className="isolate grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-slab p-1">
       {lenses.map((l) => {
         const I = icons[l]
         const on = l === lens
@@ -40,8 +40,9 @@ export function LensSwitch({ lens, lenses, onChange, onAim }: { lens: Lens; lens
             className={cx('relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl py-2 transition-colors duration-100 min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:py-1.5', on ? 'text-ink' : 'text-ink-2 hover:text-ink')}
           >
             {on && <motion.span layoutId={id} transition={spring.lively} className="absolute inset-0 rounded-xl bg-[light-dark(#fff,#3b4a43)] shadow-[0_1px_3px_rgb(0_0_0/0.16)]" />}
-            <I size={20} weight={on ? 'fill' : 'regular'} className={cx('relative', on && 'text-enamel-text')} aria-hidden />
-            <span className="relative truncate pt-[0.08em] t-small font-[600] min-[900px]:text-[0.875rem]">{questions[l].label}</span>
+            {/* Above the plate, also while it slides across from the other end. */}
+            <I size={20} weight={on ? 'fill' : 'regular'} className={cx('relative z-[1]', on && 'text-enamel-text')} aria-hidden />
+            <span className="relative z-[1] truncate pt-[0.08em] t-small font-[600] min-[900px]:text-[0.875rem]">{questions[l].label}</span>
           </button>
         )
       })}
@@ -105,8 +106,8 @@ const MOST = 60
 export function FlatList({ data, level, link, all }: { data: FacadeData; level: number; link: (f: FlatData) => string; all: string }) {
   const [more, setMore] = useState(false)
   const flats = useMemo(() => data.towers.flatMap((t) => t.flats).filter((f) => f.level === level), [data, level])
-  // When every line would say the same thing, the plates alone say it better.
-  const alike = new Set(flats.map((f) => f.reason)).size === 1
+  // When every line would say the same thing, the plates alone say it better. A single flat is said in full.
+  const alike = flats.length > 1 && new Set(flats.map((f) => f.reason)).size === 1
   if (!flats.length) return null
   const shown = flats.slice(0, more ? MOST : alike ? 18 : FEW)
   const rest = flats.length - shown.length

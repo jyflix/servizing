@@ -1,6 +1,6 @@
 import { CalendarPlus } from '@phosphor-icons/react'
 import { animate, AnimatePresence, motion, useMotionValue } from 'motion/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { haptic } from '@/lib/haptics'
 import { useCalm } from '@/lib/hooks'
@@ -29,6 +29,8 @@ export function TornTicket({ torn, onDone }: { torn: Torn | null; onDone: () => 
 
 /** How much of the strip stays behind on the page. */
 const STUB = 24
+/** The page behind is dark, so at night the paper is a shade lighter than cards are, or the tear could not be seen. */
+const PAPER = { '--card': 'light-dark(#fff, #2c3a33)' } as CSSProperties
 
 function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone: () => void }) {
   const { t } = useWords()
@@ -67,7 +69,7 @@ function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone
   }, []) // eslint-disable-line react/exhaustive-deps
 
   return (
-    <dialog ref={dialog} onCancel={(e) => { e.preventDefault(); onDone() }} aria-label={pending ? t('Your request', 'आपका अनुरोध') : t('Your ticket', 'आपका टिकट')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent">
+    <dialog ref={dialog} style={PAPER} onCancel={(e) => { e.preventDefault(); onDone() }} aria-label={pending ? t('Your request', 'आपका अनुरोध') : t('Your ticket', 'आपका टिकट')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent">
       <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.97)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={onDone} />
       {!calm && <motion.div animate={free ? { y: 90, opacity: 0 } : { y: 0, opacity: 1 }} transition={spring.calm} className="absolute rounded-b-xl bg-card" style={{ ...tornTop, left: from.left, width: from.width, top: from.bottom - STUB, height: STUB }} aria-hidden />}
       <motion.div exit={{ opacity: 0, y: 24, transition: { duration: 0.16 } }} className="pointer-events-none relative flex h-full flex-col items-center justify-center overflow-y-auto px-5 py-8">

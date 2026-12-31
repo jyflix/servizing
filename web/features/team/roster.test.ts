@@ -12,6 +12,8 @@ const member = (userId: string, shift: Shift, more: { role?: Role; post?: string
 })
 const week = (people: Member[], from = MONDAY): Week => ({ from, to: addDays(from, 6), more: false, days: Array.from({ length: 7 }, (_, i) => ({ day: addDays(from, i), past: false, today: false })), people })
 const full = () => [member('a', 'A'), member('b', 'B'), member('c', 'C')]
+/** What is said about the gate, the nights and the mornings after. Days off have a test of their own. */
+const cover = (...of: Parameters<typeof warningsFor>) => warningsFor(...of).filter((w) => w.kind !== 'off')
 
 describe('painting', () => {
   it('forgets a cell that is painted back to what it was', () => {
@@ -59,8 +61,15 @@ describe('copying a week', () => {
 })
 
 describe('warnings', () => {
-  it('says nothing about a week that is covered', () => {
-    expect(warningsFor(week(full()), noStrokes, MONDAY, 'Main gate')).toEqual([])
+  it('says nothing about a week that is covered and gives everybody a day off', () => {
+    const people = [member('a', 'A', { week: 'AAAAAAO' }), member('b', 'B', { week: 'OBBBBBB' }), member('c', 'C', { week: 'COCCCCC' }), member('d', 'A', { week: 'BCOOOOA' })]
+    expect(warningsFor(week(people), noStrokes, MONDAY, 'Main gate')).toEqual([])
+  })
+  it('says once how many have no day off, and points at a day that can still be given', () => {
+    const people = [...full(), member('d', 'A', { week: 'AAAAAAO' }), member('e', 'A', { leave: [1] })]
+    const off = (draft = noStrokes) => warningsFor(week(people), draft, addDays(MONDAY, 3), 'Main gate').filter((w) => w.kind === 'off')
+    expect(off()).toEqual([{ kind: 'off', day: addDays(MONDAY, 3), userId: 'a', name: 'a', people: 3 }])
+    expect(off(paint(noStrokes, people[0]!, people[0]!.cells[5]!, { shift: 'OFF', post: null }))).toMatchObject([{ userId: 'b', people: 2 }])
   })
   it('finds a night followed by a morning, also across the edges of the week', () => {
     const people = [...full(), member('d', 'A', { week: 'OCAOOOC', post: 'Tower lobbies' })]
@@ -71,13 +80,13 @@ describe('warnings', () => {
   })
   it('finds a gap at the gate even when guards are at work elsewhere', () => {
     const people = [member('a', 'A', { week: 'AAOAAAA' }), member('b', 'B'), member('c', 'C'), member('d', 'A', { post: 'Tower lobbies' })]
-    expect(warningsFor(week(people), noStrokes, MONDAY, 'Main gate')).toEqual([{ kind: 'gate', day: addDays(MONDAY, 2), shift: 'A' }])
+    expect(cover(week(people), noStrokes, MONDAY, 'Main gate')).toEqual([{ kind: 'gate', day: addDays(MONDAY, 2), shift: 'A' }])
     const helped = paint(noStrokes, people[3]!, people[3]!.cells[2]!, { shift: 'A', post: 'Main gate' })
-    expect(warningsFor(week(people), helped, MONDAY, 'Main gate')).toEqual([])
+    expect(cover(week(people), helped, MONDAY, 'Main gate')).toEqual([])
   })
   it('says once that nobody is there at night, and does not count people on leave', () => {
     const people = [member('a', 'A'), member('b', 'B'), member('c', 'C', { leave: [4] })]
-    expect(warningsFor(week(people), noStrokes, MONDAY, 'Main gate')).toEqual([{ kind: 'night', day: addDays(MONDAY, 4) }])
+    expect(cover(week(people), noStrokes, MONDAY, 'Main gate')).toEqual([{ kind: 'night', day: addDays(MONDAY, 4) }])
     expect(gateCover(people, noStrokes, 4, 'Main gate').at).toEqual({ A: 1, B: 1, C: 0 })
   })
   it('keeps quiet about days that have passed', () => {

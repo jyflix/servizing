@@ -20,8 +20,11 @@ import { Facts } from '@/ui/Surface'
 import { monthWord } from '../period'
 import { kindOfSpending, spendingStates, type Expense } from './words'
 
-/** One request to spend: the bill, what this kind of thing usually costs here, and yes or no. */
-export function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
+/**
+ * One request to spend: the bill, what this kind of thing usually costs here, and yes or no. It is there for as long as `id` asks for it,
+ * and not for as long as the list has it: when somebody else is quicker, whoever is reading should see who decided.
+ */
+export function ExpenseSheet({ id, expense, onClose }: { id: string | null; expense: Expense | null; onClose: () => void }) {
   const { t, pick } = useWords()
   // Held while the sheet slides away, so its words do not vanish first.
   const [kept, setKept] = useState(expense)
@@ -44,7 +47,7 @@ export function ExpenseSheet({ expense, onClose }: { expense: Expense | null; on
   }
   return (
     <Sheet
-      open={Boolean(expense) || approved}
+      open={(e !== null && e.id === id) || approved}
       onClose={close}
       kind="side"
       title={e?.title ?? ''}
@@ -165,13 +168,16 @@ function BillPicture({ expense: e }: { expense: Expense }) {
   const [kind, setKind] = useState<'file' | { shape: number } | null>(null)
   useEffect(() => {
     if (!url) return
+    let on = true
     const img = new Image()
-    // Bills are tall. Shown at their own shape, neither the name at the top nor the total at the foot is cut off.
-    img.onload = () => setKind({ shape: Math.min(1.6, Math.max(0.74, img.naturalWidth / Math.max(1, img.naturalHeight))) })
-    img.onerror = () => setKind('file')
     img.src = url
+    // Bills are tall. Shown at their own shape, neither the name at the top nor the total at the foot is cut off.
+    img.decode().then(
+      () => on && setKind({ shape: Math.min(1.6, Math.max(0.74, img.naturalWidth / Math.max(1, img.naturalHeight))) }),
+      () => on && setKind('file'),
+    )
     return () => {
-      img.onload = img.onerror = null
+      on = false
     }
   }, [url])
   if (!e.billFileId || failed)

@@ -29,13 +29,17 @@ function place(s: Portrayed, width: number, height: number) {
   const { across, up } = groupCells(s.towers)
   const edge = width * 0.05
   const narrow = width < NARROW
-  const words = 20 + s.name.length * (narrow ? 13.5 : 15.8) + 14
+  // A long name takes a second line, which leaves less room under it and no less beside it.
+  const long = s.name.length * (narrow ? 13.5 : 15.8)
+  const most = narrow ? width - 92 : width * 0.62 - 40
+  const words = 34 + Math.min(long, most)
+  const under = (narrow ? 82 : 106) + (Math.ceil(long / most) - 1) * (narrow ? 25 : 29)
   const free = width - words - edge
   const beside = Math.min(13, (height - GROUND - 18) / up, free / across)
-  const below = Math.min(13, (height - GROUND - (narrow ? 82 : 106)) / up, (width * 0.84) / across)
+  const below = Math.min(13, (height - GROUND - under) / up, (width * 0.84) / across)
   const cell = Math.max(3, beside, below)
   const w = across * cell
-  return { cell, w, right: beside >= below ? edge + Math.max(0, free - w) / 2 : narrow ? (width - w) / 2 : Math.min(width - w - edge, Math.max(edge, width * 0.62 - w)) }
+  return { cell, w, words, under, right: beside >= below ? edge + Math.max(0, free - w) / 2 : narrow ? (width - w) / 2 : Math.min(width - w - edge, Math.max(edge, width * 0.62 - w)) }
 }
 
 /**
@@ -56,7 +60,7 @@ export function Stage({ society: s, lights, from, still = false, onLanded, heigh
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const { cell, w, right } = place(s, width, height)
+  const { cell, w, words, under, right } = place(s, width, height)
   // Drawing the new panel is the heavy part. The building waits at its plot until that is on the screen and sets off then, or on
   // a slow phone it would already have arrived by the first picture anybody sees.
   const [off, setOff] = useState<string | null>(still ? s.id : null)
@@ -72,7 +76,7 @@ export function Stage({ society: s, lights, from, still = false, onLanded, heigh
   const { up } = groupCells(s.towers)
   return (
     <div ref={box} className={cx('relative', className)} style={{ height }}>
-      <div className="absolute inset-0 overflow-hidden rounded-t-card" style={{ background: light.sky[2] }}>{width > 0 && <Ground id={id} light={light} minutes={istMinutes(now)} width={width} height={height} />}</div>
+      <div className="absolute inset-0 overflow-hidden rounded-t-card" style={{ background: light.sky[2] }}>{width > 0 && <Ground id={id} light={light} minutes={istMinutes(now)} width={width} height={height} words={words} under={under} />}</div>
       {width > 0 && (
         <>
           <AnimatePresence initial={false}>
@@ -136,14 +140,16 @@ const Grove = memo(function Grove({ rests, go, wait, tree, light, width, height,
   )
 })
 
-const Ground = memo(function Ground({ id, light, minutes, width, height }: { id: string; light: Light; minutes: number; width: number; height: number }) {
+const Ground = memo(function Ground({ id, light, minutes, width, height, words, under }: { id: string; light: Light; minutes: number; width: number; height: number; /** How far the name reaches, across and down. */ words: number; under: number }) {
+  // The sun and the moon keep to the right of the name, or under it where it takes the whole width.
+  const beside = width - words > 130
+  const from = beside ? Math.max(words, width * 0.6) : width * 0.55
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden>
       <Sky id={`sg${id}`} light={light} width={width} height={height} />
       {light.dark && <Stars width={width} height={height * 0.8} />}
-      {/* The sun keeps to the right, clear of the name. */}
-      <g transform={`translate(${width * 0.6} 0)`}>
-        <SkyLight minutes={minutes} width={width * 0.36} height={height * 0.8} light={light} />
+      <g transform={`translate(${from} ${beside ? 0 : under - 48})`}>
+        <SkyLight minutes={minutes} width={width * 0.96 - from} height={height * 0.8} light={light} />
       </g>
       {/* Lower than the words, so that nothing drifts behind the name. */}
       <Cloud y={92} scale={0.9} seconds={150} delay={30} light={light} width={width} />
