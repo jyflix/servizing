@@ -1,5 +1,5 @@
 import { Copy, PhoneCall, WhatsappLogo } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { fmtPhone } from '@shared/format'
 import { useMe, useSociety } from '@/app/me'
 import { buttonClass, Button } from '@/ui/Button'
@@ -37,11 +37,14 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
   const [id, setId] = useState(people[0]!.id)
   const [picked, setPicked] = useState('')
   const [text, setText] = useState('')
+  const box = useRef<HTMLDivElement>(null)
   const to = people.find((p) => p.id === id) ?? people[0]!
   const gate = to.id === 'gate'
   const write = (line: string) => {
     setPicked(line)
     setText(gate ? line : `${to.name}, ${line.startsWith(flat.label) ? line : line.charAt(0).toLowerCase() + line.slice(1)}\n\n${me.user.name}, ${society.name} front desk`)
+    // What will be sent has to be seen first, and the list above it is long.
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   return (
     <Sheet
@@ -72,7 +75,7 @@ function Tell({ open, onClose, flat, people }: { open: boolean; onClose: () => v
         </a>
         <Field label={gate ? 'What to say' : 'Or send a message'}>
           <Chips label="Usual messages" value={picked} onChange={write} options={to.lines.map((l) => ({ value: l, label: l }))} className="[&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-left" />
-          <Textarea className="mt-3" value={text} onChange={(e) => { setText(e.target.value); setPicked('') }} placeholder="Or write it yourself" maxLength={400} aria-label="Message" />
+          <div ref={box} className="scroll-mb-4 pt-3"><Textarea value={text} onChange={(e) => { setText(e.target.value); setPicked('') }} placeholder="Or write it yourself" maxLength={400} aria-label="Message" /></div>
         </Field>
       </div>
     </Sheet>

@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
-import { addMonths, fmtMonth } from '@shared/time'
 import { lights } from '@/art/light'
 import { useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
@@ -12,7 +11,7 @@ import { fade, spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await } from '@/ui/Feedback'
 import { BackButton } from '@/ui/Page'
-import { onDay, praise, trouble, useHere } from './words'
+import { nextAsk, onDay, onDayHi, praise, trouble, useHere } from './words'
 
 const night = lights.night
 const LIT = '#ffd36e'
@@ -42,9 +41,9 @@ export function PulsePage() {
                 {p.answer ? (
                   <>
                     <p className="text-[5.5rem] font-[800] leading-none t-num [font-stretch:112%]">{p.answer.score}</p>
-                    <p className="mt-2 text-xl font-[680]">{t(`You answered ${onDay(day(p.answer.at))}`, `आपने ${day(p.answer.at)} को जवाब दिया`)}</p>
+                    <p className="mt-2 text-xl font-[680]">{t(`You answered ${onDay(day(p.answer.at))}`, `आपने ${onDayHi(day(p.answer.at))} जवाब दिया`)}</p>
                     {p.answer.comment && <p className="mx-auto mt-3 max-w-[34ch] text-white/80">“{p.answer.comment}”</p>}
-                    <p className="mt-6 text-white/75">{t(`We ask once every three months. Next time is in ${fmtMonth(nextQuarter(p.quarter))}.`, `हम तीन महीने में एक बार पूछते हैं। अगली बार ${fmtMonth(nextQuarter(p.quarter))} में।`)}</p>
+                    <p className="mt-6 text-white/75">{t(`We ask once every three months. Next time is in ${nextAsk(p.quarter, t)}.`, `हम तीन महीने में एक बार पूछते हैं। अगली बार ${nextAsk(p.quarter, t)} में।`)}</p>
                   </>
                 ) : (
                   <p className="text-xl font-[640]">{t('This question is for the people who live here.', 'यह सवाल यहां रहने वालों के लिए है।')}</p>
@@ -58,19 +57,13 @@ export function PulsePage() {
   )
 }
 
-/** The first month of the quarter after this one. */
-const nextQuarter = (q: string): string => {
-  const [year = '', n = '1'] = q.split('-Q')
-  return addMonths(`${year}-${String(Number(n) * 3 - 2).padStart(2, '0')}`, 3)
-}
-
 function Closed({ children }: { children: ReactNode }) {
   const here = useHere()
   const { t } = useWords()
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
       <div>{children}</div>
-      <ButtonLink tone="slab" to={here}>{t('Back to the society', 'सोसाइटी पर वापस')}</ButtonLink>
+      <ButtonLink tone="slab" to={here} className="!bg-white/14 !text-white hover:!bg-white/20">{t('Back to the society', 'सोसाइटी पर वापस')}</ButtonLink>
     </div>
   )
 }
@@ -88,7 +81,8 @@ function Ask({ onSent }: { onSent: (score: number) => void }) {
   const chips = glad ? praise : trouble
   const submit = async () => {
     if (score === null) return
-    const comment = [picked.join(', '), words.trim()].filter(Boolean).join('. ').slice(0, 500)
+    const why = picked.map((p, i) => (i ? p.charAt(0).toLowerCase() + p.slice(1) : p)).join(', ')
+    const comment = [why, words.trim()].filter(Boolean).join('. ').slice(0, 500)
     if (await send.run({ score, comment })) onSent(score)
   }
   return (

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { haptic } from '@/lib/haptics'
 
@@ -16,6 +17,7 @@ export interface Held<T> {
  * sends whatever still waits, because none of those is a change of mind.
  */
 export function useHeld<T>(scope: string, send: (key: string, value: T) => Promise<unknown>) {
+  const cache = useQueryClient()
   const [held, setHeld] = useState<Record<string, Held<T>>>({})
   const timers = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; value: T; send: typeof send }>())
   const run = useRef(send)
@@ -30,10 +32,13 @@ export function useHeld<T>(scope: string, send: (key: string, value: T) => Promi
       timers.current.delete(key)
       setHeld((x) => (x[key] ? { ...x, [key]: { ...x[key], sent: true } } : x))
       void h.send(key, h.value).then((ok) => {
-        if (!ok) drop(key)
+        if (!ok) return drop(key)
+        // Leaving sends this and opens the next page at the same moment. What that page is reading for the first time may be from just
+        // before, and nothing makes it read again by itself.
+        for (const q of cache.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: (x) => x.state.data === undefined })) void Promise.resolve(q.promise).catch(() => {}).then(() => cache.invalidateQueries({ queryKey: q.queryKey, exact: true }))
       })
     },
-    [drop],
+    [cache, drop],
   )
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Lamp, Status } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
-import { bookingWords, ticketNo, type Visit } from './words'
+import { bookingWords, runsOver, ticketNo, whole, type Visit } from './words'
 
 /** Small bites along one edge, where paper was torn off along its holes. */
 const bites = (edge: 'top' | 'bottom'): CSSProperties => {
@@ -16,17 +16,32 @@ const bites = (edge: 'top' | 'bottom'): CSSProperties => {
 export const tornBottom = bites('bottom')
 export const tornTop = bites('top')
 
+/**
+ * A booking that has just been torn off flies from the middle of the screen to its place among the tickets, folding down to the
+ * small one as it goes. Both ends wear this name while it does.
+ */
+export const flying = { viewTransitionName: 'ticket' }
+export const Flight = () => (
+  <style href="ticket-flight" precedence="default">
+    {`::view-transition-group(ticket){z-index:3;animation-duration:.38s;animation-timing-function:var(--ease-move);overflow:clip;overflow-clip-margin:16px}
+::view-transition-old(ticket){animation-duration:.13s}
+::view-transition-new(ticket){animation-duration:.18s}`}
+  </style>
+)
+
 /** When, in the words a person would use, with the hour large enough to read at the door. */
 function When({ visit: v, big }: { visit: Visit; big?: boolean }) {
   const { t, day, time } = useWords()
   const now = useNow(60_000)
   const on = v.startsAt.getTime() <= now && now < v.endsAt.getTime() && v.first.status === 'confirmed'
+  const end = `${runsOver(v) ? `${day(v.endsAt)}, ` : ''}${time(v.endsAt)}`
+  const until = whole(t(`to ${end}`, `से ${end}`))
   return (
     <>
       <p className={cx('font-[620]', big ? 'text-lg' : 't-label')}>{on ? <span className="inline-flex items-center gap-1.5 text-go-text"><Lamp tone="go" live />{t('On now', 'अभी चल रही है')}</span> : day(v.startsAt)}</p>
-      <p className={cx('mt-0.5 whitespace-nowrap font-[780] leading-[1.08] [font-stretch:104%] t-num', big ? 'text-[1.875rem]' : 'text-[1.375rem]')}>
-        {time(v.startsAt)}
-        <span className={cx('ml-1.5 font-[600] text-ink-2 [font-stretch:100%]', big ? 'text-lg' : 'text-[0.9375rem]')}>{t(`to ${time(v.endsAt)}`, `से ${time(v.endsAt)}`)}</span>
+      <p className={cx('mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-[780] leading-[1.08] [font-stretch:104%] t-num', big ? 'text-[1.875rem]' : 'text-[1.375rem]')}>
+        <span className="whitespace-nowrap">{time(v.startsAt)}</span>
+        <span className={cx('font-[600] leading-[1.3] text-ink-2 [font-stretch:100%]', big ? 'text-lg' : 'text-[0.9375rem]')}>{until}</span>
       </p>
     </>
   )
@@ -39,7 +54,7 @@ export function Ticket({ visit: v, big, dead, end, ref, className }: { visit: Vi
   const s = bookingWords[b.status]
   return (
     <div ref={ref} className={cx(dead && 'opacity-60 grayscale', className)} style={{ filter: 'drop-shadow(0 6px 14px rgb(10 18 14 / 0.13))' }}>
-      <div className={cx('grid overflow-hidden rounded-t-[1.25rem] bg-card text-left', big ? 'grid-rows-[9.5rem_auto]' : 'grid-cols-[5.75rem_minmax(0,1fr)]')} style={tornBottom}>
+      <div className={cx('grid overflow-hidden rounded-t-[1.25rem] bg-card text-left', big ? 'grid-rows-[9.5rem_auto]' : 'grid-cols-[clamp(4.5rem,23vw,5.75rem)_minmax(0,1fr)]')} style={tornBottom}>
         <span className="relative block overflow-hidden"><Plan kind={b.kind} className="absolute inset-0 size-full" /></span>
         <div className={cx('min-w-0 border-dashed border-slab-2', big ? 'border-t-2 px-6 pb-6 pt-5' : 'border-l-2 px-4 pb-4 pt-3.5')}>
           <div className="flex items-start justify-between gap-3">

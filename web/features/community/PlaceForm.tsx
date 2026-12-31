@@ -4,10 +4,12 @@ import { rupees } from '@shared/money'
 import { Plan } from '@/art/Plans'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useWide } from '@/lib/hooks'
 import { Button, IconButton } from '@/ui/Button'
 import { Chips, Choice, Field, Input, MoneyInput, Select, Stepper, Switch } from '@/ui/Form'
 import { ActionBar } from '@/ui/Page'
 import { inWords, wrongWith } from './placeWords'
+import { useDraft } from './useDraft'
 import { lengthWords, placeKinds, type Place } from './words'
 
 type Kind = Place['kind']
@@ -27,9 +29,10 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
   const api = useApi()
   const first: Values = place ? { name: place.name, kind: place.kind, place: place.place, capacity: place.capacity, shared: place.shared, slotMinutes: place.slotMinutes, opensAt: place.opensAt, closesAt: place.closesAt, pricePaise: place.pricePaise, weeklyLimit: place.weeklyLimit, advanceDays: place.advanceDays, needsApproval: place.needsApproval, rules: place.rules } : blank
   const [saved, setSaved] = useState(first)
-  const [v, setV] = useState(first)
-  const [rule, setRule] = useState('')
-  const set = (change: Partial<Values>) => setV({ ...v, ...change })
+  const [{ v, rule }, keep, clear] = useDraft(`place ${place?.id ?? 'new'}`, { v: first, rule: '' })
+  const set = (change: Partial<Values>) => keep({ v: { ...v, ...change } })
+  const setRule = (text: string) => keep({ rule: text })
+  const wide = useWide()
   const save = useAct(api.amenities.save.mutationOptions(), { touch: ['amenities'], feel: 'yes', done: place ? 'Saved. New bookings follow these terms.' : `${v.name} can be booked now` })
   const wrong = wrongWith(v)
   const changed = JSON.stringify(v) !== JSON.stringify(saved)
@@ -51,8 +54,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
     // The order in the list is kept: leaving it out would send this place to the top.
     const out = await save.run({ ...v, rules, id: place?.id, sort: nextSort })
     if (!out) return
-    setRule('')
-    setV({ ...v, rules })
+    clear({ v: { ...v, rules }, rule: '' })
     setSaved({ ...v, rules })
     onSaved(out.id)
   }
@@ -114,16 +116,17 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
             {v.rules.map((r, i) => (
               <li key={`${i}${r}`} className="flex items-center gap-1 py-1 pl-4 pr-1.5">
                 <span className="min-w-0 flex-1 py-1.5 leading-snug [overflow-wrap:anywhere]">{r}</span>
-                <IconButton icon={ArrowUp} label="Move up" size={36} disabled={i === 0} onClick={() => move(i, -1)} className="text-ink-3" />
-                <IconButton icon={ArrowDown} label="Move down" size={36} disabled={i === v.rules.length - 1} onClick={() => move(i, 1)} className="text-ink-3" />
-                <IconButton icon={X} label={`Remove: ${r}`} size={36} onClick={() => set({ rules: v.rules.filter((_, k) => k !== i) })} className="text-ink-3" />
+                {/* Under a thumb there is room for two: moving one up is moving the other down. */}
+                <IconButton icon={ArrowUp} label="Move up" size={wide ? 36 : 44} disabled={i === 0} onClick={() => move(i, -1)} className="text-ink-3" />
+                {wide && <IconButton icon={ArrowDown} label="Move down" size={36} disabled={i === v.rules.length - 1} onClick={() => move(i, 1)} className="text-ink-3" />}
+                <IconButton icon={X} label={`Remove: ${r}`} size={wide ? 36 : 44} onClick={() => set({ rules: v.rules.filter((_, k) => k !== i) })} className="text-ink-3" />
               </li>
             ))}
           </ol>
         )}
         {v.rules.length < 12 && (
           <div className="flex gap-2">
-            <Input value={rule} maxLength={160} onChange={(e) => setRule(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRule() } }} placeholder="Non-marking shoes only" aria-label="A new rule" />
+            <div className="min-w-0 flex-1"><Input value={rule} maxLength={160} onChange={(e) => setRule(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRule() } }} placeholder="Non-marking shoes only" aria-label="A new rule" /></div>
             <Button tone="slab" icon={Plus} disabled={!rule.trim()} onClick={addRule}>Add</Button>
           </div>
         )}
@@ -131,7 +134,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
       {(!place || changed || rule.trim()) && (
         <ActionBar className="min-[900px]:!sticky min-[900px]:!bottom-0 min-[900px]:!bg-paper min-[900px]:!py-4">
           <div className="flex gap-3">
-            <Button tone="slab" onClick={() => { setV(saved); setRule(''); if (!place) onCancel() }}>{place ? 'Undo' : 'Cancel'}</Button>
+            <Button tone="slab" onClick={() => { clear({ v: saved, rule: '' }); if (!place) onCancel() }}>{place ? 'Undo' : 'Cancel'}</Button>
             <Button type="submit" className="flex-1 min-[900px]:max-w-sm" tone={wrong ? 'slab' : 'enamel'} disabled={Boolean(wrong)} busy={save.busy}>{wrong ?? (place ? 'Save the changes' : 'Open it for booking')}</Button>
           </div>
         </ActionBar>

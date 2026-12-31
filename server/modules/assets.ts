@@ -705,7 +705,9 @@ export const assetJobs: Job[] = [
       const near = (on: AnyPgColumn) => and(gte(on, addDays(today, -gap)), lte(on, addDays(today, SOON_DAYS)))
       const isTime = (daysLeft: number) => WARN_AT.some((at) => daysLeft <= at && at < daysLeft + gap)
 
+      // Both lists before anybody is told, so that a run that fails and is tried again does not say everything twice.
       const licences = await s.db.select({ id: compliances.id, title: compliances.title, on: compliances.expiresOn, societyId: societies.id, orgId: societies.orgId }).from(compliances).innerJoin(societies, eq(societies.id, compliances.societyId)).where(and(near(compliances.expiresOn), isNull(compliances.archivedAt)))
+      const contracts = await s.db.select({ id: vendors.id, vendor: vendors.name, service: vendors.service, on: vendors.contractTo, societyId: societies.id, orgId: societies.orgId }).from(vendors).innerJoin(societies, eq(societies.id, vendors.societyId)).where(and(near(vendors.contractTo), isNull(vendors.archivedAt)))
       for (const { id, title, on, societyId, orgId } of licences) {
         const days = daysBetween(today, on)
         if (!isTime(days)) continue
@@ -713,7 +715,6 @@ export const assetJobs: Job[] = [
         if (days === 0) await notify(s, { ...base, kind: 'licence_today', params: { title } })
         else await notify(s, { ...base, kind: 'licence', params: { title, days } })
       }
-      const contracts = await s.db.select({ id: vendors.id, vendor: vendors.name, service: vendors.service, on: vendors.contractTo, societyId: societies.id, orgId: societies.orgId }).from(vendors).innerJoin(societies, eq(societies.id, vendors.societyId)).where(and(near(vendors.contractTo), isNull(vendors.archivedAt)))
       for (const { id, vendor, service, on, societyId, orgId } of contracts) {
         const days = daysBetween(today, on!)
         if (isTime(days)) await notify(s, { orgId, societyId, to: { roles: OFFICE }, kind: 'vendor_contract', params: { vendor, service, days }, link: `/vendors?id=${id}` })

@@ -56,11 +56,10 @@ export function NoticeDesk() {
   const here = useHere()
   const wide = useWide()
   const [view, setView] = useParam('view')
-  const [, setDraft] = useParam('new')
   const past = view === 'past'
   const asked = past ? ('archive' as const) : ('all' as const)
   const { query, items, more, loadMore, loadingMore } = usePages('community', 'notices', { view: asked }, (before) => client.community.notices.query({ view: asked, before }), (n) => n.createdAt)
-  const write = <Button icon={NotePencil} full={!wide} size={wide ? 'm' : 'l'} onClick={() => setDraft('1')}>Write a notice</Button>
+  const write = <Button icon={NotePencil} full={!wide} size={wide ? 'm' : 'l'} onClick={() => go(`${here}/notices?new=1`)}>Write a notice</Button>
   return (
     <Page wide title="Notices" actions={wide ? write : <TopActions />}>
       {!wide && items.length > 0 && write}

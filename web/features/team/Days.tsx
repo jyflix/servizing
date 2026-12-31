@@ -72,6 +72,7 @@ export function WeekStrip({ week, today, children }: { week: DayBook[]; today: s
       <div className="grid grid-cols-7 gap-1.5" role="group" aria-label={t('This week', 'यह हफ़्ता')}>
         {week.map((x) => {
           const past = x.day < today
+          const over = past || Boolean(x.outAt)
           const away = x.status === 'leave' || x.status === 'absent'
           const Icon = shiftFace[x.shift].icon
           const Mark = x.status ? statusIcon[x.status] : undefined
@@ -83,7 +84,7 @@ export function WeekStrip({ week, today, children }: { week: DayBook[]; today: s
                 {away ? <AirplaneTakeoff size={20} weight="fill" aria-hidden /> : <Icon size={20} weight="fill" aria-hidden />}
                 <span className="text-[0.75rem] font-[660] leading-none [font-stretch:86%]">{away ? t('Leave', 'छुट्टी') : x.shift === 'OFF' ? t('Off', 'छुट्टी') : startsAt(x.shift)}</span>
               </span>
-              <span className="mt-1.5 grid h-4 place-items-center text-ink-3">{past && Mark ? <Mark size={14} weight="bold" className={x.status === 'absent' ? 'text-stop-text' : x.status === 'late' ? 'text-bay-text' : x.status === 'present' ? 'text-go-text' : undefined} aria-hidden /> : null}</span>
+              <span className="mt-1.5 grid h-4 place-items-center text-ink-3">{over && Mark ? <Mark size={14} weight="bold" className={x.status === 'absent' ? 'text-stop-text' : x.status === 'late' ? 'text-bay-text' : x.status === 'present' ? 'text-go-text' : undefined} aria-hidden /> : null}</span>
             </button>
           )
         })}
@@ -94,7 +95,7 @@ export function WeekStrip({ week, today, children }: { week: DayBook[]; today: s
 }
 
 /** The month as days of work. The big figure is what people check before payday. */
-export function MonthBook({ month, action }: { month: Month; action?: ReactNode }) {
+export function MonthBook({ month }: { month: Month }) {
   const { t, date, workHours, pick, lang } = useDays()
   const line = useDayLine()
   const [picked, setPicked] = useState<string | null>(null)
@@ -103,15 +104,19 @@ export function MonthBook({ month, action }: { month: Month; action?: ReactNode 
   const m = month.totals
   const worked = m.present + m.late + m.halfDay
   const rest = ([['late', m.late], ['half_day', m.halfDay], ['leave', m.leave], ['absent', m.absent], ['week_off', m.weekOff]] as const).filter(([, n]) => n > 0)
-  const hollow = month.days.some((d) => !d.status && d.day < today)
+  // Before the first day that was planned or written down there was nothing to forget: they may not have been here yet.
+  const begun = month.days.find((d) => d.status || d.rostered)?.day ?? today
+  const forgotten = (d: DayBook) => !d.status && d.day < today && d.day >= begun
+  const hollow = month.days.some(forgotten)
   const d = picked ? byDay.get(picked) : undefined
   const dayCell = (day: string) => {
     const x = byDay.get(day)
     if (!x) return null
-    const past = day < today
+    const past = forgotten(x)
+    const early = day < begun
     const planned = day > today && x.rostered && x.shift !== 'OFF' && !x.status
     return (
-      <button type="button" onClick={() => setPicked(day === picked ? null : day)} aria-pressed={day === picked} aria-label={`${date(day)}: ${x.status ? pick(markFace[x.status]) : past ? t('not written down', 'दर्ज नहीं') : line(x)}`} className={cx('relative grid h-10 w-full place-items-center overflow-hidden rounded-[0.625rem] text-[0.9375rem] font-[620] t-num transition-transform duration-100 active:scale-90 min-[900px]:h-9', markClass(x.status, past), day === today && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', day === picked && 'outline-2 outline-ink')}>
+      <button type="button" onClick={() => setPicked(day === picked ? null : day)} aria-pressed={day === picked} disabled={early} aria-label={`${date(day)}: ${x.status ? pick(markFace[x.status]) : past ? t('not written down', 'दर्ज नहीं') : line(x)}`} className={cx('relative grid h-10 w-full place-items-center overflow-hidden rounded-[0.625rem] text-[0.9375rem] font-[620] t-num transition-transform duration-100 active:scale-90 min-[900px]:h-9', early ? 'text-ink-3 opacity-60' : markClass(x.status, past), day === today && 'shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', day === picked && 'outline-2 outline-ink')}>
         {x.status === 'late' && <LateNotch />}
         {x.status === 'absent' && <AbsentStrike />}
         <span className="relative">{Number(day.slice(8))}</span>
@@ -135,6 +140,7 @@ export function MonthBook({ month, action }: { month: Month; action?: ReactNode 
           <p><span className="font-[680] text-ink">{date(d.day)}.</span> {line(d)}</p>
         ) : (
           <ul className="flex flex-wrap gap-x-4 gap-y-2">
+            {!worked && !rest.length && !hollow && <li>{t('Each day at work will be marked here.', 'काम का हर दिन यहां दर्ज होगा।')}</li>}
             {rest.map(([s, n]) => (
               <li key={s} className="flex items-center gap-1.5">
                 <span aria-hidden className={cx('relative size-4 overflow-hidden rounded-[0.3rem]', markClass(s, true))}>{s === 'late' && <LateNotch />}{s === 'absent' && <AbsentStrike />}</span>
@@ -145,7 +151,6 @@ export function MonthBook({ month, action }: { month: Month; action?: ReactNode 
           </ul>
         )}
       </div>
-      {action}
     </div>
   )
 }

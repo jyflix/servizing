@@ -12,9 +12,11 @@ const t = initTRPC.context<Ctx>().create({
     // People see the first thing that is wrong with their input, in words, not a JSON dump.
     const issue = error.cause instanceof ZodError ? error.cause.issues[0] : undefined
     const hidden = error.code === 'INTERNAL_SERVER_ERROR'
+    // What we refuse ourselves is written for people and has no cause. This is a request that could not even be read.
+    const garbled = error.code === 'BAD_REQUEST' && error.cause
     return {
       ...shape,
-      message: issue ? issue.message : hidden ? 'Something went wrong on our side. Please try again.' : shape.message,
+      message: issue ? issue.message : hidden ? 'Something went wrong on our side. Please try again.' : garbled ? 'We could not read that. Please reload the page and try again.' : shape.message,
       data: { code: shape.data.code, httpStatus: shape.data.httpStatus, field: issue?.path.join('.') ?? null },
     }
   },
@@ -23,15 +25,43 @@ const t = initTRPC.context<Ctx>().create({
 export const router = t.router
 export const createCaller = t.createCallerFactory
 
+const EARLIEST = Date.UTC(1900, 0, 1)
+const LATEST = Date.UTC(2200, 0, 1)
+/** No input of ours is nested deeper than this. */
+const DEEPEST = 12
+
+/**
+ * What no column can hold and nobody means: a null character, half of an emoji, a day in another millennium. Says what is
+ * wrong, or null when all is well.
+ */
+function unfit(value: unknown, depth = 0): string | null {
+  if (typeof value === 'string') return value.includes('\0') || /\p{Cs}/u.test(value) ? 'There is a sign in that text that we cannot keep. Please type it again.' : null
+  if (value instanceof Date) return value.getTime() >= EARLIEST && value.getTime() < LATEST ? null : 'Check the date.'
+  if (typeof value !== 'object' || value === null) return null
+  if (depth === DEEPEST) return 'We could not read that. Please reload the page and try again.'
+  for (const part of Object.values(value)) {
+    const wrong = unfit(part, depth + 1)
+    if (wrong) return wrong
+  }
+  return null
+}
+
+/** Checked here once, for every procedure there is and every one still to come. The database would only answer with an error nobody understands. */
+const procedure = t.procedure.use(async ({ getRawInput, next }) => {
+  const wrong = unfit(await getRawInput())
+  if (wrong) throw refuse(wrong)
+  return next()
+})
+
 /** Anyone, signed in or not. */
-export const open = t.procedure
+export const open = procedure
 
 export interface SignedIn extends Ctx {
   user: User
   sessionId: string
 }
 /** Signed in, whatever hat they wear. */
-export const signedIn = t.procedure.use(({ ctx, next }) => {
+export const signedIn = procedure.use(({ ctx, next }) => {
   if (!ctx.user || !ctx.sessionId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Please sign in again.' })
   return next({ ctx: { ...ctx, user: ctx.user, sessionId: ctx.sessionId } })
 })

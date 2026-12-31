@@ -1,8 +1,10 @@
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { SLA } from '@shared/catalog'
 import { newId } from '@shared/ids'
+import { serviceMinutesBetween } from '@shared/sla'
 import { clockOf } from '@shared/ticketClock'
 import { HOUR } from '@shared/time'
-import { ESCALATION, OPEN_STATUSES, type TicketStatus } from '@shared/tickets'
+import { ESCALATION, OPEN_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
 import type { Services, Society } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify } from '../core/notify'
@@ -16,6 +18,7 @@ const RUNNING: TicketStatus[] = OPEN_STATUSES.filter((s) => s !== 'on_hold')
 
 interface Lateness {
   status: TicketStatus
+  priority: Priority
   clockFrom: Date
   respondBy: Date
   respondedAt: Date | null
@@ -28,17 +31,20 @@ const unanswered = (t: Lateness, now: Date) => !t.respondedAt && t.respondBy < n
 
 /**
  * How far up the ladder a complaint belongs right now: 1 when nobody took it up in time or three quarters of the time is gone,
- * 2 past the deadline, 3 at one and a half times the time allowed. 0 while all is well.
+ * 2 past the deadline, 3 at one and a half times the time allowed. 0 while all is well. All of it is counted on the clock the
+ * promise was made on, so an ordinary job does not run late over night.
  */
 export function lateLevel(t: Lateness, now: Date): number {
   const clock = clockOf(t, now.getTime())
   if (clock.state === 'paused' || clock.state === 'done') return 0
-  const allowed = t.resolveBy.getTime() - t.clockFrom.getTime()
-  if (-clock.leftMs >= allowed / 2) return 3
-  if (clock.leftMs < 0) return 2
+  if (clock.leftMs < 0) {
+    const { always } = SLA[t.priority]
+    const over = serviceMinutesBetween(new Date(now.getTime() + clock.leftMs), now, always)
+    return over >= serviceMinutesBetween(t.clockFrom, t.resolveBy, always) / 2 ? 3 : 2
+  }
   return clock.used >= 0.75 || unanswered(t, now) ? 1 : 0
 }
-const why = (level: number, t: Lateness, now: Date): string =>
+export const why = (level: number, t: Lateness, now: Date): string =>
   level === 3 ? 'It has taken one and a half times as long as promised' : level === 2 ? 'It is past its deadline' : unanswered(t, now) ? 'Nobody has taken it up in time' : 'Three quarters of its time is gone'
 
 /** Head office has to step into a society before it can open anything there. */
@@ -60,8 +66,9 @@ async function escalate(s: Services): Promise<void> {
       and(
         inArray(tickets.status, RUNNING),
         lt(tickets.escalation, ESCALATION.length),
-        // Leaves out everything that is clearly on time; `lateLevel` has the last word.
-        or(and(isNull(tickets.respondedAt), lt(tickets.respondBy, now)), sql`${stamp} >= ${tickets.createdAt} + (${dueAt} - ${tickets.createdAt}) * 0.75`),
+        // Leaves out everything that is clearly on time; `lateLevel` has the last word. The last quarter of the working time can
+        // begin up to fifteen hours before three quarters of the hours have gone, because the nights do not count.
+        or(and(isNull(tickets.respondedAt), lt(tickets.respondBy, now)), sql`${stamp} >= ${tickets.createdAt} + (${dueAt} - ${tickets.createdAt}) * 0.75 - interval '15 hours'`),
       ),
     )
     .orderBy(asc(tickets.escalation), asc(tickets.resolveBy))

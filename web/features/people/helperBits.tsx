@@ -4,7 +4,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
-import { policeCheck, usual } from './words'
+import { dated, policeCheck, usual } from './words'
 
 export type Where = { state: 'inside' | 'left' | 'not_come'; inAt: Date | null; outAt: Date | null }
 export type CameDay = { day: string; times: { inAt: Date; outAt: Date | null }[] }
@@ -82,7 +82,7 @@ export function DayDot({ day, came, big, on }: { day: string; came?: CameDay; bi
   const { t, time } = useWords()
   const today = istDay()
   const ahead = day > today
-  const said = `${fmtDate(day)}: ${came ? t(`came at ${time(came.times[0]!.inAt)}`, `${time(came.times[0]!.inAt)} पर आए`) : ahead ? t('still to come', 'आना बाकी') : t('no entry', 'एंट्री नहीं')}`
+  const said = `${dated(fmtDate(day), t)}: ${came ? t(`came at ${time(came.times[0]!.inAt)}`, `${time(came.times[0]!.inAt)} पर आए`) : ahead ? t('still to come', 'आना बाकी') : t('no entry', 'एंट्री नहीं')}`
   return (
     <span className={cx('relative mx-auto grid aspect-square place-items-center rounded-full', big ? 'w-full max-w-11 text-[0.9375rem] font-[640] t-num' : 'w-full max-w-[1.125rem]', came ? 'bg-go text-white' : ahead ? 'text-ink-3' : 'text-ink-2 shadow-[inset_0_0_0_1.5px_var(--slab-2)]', on && 'outline-[2.5px] outline-offset-2 outline-solid outline-enamel-text', !on && day === today && !big && 'outline-[1.5px] outline-offset-[1.5px] outline-solid outline-ink-3')} title={said}>
       {big ? <span className="relative top-[0.05em]" aria-hidden>{Number(day.slice(8))}</span> : ahead && <span className="size-1 rounded-full bg-slab-2" />}

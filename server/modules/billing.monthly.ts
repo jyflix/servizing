@@ -8,8 +8,9 @@ import type { Society } from '../core/context'
 import { refuse } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { advances, chunks, groupBy, lockFlats, lockSociety, settle, sumOf, takeNumbers } from './billing.books'
+import { keepWaived } from './tickets.parts'
 
-const { charges, invoices, rateChanges, towers, units, users } = schema
+const { bookings, charges, invoices, rateChanges, tickets, towers, units, users } = schema
 
 export const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month.')
 
@@ -42,6 +43,24 @@ export const waitingCharges = (db: Db, societyId: string, unitIds?: readonly str
     .from(charges)
     .where(and(eq(charges.societyId, societyId), isNull(charges.invoiceId), isNull(charges.waivedAt), unitIds ? inArray(charges.unitId, [...unitIds]) : undefined))
     .orderBy(asc(charges.createdAt), asc(charges.id))
+
+/**
+ * Puts the one-off amounts of a cancelled bill back in line for the next one. What was called off after that bill went out is let
+ * go instead, and returned: a booking that was cancelled, and work that turned out to be the builder's to pay for.
+ */
+export async function freeCharges(tx: Db, invoiceId: string, byUserId: string, now: Date) {
+  const on = await tx.select({ id: charges.id, source: charges.source, sourceId: charges.sourceId, label: charges.label, amountPaise: charges.amountPaise }).from(charges).where(eq(charges.invoiceId, invoiceId)).orderBy(asc(charges.createdAt), asc(charges.id))
+  const from = (source: 'booking' | 'ticket') => on.flatMap((c) => (c.source === source && c.sourceId ? [c.sourceId] : []))
+  // Held still before the charges are free, so a booking being cancelled right now is either seen here, or finds its charge and drops it itself.
+  const booked = await tx.select({ id: bookings.id, status: bookings.status }).from(bookings).where(inArray(bookings.id, from('booking'))).orderBy(asc(bookings.id)).for('update')
+  const jobs = await tx.select({ id: tickets.id, defect: tickets.defect }).from(tickets).where(inArray(tickets.id, from('ticket'))).orderBy(asc(tickets.id)).for('update')
+  const calledOff = new Set([...booked.filter((b) => b.status === 'cancelled' || b.status === 'rejected'), ...jobs.filter((t) => t.defect)].map((x) => x.id))
+  const off = on.filter((c) => c.sourceId && calledOff.has(c.sourceId))
+  await tx.update(charges).set({ invoiceId: null }).where(eq(charges.invoiceId, invoiceId))
+  if (off.length) await tx.update(charges).set({ waivedAt: now, waivedBy: byUserId }).where(inArray(charges.id, off.map((c) => c.id)))
+  for (const [ticketId, theirs] of groupBy(off.filter((c) => c.source === 'ticket'), (c) => c.sourceId!)) await keepWaived(tx, ticketId, theirs.map((c) => c.id))
+  return off
+}
 
 /** How a one-off amount came to be on the bill. The label already says what it is for. */
 export const chargeBasis = (c: { source: (typeof charges.$inferSelect)['source']; createdAt: Date }): string =>

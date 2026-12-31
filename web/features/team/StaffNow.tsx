@@ -12,8 +12,8 @@ import { Button, ButtonLink } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
 import { Rows, Section } from '@/ui/Surface'
 import { PersonRow } from './PersonRow'
-import { ShiftRibbon, type Staff } from './ShiftRibbon'
-import { GROUPS, groupFace, groupOf, jobTitle, STATE_ORDER, startsAt, stateFace, useDays, type Group } from './words'
+import { notJoined, shiftOver, ShiftRibbon, type Staff } from './ShiftRibbon'
+import { endsAt, GROUPS, groupFace, groupOf, jobTitle, STATE_ORDER, startsAt, stateFace, useDays, type Group } from './words'
 
 /** Somebody with two roles is still one person who is or is not here. */
 export const oncePerPerson = (list: Staff[]): Staff[] => list.filter((p, i) => list.findIndex((q) => q.userId === p.userId) === i)
@@ -27,8 +27,10 @@ export function StaffNow({ staff }: { staff: Staff[] }) {
   const [shift, setShift] = useState<Shift | null>(null)
   const people = oncePerPerson(staff.filter((p) => p.status === 'active' && p.today))
   const shown = shift ? people.filter((p) => p.today!.shift === shift) : people
-  const missing = shown.filter((p) => p.today!.state === 'missing')
-  const groups = GROUPS.map((g) => [g, shown.filter((p) => groupOf(p) === g && p.today!.state !== 'missing').sort((a, b) => STATE_ORDER.indexOf(a.today!.state) - STATE_ORDER.indexOf(b.today!.state))] as const).filter(([, list]) => list.length)
+  const late = (p: Staff) => Number(shiftOver(p.today!, now))
+  const missing = shown.filter((p) => p.today!.state === 'missing' && !notJoined(p)).sort((a, b) => late(a) - late(b))
+  const rank = (p: Staff) => (notJoined(p) ? STATE_ORDER.length : STATE_ORDER.indexOf(p.today!.state))
+  const groups = GROUPS.map((g) => [g, shown.filter((p) => groupOf(p) === g && !missing.includes(p)).sort((a, b) => rank(a) - rank(b))] as const).filter(([, list]) => list.length)
   return (
     <div className="space-y-6">
       <ShiftRibbon people={people} now={now} picked={shift} onPick={setShift} />
@@ -42,11 +44,11 @@ export function StaffNow({ staff }: { staff: Staff[] }) {
         {missing.length > 0 && (
           <motion.div key="missing" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring.calm}>
             <Section
-              title={t('Not here yet', 'अभी नहीं आए')}
+              title={missing.every(late) ? t('Did not come', 'नहीं आए') : t('Not here yet', 'अभी नहीं आए')}
               count={missing.length}
               action={me.can('attendance.manage') ? <ButtonLink to={`${base}/attendance`} size="s" tone="line" icon={ClipboardText}>{t('Mark attendance', 'हाज़िरी लगाएं')}</ButtonLink> : undefined}
             >
-              <Rows>{missing.map((p) => <NowRow key={p.id} person={p} attention />)}</Rows>
+              <Rows>{missing.map((p) => <NowRow key={p.id} person={p} attention over={late(p) > 0} />)}</Rows>
             </Section>
           </motion.div>
         )}
@@ -73,15 +75,19 @@ function GroupCard({ group, list }: { group: Group; list: Staff[] }) {
   )
 }
 
-function NowRow({ person: p, attention }: { person: Staff; attention?: boolean }) {
+function NowRow({ person: p, attention, over }: { person: Staff; attention?: boolean; over?: boolean }) {
   const { t, time, pick, lang } = useDays()
   const d = p.today!
   const s = stateFace[d.state]
   const here = d.state === 'on_duty'
-  const say = {
-    on_duty: d.post || (d.inAt ? t(`Since ${time(d.inAt)}`, `${time(d.inAt)} से`) : t('Here', 'यहां')),
-    missing: t(`Shift began at ${startsAt(d.shift === 'OFF' ? p.shift : d.shift)}`, `शिफ्ट ${startsAt(d.shift === 'OFF' ? p.shift : d.shift)} से थी`),
-    expected: t(`From ${startsAt(d.shift === 'OFF' ? p.shift : d.shift)}`, `${startsAt(d.shift === 'OFF' ? p.shift : d.shift)} से`),
+  const shift = d.shift === 'OFF' ? p.shift : d.shift
+  const job = jobTitle(p, lang)
+  // `Guard, main gate` already says where. Then the time is worth more than the gate a second time.
+  const elsewhere = d.post && !job.toLowerCase().includes(d.post.toLowerCase())
+  const say = notJoined(p) ? t('Not joined yet', 'अभी जुड़े नहीं') : {
+    on_duty: elsewhere ? d.post : d.inAt ? t(`Since ${time(d.inAt)}`, `${time(d.inAt)} से`) : t('Here', 'यहां'),
+    missing: over ? t(`Shift ended at ${endsAt(shift)}`, `शिफ्ट ${endsAt(shift)} पर खत्म हुई`) : t(`Shift began at ${startsAt(shift)}`, `शिफ्ट ${startsAt(shift)} से थी`),
+    expected: t(`From ${startsAt(shift)}`, `${startsAt(shift)} से`),
     finished: d.outAt ? t(`Left at ${time(d.outAt)}`, `${time(d.outAt)} पर गए`) : pick(s),
     leave: pick(s),
     absent: pick(s),
@@ -96,7 +102,7 @@ function NowRow({ person: p, attention }: { person: Staff; attention?: boolean }
       attention={attention}
       lamp={here ? 'go' : attention ? 'bay' : 'off'}
       faded={!here && !attention}
-      title={<>{jobTitle(p, lang)}<span className="text-ink-3">{' · '}</span>{say}</>}
+      title={<>{job}<span className="text-ink-3">{' · '}</span>{say}</>}
       end={can(p.role, 'ticket.work') && p.openJobs > 0 ? <span className="t-small text-ink-2 t-num">{lang === 'hi' ? `${p.openJobs} काम` : plural(p.openJobs, 'job')}</span> : undefined}
     />
   )

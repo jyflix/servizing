@@ -72,10 +72,13 @@ export function VehicleRow({ vehicle: v, onEdit }: { vehicle: VehicleLine; onEdi
   const { t } = useWords()
   const inner = (
     <>
-      <NumberPlate number={v.number} kind={v.kind} electric={v.electric} />
-      <span className="min-w-0 flex-1 t-label text-ink-2 [overflow-wrap:anywhere]">
-        {vehicleLine(v, t)}
-        {v.electric && <span className="mt-0.5 flex items-center gap-1 t-small text-go-text"><Lightning size={13} weight="fill" aria-hidden />{t('Electric', 'इलेक्ट्रिक')}</span>}
+      {/* The words stand beside the plate where there is room for them, and under it where there is not. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-2">
+        <NumberPlate number={v.number} kind={v.kind} electric={v.electric} />
+        <span className="min-w-0 flex-1 basis-36 t-label text-ink-2 [overflow-wrap:anywhere]">
+          {vehicleLine(v, t)}
+          {v.electric && <span className="mt-0.5 flex items-center gap-1 t-small text-go-text"><Lightning size={13} weight="fill" className="shrink-0" aria-hidden />{t('Electric', 'इलेक्ट्रिक')}</span>}
+        </span>
       </span>
     </>
   )

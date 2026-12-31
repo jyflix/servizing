@@ -15,7 +15,9 @@ import { Chips } from '@/ui/Form'
 import { Section } from '@/ui/Surface'
 import type { Flat } from './FlatPage'
 import { useAccount } from './FlatSide'
-import { first, permitFace, relationWords } from './words'
+import { everyone, first, permitFace, relationWords } from './words'
+
+const english = (en: string) => en
 
 type Kind = 'people' | 'complaint' | 'payment' | 'visitor' | 'permit'
 interface Line {
@@ -27,18 +29,24 @@ interface Line {
   text: string
   more?: string
   to?: string
+  /** One of the family going out, noted at the gate like a visit. */
+  out?: string
 }
 const FEW = 12
 
 /** A busy flat has three deliveries a day. In the whole story they are one line, or nothing else could be seen. */
 function together(lines: readonly Line[]): Line[] {
-  const out: Line[] = []
-  for (const l of lines) {
-    const day = l.kind === 'visitor' ? out.find((x) => x.kind === 'visitor' && x.at === l.at) : undefined
-    if (day) day.text = `${day.text}, ${l.text.split(',')[0]}`
-    else out.push(l.kind === 'visitor' ? { ...l, id: `v${l.at}`, icon: UsersThree, text: l.text.split(',')[0]!, more: undefined } : l)
-  }
-  return out
+  const days = new Map<string, Line[]>()
+  for (const l of lines) if (l.kind === 'visitor') days.set(l.at, [...(days.get(l.at) ?? []), l])
+  return lines.flatMap((l) => {
+    if (l.kind !== 'visitor') return l
+    const day = days.get(l.at)!
+    if (day[0] !== l) return []
+    const came = [...new Set(day.filter((x) => !x.out).map((x) => x.text.split(',')[0]!))]
+    const gone = [...new Set(day.flatMap((x) => x.out ?? []))]
+    const went = gone.length ? `${everyone(gone, english)} went out` : ''
+    return { id: `v${l.at}`, at: l.at, kind: l.kind, icon: came.length ? UsersThree : l.icon, text: came.length ? came.join(', ') : went, more: came.length ? went || undefined : undefined }
+  })
 }
 
 /** What has happened at this flat, newest first: who came and went, what broke, what was paid. One list, because callers do not say which kind they mean. */
@@ -64,7 +72,11 @@ export function FlatHistory({ flat }: { flat: Flat }) {
     for (const [day, who] of joined) out.push({ id: `in${day}`, at: day, kind: 'people', icon: SignIn, text: `${who.join(', ')} moved in` })
     for (const x of complaints.data?.items ?? []) if (x.status === 'closed' || x.status === 'cancelled') out.push({ id: x.id, at: istDay(x.closedAt ?? x.createdAt), kind: 'complaint', icon: x.status === 'closed' ? categoryIcon(x.category) : CheckCircle, text: x.title, more: x.status === 'cancelled' ? `#${x.number}, cancelled` : [`#${x.number}`, x.resolvedAt && `fixed in ${fmtDuration(x.resolvedAt.getTime() - x.createdAt.getTime())}`, x.assignee && `by ${x.assignee.name}`].filter(Boolean).join(', '), to: `${base}/complaints/${x.id}` })
     for (const p of account.data?.payments ?? []) if (p.status === 'confirmed') out.push({ id: p.id, at: p.paidOn, kind: 'payment', icon: CurrencyInr, text: p.reversed ? `${rupees(p.amountPaise)} came back` : `Paid ${rupees(p.amountPaise)}`, more: [p.methodLabel, p.receiptNo && `receipt ${p.receiptNo}`].filter(Boolean).join(', ') })
-    for (const v of visits.data?.items ?? []) if (v.unitId === flat.id && v.enteredAt) out.push({ id: v.id, at: istDay(v.enteredAt), kind: 'visitor', icon: kindFace[v.kind].icon, text: visitorName(v), more: [kindFace[v.kind].en, v.decidedBy && `let in by ${first(v.decidedBy)}`].filter(Boolean).join(', ') })
+    for (const v of visits.data?.items ?? []) if (v.unitId === flat.id && v.enteredAt) {
+      const line = { id: v.id, at: istDay(v.enteredAt), kind: 'visitor' as const, icon: kindFace[v.kind].icon }
+      if (v.kind === 'child_exit') out.push({ ...line, out: first(v.name), text: `${v.name} went out`, more: v.decidedBy ? `Allowed by ${first(v.decidedBy)}` : undefined })
+      else out.push({ ...line, text: visitorName(v), more: [kindFace[v.kind].en, v.decidedBy && `let in by ${first(v.decidedBy)}`].filter(Boolean).join(', ') })
+    }
     for (const p of permits.data?.items ?? []) if (p.unitId === flat.id && p.status === 'done') out.push({ id: p.id, at: p.toDay < istDay() ? p.toDay : p.fromDay, kind: 'permit', icon: Truck, text: permitFace[p.kind].en, more: [fmtSpan(p.fromDay, p.toDay), p.contractor].filter(Boolean).join(', '), to: `${base}/permits?id=${p.id}` })
     return out.sort((a, b) => b.at.localeCompare(a.at))
   }, [flat, complaints.data, visits.data, permits.data, account.data, base])

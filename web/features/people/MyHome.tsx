@@ -20,7 +20,7 @@ import { AddFamily, FamilySheet } from './Family'
 import { Listed } from './Listed'
 import { VehicleRow, type VehicleLine } from './plates'
 import { VehicleSheet } from './VehicleSheet'
-import { everyone, first, floorWords, relationWords } from './words'
+import { dated, everyone, first, floorWords, relationWords } from './words'
 
 export type MyFlat = Out['people']['myHome'][number]
 export type MyPerson = MyFlat['people'][number]
@@ -150,7 +150,7 @@ function Known({ flat }: { flat: MyFlat }) {
   ]
   const office: [string, string | null][] = [
     [t('Has', 'के पास है'), t('Names, mobile numbers, and the size of the flat, which sets the bill.', 'नाम, मोबाइल नंबर, और फ्लैट का साइज़, जिससे बिल बनता है।')],
-    [t('Here since', 'कब से'), flat.livesHere && flat.since ? fmtDate(flat.since, { year: true }) : null],
+    [t('Here since', 'कब से'), flat.livesHere && flat.since ? dated(fmtDate(flat.since, { year: true }), t) : null],
   ]
   return (
     <section className="card overflow-hidden">

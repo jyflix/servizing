@@ -1,10 +1,12 @@
 import { IdentificationCard, PencilSimple, Prohibit, ShieldCheck, SignIn, SignOut } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
 import { fmtDate, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
+import { goto } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -35,7 +37,6 @@ export function HelperPanel({ helper, missing, onClose }: { helper: Helper | nul
 
 function Body({ helper: h }: { helper: Helper }) {
   const api = useApi()
-  const base = useBase()
   const society = useSociety()
   const where = useWhere()
   const [stop, setStop] = useState(false)
@@ -75,7 +76,7 @@ function Body({ helper: h }: { helper: Helper }) {
         </div>
       )}
       <Section title="Works in" count={h.flats.length} action={<Button size="s" tone="ghost" icon={PencilSimple} onClick={() => setEdit(true)}>Change</Button>}>
-        {h.flats.length ? <Rows>{h.flats.map((f) => <Row key={f.unitId} lead={<Plate label={f.unit} />} title={<span className="font-[540] text-ink-2">{f.usualAt ? `Usually ${usual(f.usualAt)}` : 'No usual time given'}</span>} to={`${base}/people/${f.unitId}`} />)}</Rows> : <p className="card p-4 text-ink-2">Not linked to any flat yet. Flats can add them with the code, or link them here.</p>}
+        {h.flats.length ? <WorksIn flats={h.flats} /> : <p className="card p-4 text-ink-2">Not linked to any flat yet. Flats can add them with the code, or link them here.</p>}
       </Section>
       <Section title="Papers">
         <div className="card space-y-4 p-4">
@@ -93,6 +94,28 @@ function Body({ helper: h }: { helper: Helper }) {
       </Confirm>
       <Sheet open={card} onClose={() => setCard(false)} title={`${first(h.name)}'s card`} width={480}><GateCard helper={h} /><div className="h-2" /></Sheet>
       <HelperFormSheet open={edit} onClose={() => setEdit(false)} helper={h} />
+    </div>
+  )
+}
+
+const at = (usualAt: string) => (usualAt ? `Usually ${usual(usualAt)}` : 'No usual time given')
+/** A cook has two or three flats, and each gets a line. The milk goes to thirty: those are plates, in the order they are visited. */
+function WorksIn({ flats }: { flats: Helper['flats'] }) {
+  const base = useBase()
+  if (flats.length <= 4) return <Rows>{flats.map((f) => <Row key={f.unitId} lead={<Plate label={f.unit} />} title={<span className="font-[540] text-ink-2">{at(f.usualAt)}</span>} to={`${base}/people/${f.unitId}`} />)}</Rows>
+  const times = [...new Set(flats.map((f) => f.usualAt))].sort((a, b) => (a || '99').localeCompare(b || '99'))
+  return (
+    <div className="card ruled">
+      {times.map((time) => (
+        <div key={time} className="px-4 pb-2 pt-3">
+          <p className="t-label text-ink-2">{at(time)}</p>
+          <ul className="-mx-1.5 mt-0.5 flex flex-wrap">
+            {flats.filter((f) => f.usualAt === time).map((f) => (
+              <li key={f.unitId}><Link to={`${base}/people/${f.unitId}`} viewTransition onClick={() => goto('push')} aria-label={`Open ${f.unit}`} className="grid min-h-11 place-items-center rounded-xl px-1.5 hover:bg-slab active:scale-95"><Plate label={f.unit} /></Link></li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }

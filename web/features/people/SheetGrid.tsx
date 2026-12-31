@@ -22,21 +22,10 @@ export function SheetGrid({ rows, states, onChange, onDrop }: { rows: Cells[]; s
   const [only, setOnly] = useState<'all' | 'wrong'>('all')
   const [most, setMost] = useState(MOST)
   const list = rows.map((r, i) => ({ r, i })).filter(({ i }) => only === 'all' || !wrong || states[i]!.problem)
-  const down = (e: KeyboardEvent<HTMLElement>) => {
-    const el = e.target as HTMLInputElement
-    const [i, k] = (el.dataset.cell ?? '').split('.').map(Number)
-    const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!step || i === undefined || k === undefined) return
-    const at = list.findIndex((x) => x.i === i)
-    const to = list[at + step]
-    if (!to) return
-    e.preventDefault()
-    e.currentTarget.querySelector<HTMLInputElement>(`[data-cell="${to.i}.${k}"]`)?.focus()
-  }
   return (
     <div>
       {wrong > 0 && wrong < rows.length && <Chips className="mb-3" label="Which rows" value={only} onChange={setOnly} options={[{ value: 'all', label: 'All rows', count: rows.length }, { value: 'wrong', label: 'Need a look', count: wrong }]} />}
-      <div className="card overflow-x-auto" onKeyDown={down}>
+      <div className="card overflow-x-auto">
         <table className="w-full min-w-[46rem] table-fixed border-collapse text-[0.9375rem]">
           <colgroup><col className="w-12" /><col className="w-28" /><col /><col className="w-40" /><col className="w-32" /><col className="w-[30%]" /><col className="w-12" /></colgroup>
           <thead><tr className="t-small text-ink-3"><th className="py-2.5 font-[560]"><span className="sr-only">Row</span></th>{KEYS.map((k) => <th key={k} className="border-l border-line px-3 py-2.5 text-left font-[600]">{HEAD[k]}</th>)}<th className="border-l border-line px-3 py-2.5 text-left font-[600]">What we make of it</th><th><span className="sr-only">Leave out</span></th></tr></thead>
@@ -48,15 +37,26 @@ export function SheetGrid({ rows, states, onChange, onDrop }: { rows: Cells[]; s
   )
 }
 
+/** Enter and the arrow keys go down and up a column, as they do in the sheet it came from. */
+function upAndDown(e: KeyboardEvent<HTMLInputElement>) {
+  const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+  if (!step) return
+  const column = [...e.currentTarget.closest('table')!.querySelectorAll<HTMLInputElement>(`[data-column="${e.currentTarget.dataset.column}"]`)]
+  const to = column[column.indexOf(e.currentTarget) + step]
+  if (!to) return
+  e.preventDefault()
+  to.focus()
+}
+
 const GridRow = memo(
   function GridRow({ row, i, state, onChange, onDrop }: { row: Cells; i: number; state: RowState; onChange: (row: number, key: Editable, value: string) => void; onDrop: (row: number) => void }) {
     const { problem, where, readAs } = state
     return (
       <tr className={cx('border-t border-line', problem && 'bg-bay-soft/60')}>
         <td className="text-center t-small text-ink-3 t-num">{row.line}</td>
-        {KEYS.map((k, n) => (
+        {KEYS.map((k) => (
           <td key={k} className="border-l border-line p-0">
-            <input value={row[k]} data-cell={`${i}.${n}`} onChange={(e) => onChange(i, k, e.target.value)} aria-label={`${HEAD[k]}, row ${row.line}`} aria-invalid={where === k || undefined} autoComplete="off" spellCheck={false} className={cx('h-11 w-full bg-transparent px-3 text-[0.9375rem] outline-none focus:bg-card focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', k === 'phone' && 't-num', k === 'flat' && 'font-[680]', where === k && 'shadow-[inset_0_0_0_2px_var(--bay)]')} />
+            <input value={row[k]} data-column={k} onKeyDown={upAndDown} onChange={(e) => onChange(i, k, e.target.value)} aria-label={`${HEAD[k]}, row ${row.line}`} aria-invalid={where === k || undefined} autoComplete="off" spellCheck={false} className={cx('h-11 w-full bg-transparent px-3 text-[0.9375rem] outline-none focus:bg-card focus:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]', k === 'phone' && 't-num', k === 'flat' && 'font-[680]', where === k && 'shadow-[inset_0_0_0_2px_var(--bay)]')} />
           </td>
         ))}
         <td className="border-l border-line px-3 py-1.5 t-label leading-snug">

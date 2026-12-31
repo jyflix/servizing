@@ -6,7 +6,7 @@ import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
 import { fade } from '@/motion/tokens'
-import { reason, useSpan, type Day, type Slot } from './words'
+import { reason, useSpan, whole, type Day, type Slot } from './words'
 
 const parts = [
   { id: 'morning', en: 'Morning', hi: 'सुबह', until: 12 * 60 },
@@ -93,10 +93,10 @@ function Tile({ slot: s, on, long, lone, forOthers, held, onTap }: { slot: Slot;
       aria-disabled={!s.open || undefined}
       aria-label={`${span(s)}${state ? `, ${state}` : ''}${s.why ? `. ${reason(s.why, t)}` : ''}`}
       onClick={onTap}
-      className={cx('relative min-w-0 rounded-[0.9rem] transition-[transform,background-color,color] duration-75 active:scale-95', long ? 'flex min-h-16 items-center justify-between gap-3 px-4 text-left' : 'h-[3.6rem] px-1 text-center', look)}
+      className={cx('relative min-w-0 rounded-[0.9rem] transition-[transform,background-color,color] duration-75 active:scale-95', long ? 'flex min-h-16 items-center justify-between gap-3 px-4 py-2.5 text-left' : 'h-[3.6rem] px-1 text-center', look)}
     >
-      <span className={cx('block whitespace-nowrap leading-tight t-num', long ? 'text-[1.0625rem]' : 'text-[0.9375rem]', s.open || s.mine ? 'font-[680]' : 'font-[520]')}>{long ? span(s) : time(s.startsAt)}</span>
-      {state && <span className={cx('mt-0.5 flex items-center justify-center gap-1 leading-none t-small', on ? 'text-white/85' : !s.mine && s.open && 'text-go-text')}>{on && <Check size={14} weight="bold" aria-hidden />}{state}</span>}
+      <span className={cx('block leading-tight t-num', long ? 'min-w-0 text-[1.0625rem]' : 'whitespace-nowrap text-[0.9375rem]', s.open || s.mine ? 'font-[680]' : 'font-[520]')}>{long ? whole(span(s)) : time(s.startsAt)}</span>
+      {state && <span className={cx('mt-0.5 flex shrink-0 items-center justify-center gap-1 leading-none t-small', on ? 'text-white/85' : !s.mine && s.open && 'text-go-text')}>{on && <Check size={14} weight="bold" aria-hidden />}{state}</span>}
     </button>
   )
 }

@@ -21,11 +21,11 @@ for (const who of EVERYONE)
           await open(path)
           await settled(page)
           const main = page.locator('main')
-          await expect(main).not.toContainText(/is not built yet|stopped working|nothing at this address|Something went wrong/i)
+          await expect.soft(main, path).not.toContainText(/is not built yet|stopped working|nothing at this address|Something went wrong/i)
           const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-          expect(sideways, `${path} scrolls sideways`).toBeLessThanOrEqual(1)
+          expect.soft(sideways, `${path} scrolls sideways`).toBeLessThanOrEqual(1)
           const broken = await page.evaluate(() => document.body.innerText.match(/\b(NaN|undefined|Invalid Date|\[object Object\])\b/)?.[0] ?? null)
-          expect(broken, `${path} shows a raw value`).toBeNull()
+          expect.soft(broken, `${path} shows a raw value`).toBeNull()
         })
     })
 
@@ -37,7 +37,7 @@ test('every message a person has received opens a real page', async ({ as }) => 
     for (const link of new Set(items.map((i) => i.link).filter(Boolean)))
       await test.step(`${who} opens ${link}`, async () => {
         await person.open(link)
-        await expect(person.page.locator('main')).not.toContainText(/nothing at this address|stopped working/i)
+        await expect.soft(person.page.locator('main'), `${who} opens ${link}`).not.toContainText(/nothing at this address|stopped working/i)
       })
   }
 })

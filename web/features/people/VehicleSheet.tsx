@@ -62,7 +62,7 @@ function VehicleForm({ unitId, vehicle, office, onDone }: { unitId: string; vehi
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('Make and model', 'मॉडल')} optional><Input {...f.bind('model')} autoComplete="off" maxLength={40} /></Field>
         <Field label={t('Colour', 'रंग')} optional><Input {...f.bind('colour')} autoComplete="off" maxLength={20} list="vehicle-colours" /></Field>
-        <datalist id="vehicle-colours">{COLOURS.map(([en, hi]) => <option key={en} value={t(en, hi)} />)}</datalist>
+        <datalist id="vehicle-colours">{COLOURS.map(([en, hi]) => <option key={en} value={t(en, hi)}>{t(en, hi)}</option>)}</datalist>
       </div>
       {office && <Field label="Parking place" optional hint="Only the office can give a place."><Input {...f.bind('slot')} autoCapitalize="characters" autoComplete="off" maxLength={20} /></Field>}
       {!cycle && <div className="card px-4 py-1"><Switch checked={electric} onChange={setElectric} label={t('It is electric', 'यह इलेक्ट्रिक है')} /></div>}

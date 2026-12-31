@@ -5,7 +5,7 @@ import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
-import { useParam } from '@/lib/nav'
+import { useBack, useGo, useParam } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
@@ -22,16 +22,20 @@ export function AmenitySetup() {
   const here = useHere()
   const wide = useWide()
   const may = useMe().can('amenity.manage')
+  const go = useGo()
+  const back = useBack(`${here}/bookings/setup`)
   const [picked, setPicked] = useParam('place')
+  // On a phone a place opens as a page of its own, and the way back is the list.
+  const open = (id: string) => (wide ? setPicked(id) : go(`${here}/bookings/setup?place=${id}`))
   const places = useQuery(api.amenities.list.queryOptions())
   const list = places.data ?? []
   const place = list.find((a) => a.id === picked) ?? (wide && picked !== 'new' ? list[0] : undefined)
   const making = picked === 'new' && may
-  const add = may && <Button icon={Plus} full={!wide} onClick={() => setPicked('new')}>Add a place</Button>
+  const add = may && <Button icon={Plus} full={!wide} onClick={() => open('new')}>Add a place</Button>
   const form = making ? (
-    <PlaceForm key="new" place={null} nextSort={Math.max(0, ...list.map((a) => a.sort)) + 1} onSaved={(id) => setPicked(id)} onCancel={() => setPicked(null)} />
+    <PlaceForm key="new" place={null} nextSort={Math.max(0, ...list.map((a) => a.sort)) + 1} onSaved={(id) => setPicked(id)} onCancel={() => (wide ? setPicked(null) : back())} />
   ) : place ? (
-    may ? <PlaceForm key={place.id} place={place} nextSort={place.sort} onSaved={() => !wide && setPicked(null)} onCancel={() => setPicked(null)} /> : <ReadOnly place={place} />
+    may ? <PlaceForm key={place.id} place={place} nextSort={place.sort} onSaved={() => !wide && back()} onCancel={() => setPicked(null)} /> : <ReadOnly place={place} />
   ) : null
 
   if (!wide && form) return <Page title={making ? 'Add a place' : place!.name} back={`${here}/bookings/setup`} key="form">{form}</Page>
@@ -40,12 +44,12 @@ export function AmenitySetup() {
       <Await query={places} skeleton={<SkeletonRows rows={6} />} empty={making ? undefined : <Empty icon={SlidersHorizontal} title="No places yet" action={add || undefined}>Start with the one people ask about most. You can change its hours, price and rules at any time.</Empty>}>
         {() => (
           <div className={wide ? 'grid grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)] items-start gap-8' : undefined}>
-            <ul className="ruled card overflow-clip">
+            <ul className={cx('ruled card', wide ? 'sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto' : 'overflow-clip')}>
               {list.map((a) => (
                 <li key={a.id}>
-                  <button type="button" aria-pressed={place?.id === a.id && !making} onClick={() => setPicked(a.id)} className={cx('flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors duration-100', wide && place?.id === a.id && !making ? 'bg-enamel-soft' : 'hover:bg-slab/50 active:bg-slab')}>
+                  <button type="button" aria-pressed={place?.id === a.id && !making} onClick={() => open(a.id)} className={cx('flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors duration-100', wide && place?.id === a.id && !making ? 'bg-enamel-soft' : 'hover:bg-slab/50 active:bg-slab')}>
                     <Plan kind={a.kind} className={cx('h-11 w-[4.25rem] shrink-0 rounded-lg', a.status === 'closed' && 'opacity-50 grayscale')} />
-                    <span className="min-w-0 flex-1"><span className="block truncate font-[640]">{a.name}</span><span className="block truncate text-ink-2 t-small">{priceWords(a, english)}, {a.hours}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block font-[640] leading-snug [overflow-wrap:anywhere]">{a.name}</span><span className="mt-0.5 block text-ink-2 t-small">{priceWords(a, english)}, <span className="whitespace-nowrap">{a.hours}</span></span></span>
                     {a.status === 'closed' && <Status tone="stop" bare>Closed</Status>}
                   </button>
                 </li>

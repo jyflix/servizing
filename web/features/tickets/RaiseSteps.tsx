@@ -28,7 +28,7 @@ export function Where({ homes, groups, onHome, onPlace, askTower }: { homes: { u
         <ul className="space-y-2.5">
           {homes.map((h) => (
             <li key={h.unitId}>
-              <button type="button" onClick={() => { haptic('light'); onHome(h.unitId) }} className="flex min-h-28 w-full items-center gap-5 rounded-card bg-card px-5 py-4 text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 active:scale-[0.985]">
+              <button type="button" onClick={() => { haptic('light'); onHome(h.unitId) }} className="flex min-h-28 w-full items-center gap-4 rounded-card bg-card px-4 py-4 text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 active:scale-[0.985]">
                 <Plate label={h.label} size="xl" />
                 <span className="min-w-0 flex-1 t-heading">{t('Inside my flat', 'मेरे फ्लैट में')}</span>
                 <CaretRight size={22} weight="bold" className="shrink-0 text-ink-3" aria-hidden />

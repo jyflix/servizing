@@ -1,8 +1,10 @@
 import { LockSimple } from '@phosphor-icons/react'
+import { useSearchParams } from 'react-router'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
+import { DayPick } from '@/features/security/DayPick'
 import { useParam } from '@/lib/nav'
 import { ButtonLink } from '@/ui/Button'
 import { Empty } from '@/ui/Feedback'
@@ -19,14 +21,22 @@ export function Attendance() {
   const [view, setView] = useParam('view')
   const [day, setDay] = useParam('day')
   const [month, setMonth] = useParam('month')
+  const [, setParams] = useSearchParams()
   const today = istDay()
   const byMonth = view === 'month'
   const at = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : today
   if (!me.can('attendance.manage')) return <KeptBySociety title={t('Attendance', 'हाज़िरी')} />
   return (
     <Page title={t('Attendance', 'हाज़िरी')} wide className={byMonth ? undefined : '!max-w-6xl !mx-0'} actions={<TopActions />}>
-      <Segmented className="max-w-sm" label={t('Show', 'दिखाएं')} value={byMonth ? 'month' : 'day'} onChange={(v) => setView(v === 'month' ? v : null)} options={[{ value: 'day', label: t('One day', 'एक दिन') }, { value: 'month', label: t('Whole month', 'पूरा महीना') }]} />
-      {byMonth ? <AttendanceMonth month={month && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7)} onMonth={(m) => setMonth(m === today.slice(0, 7) ? null : m)} /> : <AttendanceDay day={at} onDay={(d) => setDay(d === today ? null : d)} />}
+      <div className="flex items-center gap-2.5">
+        <Segmented className="min-w-0 max-w-sm flex-1" label={t('Show', 'दिखाएं')} value={byMonth ? 'month' : 'day'} onChange={(v) => setView(v === 'month' ? v : null)} options={[{ value: 'day', label: t('One day', 'एक दिन') }, { value: 'month', label: t('Whole month', 'पूरा महीना') }]} />
+        {!byMonth && <DayPick value={at === today ? null : at} onChange={setDay} />}
+      </div>
+      {byMonth ? (
+        <AttendanceMonth month={month && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7)} onMonth={(m) => setMonth(m === today.slice(0, 7) ? null : m)} onDay={(d) => setParams({ day: d }, { replace: true })} />
+      ) : (
+        <AttendanceDay day={at} onDay={(d) => setDay(d === today ? null : d)} />
+      )}
     </Page>
   )
 }

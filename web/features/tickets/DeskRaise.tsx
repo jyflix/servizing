@@ -105,7 +105,7 @@ export function DeskRaise() {
                 <p className="t-small">{t('Say this', 'यह कहें')}</p>
                 <p className="mt-0.5 font-[640] leading-snug" aria-live="polite">
                   {sayPromise(promise, slot, words)}
-                  {caller?.unitId && problem.sub.labourPaise ? ` ${t(`Labour is usually ${rupees(problem.sub.labourPaise)}, and parts are extra.`, `मज़दूरी आमतौर पर ${rupees(problem.sub.labourPaise)}, पुर्ज़े अलग से।`)}` : ''}
+                  {caller?.unitId && problem.sub.labourPaise ? ` ${t(`Labour is usually ${rupees(problem.sub.labourPaise)}, plus parts.`, `मज़दूरी आमतौर पर ${rupees(problem.sub.labourPaise)}, पुर्ज़े अलग से।`)}` : ''}
                 </p>
               </motion.div>
             )}

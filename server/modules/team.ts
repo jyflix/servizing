@@ -18,6 +18,7 @@ import type { InSociety } from '../core/trpc'
 import { allow, conflict, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { countIf, inOneVisit, inTime, share } from './society'
+import { heldFor } from './tickets.act'
 
 const { users, memberships, societies, sessions, invites, units, tickets, ticketEvents, attendance, roster, leaves, kudos, patrols, upkeepPlans, workOrders } = schema
 const decider = alias(users, 'decider')
@@ -26,8 +27,6 @@ const LINK_DAYS = 7
 /** An average of fewer ratings than this says more about luck than about the person. */
 const RATINGS_NEEDED = 5
 const MAX_STAFF = 500
-/** The most the `held_ms` column can store: just under 25 days. */
-const MAX_HELD_MS = 2_147_483_647
 const OPEN = [...OPEN_STATUSES]
 const AWAY_STATUSES = [...AWAY]
 const OFFICE: Role[] = ['supervisor', 'helpdesk', 'admin', 'hq']
@@ -193,11 +192,10 @@ async function returnJobs(db: Db, p: { userId: string; name: string; societyId: 
   await db.update(tickets).set({ status: 'new', assigneeId: null, respondedAt: null, heldAt: null, holdReason: '', updatedAt: now }).where(inArray(tickets.id, theirs.map((t) => t.id)))
   for (const t of theirs) {
     if (!t.heldAt) continue
-    const heldMs = heldAfterResume({ ...t, heldAt: t.heldAt }, now)
-    // What the column cannot hold moves the deadline itself, so nobody is called late for a long wait.
-    await db.update(tickets).set({ heldMs: Math.min(heldMs, MAX_HELD_MS), resolveBy: new Date(t.resolveBy.getTime() + Math.max(0, heldMs - MAX_HELD_MS)) }).where(eq(tickets.id, t.id))
+    await db.update(tickets).set(heldFor(heldAfterResume({ ...t, heldAt: t.heldAt }, now), t.resolveBy)).where(eq(tickets.id, t.id))
   }
-  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, createdAt: now })))
+  // `offHold` marks where a wait ended, for whoever adds up how long the job really stood still.
+  await db.insert(ticketEvents).values(theirs.map((t) => ({ id: newId('evt'), ticketId: t.id, actorId: by.userId, actorRole: by.role, kind: 'comment' as const, note: `${p.name} is not available, so this job is waiting for someone else.`, data: { offHold: t.heldAt !== null }, createdAt: now })))
   return theirs
 }
 
@@ -306,7 +304,9 @@ export const teamRouter = router({
       .from(patrols)
       .where(and(eq(patrols.societyId, society.id), eq(patrols.guardId, p.userId), gte(patrols.startedAt, startOfDay(`${istMonth(platform.now())}-01`))))
     const theirLeaves = await selectLeaves(ctx, eq(leaves.userId, p.userId))
-    return { ...p, ...work(p.userId), today: p.status === 'active' ? today : null, week, month, jobs, rounds: p.role === 'guard' ? rounds! : null, leaves: theirLeaves.slice(0, 10).map(showLeave), kudos: await kudosFor(ctx, p.userId, 10) }
+    // An operation or a death in the family is for those who decide on leave, not for everyone who may look up a phone number.
+    const seesWhy = ctx.me.can('attendance.manage') || ctx.me.can('staff.manage')
+    return { ...p, ...work(p.userId), today: p.status === 'active' ? today : null, week, month, jobs, rounds: p.role === 'guard' ? rounds! : null, leaves: theirLeaves.slice(0, 10).map((l) => ({ ...showLeave(l), reason: seesWhy ? l.reason : '' })), kudos: await kudosFor(ctx, p.userId, 10) }
   }),
 
   /** Adds someone to the team. A person who already uses the app elsewhere gets the role straight away and no link: see `hasOtherRoles`. */

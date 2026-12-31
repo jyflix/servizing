@@ -13,9 +13,10 @@ import { notify, touch } from '../core/notify'
 import type { InSociety } from '../core/trpc'
 import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { flatsOwing } from './billing.books'
 import { freshGateCode } from './gate'
 
-const { checkpoints, patrols, patrolScans, logEntries, incidents, permits, invoices, auditLog, memberships, units, users } = schema
+const { checkpoints, patrols, patrolScans, logEntries, incidents, permits, memberships, units, users } = schema
 const readBy = alias(users, 'read_by')
 const closer = alias(users, 'closer')
 const decider = alias(users, 'decider')
@@ -86,19 +87,16 @@ const forMyFlats = (ctx: InSociety): SQL =>
     eq(permits.id, '-'),
     ...ctx.me.unitIds.map((unitId) => {
       const home = ctx.me.lives.find((h) => h.unitId === unitId)
-      return and(eq(permits.unitId, unitId), home ? or(gte(permits.toDay, istDay(home.since)), eq(permits.askedBy, ctx.me.userId)) : undefined)
+      // The last family may be moving out on the very day the next one moves in.
+      const ours = home && and(gte(permits.toDay, istDay(home.since)), or(ne(permits.kind, 'move_out'), gte(permits.createdAt, home.since)))
+      return and(eq(permits.unitId, unitId), home ? or(ours, eq(permits.askedBy, ctx.me.userId)) : undefined)
     }),
   )!
 
 /** What these flats still owe, interest included. */
 async function unpaid(ctx: InSociety, unitIds: string[]): Promise<Map<string, number>> {
   if (!unitIds.length) return new Map()
-  const owed = await ctx.db
-    .select({ unitId: invoices.unitId, paise: sql<number>`sum(${invoices.totalPaise} + ${invoices.latePaise} - ${invoices.paidPaise})`.mapWith(Number) })
-    .from(invoices)
-    .where(and(eq(invoices.societyId, ctx.society.id), inArray(invoices.unitId, unitIds), inArray(invoices.status, ['due', 'part_paid'])))
-    .groupBy(invoices.unitId)
-  return new Map(owed.map((o) => [o.unitId, o.paise]))
+  return new Map((await flatsOwing(ctx.db, ctx.society, istDay(ctx.platform.now()), unitIds)).map((u) => [u.unitId, u.outstandingPaise]))
 }
 
 /**

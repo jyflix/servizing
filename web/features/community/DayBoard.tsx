@@ -74,6 +74,7 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
             const shut = a.status === 'closed'
             const lanes = a.shared || busy ? [] : toLanes(list)
             const height = a.shared || busy ? 60 : Math.max(60, lanes.length * LANE + 18)
+            const gap = shut ? widestGap(list.map((b) => [at(minute(b.startsAt)), at(minute(b.endsAt))])) : undefined
             const click = (e: React.MouseEvent<HTMLButtonElement>) => {
               const box = e.currentTarget.getBoundingClientRect()
               const m = first + ((e.clientX - box.left) / box.width) * (last - first)
@@ -91,12 +92,14 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
                   {/* The hours it is not open. */}
                   {[[first, opens], [closes, last]].map(([f, t]) => t! > f! && <span key={f} className="absolute inset-y-0 bg-slab/70" style={{ left: `${at(f!)}%`, width: `${at(t!) - at(f!)}%` }} aria-hidden />)}
                   {shut ? (
-                    <span className="absolute inset-0 flex items-center px-4 font-[620] text-stop-text t-label [background:repeating-linear-gradient(-55deg,var(--stop-soft)_0_12px,transparent_12px_24px)]"><span className="line-clamp-2 rounded-lg bg-card px-2.5 py-1">Closed. {a.closedNote}</span></span>
+                    <span className="absolute inset-0 [background:repeating-linear-gradient(-55deg,var(--stop-soft)_0_12px,transparent_12px_24px)]">
+                      <span className="absolute inset-y-0 z-[6] flex items-center px-3 font-[620] text-stop-text t-label" style={gap}><span className="line-clamp-2 rounded-lg bg-card px-2.5 py-1">Closed. {a.closedNote}</span></span>
+                    </span>
                   ) : (
                     onEmpty && <button type="button" tabIndex={-1} aria-hidden onClick={click} className="absolute inset-0 size-full cursor-copy hover:bg-enamel-soft/40" />
                   )}
                   {busy ? (
-                    busy.get(a.id)?.map((b) => <Level key={b.from} left={at(b.from)} width={at(b.to) - at(b.from)} people={b.people} of={a.capacity} />)
+                    busy.get(a.id)?.map((b) => <Level key={b.from} left={at(b.from)} width={at(b.to) - at(b.from)} people={b.people} of={a.capacity} taken={!a.shared} />)
                   ) : a.shared ? (
                     slotsOf(a, opens, closes).map((from) => {
                       const s = new Date(start + from * MINUTE)
@@ -134,7 +137,8 @@ export function DayBoard({ places, bookings, day, picked, onPick, onSlot, onEmpt
                       }),
                     )
                   )}
-                  {nowAt >= first && nowAt <= last && <span className="pointer-events-none absolute inset-y-0 z-[15] w-0.5 bg-stop" style={{ left: `${at(nowAt)}%` }} aria-hidden />}
+                  {/* Behind the plates, so the flat that is there now can still be read. */}
+                  {nowAt >= first && nowAt <= last && <span className="pointer-events-none absolute inset-y-0 z-[5] w-0.5 bg-stop" style={{ left: `${at(nowAt)}%` }} aria-hidden />}
                 </div>
               </div>
             )
@@ -151,6 +155,17 @@ const slotsOf = (a: Place, opens: number, closes: number): number[] => {
   return out
 }
 
+/** The longest stretch of a row with nothing booked in it, where a few words can stand. In shares of its width. */
+function widestGap(taken: [from: number, to: number][]): { left: string; width: string } {
+  let best = { from: 0, to: 0 }
+  let from = 0
+  for (const [start, end] of [...taken.sort((x, y) => x[0] - y[0]), [100, 100] as const]) {
+    if (start - from > best.to - best.from) best = { from, to: start }
+    from = Math.max(from, end)
+  }
+  return { left: `${best.from}%`, width: `${best.to - best.from}%` }
+}
+
 /** Puts overlapping bookings of one place under each other. */
 function toLanes(list: Booking[]): Booking[][] {
   const lanes: Booking[][] = []
@@ -162,12 +177,12 @@ function toLanes(list: Booking[]): Booking[][] {
   return lanes
 }
 
-/** How full a shared place is at one time: the column fills from the floor. */
-function Level({ left, width, people, of, label, onClick }: { left: number; width: number; people: number; of: number; label?: string; onClick?: () => void }) {
+/** How full a shared place is at one time: the column fills from the floor, and turns red when nobody else fits. A court or a hall that is `taken` is only doing its job. */
+function Level({ left, width, people, of, taken, label, onClick }: { left: number; width: number; people: number; of: number; taken?: boolean; label?: string; onClick?: () => void }) {
   const full = people >= of
   const inner = (
     <>
-      <span className={cx('absolute inset-x-0 bottom-0 rounded-t-[4px]', full ? 'bg-stop/80' : 'bg-chart-3/55')} style={{ height: `${Math.max(8, Math.min(100, (people / of) * 100))}%` }} aria-hidden />
+      <span className={cx('absolute inset-x-0 bottom-0 rounded-t-[4px]', full && !taken ? 'bg-stop/80' : taken ? 'bg-chart-1/45' : 'bg-chart-3/55')} style={{ height: `${Math.max(8, Math.min(100, (people / of) * 100))}%` }} aria-hidden />
       <span className="relative font-[700] t-small t-num">{people}</span>
     </>
   )

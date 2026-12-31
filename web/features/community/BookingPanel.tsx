@@ -2,7 +2,7 @@ import { CheckCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
-import { addDays, fmtWhen, istDay } from '@shared/time'
+import { addDays, istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
 import { useAct, useApi, useApiClient } from '@/lib/api'
 import { Button } from '@/ui/Button'
@@ -13,7 +13,7 @@ import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import { AskWhy } from './AskWhy'
-import { bookingWords, ticketNo, useSpan, type Booking } from './words'
+import { bookingWords, midWhen, ticketNo, useSpan, type Booking } from './words'
 import { noteParts } from './VisitSheet'
 
 export const declineReasons = ['It is already promised to another family.', 'The place is under repair that day.', 'That is more people than it can hold.', 'The society has its own event then.']
@@ -66,7 +66,7 @@ function Body({ booking: b, onClose }: { booking: Booking; onClose: () => void }
       <Plan kind={b.kind} className="h-32 w-full rounded-2xl" />
       <div className="flex items-center gap-3">
         <Plate label={b.unit} size="l" />
-        <div className="min-w-0 flex-1"><p className="truncate font-[680]">{b.byOffice ? 'Booked by the office' : b.bookedBy}</p><p className="text-ink-2 t-label">{b.byOffice ? b.bookedBy : `Asked ${fmtWhen(b.createdAt).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}`}</p></div>
+        <div className="min-w-0 flex-1"><p className="truncate font-[680]">{b.byOffice ? 'Booked by the office' : b.bookedBy}</p><p className="text-ink-2 t-label">{b.byOffice ? b.bookedBy : `Asked ${midWhen(b.createdAt)}`}</p></div>
         <CallButton phone={b.phone} name={b.bookedBy} />
       </div>
       <Status tone={s.tone}>{s.en}</Status>

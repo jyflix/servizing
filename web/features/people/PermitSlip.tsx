@@ -10,7 +10,7 @@ import { Stamp } from '@/ui/Moments'
 import { Plate } from '@/ui/Plate'
 import { Qr } from '@/ui/Qr'
 import { useCopy } from './share'
-import { low, permitFace, permitState, type Permit } from './words'
+import { dated, low, permitFace, permitState, type Permit } from './words'
 
 const holes = {
   up: '[mask:radial-gradient(circle_10px_at_0_100%,#0000_98%,#000)_left/51%_100%_no-repeat,radial-gradient(circle_10px_at_100%_100%,#0000_98%,#000)_right/51%_100%_no-repeat]',
@@ -19,13 +19,13 @@ const holes = {
 
 /** A leaf off the wall calendar. */
 export function DayLeaf({ day, faint }: { day: string; faint?: boolean }) {
-  const [date, month] = fmtDate(day, { year: false }).split(' ')
-  const { day: named } = useWords()
+  const { t, day: named } = useWords()
+  const [date, month] = dated(fmtDate(day, { year: false }), t).split(' ')
   return (
-    <span className={cx('flex w-[3.6rem] shrink-0 flex-col overflow-hidden rounded-xl bg-card text-center shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(10_18_14/0.12)]', faint && 'opacity-60')} title={named(day)}>
+    <span className={cx('flex w-[3.6rem] shrink-0 flex-col overflow-hidden rounded-xl bg-card text-center shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(10_18_14/0.12)]', faint && 'opacity-60')} title={dated(named(day), t)}>
       <span className="bg-stop pb-0.5 pt-1 text-[0.8125rem] font-[680] leading-none text-white">{month}</span>
       <span className="pt-1 text-[1.625rem] font-[780] leading-none t-num">{date}</span>
-      <span className="pb-1.5 pt-0.5 leading-none text-ink-3 t-small">{fmtWeekday(day, false)}</span>
+      <span className="pb-1.5 pt-0.5 leading-none text-ink-3 t-small">{dated(fmtWeekday(day, false), t)}</span>
     </span>
   )
 }
@@ -56,7 +56,7 @@ export function PermitSlip({ permit: p, foot, land, office }: { permit: Permit; 
             {crewLine(p, t) && <p className="[overflow-wrap:anywhere]">{crewLine(p, t)}</p>}
           </div>
         </div>
-        {p.detail && <p className="mt-3.5 line-clamp-3 t-label text-ink-2 [overflow-wrap:anywhere]">{p.detail}</p>}
+        {p.detail && <p className="mt-3.5 t-label text-ink-2 [overflow-wrap:anywhere]">{p.detail}</p>}
       </div>
       <div className={cx('relative rounded-b-[1.375rem] border-t-2 border-dashed border-slab-2 bg-card px-5 pb-4 pt-4', holes.down)}>
         {p.code ? (
@@ -69,7 +69,7 @@ export function PermitSlip({ permit: p, foot, land, office }: { permit: Permit; 
               </p>
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Stamp size="s" land={land} className="!text-[0.875rem]">{t('Approved', 'मंज़ूर')}</Stamp>
-                <span className={s.live ? 't-label text-go-text' : 't-label text-ink-2'}>{s.live ? t('Going on now', 'अभी चल रहा है') : t(`Starts ${low(day(p.fromDay))}`, `${day(p.fromDay)} से`)}</span>
+                <span className={s.live ? 't-label text-go-text' : 't-label text-ink-2'}>{s.live ? t('Going on now', 'अभी चल रहा है') : t(`Starts ${low(day(p.fromDay))}`, `${dated(day(p.fromDay), t)} से`)}</span>
               </p>
             </div>
             {/* Nothing may touch the code: a stamp across it and no scanner reads it. */}
@@ -79,10 +79,11 @@ export function PermitSlip({ permit: p, foot, land, office }: { permit: Permit; 
           <div>
             <Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
             <p className="mt-2 t-label text-ink-2">
-              {p.status === 'asked' && office ? `Asked ${low(ago(p.createdAt))} by ${p.askedBy}.` : p.status === 'asked' ? t(`Asked ${low(ago(p.createdAt))}. You get a message when they answer.`, `${ago(p.createdAt)} मांगा था। जवाब आते ही सूचना मिलेगी।`) : p.decisionNote}
+              {p.status === 'asked' && office ? `Asked ${low(ago(p.createdAt))} by ${p.askedBy}.` : p.status === 'asked' ? t(`Asked ${low(ago(p.createdAt))}. You get a message when they answer.`, `${dated(ago(p.createdAt), t)} मांगा था। जवाब आते ही सूचना मिलेगी।`) : p.decisionNote}
             </p>
           </div>
         )}
+        {p.code && p.decisionNote && !office && <p className="mt-3.5 border-l-[3px] border-slab-2 pl-3 t-label [overflow-wrap:anywhere]"><span className="block t-small text-ink-3">{t('From the office', 'ऑफिस की ओर से')}</span>{p.decisionNote}</p>}
         {foot && <div className="mt-3.5 border-t border-line pt-3">{foot}</div>}
       </div>
     </article>

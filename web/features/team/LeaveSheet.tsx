@@ -6,7 +6,8 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TicketRow } from '@/features/tickets/face'
-import { useAct, useApi } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi } from '@/lib/api'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Await, SkeletonRows } from '@/ui/Feedback'
@@ -46,7 +47,7 @@ function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem
   const [asked, setAsked] = useState(false)
   const word = useRef<HTMLDivElement>(null)
   const name = first(l.name)
-  const decide = useAct(api.team.decideLeave.mutationOptions(), {
+  const decide = useOnce(api.team.decideLeave.mutationOptions(), {
     touch: ['team', 'tickets'], feel: 'yes', onDone,
     done: (r) =>
       r.status === 'approved'

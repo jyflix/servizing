@@ -75,9 +75,9 @@ export function BoardCard({ ticket: x, onOpen, onGive, onGrab, chosen, faint, ca
         </button>
       ) : (
         <div className="px-3 pb-3">
-          <button type="button" onClick={onGive} aria-label={t(`Give out ${where}`, `${where} सौंपें`)} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-enamel-soft font-[640] text-enamel-text transition-transform duration-100 active:scale-[0.98] t-label max-[899px]:min-h-12">
+          <button type="button" onClick={onGive} aria-label={t(`Choose who goes, ${where}`, `किसे दें, ${where}`)} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-enamel-soft font-[640] text-enamel-text transition-transform duration-100 active:scale-[0.98] t-label max-[899px]:min-h-12">
             <UserPlus size={18} weight="bold" aria-hidden />
-            {t('Give it to', 'किसे दें')}
+            {t('Choose who goes', 'किसे दें')}
           </button>
         </div>
       ))}

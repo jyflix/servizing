@@ -40,7 +40,7 @@ export function Site({ draft: d, stage, onTower, children, className }: { draft:
   const blocks = useMemo(() => d.towers.map((t): Block & { id: number } => ({ id: t.id, name: t.name.trim(), floors: clamp(t.floors, MOST.floors), perFloor: clamp(t.perFloor, MOST.perFloor) })), [d.towers])
   const { across, up } = groupCells(blocks)
   // Room above for the crane and the count, and on both sides for the plates.
-  const k = Math.max(0.05, Math.min(2.7, (base - (small ? 46 : 150)) / (up * C), (W - (small ? 40 : 150)) / (across * C)))
+  const k = Math.max(0.05, Math.min(2.7, small ? (base - 10) / (up * C + 58) : (base - 150) / (up * C), (W - (small ? 40 : 150)) / (across * C)))
   const left = (W - across * C * k) / 2
   const accent = d.tree ? TREES[d.tree].bloom : light.trim
   const total = blocks.reduce((n, b) => n + b.floors * b.perFloor, 0)
@@ -79,7 +79,8 @@ export function Site({ draft: d, stage, onTower, children, className }: { draft:
               </>
             )}
           </svg>
-          {stage === 'towers' && <Numbers tower={d.towers.find((t) => t.id === active.id)!} block={active} x={left + offset * k} y={base} k={k} W={W} small={small} />}
+          {/* On a phone a plate would lie on the tower next door. There the form underneath shows the first and the last number. */}
+          {stage === 'towers' && !(small && blocks.length > 1) && <Numbers tower={d.towers.find((t) => t.id === active.id)!} block={active} x={left + offset * k} y={base} k={k} W={W} small={small} />}
         </>
       )}
       <div className={cx('relative', light.dark ? 'text-white' : 'text-[#14201a]')}>{children}</div>
@@ -188,8 +189,9 @@ function Numbers({ tower: t, block: b, x, y, k, W, small }: { tower: TowerDraft;
     <div aria-hidden className="pointer-events-none absolute inset-0">
       {spots.map((s) => {
         const edge = s.right ? x + w * k + 12 : x - 12
-        // Near the edge of the picture the plate comes in over the tower rather than being cut off.
-        const px = s.right ? Math.min(edge, W - 66) : Math.max(edge, 68)
+        // Near the edge of the picture the plate comes in over the tower rather than being cut off, however long the tower's name.
+        const plate = 26 + s.label.length * 7.2
+        const px = s.right ? Math.min(edge, W - plate) : Math.max(edge, plate)
         return (
           <motion.div key={s.key} initial={{ x: px, y: s.at, opacity: 0, scale: 0.6 }} animate={{ x: px, y: s.at, opacity: 1, scale: 1 }} transition={spring.calm} className="absolute left-0 top-0">
             <span className={cx('absolute flex -translate-y-1/2 items-center', s.right ? 'left-0' : 'right-0 flex-row-reverse')}>
@@ -210,7 +212,10 @@ const Land = memo(function Land({ id, light, minutes, W, H, base, small }: { id:
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute inset-0" aria-hidden>
       <Sky id={`si${id}`} light={light} width={W} height={base + 2} />
       {light.dark && <Stars width={W} height={base} />}
-      <SkyLight minutes={minutes} width={W} height={base * 0.8} light={light} />
+      {/* In a low picture the words have the left of the sky, and the sun and the moon the right. */}
+      <g transform={small ? `translate(${W * 0.5} 0)` : undefined}>
+        <SkyLight minutes={minutes} width={small ? W * 0.5 : W} height={base * 0.8} light={light} />
+      </g>
       <Cloud y={base * 0.16} scale={small ? 0.8 : 1.3} seconds={170} delay={30} light={light} width={W} />
       <Cloud y={base * 0.34} scale={small ? 0.6 : 1} seconds={140} delay={80} light={light} width={W} />
       <g transform={`translate(0 ${base}) scale(${small ? 1 : 1.7})`}>

@@ -1,5 +1,4 @@
 import { ArrowsClockwise, Trash } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useMe } from '@/app/me'
@@ -13,6 +12,7 @@ import { Segmented } from '@/ui/Segmented'
 import { Confirm } from '@/ui/Sheet'
 import { NoticeReader } from './NoticeReader'
 import { NoticeReaders } from './NoticeReaders'
+import { useNotice } from './useNotice'
 import { useHere } from './words'
 
 /** One notice. Readers get the words; the office also gets who has read them. */
@@ -37,7 +37,7 @@ function OfficePage({ id }: { id: string }) {
   const wide = useWide()
   const [tab, setTab] = useState<'who' | 'words'>('who')
   const [ask, setAsk] = useState(false)
-  const n = useQuery(api.community.notice.queryOptions({ noticeId: id })).data
+  const n = useNotice(id).data
   // The live event refreshes the board. Asking for it here would only fetch the notice that has just gone.
   const remove = useAct(api.community.removeNotice.mutationOptions(), { done: 'Taken down', onDone: () => go(`${here}/notices`, 'pop', { replace: true }) })
   // Head office's own notices are read in every society, so only head office can take one down.
@@ -51,10 +51,10 @@ function OfficePage({ id }: { id: string }) {
     />
   )
   return (
-    <Page wide title={wide ? (n?.title ?? 'Notice') : 'Notice'} back={`${here}/notices`} actions={menu}>
+    <Page wide title={wide ? (n?.title ?? '\u00a0') : 'Notice'} back={`${here}/notices`} actions={menu}>
       {wide ? (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] items-start gap-8">
-          {n ? <NoticeReaders noticeId={id} /> : <span />}
+          <div className="min-w-0"><NoticeReaders noticeId={id} /></div>
           <NoticeReader id={id} bar={false} />
         </div>
       ) : (

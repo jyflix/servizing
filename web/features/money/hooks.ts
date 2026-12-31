@@ -19,6 +19,13 @@ export function useRound(open: boolean): number {
   return seen.n
 }
 
+/** Like `useRound`, for a longer form: closing it keeps what was typed, and only the first opening after it was `sent` starts afresh. */
+export function useDraft(open: boolean): { key: number; sent: () => void } {
+  const [s, set] = useState({ open, key: 0, sent: false })
+  if (open !== s.open) set({ open, key: s.key + (open && s.sent ? 1 : 0), sent: !open && s.sent })
+  return { key: s.key, sent: () => set((now) => ({ ...now, sent: true })) }
+}
+
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 /**
  * Keys that act on the page, for people who work without a mouse. They stay quiet while something is being typed, while a sheet

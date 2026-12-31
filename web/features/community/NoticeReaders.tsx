@@ -30,16 +30,16 @@ interface Group {
 export function NoticeReaders({ noticeId }: { noticeId: string }) {
   const api = useApi()
   const stats = useQuery(api.community.noticeStats.queryOptions({ noticeId }))
-  return <Await query={stats} skeleton={<div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-72 !rounded-card" /><Skeleton className="h-40" /></div>}>{(s) => <Readers stats={s} />}</Await>
+  const flats = useQuery(api.gate.flats.queryOptions(undefined, { staleTime: 5 * 60_000 }))
+  const shape = <div className="space-y-5"><Skeleton className="h-10 w-3/5" /><Skeleton className="h-[25rem] !rounded-card" /><Skeleton className="h-40 !rounded-card" /></div>
+  // The towers and the list come together. One after the other, the list would jump down under the pointer.
+  return <Await query={stats} skeleton={shape}>{(s) => (flats.isPending && s.notice.audience !== 'staff' ? shape : <Readers stats={s} flats={(s.notice.audience !== 'staff' && flats.data) || []} />)}</Await>
 }
 
 const readOf = (p: Person, ack: boolean) => (ack ? p.ackAt : p.readAt)
 
-function Readers({ stats: s }: { stats: Stats }) {
-  const api = useApi()
+function Readers({ stats: s, flats }: { stats: Stats; flats: Out['gate']['flats'] }) {
   const n = s.notice
-  const staffOnly = n.audience === 'staff'
-  const flats = useQuery(api.gate.flats.queryOptions(undefined, { staleTime: 5 * 60_000, enabled: !staffOnly }))
   const [tower, setTower] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('left')
   const [shown, setShown] = useState(40)
@@ -47,10 +47,10 @@ function Readers({ stats: s }: { stats: Stats }) {
 
   const { groups, towers } = useMemo(() => {
     const by = new Map<string, Group>()
-    const home = new Map(flats.data?.flatMap((t) => t.flats.map((f) => [f.label, t.id] as const)) ?? [])
+    const home = new Map(flats.flatMap((t) => t.flats.map((f) => [f.label, t.id] as const)))
     for (const p of s.people) {
       const towerId = home.get(p.place) ?? null
-      const flat = towerId !== null || (!staffOnly && flats.isPending && /-\d/.test(p.place))
+      const flat = towerId !== null
       const key = flat ? p.place : p.userId
       const g = by.get(key) ?? { key, flat, towerId, people: [], light: 'dark' as Light }
       g.people.push(p)
@@ -59,7 +59,7 @@ function Readers({ stats: s }: { stats: Stats }) {
       by.set(key, g)
     }
     const list = [...by.values()]
-    const drawn = (flats.data ?? [])
+    const drawn = flats
       .filter((t) => !n.towerId || t.id === n.towerId)
       .map((t): LitTower => {
         const spot = new Map(t.flats.map((f) => [`${f.floor}-${f.place}`, by.get(f.label)?.light ?? ('none' as Light)]))
@@ -67,7 +67,7 @@ function Readers({ stats: s }: { stats: Stats }) {
         return { id: t.id, name: t.name, floors: t.floors, perFloor: t.perFloor, light: (f, p) => spot.get(`${f}-${p}`) ?? 'none', words: `${mine.filter((g) => g.light === 'lit').length} of ${mine.length}` }
       })
     return { groups: list, towers: drawn }
-  }, [s, flats.data, flats.isPending, staffOnly, ack, n.towerId])
+  }, [s, flats, ack, n])
 
   const here = groups.filter((g) => !tower || g.towerId === tower)
   const lists: Record<Tab, Group[]> = { left: here.filter((g) => g.light !== 'lit'), done: here.filter((g) => g.light === 'lit'), coming: here.filter((g) => g.people.some((p) => p.answer)) }

@@ -11,9 +11,9 @@ import { useNow, useWide } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Section } from '@/ui/Surface'
-import { MyLeave } from './AskLeave'
+import { MyLeave, reasonIn } from './AskLeave'
 import { MonthBook, WeekStrip } from './Days'
-import { DutyControl } from './DutyControl'
+import { DutyControl, shiftMissed } from './DutyControl'
 import { DutySky, type Phase } from './DutySky'
 import { startsAt, useDays } from './words'
 
@@ -63,13 +63,15 @@ function Day({ day: d, wide }: { day: MyDay; wide: boolean }) {
 function Hero({ day: d, now, wide }: { day: MyDay; now: number; wide?: boolean }) {
   const me = useMe()
   const society = useSociety()
-  const { t, date, day, time, shiftLong, length } = useDays()
+  const { t, lang, date, day, time, shiftLong, length } = useDays()
   const { today } = d
   const { from, to } = d.hours ?? shiftSpan(today.day, me.active.shift)
   const [start, stop] = [from.getTime(), to.getTime()]
-  const on = today.state === 'on_duty' && !today.outAt
+  // A duty nobody ended is still running, however long ago the shift was over.
+  const on = !today.outAt && (Boolean(today.inAt) || today.state === 'on_duty')
   const free = today.state === 'week_off' || today.state === 'leave'
-  const phase: Phase = on ? 'on' : today.outAt || today.state === 'finished' ? 'after' : free ? 'none' : 'before'
+  const missed = shiftMissed(d, now)
+  const phase: Phase = on ? 'on' : today.outAt || today.state === 'finished' || missed ? 'after' : free ? 'none' : 'before'
   const working = today.shift !== 'OFF' && !free
   const next = nextShift(d)
   const leave = d.leaves.find((l) => l.status === 'approved' && l.fromDay <= today.day && today.day <= l.toDay)
@@ -82,10 +84,11 @@ function Hero({ day: d, now, wide }: { day: MyDay; now: number; wide?: boolean }
       return { key: 'over', label: since, big: length(now - today.inAt.getTime()), sub: t('Your shift is over', 'आपकी शिफ्ट पूरी हुई') }
     }
     if (on) return { key: 'marked', big: t('On duty', 'ड्यूटी पर'), sub: today.markedBy ? t(`${today.markedBy} has marked you present`, `${today.markedBy} ने हाज़िरी लगा दी है`) : undefined }
-    if (phase === 'after') return { key: 'done', label: t('Done for today', 'आज की ड्यूटी पूरी'), big: today.minutes ? length(today.minutes * MINUTE) : t('Well done', 'शाबाश'), sub: today.inAt && today.outAt ? t(`${time(today.inAt)} to ${time(today.outAt)}`, `${time(today.inAt)} से ${time(today.outAt)}`) : undefined }
-    if (today.state === 'leave') return { key: 'leave', label: t('Until', 'इस दिन तक'), big: !leave || leave.toDay === today.day ? t('Tonight', 'आज रात') : date(leave.toDay), sub: leave?.reason }
+    if (missed && today.state !== 'absent') return { key: 'missed', label: t('Your shift ended at', 'शिफ्ट खत्म हुई'), big: time(stop), sub: t('Today is not written down yet', 'आज का दिन अभी दर्ज नहीं है') }
+    if (phase === 'after' && !missed) return { key: 'done', label: t('Done for today', 'आज की ड्यूटी पूरी'), big: today.minutes ? length(today.minutes * MINUTE) : t('Well done', 'शाबाश'), sub: today.inAt && today.outAt ? t(`${time(today.inAt)} to ${time(today.outAt)}`, `${time(today.inAt)} से ${time(today.outAt)}`) : undefined }
+    if (today.state === 'leave') return { key: 'leave', label: t('Until', 'इस दिन तक'), big: !leave || leave.toDay === today.day ? t('Tonight', 'आज रात') : date(leave.toDay), sub: leave && reasonIn(leave.reason, lang) }
     if (today.state === 'week_off') return next ? { key: 'off', label: t('You are back', 'अगली ड्यूटी'), big: day(next.day), sub: `${startsAt(next.shift === 'OFF' ? me.active.shift : next.shift)}${next.post && `, ${next.post}`}` } : { key: 'off', big: t('Rest well', 'आराम करें') }
-    if (today.state === 'absent') return { key: 'absent', label: today.markedBy ? t(`Marked by ${today.markedBy}`, `${today.markedBy} ने लिखा`) : undefined, big: t('Absent today', 'आज गैरहाज़िर'), sub: t('If you are here, start your duty', 'आप यहां हैं तो ड्यूटी शुरू करें') }
+    if (today.state === 'absent') return { key: 'absent', label: today.markedBy ? t(`Marked by ${today.markedBy}`, `${today.markedBy} ने लिखा`) : undefined, big: t('Absent today', 'आज गैरहाज़िर'), sub: missed ? undefined : t('If you are here, start your duty', 'आप यहां हैं तो ड्यूटी शुरू करें') }
     const soon = start - now
     return { key: 'wait', label: soon <= 0 ? t('Your shift began at', 'शिफ्ट शुरू हुई') : soon < 4 * 60 * MINUTE ? t(`Your shift begins in ${length(soon)}`, `${length(soon)} में शिफ्ट`) : t('Your shift begins at', 'शिफ्ट शुरू होगी'), big: time(start) }
   }

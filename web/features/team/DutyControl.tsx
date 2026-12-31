@@ -1,27 +1,35 @@
-import { Clock, Gps, GpsSlash, MapPinLine, PhoneCall, SignOut, SunHorizon, type Icon } from '@phosphor-icons/react'
+import { ClipboardText, Clock, Gps, GpsSlash, MapPinLine, PhoneCall, SignOut, SunHorizon, WifiSlash, type Icon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { fmtMetres, metresBetween } from '@shared/duty'
+import { HOUR } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { isInstalled } from '@/app/push'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi, type Out } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Confirm } from '@/ui/Sheet'
 import { Tile } from '@/ui/Surface'
-import { useDays } from './words'
+import { useBoss, useDays } from './words'
 
 type MyDay = Out['team']['myDay']
 /** Why the phone could not say "I am here". */
 type Trouble = { why: 'refused' | 'unsure' } | { why: 'far'; metres: number }
+/** With the shift this long over and the duty still open, somebody has most likely gone home. */
+const FORGOTTEN = 2 * HOUR
 
 const locate = () =>
   new Promise<GeolocationPosition>((ok, no) => {
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 20_000 })
     else no({ code: 2 })
   })
+
+const isFree = (d: MyDay): boolean => d.today.state === 'week_off' || d.today.state === 'leave'
+/** A shift that has ended without this person's duty ever starting. To start it now would only count as many hours late. */
+export const shiftMissed = (d: MyDay, now: number): boolean => !d.today.inAt && !isFree(d) && d.today.state !== 'finished' && d.hours !== null && now >= d.hours.to.getTime()
 
 /** Whether the phone is still going to ask. Afterwards there is nothing to explain. */
 function useWillAsk(on: boolean): boolean {
@@ -36,6 +44,24 @@ function useWillAsk(on: boolean): boolean {
 }
 
 /**
+ * Does something now, or as soon as the phone has a signal again. A request without one waits behind a button that turns and
+ * turns, so the page says what it is waiting for instead.
+ */
+function useSignal() {
+  const [held, setHeld] = useState<(() => void) | null>(null)
+  useEffect(() => {
+    if (!held) return
+    const go = () => {
+      setHeld(null)
+      held()
+    }
+    window.addEventListener('online', go)
+    return () => window.removeEventListener('online', go)
+  }, [held])
+  return { waits: held !== null, when: (run: () => void) => (navigator.onLine ? run() : setHeld(() => run)) }
+}
+
+/**
  * One control that says what will happen. Starting is a single tap. Ending is too once the shift is over, but asks first
  * while it is still running, because it cannot be taken back.
  */
@@ -43,21 +69,25 @@ export function DutyControl({ day: d, now }: { day: MyDay; now: number }) {
   const api = useApi()
   const society = useSociety()
   const { t, time, length } = useDays()
+  const boss = useBoss()
+  const signal = useSignal()
   const [finding, setFinding] = useState(false)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const [early, setEarly] = useState(false)
-  const begin = useAct(api.team.punchIn.mutationOptions(), { touch: ['team'], feel: 'yes' })
-  const end = useAct(api.team.punchOut.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: () => setEarly(false) })
+  const begin = useOnce(api.team.punchIn.mutationOptions(), { touch: ['team'], feel: 'yes' })
+  const end = useOnce(api.team.punchOut.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: () => setEarly(false) })
   const willAsk = useWillAsk(d.checksPlace && d.canPunchIn)
   const { today, hours } = d
   const opens = d.punchOpensAt?.getTime() ?? 0
   const waiting = !today.inAt && !d.canPunchIn && !today.status && now < opens
   const canStart = d.canPunchIn || (!today.inAt && !today.status && opens > 0 && now >= opens)
-  const quiet = today.state === 'week_off' || today.state === 'leave'
+  const missed = shiftMissed(d, now)
+  const quiet = isFree(d) || missed
 
   const start = async (without = false) => {
     if (finding || begin.busy) return
     setTrouble(null)
+    if (!navigator.onLine) return signal.when(() => void start(without))
     sound.unlock()
     let here: { lat: number; lng: number } | undefined
     if (d.checksPlace && !without) {
@@ -81,38 +111,62 @@ export function DutyControl({ day: d, now }: { day: MyDay; now: number }) {
     }
     if (await begin.run(here ?? {})) sound.yes()
   }
+  const finish = () => {
+    if (!navigator.onLine) setEarly(false)
+    signal.when(() => void end.run())
+  }
 
-  const body: [string, ReactNode] = waiting
-    ? ['wait', <Note key="wait" icon={Clock} title={t(`You can start from ${time(opens)}`, `${time(opens)} से शुरू कर सकते हैं`)} />]
-    : canStart && trouble
-      ? ['trouble', <PlaceTrouble key="trouble" trouble={trouble} busy={finding || begin.busy} onAgain={() => void start()} onWithout={() => void start(true)} />]
-      : canStart
-        ? [
-            'start',
-            <div key="start">
-              <Button size="xl" full tone={quiet ? 'line' : 'enamel'} icon={SunHorizon} busy={finding || begin.busy} onClick={() => void start()}>
-                {finding ? t('Checking where you are', 'देख रहे हैं आप कहां हैं') : quiet ? t('Start duty anyway', 'फिर भी ड्यूटी शुरू करें') : t('Start duty', 'ड्यूटी शुरू करें')}
-              </Button>
-              {willAsk && !quiet && <p className="mt-2.5 flex items-start gap-2 px-1 t-label text-ink-2"><MapPinLine size={18} weight="duotone" className="mt-px shrink-0" aria-hidden />{t('Your phone will ask to share its location. It is looked at once, when you start.', 'फ़ोन लोकेशन के लिए पूछेगा। यह सिर्फ़ शुरू करते समय एक बार देखी जाती है।')}</p>}
-            </div>,
-          ]
-        : d.canPunchOut && today.inAt
-          ? [
-              'end',
-              hours && now < hours.to.getTime() ? (
-                <Button key="end" size="xl" full tone="line" icon={SignOut} onClick={() => setEarly(true)}>{t('End duty early', 'ड्यूटी पहले खत्म करें')}</Button>
-              ) : (
-                <Button key="end" size="xl" full icon={SignOut} busy={end.busy} onClick={() => void end.run()}>{t('End duty', 'ड्यूटी खत्म करें')}</Button>
-              ),
-            ]
-          : ['none', null]
+  const face = (): { key: string; body: ReactNode } => {
+    if (signal.waits)
+      return {
+        key: 'signal',
+        body: (
+          <Note icon={WifiSlash} title={t('No connection', 'नेटवर्क नहीं है')}>
+            {today.inAt ? t('Your duty ends by itself as soon as the phone has a signal. Keep this page open.', 'नेटवर्क आते ही ड्यूटी अपने आप खत्म होगी। यह पेज खुला रखें।') : t('Your duty starts by itself as soon as the phone has a signal. Keep this page open.', 'नेटवर्क आते ही ड्यूटी अपने आप शुरू होगी। यह पेज खुला रखें।')}
+          </Note>
+        ),
+      }
+    if (waiting) return { key: 'wait', body: <Note icon={Clock} title={t(`You can start from ${time(opens)}`, `${time(opens)} से शुरू कर सकते हैं`)} /> }
+    if (canStart && trouble) return { key: 'trouble', body: <PlaceTrouble trouble={trouble} busy={finding || begin.busy} onAgain={() => void start()} onWithout={() => void start(true)} /> }
+    if (canStart)
+      return {
+        key: 'start',
+        body: (
+          <>
+            {missed && (
+              <div className="mb-2.5">
+                <Note icon={ClipboardText} title={today.marked ? t('Is that wrong?', 'क्या यह गलत है?') : t('Were you at work today?', 'आज काम पर थे?')}>
+                  {today.marked ? t(`${boss} can correct it.`, `${boss} इसे ठीक कर सकते हैं।`) : t(`${boss} can still write it down.`, `${boss} अब भी दर्ज कर सकते हैं।`)}
+                </Note>
+              </div>
+            )}
+            <Button size={missed ? 'l' : 'xl'} full tone={quiet ? 'line' : 'enamel'} icon={SunHorizon} busy={finding || begin.busy} onClick={() => void start()}>
+              {finding ? t('Checking where you are', 'देख रहे हैं आप कहां हैं') : quiet ? t('Start duty anyway', 'फिर भी ड्यूटी शुरू करें') : t('Start duty', 'ड्यूटी शुरू करें')}
+            </Button>
+            {willAsk && !quiet && <Hint icon={MapPinLine}>{t('Your phone will ask to share its location. It is looked at once, when you start.', 'फ़ोन लोकेशन के लिए पूछेगा। यह सिर्फ़ शुरू करते समय एक बार देखी जाती है।')}</Hint>}
+          </>
+        ),
+      }
+    if (!d.canPunchOut || !today.inAt) return { key: 'none', body: null }
+    if (hours && now < hours.to.getTime()) return { key: 'end', body: <Button size="xl" full tone="line" icon={SignOut} onClick={() => setEarly(true)}>{t('End duty early', 'ड्यूटी पहले खत्म करें')}</Button> }
+    return {
+      key: 'end',
+      body: (
+        <>
+          <Button size="xl" full icon={SignOut} busy={end.busy} onClick={finish}>{t('End duty', 'ड्यूटी खत्म करें')}</Button>
+          {hours && now - hours.to.getTime() > FORGOTTEN && <Hint icon={Clock}>{t(`Left when your shift ended? ${boss} can write down the right time.`, `शिफ्ट खत्म होते ही चले गए थे? ${boss} सही समय दर्ज कर सकते हैं।`)}</Hint>}
+        </>
+      ),
+    }
+  }
+  const { key, body } = face()
 
   return (
     <>
       <AnimatePresence mode="wait" initial={false}>
-        {body[1] && (
-          <motion.div key={body[0]} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.09 } }} transition={spring.calm}>
-            {body[1]}
+        {body && (
+          <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.09 } }} transition={spring.calm}>
+            {body}
           </motion.div>
         )}
       </AnimatePresence>
@@ -124,7 +178,7 @@ export function DutyControl({ day: d, now }: { day: MyDay; now: number }) {
         body={hours && t(`Your shift runs until ${time(hours.to)}, ${length(Math.max(60_000, hours.to.getTime() - now))} from now. It cannot be started again today.`, `आपकी शिफ्ट ${time(hours.to)} तक है, अभी ${length(Math.max(60_000, hours.to.getTime() - now))} बाकी हैं। आज दोबारा शुरू नहीं होगी।`)}
         yes={t('End duty', 'खत्म करें')}
         busy={end.busy}
-        onYes={() => void end.run()}
+        onYes={finish}
       />
     </>
   )
@@ -132,12 +186,15 @@ export function DutyControl({ day: d, now }: { day: MyDay; now: number }) {
 
 function Note({ icon, title, children }: { icon: Icon; title: string; children?: ReactNode }) {
   return (
-    <div className="card flex min-h-[4.5rem] items-center gap-3.5 px-4 py-3">
+    <div className="card flex min-h-[4.5rem] items-center gap-3.5 px-4 py-3" role="status">
       <Tile icon={icon} size={44} />
       <div className="min-w-0"><p className="t-heading">{title}</p>{children && <p className="mt-0.5 t-label text-ink-2">{children}</p>}</div>
     </div>
   )
 }
+const Hint = ({ icon: I, children }: { icon: Icon; children: ReactNode }) => (
+  <p className="mt-2.5 flex items-start gap-2 px-1 t-label text-ink-2"><I size={18} weight="duotone" className="mt-px shrink-0" aria-hidden /><span className="[text-wrap:balance]">{children}</span></p>
+)
 
 /** The way back in, for people on this kind of phone. */
 function useSettingsWay(): string {

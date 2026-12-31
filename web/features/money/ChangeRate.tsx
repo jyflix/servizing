@@ -12,7 +12,7 @@ import { Button } from '@/ui/Button'
 import { Meter } from '@/ui/charts'
 import { Field, Input, Select, Textarea } from '@/ui/Form'
 import { Confirm, Sheet } from '@/ui/Sheet'
-import { useRound } from './hooks'
+import { useDraft } from './hooks'
 import { PhoneNote } from './PhoneNote'
 import { monthlyFor, rateAt, riseOver, type RatesData } from './rates'
 
@@ -20,11 +20,12 @@ type Flat = Out['people']['flats'][number]
 const perFoot = (p: Paise) => rupees(p, { always2: true })
 
 /** A new upkeep rate. How far it may go, what each size of flat will pay and what every resident will read are all here before it is sent. */
-export function ChangeRate(props: { open: boolean; onClose: () => void; rates: RatesData; flats: readonly Flat[] }) {
-  return <Change key={useRound(props.open)} {...props} />
+export function ChangeRate({ onClose, ...props }: { open: boolean; onClose: () => void; rates: RatesData; flats: readonly Flat[] }) {
+  const { key, sent } = useDraft(props.open)
+  return <Change key={key} {...props} onClose={onClose} onSent={() => { sent(); onClose() }} />
 }
 
-function Change({ open, onClose, rates: r, flats }: { open: boolean; onClose: () => void; rates: RatesData; flats: readonly Flat[] }) {
+function Change({ open, onClose, onSent, rates: r, flats }: { open: boolean; onClose: () => void; onSent: () => void; rates: RatesData; flats: readonly Flat[] }) {
   const api = useApi()
   const now = istMonth()
   const newest = r.next?.perSqftPaise ?? r.perSqftPaise
@@ -42,7 +43,7 @@ function Change({ open, onClose, rates: r, flats }: { open: boolean; onClose: ()
   const after = /^\d+(\.\d{0,2})?$/.test(text) ? Math.round(Number(text) * 100) : null
   const from = `${month}-01`
   const rise = after ? riseOver(r, after, from) : null
-  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: onClose })
+  const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, onDone: onSent })
   const same = after === newest
   const ready = Boolean(after) && !same && reason.trim().length > 0 && (!rise?.needsConsent || consent.trim().length > 0)
   const yearAgo = riseOver(r, newest, from).yearAgo

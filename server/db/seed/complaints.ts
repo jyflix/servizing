@@ -4,6 +4,7 @@ import type { Role } from '@shared/roles'
 import { addServiceMinutes, deadlines, heldAfterResume } from '@shared/sla'
 import { MINUTE } from '@shared/time'
 import { ESCALATION, type Priority, type TicketSource } from '@shared/tickets'
+import { lateLevel, why } from '../../modules/tickets.jobs'
 import type { Flat, Member, Soc, Worker } from './people'
 import type { Row } from './save'
 import { shiftEnd, shiftStart, type Rota } from './shifts'
@@ -47,6 +48,8 @@ export class Story {
   private readonly events: Event[] = []
   /** Raised, or last reopened: the promise is counted from here. */
   private since: Date
+  /** Up to when the app has looked whether it runs late. */
+  private watched: Date
 
   constructor(
     private readonly soc: Soc,
@@ -55,7 +58,7 @@ export class Story {
   ) {
     const { at, category, sub, flat, contact, slot, by } = start_
     const priority = start_.priority ?? subOf(category, sub)!.priority
-    this.since = at
+    this.since = this.watched = at
     this.row = {
       id: `tkt_${soc.p.code.toLowerCase()}_${number}`, societyId: soc.id, number, unitId: flat?.id ?? null, place: start_.place ?? '', category, sub, title: start_.title ?? subOf(category, sub)!.en, detail: start_.detail ?? '', priority, status: 'new', source: start_.source ?? 'app',
       raisedBy: by.userId, contactName: contact?.name ?? '', contactPhone: contact?.phone ?? '', assetId: start_.assetId ?? null, slotFrom: slot?.from ?? null, slotTo: slot?.to ?? null, defect: start_.defect ?? false, ...this.promise(at, priority, slot?.to), closeCode: soc.d.digits(4), createdAt: at, updatedAt: at,
@@ -85,33 +88,39 @@ export class Story {
 
   /** `by` is left out when the app chose somebody by itself. */
   assign(at: Date, to: Worker, by?: Actor, reason = ''): this {
+    this.watch(at)
     this.backFromHold(at)
     Object.assign(this.row, { status: 'assigned', assigneeId: to.userId })
     this.event('assigned', at, by ?? null, { data: { to: to.name, toUserId: to.userId, ...(by ? {} : { auto: true, reason }) } })
     return this
   }
   accept(at: Date): this {
+    this.watch(at)
     Object.assign(this.row, { status: 'accepted', respondedAt: this.row.respondedAt ?? at })
     this.event('accepted', at, this.crew)
     return this
   }
   travel(at: Date): this {
+    this.watch(at)
     Object.assign(this.row, { status: 'on_the_way', respondedAt: this.row.respondedAt ?? at })
     this.event('on_the_way', at, this.crew)
     return this
   }
   begin(at: Date): this {
+    this.watch(at)
     const { row } = this
     Object.assign(row, { status: 'in_progress', respondedAt: row.respondedAt ?? at, startedAt: row.startedAt ?? at, visits: row.visits! + 1 })
     this.event('started', at, this.crew)
     return this
   }
   hold(at: Date, reason: HoldReason, note = '', until?: Date): this {
+    this.watch(at)
     Object.assign(this.row, { status: 'on_hold', respondedAt: this.row.respondedAt ?? at, heldAt: at, holdReason: reason })
     this.event('held', at, this.crew, { note, data: { reason, until: until?.toISOString() ?? null } })
     return this
   }
   resume(at: Date): this {
+    this.watch(at)
     this.backFromHold(at)
     const { row } = this
     Object.assign(row, { status: 'in_progress', visits: row.visits! + (row.startedAt ? 0 : 1), startedAt: row.startedAt ?? at })
@@ -143,6 +152,7 @@ export class Story {
   }
   /** Fixed. With the resident's code it is closed in the same breath. */
   resolve(at: Date, fixNote: string, withCode = false): this {
+    this.watch(at)
     Object.assign(this.row, { status: withCode ? 'closed' : 'resolved', resolvedAt: at, fixNote, ...(withCode ? { closedAt: at, closedWithCode: true } : {}) })
     this.event('resolved', at, this.crew, { note: fixNote })
     if (withCode) this.event('closed', new Date(at.getTime() + 1), this.crew, { data: { withCode: true } })
@@ -158,15 +168,16 @@ export class Story {
   reopen(at: Date, by: Actor, note: string): this {
     const { row, soc } = this
     const was = soc.staff.find((w) => w.userId === row.assigneeId)!
-    this.since = at
+    this.since = this.watched = at
     Object.assign(row, {
-      ...this.promise(at, row.priority!), status: 'new', assigneeId: null, respondedAt: null, startedAt: null, resolvedAt: null, closedAt: null, closedWithCode: false, fixNote: '', rating: null, ratingNote: '', slotFrom: null, slotTo: null, heldMs: 0,
+      ...this.promise(at, row.priority!), status: 'new', assigneeId: null, respondedAt: null, startedAt: null, resolvedAt: null, closedAt: null, closedWithCode: false, fixNote: '', rating: null, ratingNote: '', slotFrom: null, slotTo: null, heldMs: 0, escalation: 0,
       reopens: row.reopens! + 1, closeCode: soc.d.digits(4),
     })
     this.event('reopened', at, by, { note, data: { was: was.name, wasUserId: was.userId } })
     return this
   }
   cancel(at: Date, by: Actor, note: string): this {
+    this.watch(at)
     this.row.status = 'cancelled'
     this.event('cancelled', at, by, { note })
     return this
@@ -187,28 +198,35 @@ export class Story {
     return this
   }
 
-  /** Adds what the app itself said about lateness, at the moments it would have said it, and files the story. */
+  /**
+   * What the app said about lateness up to this moment. It looks once a minute and every level speaks once. Goes before each step
+   * that stops the clock or sets it going, so that the app's own rule sees the complaint as it stood then.
+   */
+  private watch(until: Date) {
+    const { row } = this
+    const { updatedAt } = row
+    const t = { ...(row as Required<typeof row>), clockFrom: this.since }
+    for (const { level, tell } of ESCALATION) {
+      if (level <= row.escalation! || lateLevel(t, until) < level) continue
+      // When it got that far, to the second.
+      let [before, after] = [this.watched.getTime(), until.getTime()]
+      while (after - before > 1000) {
+        const middle = (before + after) / 2
+        if (lateLevel(t, new Date(middle)) < level) before = middle
+        else after = middle
+      }
+      const at = earliest(new Date(Math.round(after) + (((this.number * 37) % 57) + 2) * 1000), until)
+      this.event('escalated', at, null, { note: why(level, t, at), data: { level, tell } })
+      row.escalation = level
+    }
+    row.updatedAt = updatedAt
+    this.watched = until
+  }
+
+  /** Files the story as it stands now. */
   finish(): Row<'tickets'> {
     const { row, soc } = this
-    const last = row.updatedAt!
-    const over = row.resolvedAt ?? (row.status === 'cancelled' ? last : (row.heldAt ?? soc.clock.now))
-    const allowed = row.resolveBy.getTime() - this.since.getTime()
-    const due = row.resolveBy.getTime() + row.heldMs!
-    const unanswered = !row.respondedAt || row.respondedAt > row.respondBy
-    const threeQuarters = due - allowed / 4
-    const first = unanswered ? Math.min(row.respondBy.getTime(), threeQuarters) : threeQuarters
-    const says: [number, string][] = [
-      [first, first < threeQuarters ? 'Nobody has taken it up in time' : 'Three quarters of its time is gone'],
-      [due, 'It is past its deadline'],
-      [due + allowed / 2, 'It has taken one and a half times as long as promised'],
-    ]
-    for (const [i, [at, note]] of says.entries()) {
-      if (at > over.getTime()) break
-      row.escalation = ESCALATION[i]!.level
-      // The app looks once a minute.
-      this.event('escalated', earliest(new Date(at + soc.d.int(2, 58) * 1000), over), null, { note, data: { level: ESCALATION[i]!.level, tell: ESCALATION[i]!.tell } })
-    }
-    row.updatedAt = last
+    this.watch(soc.clock.now)
     soc.rows.tickets.push(row)
     soc.rows.ticketEvents.push(...this.events.sort((a, b) => a.createdAt!.getTime() - b.createdAt!.getTime()))
     return row

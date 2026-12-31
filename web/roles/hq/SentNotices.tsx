@@ -19,7 +19,7 @@ import { Row, Rows, Section } from '@/ui/Surface'
 import { TreeDot } from './Compare'
 import { noticesOf, takeDown, useReaders, type Copy, type Readers } from './inside'
 import type { Society } from './measures'
-import { Street, type Plot } from './Street'
+import { Street, useTall, type Plot } from './Street'
 
 export interface Sent {
   title: string
@@ -37,6 +37,7 @@ const whole = (n: number) => count(Math.round(n))
 export function SentNow({ sent, societies, onAgain }: { sent: Sent; societies: Society[]; onAgain: () => void }) {
   const wide = useWide()
   const light = lights[dayPart(useNow(60_000))]
+  const [words, tall] = useTall<HTMLElement>()
   const readers = useReaders(sent.copies)
   const reached = societies.filter((s) => sent.copies.some((c) => c.societyId === s.id))
   const plots = useMemo(
@@ -44,14 +45,14 @@ export function SentNow({ sent, societies, onAgain }: { sent: Sent; societies: S
       reached.map((s) => {
         const r = readers.by.get(s.id)
         const windows = s.towers.reduce((n, t) => n + t.floors * t.perFloor, 0)
-        return { id: s.id, name: s.name, city: s.city, tree: s.tree as TreeId, towers: s.towers, tone: null, lights: { lit: r?.reach ? (r.read / r.reach) * windows : 0 }, figure: r ? `${r.read} of ${r.reach} read` : 'Sent' }
+        return { id: s.id, name: s.name, city: s.city, tree: s.tree as TreeId, towers: s.towers, tone: null, lights: { lit: r?.reach ? (r.read / r.reach) * windows : 0 }, figure: !r ? 'Sent' : r.reach ? `${r.read} of ${r.reach} read` : 'Nobody yet' }
       }),
     [reached, readers.by],
   )
   return (
     <div className="mx-auto w-full max-w-[110rem]">
-      <Street plots={plots} picked={[]} onPick={() => {}} label="Who has read it" headroom={wide ? 110 : 128}>
-        <header className={cx('absolute inset-x-0 top-0 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5', light.dark ? 'text-white' : 'text-[#14201a]')}>
+      <Street plots={plots} picked={[]} onPick={() => {}} label="Who has read it" headroom={Math.max(wide ? 110 : 128, tall + 10)}>
+        <header ref={words} className={cx('absolute inset-x-0 top-0 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5', light.dark ? 'text-white' : 'text-[#14201a]')}>
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-1.5 t-label font-[660]"><CheckCircle size={20} weight="fill" aria-hidden />Sent to {sent.to}</motion.p>
           <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="mt-1 text-[clamp(1.6rem,1.1rem+1.6vw,2.4rem)] font-[800] leading-[1.04] [font-stretch:115%]">
             On <Ticker value={sent.reach ?? 0} format={whole} /> phones

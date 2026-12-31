@@ -21,8 +21,9 @@ import { audiences, dated, empty, inputOf, missing, noticeKinds, placesOf, type 
 import { Alert, LockScreen, Opened } from './PhonePreview'
 import { SentBefore, SentNow, type Sent } from './SentNotices'
 import { SkyChips } from './SkyChips'
-import { Street, type Plot } from './Street'
+import { Street, useTall, type Plot } from './Street'
 import { kinds } from './words'
+import { showWrong } from './wrong'
 
 /** One message to every society, or to the ones whose lights are on. */
 export function Broadcast() {
@@ -48,6 +49,7 @@ function Desk({ p }: { p: Portfolio }) {
   const wide = useWide()
   const now = useNow(60_000)
   const light = lights[dayPart(now)]
+  const [words, tall] = useTall<HTMLElement>()
   const org = me.hats.find((h) => h.id === me.active.id)?.org ?? 'head office'
   const everyId = useMemo(() => p.societies.map((s) => s.id), [p.societies])
   // A half-written message survives a closed tab. The file does not: an upload nobody sent is not kept for long.
@@ -82,7 +84,7 @@ function Desk({ p }: { p: Portfolio }) {
   const review = () => {
     setTried(true)
     if (Object.keys(wrong).length) {
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+      requestAnimationFrame(showWrong)
       return
     }
     setAsk(true)
@@ -110,8 +112,8 @@ function Desk({ p }: { p: Portfolio }) {
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <div className="relative">
-        <Street many plots={plots} picked={m.to} onPick={(id) => set({ to: m.to.includes(id) ? m.to.filter((x) => x !== id) : [...m.to, id] })} label="Societies to send to" headroom={wide ? 144 : 138}>
-          <header className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
+        <Street many plots={plots} picked={m.to} onPick={(id) => set({ to: m.to.includes(id) ? m.to.filter((x) => x !== id) : [...m.to, id] })} label="Societies to send to" headroom={Math.max(wide ? 144 : 138, tall + 10)}>
+          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
             <div className="flex items-start gap-3 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5">
               <div className="min-w-0 flex-1">
                 <p className="t-label opacity-85" aria-live="polite">{m.to.length ? `${count(homes)} homes in ${plural(m.to.length, 'society', 'societies')}` : 'Tap a society to switch its lights on'}</p>

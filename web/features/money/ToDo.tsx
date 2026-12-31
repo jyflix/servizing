@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router'
 import { plural, rupees } from '@shared/money'
-import { addDays, addMonths, daysBetween, fmtAgo, fmtDate, fmtMonth, istDay } from '@shared/time'
+import { addDays, addMonths, daysBetween, fmtDate, fmtMonth, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
@@ -11,6 +11,7 @@ import { goto } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { SkeletonRows } from '@/ui/Feedback'
 import { Section } from '@/ui/Surface'
+import { ago } from './words'
 
 interface Job {
   key: string
@@ -80,5 +81,3 @@ export function ToDo({ overview: o }: { overview: Out['billing']['overview'] }) 
     </Section>
   )
 }
-/** `yesterday, 9:20 pm` in the middle of a sentence. */
-const ago = (at: Date) => fmtAgo(at).replace(/^./, (c) => c.toLowerCase())

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { fmtPhone } from '@shared/format'
-import { count } from '@shared/money'
+import { count, plural } from '@shared/money'
 import { dayPart, HOUR } from '@shared/time'
 import { lights } from '@/art/light'
 import { SocietyPortrait } from '@/art/Skyline'
@@ -24,6 +24,10 @@ import { DateLeaf } from './NoticePaper'
 import { PlaceCard } from './places'
 import { Ticket } from './Ticket'
 import { asksOf, onDay, toVisits, useHere } from './words'
+
+/** How far along the row of places someone was, so coming back from one finds it where it was. */
+let stripAt = 0
+const strip = (el: HTMLDivElement | null) => void (el && (el.scrollLeft = stripAt))
 
 /**
  * The society as a place: its own towers and trees at the top, what has just come up under them, the courts and halls from
@@ -60,7 +64,7 @@ export function SocietyHub() {
           title={t('Neighbours', 'पड़ोसी')}
           value={neighbours.data && (people.length ? <span className="flex items-center gap-2.5"><span className="flex -space-x-1.5">{people.slice(0, 3).map((p) => <Avatar key={p.id} name={p.name} size={28} className="shadow-[0_0_0_2px_var(--card)]" />)}</span>{count(people.length)}{neighbours.data.more && '+'}</span> : t('nobody listed yet', 'अभी कोई नहीं'))}
         />
-        <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां खर्च होता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft this quarter`, `इस तिमाही ₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फ़ुट`) : null)} />
+        <Line to={`${base}/bills/where-it-goes`} title={t('Where the money goes', 'पैसा कहां खर्च होता है')} value={spending.data && (spending.data.spentPaise ? t(`₹${(spending.data.perSqftPaise / 100).toFixed(2)} a sq ft`, `₹${(spending.data.perSqftPaise / 100).toFixed(2)} प्रति वर्ग फ़ुट`) : null)} />
         {me.active.committee && <Line to={`${base}/committee`} title={t('Committee', 'कमेटी')} value={t('money, complaints, spending', 'पैसा, शिकायतें, खर्च')} />}
         {society.helpdesk.phone && (
           <li>
@@ -76,7 +80,7 @@ export function SocietyHub() {
   )
   const book = (places.data?.length ?? 0) > 0 && (
     <Section title={t('Places to use', 'खेलने और मिलने की जगहें')} action={<More to={`${here}/bookings`}>{t('All bookings', 'सभी बुकिंग')}</More>}>
-      <div className={wide ? 'grid grid-cols-3 gap-x-4 gap-y-5' : 'scroll-x -mx-4 flex gap-3.5 px-4'}>
+      <div ref={strip} onScroll={(e) => (stripAt = e.currentTarget.scrollLeft)} className={wide ? 'grid grid-cols-3 gap-x-4 gap-y-5' : 'scroll-x -mx-4 flex gap-3.5 px-4'}>
         {places.data!.slice(0, wide ? 6 : 8).map((a) => <div key={a.id} className={wide ? undefined : 'w-[9.75rem] shrink-0'}><PlaceCard place={a} compact /></div>)}
       </div>
     </Section>
@@ -84,15 +88,16 @@ export function SocietyHub() {
 
   return (
     <div className="mx-auto w-full max-w-6xl">
-      <header className={cx('relative overflow-hidden', wide && 'mx-6 mt-5 rounded-card')}>
-        {towers.data ? <SocietyPortrait towers={towers.data} tree={society.tree as TreeId} seed={society.id} at={now} className={cx('block w-full', wide ? 'h-[17.5rem]' : 'h-[19rem]')} /> : <Skeleton className={cx('!rounded-none', wide ? 'h-[17.5rem]' : 'h-[19rem]')} />}
-        <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white [&_button:first-child:hover]:bg-white/15' : 'text-[#14201a]')}>
+      {/* The words have a strip of sky to themselves: at some hour of the night the moon would stand right behind the name. */}
+      <header className={cx('overflow-hidden', wide && 'mx-6 mt-5 rounded-card')} style={{ background: light.sky[0] }}>
+        <div className={cx('relative z-[1] -mb-2 flex items-start justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white [&_button:first-child:hover]:bg-white/15' : 'text-[#14201a]')}>
           <div className="min-w-0 pl-1">
             <h1 className="text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%] [overflow-wrap:anywhere]">{society.name}</h1>
             <p className="mt-1 opacity-85 t-label">{society.city}{homes > 0 && t(`. ${count(homes)} homes in ${towers.data!.length} ${towers.data!.length === 1 ? 'tower' : 'towers'}`, `। ${towers.data!.length} टावर, ${count(homes)} घर`)}</p>
           </div>
           <div className={cx('flex shrink-0 items-center gap-1.5', light.dark ? '[&>button:first-child]:text-white' : '[&>button:first-child]:text-[#14201a]')}><TopActions /></div>
         </div>
+        {towers.data ? <SocietyPortrait towers={towers.data} tree={society.tree as TreeId} seed={society.id} at={now} className="block h-[15.25rem] w-full" /> : <Skeleton className="h-[15.25rem] !rounded-none" />}
       </header>
       <div className={cx('relative px-4 pb-8 md:px-6', wide ? 'mt-7 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-8' : '-mt-6 space-y-8')}>
         <div className="space-y-8">{wide ? <Section title={t('New for you', 'आपके लिए नया')}><WhatIsNew /></Section> : <WhatIsNew />}{book}</div>
@@ -112,7 +117,7 @@ function Line({ to, title, value }: { to: string; title: string; value: ReactNod
     <li>
       <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-15 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
         <span className="shrink-0 font-[640]">{title}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-ink-2 t-label [&>span]:justify-end">{value}</span>
+        <span className="min-w-0 flex-1 text-right text-ink-2 t-label [&>span]:justify-end">{value}</span>
         <CaretRight size={16} weight="bold" className="-mr-1 shrink-0 text-ink-3" aria-hidden />
       </Link>
     </li>
@@ -171,7 +176,7 @@ function WhatIsNew() {
           {!fresh.length && !vote && !pulse.data?.due && (
             <li className="flex items-center gap-3.5 px-4 py-4"><CheckCircle size={30} weight="duotone" className="shrink-0 text-go-text" aria-hidden /><span><span className="block font-[680]">{t('You are up to date', 'आपने सब देख लिया है')}</span><span className="block text-ink-2 t-label">{board[0] ? t(`Last notice: ${board[0].title}`, `पिछली सूचना: ${board[0].title}`) : t('Nothing on the notice board.', 'सूचना पट्ट खाली है।')}</span></span></li>
           )}
-          <li><Link to={`${here}/notices`} {...go} className="flex min-h-12 items-center justify-between gap-3 px-4 font-[640] text-enamel-text hover:bg-slab/50 active:bg-slab">{t('Notice board', 'सूचना पट्ट')}<span className="flex items-center gap-1.5 font-[560] text-ink-2 t-label">{fresh.length > 0 ? t(`${fresh.length} not read`, `${fresh.length} बिना पढ़ी`) : board.length > 0 && t(`${board.length} up`, `${board.length} लगी हैं`)}<CaretRight size={15} weight="bold" className="text-ink-3" aria-hidden /></span></Link></li>
+          <li><Link to={`${here}/notices`} {...go} className="flex min-h-12 items-center justify-between gap-3 px-4 font-[640] text-enamel-text hover:bg-slab/50 active:bg-slab">{t('Notice board', 'सूचना पट्ट')}<span className="flex items-center gap-1.5 font-[560] text-ink-2 t-label">{fresh.length > 0 ? t(`${fresh.length} not read`, `${fresh.length} बिना पढ़ी`) : board.length > 0 && t(plural(board.length, 'notice'), `${board.length} सूचनाएं`)}<CaretRight size={15} weight="bold" className="text-ink-3" aria-hidden /></span></Link></li>
         </ul>
       </section>
       {next && <Link to={`${here}/bookings?id=${next.first.id}`} {...go} aria-label={t(`Your next booking: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`, `आपकी अगली बुकिंग: ${next.first.amenity}, ${day(next.startsAt)}, ${time(next.startsAt)}`)} className="block transition-transform duration-100 active:scale-[0.985]"><Ticket visit={next} /></Link>}

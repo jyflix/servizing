@@ -1,7 +1,7 @@
 import { CalendarBlank, Check, NotePencil, PencilSimple, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { HANDOVER_STAGES } from '@shared/catalog'
 import { count, plural } from '@shared/money'
 import { addDays, fmtDate, fmtDayName, istDay } from '@shared/time'
@@ -61,7 +61,7 @@ function Details({ handover: h, onEdit }: { handover: Handover; onEdit: () => vo
         <div className="flex items-center gap-5"><Stamp>Handed over</Stamp><p className="text-ink-2">All {h.total} steps are done.</p></div>
       ) : (
         <p className="text-lg leading-snug">
-          <b className="font-[720] t-num">{h.done} of {h.total}</b> steps done. {stuck === null ? `${stageTitle(h.stage)}.` : <span className="font-[660] text-stop-text">This family has been waiting for {stuck === 0 ? 'a day' : plural(Math.max(1, stuck), 'day')}.</span>}
+          <b className="font-[720] t-num">{h.done} of {h.total}</b> steps done. {stuck === null ? `${stageTitle(h.stage)}.` : <span className="font-[660] text-stop-text">{h.late === 1 ? 'One is behind' : `${h.late} are behind`}{stuck > 0 && `, ${h.late === 1 ? '' : 'the oldest '}by ${plural(stuck, 'day')}`}.</span>}
         </p>
       )}
       <Steps handover={h} />
@@ -98,6 +98,7 @@ function Steps({ handover: h }: { handover: Handover }) {
 
 function Step({ handover: h, step: s, open, onOpen, onDone }: { handover: Handover; step: Handover['steps'][number]; open: boolean; onOpen: () => void; onDone: () => void }) {
   const late = lateBy(h, s)
+  const form = useRef<HTMLDivElement>(null)
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={onOpen} className="flex min-h-[3.25rem] w-full items-center gap-3 py-2 text-left">
@@ -109,7 +110,8 @@ function Step({ handover: h, step: s, open, onOpen, onDone }: { handover: Handov
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.12 } }} transition={spring.calm} className="overflow-hidden">
+          // Near the foot of the sheet it would open out of sight, with the button that matters at its very end.
+          <motion.div ref={form} onAnimationComplete={() => form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.12 } }} transition={spring.calm} className="overflow-hidden">
             {s.doneOn ? <TakeBack handover={h} step={s} onDone={onDone} /> : <TickForm handover={h} step={s} onDone={onDone} />}
           </motion.div>
         )}

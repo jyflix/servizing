@@ -7,7 +7,7 @@ import { addDays, istDay, MINUTE } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useWide } from '@/lib/hooks'
+import { useNow, useWide } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button, IconButton } from '@/ui/Button'
@@ -17,6 +17,7 @@ import { Section } from '@/ui/Surface'
 import { LateNotch, markClass } from './Days'
 import { useMarks, type DayRow, type DayView, type Marks } from './marks'
 import { MarkSheet, mayMark, type OneDay } from './MarkSheet'
+import { shiftOver } from './ShiftRibbon'
 import { UNDO_MS } from './useHeld'
 import { jobTitle, markFace, startsAt, useDays } from './words'
 
@@ -28,11 +29,13 @@ export function AttendanceDay({ day, onDay }: { day: string; onDay: (day: string
   const api = useApi()
   const { t } = useDays()
   const today = istDay()
-  const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(today, i - 20)), [today])
+  // The last three weeks, or the days around an older one: a strip that leaves days out would be read wrong.
+  const last = day < addDays(today, -20) ? addDays(day, 10) : today
+  const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(last, i - 20)), [last])
   const q = useQuery(api.team.attendance.queryOptions({ day }, { staleTime: 0, refetchInterval: 5 * MINUTE }))
   return (
     <div className="space-y-6">
-      <DayStrip days={days.includes(day) ? days : [day, ...days]} value={day} onChange={onDay} label={t('Day', 'दिन')} />
+      <DayStrip days={days} value={day} onChange={onDay} label={t('Day', 'दिन')} />
       <Await query={q} skeleton={<SkeletonRows rows={7} />}>{(d) => (d.view === 'day' ? <Book key={d.day} book={d} /> : null)}</Await>
     </div>
   )
@@ -42,6 +45,7 @@ function Book({ book }: { book: DayView }) {
   const { t } = useDays()
   const wide = useWide()
   const me = useMe()
+  const now = useNow(60_000)
   const isToday = book.day === istDay()
   const marks = useMarks(book.day, book.people)
   const [open, setOpen] = useState<OneDay | null>(null)
@@ -50,6 +54,8 @@ function Book({ book }: { book: DayView }) {
   const needs = (r: DayRow) => (isToday ? r.state === 'missing' : !r.marked && r.shift !== 'OFF')
   // Whoever has been answered for stays in place until the whole list is done, so nothing moves under a thumb on its way down.
   const [done, setDone] = useState<string[]>([])
+  /** Whoever was marked by "all of them". */
+  const [swept, setSwept] = useState<string[]>([])
   const ask = rows.filter((r) => needs(r) || done.includes(r.userId))
   const settled = done.length > 0 && ask.every((r) => !needs(r) && !marks.held[r.userId])
   useEffect(() => {
@@ -74,8 +80,18 @@ function Book({ book }: { book: DayView }) {
     ))
   // A day from before the app, or one the supervisor was away: nearly everybody was there, so start from that.
   const blank = ask.filter((r) => needs(r) && !marks.held[r.userId] && mayMark(me, r.userId))
-  const allHere = !isToday && blank.length > 3 && <Button size="s" tone="line" icon={Checks} onClick={() => blank.forEach((r) => mark(r.userId, 'present'))}>{t(`Mark all ${blank.length} present`, `सभी ${blank.length} हाज़िर लिखें`)}</Button>
-  const askTitle = isToday ? t('Not here yet', 'अभी नहीं आए') : t('Nobody wrote these down', 'इनका दिन दर्ज नहीं है')
+  const everyone = () => {
+    setSwept(blank.map((r) => r.userId))
+    blank.forEach((r) => mark(r.userId, 'present'))
+  }
+  // One tap wrote them all, so one tap takes them all back.
+  const loose = swept.filter((id) => marks.held[id] && !marks.held[id].sent)
+  const allHere = loose.length > 1 ? (
+    <Button size="s" tone="line" icon={ArrowUUpLeft} onClick={() => loose.forEach(marks.undo)}>{t(`Undo all ${loose.length}`, `सभी ${loose.length} वापस`)}</Button>
+  ) : (
+    !isToday && blank.length > 3 && <Button size="s" tone="line" icon={Checks} onClick={everyone}>{t(`Mark all ${blank.length} present`, `सभी ${blank.length} हाज़िर लिखें`)}</Button>
+  )
+  const askTitle = !isToday ? t('Nobody wrote these down', 'इनका दिन दर्ज नहीं है') : ask.every((r) => shiftOver(r, now)) ? t('Did not come', 'नहीं आए') : t('Not here yet', 'अभी नहीं आए')
   const groups = [[askTitle, ask, true] as const, ...lists.map(([title, people]) => [title, people, false] as const)].filter(([, people]) => people.length)
   const count = (people: readonly DayRow[], asks: boolean) => (asks ? people.filter((r) => needs(r) && !marks.held[r.userId]).length : people.length)
   if (!rows.length) return <Empty title={t('Nobody was on the team that day', 'उस दिन टीम में कोई नहीं था')} />

@@ -1,5 +1,8 @@
+import { LinkBreak } from '@phosphor-icons/react'
 import { useMe } from '@/app/me'
-import { Skeleton } from '@/ui/Feedback'
+import { useWords } from '@/lib/i18n'
+import { Button } from '@/ui/Button'
+import { Empty, Skeleton } from '@/ui/Feedback'
 import { CrewView } from './CrewView'
 import { DeskView } from './DeskView'
 import { OwnerView } from './OwnerView'
@@ -8,14 +11,27 @@ import type { Detail } from './words'
 /**
  * One complaint, shown the way this person needs it: the crew member who has it gets the job, the office gets the controls, and
  * everyone else gets the journey. `panel` is for the side of the board. `fresh` prints the slip, once, right after it is raised.
+ * `early` is a complaint as the list knew it, while the rest is still being fetched.
  */
-export function TicketBody({ ticket: x, here, panel, fresh = false, onPrinted, onLeave }: { ticket: Detail; here: string; panel?: boolean; fresh?: boolean; onPrinted?: () => void; onLeave: () => void }) {
+export function TicketBody({ ticket: x, here, panel, early = false, fresh = false, onPrinted, onLeave }: { ticket: Detail; here: string; panel?: boolean; early?: boolean; fresh?: boolean; onPrinted?: () => void; onLeave: () => void }) {
   const me = useMe()
   const { role } = me.active
-  if (role === 'technician' && x.you.worker) return <CrewView ticket={x} onLeave={onLeave} />
-  if (role === 'supervisor' || role === 'helpdesk' || role === 'admin' || role === 'hq') return <DeskView ticket={x} here={here} panel={panel} fresh={fresh} onPrinted={onPrinted} onLeave={onLeave} />
-  return <OwnerView ticket={x} here={here} fresh={fresh} onPrinted={onPrinted ?? (() => {})} />
+  if (role === 'technician' && x.you.worker) return <CrewView ticket={x} early={early} onLeave={onLeave} />
+  if (role === 'supervisor' || role === 'helpdesk' || role === 'admin' || role === 'hq') return <DeskView ticket={x} here={here} panel={panel} early={early} fresh={fresh} onPrinted={onPrinted} onLeave={onLeave} />
+  return <OwnerView ticket={x} here={here} early={early} fresh={fresh} onPrinted={onPrinted ?? (() => {})} />
 }
+
+/** For a link that leads nowhere. Trying again would not help, so there is a way on instead. */
+export function NotHere({ onLeave, panel }: { onLeave: () => void; panel?: boolean }) {
+  const { t } = useWords()
+  const me = useMe()
+  return (
+    <Empty icon={LinkBreak} title={t('We could not find this complaint', 'यह शिकायत नहीं मिली')} action={<Button tone="slab" onClick={onLeave}>{panel ? t('Close', 'बंद करें') : me.active.role === 'technician' ? t('See my jobs', 'मेरे काम देखें') : t('See all complaints', 'सभी शिकायतें देखें')}</Button>}>
+      {me.active.role === 'resident' ? t('The link may be old, or for another flat.', 'लिंक पुराना हो सकता है, या किसी और फ्लैट का है।') : t('The link may be old, or for another society.', 'लिंक पुराना हो सकता है, या किसी और सोसाइटी का है।')}
+    </Empty>
+  )
+}
+export const isMissing = (error: unknown): boolean => (error as { data?: { code?: string } } | null)?.data?.code === 'NOT_FOUND'
 
 /** The shape of the page while it is on its way. */
 export function TicketSkeleton({ panel }: { panel?: boolean }) {

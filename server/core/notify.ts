@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { newId } from '@shared/ids'
-import type { Area } from '@shared/live'
+import type { Area, LiveEvent } from '@shared/live'
 import { messages, type MessageKind, type MessageParams } from '@shared/messages'
 import type { Role } from '@shared/roles'
 import type { MutableTopic } from '@shared/settings'
@@ -127,6 +127,6 @@ export async function notify<K extends MessageKind>(services: Services, input: N
 }
 
 /** Marks areas stale on every screen that can see them. */
-export function touch(services: Services, orgId: string, societyId: string | null, areas: Area[], to?: { roles?: readonly Role[]; userIds?: string[]; unitIds?: string[] }): void {
+export function touch(services: Services, orgId: string, societyId: string | null, areas: Area[], to?: LiveEvent['to']): void {
   services.bus.publish({ type: 'refresh', orgId, societyId, touch: areas, to })
 }

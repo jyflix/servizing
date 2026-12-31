@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { HELPER_KINDS, type HelperKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
-import { useSettled } from '@/lib/hooks'
+import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -17,6 +17,7 @@ import { Table, type Column } from '@/ui/Table'
 import { HelperFormSheet } from './HelperForm'
 import { HelperPanel } from './HelperPanel'
 import { PoliceCheck, useWhere } from './helperBits'
+import { useSearch } from './search'
 import { helperWords } from './words'
 
 export type Helper = Out['helpers']['list']['items'][number]
@@ -26,10 +27,10 @@ type Lens = 'all' | 'inside' | 'unchecked' | 'blocked'
 export function Register() {
   const api = useApi()
   const where = useWhere()
+  const wide = useWide()
   const [id, setId] = useParam('id')
   const [check, setCheck] = useParam('check')
-  const [text, setText] = useState('')
-  const search = useSettled(text.trim(), 200)
+  const { text, setText, typed: search } = useSearch()
   const [lens, setLens] = useState<Lens>('all')
   const [kind, setKind] = useState<HelperKind | ''>('')
   const [adding, setAdding] = useState(false)
@@ -58,9 +59,9 @@ export function Register() {
     { key: 'code', head: 'Code', align: 'right', phone: 'hide', cell: (h) => <span className="font-[640]">{h.code.slice(0, 3)} {h.code.slice(3)}</span> },
   ]
   return (
-    <Page title="House help" sub={everyone.data ? `${n('inside')} inside now, ${all.length}${everyone.data.more ? '+' : ''} registered` : undefined} wide actions={<><Button icon={Plus} onClick={() => setAdding(true)}>Register</Button><TopActions /></>}>
+    <Page title="House help" sub={everyone.data ? `${n('inside')} inside now, ${all.length}${everyone.data.more ? '+' : ''} registered` : undefined} wide actions={<><Button icon={Plus} size={wide ? 'm' : 's'} className="min-h-11" onClick={() => setAdding(true)}>{wide ? 'Register' : 'Add'}</Button><TopActions /></>}>
       <div className="flex flex-wrap items-center gap-3">
-        <SearchInput value={text} onChange={setText} placeholder="Name, flat, phone or card code" autoFocus={!open} className="w-full min-[900px]:w-80" />
+        <SearchInput value={text} onChange={setText} placeholder="Name, flat, phone or card code" autoFocus={wide && !open} className="w-full min-[900px]:w-80" />
         <Chips<Lens> scroll className="min-[900px]:mx-0 min-[900px]:px-0" label="Show" value={lens} onChange={setLens} options={[{ value: 'all', label: 'Everyone' }, { value: 'inside', label: 'Inside now', count: n('inside') }, { value: 'unchecked', label: 'No police check', count: n('unchecked') }, { value: 'blocked', label: 'Not allowed in', count: n('blocked') }]} />
         <Select aria-label="Kind of work" value={kind} onChange={(e) => setKind(e.target.value as HelperKind | '')} className="!h-11 !w-auto !min-w-44 min-[900px]:ml-auto">
           <option value="">All kinds of work</option>

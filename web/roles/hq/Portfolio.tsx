@@ -14,16 +14,19 @@ import { useNow, useStored, useWide } from '@/lib/hooks'
 import { spring } from '@/motion/tokens'
 import { ButtonLink } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
+import { AskAhead } from './ahead'
 import { Compare } from './Compare'
 import { Decisions } from './Decisions'
 import { Forward } from './Forward'
 import { views, type MeasureId, type Portfolio as Data } from './measures'
 import { SkyChips } from './SkyChips'
 import type { From } from './Stage'
-import { Street, type Plot } from './Street'
+import { Street, useTall, type Plot } from './Street'
 
 /** The society that was forward last, so that coming back from inside it finds it still standing there. */
 let last: string | null = null
+/** The street rises once, the first time it is looked at. After that it is a place, and people come back to it many times a day. */
+let risen = false
 
 /** Every society the builder runs, on one road, and which of them needs somebody today. */
 export function Portfolio() {
@@ -53,6 +56,7 @@ function Overlook({ p }: { p: Data }) {
   const light = lights[dayPart(useNow(60_000))]
   const [params] = useSearchParams()
   const street = useRef<HTMLDivElement>(null)
+  const [words, tall] = useTall<HTMLElement>()
   const [viewId, setViewId] = useStored<MeasureId>('hq-view', 'complaints')
   const view = views.find((v) => v.id === viewId) ?? views[0]!
   const [picked, setPicked] = useState<string | null>(params.get('society') ?? last)
@@ -60,6 +64,10 @@ function Overlook({ p }: { p: Data }) {
   const [over, setOver] = useState<string | null>(null)
   const [away, setAway] = useState<string | null>(null)
   const landed = useCallback(() => setAway(null), [])
+  const [still] = useState(risen)
+  useEffect(() => {
+    risen = true
+  }, [])
 
   // On a desk somebody is always forward, and to begin with it is whoever needs it most.
   const chosen = p.societies.find((s) => s.id === picked) ?? (wide ? (p.societies.find((s) => s.id === p.attention[0]?.societyId) ?? p.societies[0]) : undefined)
@@ -90,8 +98,8 @@ function Overlook({ p }: { p: Data }) {
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <div ref={street} className="relative">
-        <Street plots={plots} picked={chosen ? [chosen.id] : []} onPick={bring} over={over} onOver={setOver} away={away} focus={p.attention[0]?.societyId} label={`Societies by ${view.label.toLowerCase()}`} headroom={wide ? 144 : 164}>
-          <header className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
+        <Street plots={plots} picked={chosen ? [chosen.id] : []} onPick={bring} over={over} onOver={setOver} away={away} focus={p.attention[0]?.societyId} still={still} label={`Societies by ${view.label.toLowerCase()}`} headroom={Math.max(wide ? 144 : 164, tall + 10)}>
+          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
             <div className="flex items-start gap-3 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5">
               <div className="min-w-0 flex-1">
                 <p className="t-label opacity-85">{plural(p.totals.societies, 'society', 'societies')}, {count(p.totals.flats)} flats</p>
@@ -113,7 +121,9 @@ function Overlook({ p }: { p: Data }) {
           <span className="t-small text-ink-2">{view.key(p)}</span>
         </p>
         <div className={cx(wide && 'grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-start gap-6', !wide && 'space-y-6')}>
-          {chosen && <Forward society={chosen} portfolio={p} view={view} onView={setViewId} from={from} onLanded={landed} />}
+          {chosen && <Forward society={chosen} portfolio={p} view={view} onView={setViewId} from={from} still={still} onLanded={landed} />}
+          {/* Once the building stands in its place, not while it is on its way. */}
+          {chosen && <AskAhead societyId={chosen.id} after={700} />}
           <motion.div layout={wide ? false : 'position'} transition={spring.calm} className="min-w-0">
             <Decisions portfolio={p} onOver={setOver} />
           </motion.div>

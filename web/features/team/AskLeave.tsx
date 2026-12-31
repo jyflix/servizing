@@ -1,10 +1,10 @@
 import { AirplaneTakeoff, Confetti, HouseLine, NotePencil, Thermometer, Train, type Icon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { plural } from '@shared/money'
 import { addDays, addMonths, daysBetween, istDay } from '@shared/time'
-import { useMe } from '@/app/me'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { arrowKeys, tabStop } from '@/lib/keys'
@@ -16,7 +16,7 @@ import { Status } from '@/ui/Lamp'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { SheetFoot } from './SheetFoot'
-import { first, useDays } from './words'
+import { first, useBoss, useDays } from './words'
 
 type Leave = Out['team']['myDay']['leaves'][number]
 
@@ -65,14 +65,14 @@ function LeaveLine({ leave: l }: { leave: Leave }) {
   const api = useApi()
   const { t, span, lang } = useDays()
   const [sure, setSure] = useState(false)
-  const back = useAct(api.team.cancelLeave.mutationOptions(), { touch: ['team'], done: t('Taken back', 'वापस ले लिया'), onDone: () => setSure(false) })
+  const back = useOnce(api.team.cancelLeave.mutationOptions(), { touch: ['team'], done: t('Taken back', 'वापस ले लिया'), onDone: () => setSure(false) })
   const face = leaveFace[l.status]
   return (
     <li className="px-4 py-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-[660] leading-snug">{span(l.fromDay, l.toDay)}</p>
-          <p className="mt-0.5 t-label text-ink-2 [overflow-wrap:anywhere]">{l.days > 1 && `${lang === 'hi' ? `${l.days} दिन` : plural(l.days, 'day')}. `}{reasonIn(l.reason, lang)}</p>
+          <p className="mt-0.5 t-label text-ink-2 [overflow-wrap:anywhere]">{l.days > 1 && (lang === 'hi' ? `${l.days} दिन, ` : `${plural(l.days, 'day')}. `)}{reasonIn(l.reason, lang)}</p>
         </div>
         <Status tone={face.tone}>{t(face.en, face.hi)}</Status>
       </div>
@@ -90,7 +90,7 @@ function LeaveLine({ leave: l }: { leave: Leave }) {
 /** Tomorrow is already picked, so the usual request is: open, tap why, send. */
 function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
   const api = useApi()
-  const me = useMe()
+  const boss = useBoss()
   const { t, span, date, lang } = useDays()
   const today = istDay()
   const [from, setFrom] = useState(addDays(today, 1))
@@ -100,8 +100,8 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
   const [month, setMonth] = useState(from.slice(0, 7))
   const [why, setWhy] = useState('')
   const [text, setText] = useState('')
-  const boss = me.active.role === 'supervisor' ? t('The admin', 'एडमिन') : t('Your supervisor', 'सुपरवाइज़र')
-  const send = useAct(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), onDone })
+  const own = useRef<HTMLDivElement>(null)
+  const send = useOnce(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), onDone })
   const taken = (d: string) => leaves.some((l) => l.status !== 'rejected' && l.fromDay <= d && d <= l.toDay)
   const days = daysBetween(from, to) + 1
   const clash = Array.from({ length: Math.min(days, 90) }, (_, i) => addDays(from, i)).some(taken)
@@ -160,7 +160,8 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
         </div>
         <AnimatePresence initial={false}>
           {other && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.calm} className="overflow-hidden">
+            // It opens under the button at the foot, so it is brought up to where it can be seen.
+            <motion.div ref={own} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.quick} onAnimationComplete={(to) => (to as { height?: unknown }).height === 'auto' && own.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })} className="overflow-hidden">
               <Field label={t('Write it in a few words', 'कुछ शब्दों में लिखें')} className="px-0.5 pb-0.5 pt-3"><Input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} autoFocus /></Field>
             </motion.div>
           )}
@@ -168,7 +169,7 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
       </section>
       <SheetFoot>
         <Button type="submit" size="xl" full busy={send.busy} disabled={!reason || clash}>
-          {clash ? t('One of these days is already asked for', 'इनमें से एक दिन पहले से मांगा है') : reason ? t(`Ask for ${plural(days, 'day')} off`, `${days} दिन की छुट्टी मांगें`) : t('Choose why', 'कारण चुनें')}
+          {clash ? t('One of these days is already asked for', 'इनमें से एक दिन पहले से मांगा है') : reason ? t(`Ask for ${plural(days, 'day')} off`, `${days} दिन की छुट्टी मांगें`) : other ? t('Write why first', 'पहले कारण लिखें') : t('Choose why', 'कारण चुनें')}
         </Button>
       </SheetFoot>
     </form>

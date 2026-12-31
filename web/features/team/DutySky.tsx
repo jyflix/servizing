@@ -32,8 +32,8 @@ export function DutySky({ phase, from, to, now, place, seed, ends, top, children
   const light = lights[part]
   const lit = phase === 'on'
   const path = phase !== 'none'
-  // A night shift waits for the moon, any other for the sun.
-  const dawn = dayPart(from) === 'night' ? 'var(--enamel-text)' : 'var(--bay)'
+  // What will come up when duty starts: the moon after dark, else the sun.
+  const dawn = dayPart(Math.max(now, from)) === 'night' ? 'var(--enamel-text)' : 'var(--bay)'
   const gone = Math.min(1, Math.max(0, (now - from) / (to - from)))
   const target = phase === 'on' ? gone : phase === 'after' ? 1 + LOW : -LOW
   const p = useMotionValue(target)

@@ -16,7 +16,7 @@ export function PhonePreview({ notice }: { notice: Notice }) {
   const alert = messages.notice({ title: notice.title || 'Title', body: notice.body || 'The words of the notice' }).en
   return (
     <div className="mx-auto w-fit" aria-label="How it looks on a phone" role="img">
-      <div className="rounded-[2.75rem] bg-[#0f1714] p-[0.6rem] shadow-lift" inert>
+      <div className="rounded-[2.75rem] bg-[light-dark(#0f1714,#33423b)] p-[0.6rem] shadow-lift" inert>
         <div className="relative overflow-hidden rounded-[2.2rem] bg-paper" style={{ width: SHOWN, height: 620 }}>
           <div className="origin-top-left" style={{ width: WIDE, height: 620 * (WIDE / SHOWN), transform: `scale(${SHOWN / WIDE})` }}>
             <div className="flex h-full flex-col">

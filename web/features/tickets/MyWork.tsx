@@ -97,7 +97,7 @@ function Reputation({ stats: s }: { stats: Stats }) {
         <>
           <span className="text-[2.75rem] t-figure t-num">{s.rating}</span>
           <div className="min-w-0">
-            <Stars value={Math.round(s.rating)} label={t(`${s.rating} of 5`, `5 में से ${s.rating}`)} />
+            <Stars value={s.rating} label={t(`${s.rating} of 5`, `5 में से ${s.rating}`)} />
             <p className="mt-1 t-label text-ink-2">{t(`From ${s.ratings} residents`, `${s.ratings} निवासियों से`)}</p>
           </div>
         </>

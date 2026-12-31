@@ -1,7 +1,7 @@
 import { alias } from 'drizzle-orm/pg-core'
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { ageBucket, type BillingRules } from '@shared/billing'
+import type { BillingRules } from '@shared/billing'
 import { CATEGORIES, categoryOf, HOLD_REASONS } from '@shared/catalog'
 import { currentDuty, dutyState, type Duty } from '@shared/duty'
 import * as f from '@shared/forms'
@@ -13,10 +13,12 @@ import { lateInterestCap } from '@shared/states'
 import { addDays, addMonths, DAY, daysBetween, daysInMonth, endOfDay, fmtDate, istDay, istMonth, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
 import { audit } from '../core/audit'
-import type { Me } from '../core/context'
+import type { Me, Society } from '../core/context'
 import { touch } from '../core/notify'
 import { allow, forbid, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { meantForMe } from './community'
+import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
 
 const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, allocations, rateChanges } = schema
 const responder = alias(users, 'responder')
@@ -52,15 +54,13 @@ const fixedBetween = (from: Date, to: Date) => and(inArray(tickets.status, ['res
 export const rang = and(gt(visits.rings, 0), notInArray(visits.status, ['waiting', 'cancelled']))
 /** The flat's own word, given on its phone or read out to the guard. */
 export const flatAnswered = and(rang, inArray(visits.decidedVia, ['app', 'call']))
-const unpaid = inArray(invoices.status, ['due', 'part_paid'])
-const owed = sql`${invoices.totalPaise} + ${invoices.latePaise} - ${invoices.paidPaise}`
 
 /** Everything the dashboards add up. Counts and not shares, so that societies can be put together before a share is taken. */
 const NOTHING = {
   open: 0, late: 0, dueToday: 0, unassigned: 0, emergencies: 0, lateEmergencies: 0, lateWeekAgo: 0, openBefore: 0, lateBefore: 0,
   fixed: 0, onTime: 0, firstVisit: 0, fixedBefore: 0, onTimeBefore: 0, firstVisitBefore: 0,
   rung: 0, answered: 0, overrides: 0, rungBefore: 0, answeredBefore: 0, overridesBefore: 0,
-  billed: 0, billedPaid: 0, billedBefore: 0, billedPaidBefore: 0, paidLater: 0, collected: 0, collectedBefore: 0, overdue: 0, flatsOverdue: 0, overdueBefore: 0, clearedSince: 0,
+  billed: 0, billedPaid: 0, billedBefore: 0, billedPaidBefore: 0, collected: 0, collectedBefore: 0, overdue: 0, flatsOverdue: 0, overdueBefore: 0, clearedSince: 0,
   scores: 0, happy: 0, unhappy: 0, scores1: 0, happy1: 0, unhappy1: 0, scores2: 0, happy2: 0, unhappy2: 0,
 }
 type Tally = typeof NOTHING
@@ -74,8 +74,9 @@ export function addUp(list: Iterable<Tally>): Tally {
 const quarterBefore = (q: string): string => (q.endsWith('Q1') ? `${Number(q.slice(0, 4)) - 1}-Q4` : `${q.slice(0, 6)}${Number(q.slice(6)) - 1}`)
 
 /**
- * Counts for any number of societies at once: six grouped queries, however many societies there are.
- * Head office and a society's own dashboard both read from here, so the two never show different numbers.
+ * Counts for any number of societies at once: a handful of queries, however many societies there are.
+ * Head office and a society's own dashboard both read from here, so the two never show different numbers. What is overdue is
+ * worked out by the bills' own sums, with interest up to today, so it is also what Accounts and the flats themselves see.
  */
 export async function tally(db: Db, societyIds: string[], now: Date): Promise<Map<string, Tally>> {
   const out = new Map(societyIds.map((id) => [id, { ...NOTHING }]))
@@ -133,26 +134,28 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .where(and(inArray(visits.societyId, societyIds), gt(visits.createdAt, ago(60))))
     .groupBy(visits.societyId)
 
-  const overdue = and(unpaid, lt(invoices.dueOn, today))
+  const confirmed = and(inArray(payments.societyId, societyIds), eq(payments.status, 'confirmed'))
+  // What came in for a bill after the day being compared with, taken off it bill by bill: some of it was interest.
+  const later = db
+    .select({ invoiceId: allocations.invoiceId, paise: sql<number>`sum(${allocations.amountPaise})`.as('later_paise') })
+    .from(allocations)
+    .innerJoin(payments, eq(payments.id, allocations.paymentId))
+    .where(and(confirmed, gt(payments.paidOn, sameDay)))
+    .groupBy(allocations.invoiceId)
+    .as('later')
   const bills = db
     .select({
       societyId: invoices.societyId,
       billed: sumIf(sql`${invoices.totalPaise}`, eq(invoices.period, month)),
-      billedPaid: sumIf(sql`${invoices.paidPaise}`, eq(invoices.period, month)),
+      // Interest is not part of what was billed. The bills paid in part are added below.
+      billedPaid: sumIf(sql`${invoices.totalPaise}`, and(eq(invoices.period, month), eq(invoices.status, 'paid'))),
       billedBefore: sumIf(sql`${invoices.totalPaise}`, eq(invoices.period, lastMonth)),
-      billedPaidBefore: sumIf(sql`${invoices.paidPaise}`, eq(invoices.period, lastMonth)),
-      overdue: sumIf(owed, overdue),
-      flatsOverdue: sql<number>`count(distinct ${invoices.unitId}) filter (where ${overdue})`.mapWith(Number),
-      // Interest grows by the same amount every day, so a month ago it was this much of what it is now.
-      overdueBefore: sumIf(
-        sql`${invoices.totalPaise} - ${invoices.paidPaise} + ${invoices.latePaise}::float8 * (${monthAgo}::date - ${invoices.dueOn}::date) / (${today}::date - ${invoices.dueOn}::date)`,
-        and(unpaid, lt(invoices.dueOn, monthAgo)),
-      ),
+      billedPaidBefore: sumIf(sql`least(${invoices.totalPaise}, ${invoices.paidPaise} - coalesce(${later.paise}, 0))`, eq(invoices.period, lastMonth)),
     })
     .from(invoices)
-    .where(and(inArray(invoices.societyId, societyIds), ne(invoices.status, 'void'), or(unpaid, inArray(invoices.period, [month, lastMonth]))))
+    .leftJoin(later, eq(later.invoiceId, invoices.id))
+    .where(and(inArray(invoices.societyId, societyIds), ne(invoices.status, 'void'), inArray(invoices.period, [month, lastMonth])))
     .groupBy(invoices.societyId)
-  const confirmed = and(inArray(payments.societyId, societyIds), eq(payments.status, 'confirmed'))
   const money = db
     .select({
       societyId: payments.societyId,
@@ -162,17 +165,13 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .from(payments)
     .where(and(confirmed, gte(payments.paidOn, `${lastMonth}-01`)))
     .groupBy(payments.societyId)
-  // Money that arrived after the days being compared with: taken off last month's bills, added back to what was overdue.
-  const paidSince = db
-    .select({
-      societyId: payments.societyId,
-      paidLater: sumIf(sql`${allocations.amountPaise}`, and(eq(invoices.period, lastMonth), gt(payments.paidOn, sameDay))),
-      clearedSince: sumIf(sql`${allocations.amountPaise}`, and(lt(invoices.dueOn, monthAgo), gt(payments.paidOn, monthAgo))),
-    })
+  // Bills that were overdue a month ago and have been paid since.
+  const clearedSince = db
+    .select({ societyId: payments.societyId, clearedSince: sumIf(sql`${allocations.amountPaise}`, sql`true`) })
     .from(payments)
     .innerJoin(allocations, eq(allocations.paymentId, payments.id))
     .innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
-    .where(and(confirmed, ne(invoices.status, 'void'), gt(payments.paidOn, sameDay < monthAgo ? sameDay : monthAgo)))
+    .where(and(confirmed, gt(payments.paidOn, monthAgo), eq(invoices.status, 'paid'), lt(invoices.dueOn, monthAgo)))
     .groupBy(payments.societyId)
 
   const quarter = quarterOf(now)
@@ -192,8 +191,21 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
     .where(and(inArray(pulses.societyId, societyIds), inArray(pulses.quarter, [quarter, quarter1, quarter2])))
     .groupBy(pulses.societyId)
 
-  const found: ({ societyId: string } & Partial<Tally>)[][] = await Promise.all([complaints, gate, bills, money, paidSince, answers])
+  const found: ({ societyId: string } & Partial<Tally>)[][] = await Promise.all([complaints, gate, bills, money, clearedSince, answers])
   for (const { societyId, ...counts } of found.flat()) Object.assign(out.get(societyId)!, counts)
+
+  const flatsOverdue = new Set<string>()
+  for (const b of await billsInArrears(db, societyIds, today)) {
+    const t = out.get(b.societyId)!
+    const { owedPaise, lateOwedPaise } = standing(b, today, b.currentPct)
+    const outstandingPaise = Math.max(0, owedPaise)
+    if (b.period === month) t.billedPaid += b.totalPaise - unpaidPart({ outstandingPaise, lateOwedPaise })
+    if (b.dueOn < monthAgo) t.overdueBefore += Math.max(0, standing({ ...b, applied: b.applied.filter((a) => a.paidOn <= monthAgo) }, monthAgo, b.currentPct).owedPaise)
+    if (b.dueOn >= today || !outstandingPaise) continue
+    t.overdue += outstandingPaise
+    if (!flatsOverdue.has(b.unitId)) t.flatsOverdue++
+    flatsOverdue.add(b.unitId)
+  }
   return out
 }
 
@@ -215,7 +227,7 @@ export function figures(t: Tally, now: Date) {
       open: t.openBefore, late: t.lateBefore,
       fixed: t.fixedBefore, onTimePct: share(t.onTimeBefore, t.fixedBefore), firstVisitPct: share(t.firstVisitBefore, t.fixedBefore),
       gateAnsweredPct: share(t.answeredBefore, t.rungBefore), gateOverrides: t.overridesBefore,
-      collectionPct: share(t.billedPaidBefore - t.paidLater, t.billedBefore), collectedPaise: t.collectedBefore, overduePaise: Math.round(t.overdueBefore + t.clearedSince),
+      collectionPct: share(t.billedPaidBefore, t.billedBefore), collectedPaise: t.collectedBefore, overduePaise: t.overdueBefore + t.clearedSince,
       nps: settled ? nps(t.happy1, t.unhappy1, t.scores1) : nps(t.happy2, t.unhappy2, t.scores2),
     },
   }
@@ -275,8 +287,8 @@ const complaintShade = (c: { open: number; late: number; emergencies: number }):
       : { level: Math.min(2, c.open), reason: c.open ? plural(c.open, 'open complaint') : 'No open complaints' }
 
 /** One shade per flat that has something to show. Flats left out are at level 0. The empty key is the common areas. */
-const shades: Record<Exclude<Lens, 'occupancy'>, (db: Db, societyId: string, now: Date) => Promise<Map<string, Shade>>> = {
-  complaints: async (db, societyId, now) => {
+const shades: Record<Exclude<Lens, 'occupancy'>, (db: Db, society: Society, now: Date) => Promise<Map<string, Shade>>> = {
+  complaints: async (db, { id: societyId }, now) => {
     const found = await db
       .select({ unitId: tickets.unitId, open: count(), late: countIf(isLate(now)), emergencies: countIf(eq(tickets.priority, 'emergency')) })
       .from(tickets)
@@ -284,23 +296,18 @@ const shades: Record<Exclude<Lens, 'occupancy'>, (db: Db, societyId: string, now
       .groupBy(tickets.unitId)
     return new Map(found.map((c) => [c.unitId ?? '', complaintShade(c)]))
   },
-  dues: async (db, societyId, now) => {
+  dues: async (db, society, now) => {
     const today = istDay(now)
-    const found = await db
-      .select({ unitId: invoices.unitId, owed: sumIf(owed, unpaid), overdue: sumIf(owed, lt(invoices.dueOn, today)), oldest: sql<string>`min(${invoices.dueOn})` })
-      .from(invoices)
-      .where(and(eq(invoices.societyId, societyId), unpaid, sql`${owed} > 0`))
-      .groupBy(invoices.unitId)
     return new Map(
-      found.map((d) => [
+      (await flatsOwing(db, society, today)).map((d) => [
         d.unitId,
-        d.oldest < today
-          ? { level: Math.min(4, ageBucket(d.oldest, today) + 1), reason: `${rupees(d.overdue)} overdue since ${shortDay(d.oldest, today)}` }
-          : { level: 1, reason: `${rupees(d.owed)} due by ${shortDay(d.oldest, today)}` },
+        d.overduePaise > 0
+          ? { level: Math.min(4, d.bucket + 1), reason: `${rupees(d.overduePaise)} overdue since ${shortDay(d.oldestDueOn, today)}` }
+          : { level: 1, reason: `${rupees(d.outstandingPaise)} due by ${shortDay(d.oldestDueOn, today)}` },
       ]),
     )
   },
-  visitors: async (db, societyId, now) => {
+  visitors: async (db, { id: societyId }, now) => {
     const morning = startOfDay(istDay(now))
     const found = await db
       .select({ unitId: visits.unitId, n: count() })
@@ -396,7 +403,7 @@ const sentence = (text: string): string => {
 }
 
 /** Each source asks for one more than the whole feed can hold, because the newest forty may all come from one of them. */
-const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; orgId: string }, me: Me, since: Date, now: Date) => Promise<FeedItem[]> }[] = [
+const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; orgId: string }, me: Me, since: Date, now: Date, meant: SQL | undefined) => Promise<FeedItem[]> }[] = [
   {
     needs: 'ticket.viewAll',
     read: async (db, society, me, since) => {
@@ -445,7 +452,7 @@ const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; o
     read: async (db, society, _me, since) => {
       const at = sql`coalesce(${payments.decidedAt}, ${payments.createdAt})`
       const list = await db
-        .select({ id: payments.id, amount: payments.amountPaise, method: payments.method, status: payments.status, decidedAt: payments.decidedAt, createdAt: payments.createdAt, unit: units.label })
+        .select({ id: payments.id, amount: payments.amountPaise, method: payments.method, status: payments.status, receiptNo: payments.receiptNo, decidedAt: payments.decidedAt, createdAt: payments.createdAt, unit: units.label })
         .from(payments)
         .innerJoin(units, eq(units.id, payments.unitId))
         .where(and(eq(payments.societyId, society.id), sql`${at} >= ${instant(since)}`))
@@ -457,7 +464,8 @@ const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; o
             ? [`${p.unit} paid ${rupees(p.amount)} ${PAID_BY[p.method]}`, 'good']
             : p.status === 'submitted'
               ? [`${p.unit} says it has paid ${rupees(p.amount)} ${PAID_BY[p.method]}. Please check it`, 'plain']
-              : [`${rupees(p.amount)} from ${p.unit} could not be matched`, 'bad']
+              : // A receipt means that it had been accepted once: a cheque that came back, or an entry made by mistake.
+                [p.receiptNo ? `${rupees(p.amount)} from ${p.unit} was taken off its account again` : `${rupees(p.amount)} from ${p.unit} could not be matched`, 'bad']
         return { id: `${p.id}-${p.status}`, at: p.decidedAt ?? p.createdAt, kind: 'payment', tone, text: sentence(text), link: `/payments?id=${p.id}` }
       })
     },
@@ -507,12 +515,12 @@ const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; o
     },
   },
   {
-    read: async (db, society, _me, since) => {
+    read: async (db, society, _me, since, _now, meant) => {
       const list = await db
         .select({ id: notices.id, title: notices.title, at: notices.createdAt, societyId: notices.societyId, who: users.name })
         .from(notices)
         .innerJoin(users, eq(users.id, notices.createdBy))
-        .where(and(eq(notices.orgId, society.orgId), or(eq(notices.societyId, society.id), isNull(notices.societyId)), gte(notices.createdAt, since)))
+        .where(and(eq(notices.orgId, society.orgId), or(eq(notices.societyId, society.id), isNull(notices.societyId)), gte(notices.createdAt, since), meant))
         .orderBy(desc(notices.createdAt))
         .limit(FEED_SIZE + 1)
       return list.map((n) => ({ id: n.id, at: n.at, kind: 'notice', tone: 'plain', text: sentence(`${n.societyId ? n.who : 'Head office'} posted a notice: ${n.title}`), link: `/notices/${n.id}` }))
@@ -683,7 +691,7 @@ export const societyRouter = router({
       db
         .select({ id: compliances.id, title: compliances.title, expiresOn: compliances.expiresOn })
         .from(compliances)
-        .where(and(eq(compliances.societyId, society.id), lte(compliances.expiresOn, addDays(today, LICENCE_NOTICE_DAYS))))
+        .where(and(eq(compliances.societyId, society.id), isNull(compliances.archivedAt), lte(compliances.expiresOn, addDays(today, LICENCE_NOTICE_DAYS))))
         .orderBy(asc(compliances.expiresOn))
         .limit(20),
       db.select({ n: count() }).from(residents).where(and(eq(residents.societyId, society.id), eq(residents.status, 'pending'))),
@@ -724,7 +732,7 @@ export const societyRouter = router({
         .from(units)
         .where(eq(units.societyId, society.id))
         .orderBy(asc(units.floor), asc(units.place)),
-      lens === 'occupancy' ? null : shades[lens](db, society.id, platform.now()),
+      lens === 'occupancy' ? null : shades[lens](db, society, platform.now()),
     ])
     const clear: Shade = { level: 0, reason: lens === 'occupancy' ? '' : CLEAR[lens] }
     const painted = flats.map(({ occupancy, ...u }) => ({ ...u, ...(shade ? (shade.get(u.id) ?? clear) : LIVED_IN[occupancy]) }))
@@ -743,7 +751,9 @@ export const societyRouter = router({
     const { db, society, me, platform } = ctx
     const now = platform.now()
     const since = new Date(now.getTime() - FEED_DAYS * DAY)
-    const parts = await Promise.all(feedSources.filter((s) => !s.needs || me.can(s.needs)).map((s) => s.read(db, society, me, since, now)))
+    // Whoever writes notices sees them all. Everyone else is told of the ones they may open: a notice for staff is not news for the committee.
+    const meant = me.can('notice.publish') ? undefined : await meantForMe(ctx)
+    const parts = await Promise.all(feedSources.filter((s) => !s.needs || me.can(s.needs)).map((s) => s.read(db, society, me, since, now, meant)))
     const all = parts.flat().sort((a, b) => b.at.getTime() - a.at.getTime())
     return { items: all.slice(0, FEED_SIZE), more: all.length > FEED_SIZE }
   }),
@@ -764,7 +774,7 @@ export const societyRouter = router({
   saveSettings: allow('society.settings')
     .input(z.object({ ...sections, consentNote: f.line(200) }).partial())
     .mutation(async ({ ctx, input }) => {
-      const { db, society, me } = ctx
+      const { db, society, me, platform } = ctx
       const { consentNote = '', ...given } = input
       const changes = await db.transaction(async (tx) => {
         const [row] = await tx.select({ settings: societies.settings }).from(societies).where(eq(societies.id, society.id)).for('no key update')
@@ -774,6 +784,8 @@ export const societyRouter = router({
         const changed = settingChanges(before, after)
         if (!changed.length) return changed
         await tx.update(societies).set({ settings: after }).where(eq(societies.id, society.id))
+        // Lower interest reaches back to bills that are already late, and what somebody has paid above it moves to their next bill.
+        if (after.billing.lateMonthlyPct < before.billing.lateMonthlyPct) await settleLate(tx, { id: society.id, settings: after }, platform.now())
         const words = changed.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ')
         await audit(tx, me, 'settings.save', 'society', society.id, `${me.name} changed ${words}${consentNote ? `. Consent: ${consentNote}` : ''}`, { changes: changed, consentNote })
         return changed

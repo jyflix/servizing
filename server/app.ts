@@ -22,7 +22,8 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
     const origin = c.req.header('origin')
     if (origin && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? new URL(c.req.url).host
-      if (new URL(origin).host !== host) return c.json({ message: 'Blocked: this request came from another site.' }, 403)
+      // A page that hides where it is from says "null".
+      if (!URL.canParse(origin) || new URL(origin).host !== host) return c.json({ message: 'Blocked: this request came from another site.' }, 403)
     }
     await next()
     c.header('x-content-type-options', 'nosniff')
@@ -54,7 +55,7 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
     const request = c.req.raw
     const listener = async () => {
       const { me } = await createContext(services, request)
-      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds }
+      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds, livesIn: me.lives.map((h) => h.unitId) }
     }
     const who = await listener()
     return who ? liveResponse(services.bus, who, listener) : c.json({ message: 'Please sign in again.' }, 401)

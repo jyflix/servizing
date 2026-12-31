@@ -10,7 +10,7 @@ import { useMe } from '@/app/me'
 import { useAct, useApi, useApiClient, type In } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { download } from '@/lib/download'
-import { useSettled, useWide } from '@/lib/hooks'
+import { useMedia, useSettled, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -87,19 +87,25 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
   })
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
   const total = q.data?.pages[0]?.total ?? 0
-  const columns = useMemo(() => columnsFor(t), [t])
+  // Between one screen and two, the open complaint takes the room of the columns it answers itself.
+  const between = useMedia('(min-width: 1360px) and (max-width: 1699px)')
+  const tight = open !== null && between
+  const columns = useMemo(() => columnsFor(t).filter((c) => !tight || (c.key !== 'who' && c.key !== 'raised')), [t, tight])
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchInput className="min-w-0 flex-1 basis-60" value={text} onChange={setText} placeholder={t('Flat, name, number or problem', 'फ्लैट, नाम, नंबर या दिक्कत')} />
-        <Button tone={f.used ? 'enamel' : 'slab'} icon={FunnelSimple} onClick={() => setMore(true)}>{f.used ? t(`${f.used} on`, `${f.used} चालू`) : t('Filter', 'फ़िल्टर')}</Button>
+        <Button tone={f.used ? 'enamel' : 'slab'} icon={FunnelSimple} onClick={() => setMore(true)}>{f.used ? t(plural(f.used, 'filter'), `${f.used} फ़िल्टर`) : t('Filter', 'फ़िल्टर')}</Button>
         {me.can('society.dashboard') && wide && <Button tone="slab" icon={DownloadSimple} onClick={() => setTake(true)}>{t('Download', 'डाउनलोड')}</Button>}
       </div>
-      <Chips<string> scroll={!wide} label={t('Status', 'स्थिति')} value={f.status} onChange={(v) => f.set({ status: v === 'all' ? '' : v })} options={Object.entries(groups).map(([value, g]) => ({ value, label: t(g.en, g.hi) }))} />
+      <Chips<string> scroll={!wide || tight} label={t('Status', 'स्थिति')} value={f.status} onChange={(v) => f.set({ status: v === 'all' ? '' : v })} options={Object.entries(groups).map(([value, g]) => ({ value, label: t(g.en, g.hi) }))} />
       <Await query={q} skeleton={<SkeletonRows rows={8} />}>
         {() => (
           <div className={cx('transition-opacity duration-100', q.isPlaceholderData && 'opacity-60')}>
-            <p className="mb-2 px-1 text-ink-2 t-label" aria-live="polite">{t(plural(total, 'complaint'), `${total} शिकायतें`)}</p>
+            <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+              <p className="mr-1 text-ink-2 t-label" aria-live="polite">{rows.length < total ? t(`Showing ${rows.length} of ${plural(total, 'complaint')}`, `${total} में से ${rows.length} शिकायतें`) : t(plural(total, 'complaint'), `${total} शिकायतें`)}</p>
+              <Narrowed filters={f} rows={rows} />
+            </div>
             <Table rows={rows} columns={columns} rowKey={(x) => x.id} selected={open} onRow={onOpen} limit={400} empty={<div className="card"><Empty icon={MagnifyingGlass} title={t('Nothing matches', 'कुछ नहीं मिला')} action={<Button tone="slab" icon={X} onClick={() => { setText(''); f.clear() }}>{t('Clear the filters', 'फ़िल्टर हटाएं')}</Button>}>{t('Try fewer words, or another status.', 'कम शब्द या दूसरी स्थिति चुनें।')}</Empty></div>} />
             {q.hasNextPage && <Button tone="slab" full className="mt-3" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t(`Show more of ${total}`, `${total} में से और दिखाएं`)}</Button>}
           </div>
@@ -137,6 +143,30 @@ function Problem({ ticket: x }: { ticket: Item }) {
       </span>
     </span>
   )
+}
+
+/** What the list is narrowed down to, in words, each with a way to drop it. A link from a report may have set these. */
+function Narrowed({ filters: f, rows }: { filters: ReturnType<typeof useFilters>; rows: Item[] }) {
+  const { t } = useWords()
+  const p = priorityWords[f.get('priority') as Priority]
+  const kind = CATEGORIES.find((c) => c.id === f.get('category'))
+  const who = f.get('who')
+  const set: [Filter, string | false | undefined][] = [
+    ['lateOnly', f.get('lateOnly') && t('Late', 'देर वाली')],
+    ['defect', f.get('defect') && t('Construction defects', 'निर्माण की खराबी')],
+    ['category', kind && t(kind.en, kind.hi)],
+    ['priority', p && t(p.en, p.hi)],
+    ['who', who && (who === 'nobody' ? t('With nobody yet', 'अभी किसी के पास नहीं') : t(`With ${rows.find((x) => x.assignee?.id === who)?.assignee?.name ?? 'one person'}`, `${rows.find((x) => x.assignee?.id === who)?.assignee?.name ?? 'एक व्यक्ति'} के पास`))],
+    ['unit', f.get('unit') && t(`Flat ${rows.find((x) => x.unitId === f.get('unit'))?.unit ?? ''}`.trim(), `फ्लैट ${rows.find((x) => x.unitId === f.get('unit'))?.unit ?? ''}`.trim())],
+    ['from', f.get('from') && t(`From ${fmtDate(f.get('from'))}`, `${fmtDate(f.get('from'))} से`)],
+    ['to', f.get('to') && t(`To ${fmtDate(f.get('to'))}`, `${fmtDate(f.get('to'))} तक`)],
+  ]
+  return set.map(([key, words]) => words && (
+    <button key={key} type="button" onClick={() => f.set({ [key]: '' })} aria-label={t(`${words}, remove this filter`, `${words}, यह फ़िल्टर हटाएं`)} className="flex min-h-9 items-center gap-1.5 rounded-full bg-enamel-soft pl-3.5 pr-2.5 text-enamel-text transition-transform duration-100 t-label active:scale-95 max-[899px]:min-h-11">
+      {words}
+      <X size={14} weight="bold" aria-hidden />
+    </button>
+  ))
 }
 
 function FilterSheet({ open, onClose, filters: f }: { open: boolean; onClose: () => void; filters: ReturnType<typeof useFilters> }) {

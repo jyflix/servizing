@@ -16,7 +16,7 @@ import type { Flat } from './FlatPage'
 import { InviteSheet } from './InviteSheet'
 import { MoveOutSheet } from './MoveOutSheet'
 import { PersonSheet } from './PersonSheet'
-import { first, relationWords } from './words'
+import { claims, first, relationWords } from './words'
 
 export type FlatPerson = Flat['people'][number]
 
@@ -41,14 +41,14 @@ export function FlatPeople({ flat }: { flat: Flat }) {
       title={here.length ? 'Who lives here' : 'Nobody lives here'}
       action={manage ? (
         <span className="flex gap-2">
-          {here.length > 0 && <Button size="s" tone="ghost" icon={SignOut} onClick={() => setLeaving(here.map((p) => p.id))}>Moving out</Button>}
+          {here.length > 0 && <Button size="s" tone="ghost" icon={SignOut} className="max-[619px]:hidden" onClick={() => setLeaving(here.map((p) => p.id))}>Moving out</Button>}
           <Button size="s" tone="slab" icon={UserPlus} onClick={() => setEdit('new')}>Add</Button>
         </span>
       ) : undefined}
     >
       {flat.waiting.map((w) => (
         <div key={w.id} className="mb-3 flex flex-wrap items-center gap-3 rounded-card bg-bay-soft p-4 text-bay-text">
-          <p className="min-w-0 flex-1 basis-56"><span className="font-[700]">{w.name} has asked to join</span><span className="block t-label">as {relationWords[w.relation].en.toLowerCase()}</span></p>
+          <p className="min-w-0 flex-1 basis-56"><span className="font-[700]">{w.name} has asked to join</span><span className="block t-label">{first(w.name)} {claims[w.relation]}.</span></p>
           <ButtonLink to={`${base}/requests?id=${w.id}`} tone="bay" size="s">Answer</ButtonLink>
         </div>
       ))}
@@ -64,6 +64,8 @@ export function FlatPeople({ flat }: { flat: Flat }) {
           <ul className="card ruled">{away.map(line)}</ul>
         </>
       )}
+      {/* On a phone there is no room for this beside the heading. */}
+      {manage && here.length > 0 && <Button full tone="slab" icon={SignOut} className="mt-3 min-[620px]:hidden" onClick={() => setLeaving(here.map((p) => p.id))}>They are moving out</Button>}
       <PersonSheet open={edit !== null} onClose={() => setEdit(null)} person={edit === 'new' ? null : edit} flat={flat} />
       <MoveOutSheet leaving={leaving} onClose={() => setLeaving(null)} flat={flat} />
     </Section>

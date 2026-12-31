@@ -66,7 +66,7 @@ function List({ jobs }: { jobs: JobList }) {
       </div>
     )
   return (
-    <div className={cx(wide ? 'grid grid-cols-2 items-start gap-6' : 'space-y-5')}>
+    <div className={wide ? 'grid grid-cols-2 items-start gap-6' : 'relative -mx-4 space-y-5 overflow-x-clip px-4'}>
       <ul className="space-y-3" aria-live="polite" aria-relevant="additions">
         <AnimatePresence initial={false} mode="popLayout">
           {fresh.map((x) => item(x, <Arrived job={x} onSeen={() => seen(x.id)} />))}

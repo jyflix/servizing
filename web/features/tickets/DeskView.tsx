@@ -26,6 +26,7 @@ import { Finish } from './Finish'
 import { followWords } from './Follow'
 import { HoldSheet } from './HoldSheet'
 import { stopTimes, Track } from './Journey'
+import { Later, useArrive } from './Later'
 import { NextStep } from './NextStep'
 import { PartsSheet } from './PartsSheet'
 import { Outcome } from './Outcome'
@@ -42,7 +43,7 @@ type Open = 'priority' | 'hold' | 'close' | 'cancel' | 'reopen' | 'finish' | 'pa
  * The office's view: the same slip and the same journey the resident sees, and around them everything needed to move it along.
  * `panel` lays it out in one column for the side of the board.
  */
-export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: { ticket: Detail; here: string; panel?: boolean; fresh?: boolean; onPrinted?: () => void; onLeave: () => void }) {
+export function DeskView({ ticket: x, here, panel, early, fresh, onPrinted, onLeave }: { ticket: Detail; here: string; panel?: boolean; early: boolean; fresh: boolean; onPrinted?: () => void; onLeave: () => void }) {
   const me = useMe()
   const words = useWords()
   const { t } = words
@@ -66,7 +67,7 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
   const crew = crewWords[categoryOf(x.category).skill]
   const told = open ? x.events.findLast((e) => e.kind === 'escalated') : undefined
 
-  const slip = <Slip ticket={x} land={landed} small={panel} to={panel ? undefined : here} />
+  const slip = <Slip ticket={x} land={landed} small={panel} to={ready ? here : undefined} />
   const head = printing ? (
     <Printed say={t(`Complaint number ${x.number}`, `शिकायत नंबर ${x.number}`)} onDone={() => { setReady(true); onPrinted?.() }}>{slip}</Printed>
   ) : slip
@@ -85,7 +86,7 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
 
   const giving = triage && can('assign') && (x.status === 'new' || moving)
   const people = ((x.assignee && x.status !== 'closed') || giving) && (
-    <Section title={giving ? t('Who should go?', 'कौन जाए?') : x.status === 'resolved' ? t('Who did it', 'किसने किया') : t('Who has it', 'किसके पास है')} action={giving && x.assignee ? <Button size="s" tone="ghost" onClick={() => setMoving(false)}>{t('Leave it', 'रहने दें')}</Button> : undefined}>
+    <Section title={giving ? t('Who should go?', 'कौन जाए?') : x.status === 'resolved' ? t('Who did it', 'किसने किया') : t('Who has it', 'किसके पास है')} action={giving ? x.assignee && <Button size="s" tone="ghost" onClick={() => setMoving(false)}>{t('Leave it', 'रहने दें')}</Button> : triage && can('assign') && <Button size="s" tone="ghost" icon={UserSwitch} onClick={() => setMoving(true)}>{t('Change', 'बदलें')}</Button>}>
       <AnimatePresence mode="wait" initial={false}>
         {giving ? (
           <motion.div key="choose" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base}><Candidates ticketId={x.id} /></motion.div>
@@ -94,10 +95,9 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
             <motion.div key={x.assignee.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="card flex items-center gap-3 p-3.5">
               <Avatar name={x.assignee.name} size={46} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-[660]">{x.assignee.name}</p>
+                <p className="font-[660] leading-snug [overflow-wrap:anywhere]">{x.assignee.name}</p>
                 <p className="t-small text-ink-2 t-num">{fmtPhone(x.assignee.phone)}</p>
               </div>
-              {triage && can('assign') && <Button size="s" tone="slab" icon={UserSwitch} onClick={() => setMoving(true)}>{t('Change', 'बदलें')}</Button>}
               <CallButton phone={x.assignee.phone} name={x.assignee.name} />
             </motion.div>
           )
@@ -106,7 +106,7 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
     </Section>
   )
 
-  const answer: ReactNode = x.status === 'resolved' && can('close') && (
+  const answer: ReactNode = early && !open ? <Later className="h-[26rem]" /> : x.status === 'resolved' && can('close') && (
     <section className="card p-4 shadow-[inset_0_0_0_2px_var(--go)]">
       <p className="t-heading">{x.unitId ? t('Waiting for the resident to confirm', 'निवासी की पुष्टि बाकी है') : t('Waiting for you to check it', 'आपकी जांच बाकी है')}</p>
       {x.fixNote && <p className="mt-1.5 leading-snug [overflow-wrap:anywhere]">{x.assignee ? `${firstOf(x.assignee.name)}: ` : ''}{x.fixNote}</p>}
@@ -141,7 +141,7 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
     </section>
   )
 
-  const problem = (
+  const problem = early ? <Later className="h-72" /> : (
     <Section title={t('The problem', 'दिक्कत')}>
       <div className="card space-y-3.5 p-4">
         {x.detail ? <p className="whitespace-pre-line leading-snug [overflow-wrap:anywhere]">{x.detail}</p> : <p className="text-ink-3">{t('Nothing more was written', 'और कुछ नहीं लिखा')}</p>}
@@ -159,7 +159,7 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
     </Section>
   )
 
-  const talk = (
+  const talk = early ? <Later className="h-72" says /> : (
     <Section title={t('What has happened', 'अब तक क्या हुआ')}>
       <div className="card p-4"><Story ticket={x} /><Composer ticket={x} /></div>
     </Section>
@@ -172,13 +172,14 @@ export function DeskView({ ticket: x, here, panel, fresh, onPrinted, onLeave }: 
       <Button size="s" tone="bay" icon={Play} busy={step.busy} onClick={() => void step.run('resume')}>{t('Start again', 'फिर शुरू')}</Button>
     </section>
   )
-  const rated = x.status === 'closed' && <div className="space-y-4"><Outcome ticket={x} /><Rated ticket={x} /></div>
-  const costs = <Costs ticket={x} />
+  const rated = x.status === 'closed' && !early && <div className="space-y-4"><Outcome ticket={x} /><Rated ticket={x} /></div>
+  const costs = !early && <Costs ticket={x} />
   // Beside the board there is one column, so what is wrong comes before what can be changed about it.
   const left = panel ? [answer, doing, held, people, problem, progress, rated, costs, controls, talk] : [answer, doing, held, people, progress, rated, controls]
   const right = panel ? [] : [problem, costs, talk]
-  const enter = (i: number) => (printing ? rise(i) : { initial: false as const })
-  const stack = (nodes: ReactNode[], from = 0) => nodes.map((n, i) => n && <motion.div key={i} {...enter(from + i)}>{n}</motion.div>)
+  const enter = useArrive({ printing, early })
+  // What was waited for is a new thing on the page, and comes in as one.
+  const stack = (nodes: ReactNode[], from = 0) => nodes.map((n, i) => n && <motion.div key={`${i}${early && (n === problem || n === talk || n === answer) ? ' later' : ''}`} {...enter(from + i)}>{n}</motion.div>)
   return (
     <div className={cx('grid gap-5', wide && 'grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-start gap-x-6')}>
       <div className="min-w-0 space-y-5">

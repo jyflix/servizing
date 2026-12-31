@@ -7,6 +7,7 @@ import { useSociety } from '@/app/me'
 import { sayError, useApi, useApiClient, type Out } from '@/lib/api'
 import { download } from '@/lib/download'
 import { haptic } from '@/lib/haptics'
+import { useWide } from '@/lib/hooks'
 import { toast } from '@/lib/toast'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
@@ -19,6 +20,20 @@ import type { Relation } from './words'
 
 type Result = Out['people']['importResidents']
 const BATCH = 400
+
+/** A sheet with rows still to add. */
+interface Table {
+  raw: Line[]
+  places: Places
+  headed: boolean
+  everyoneIs: Relation | null
+  rows: Cells[]
+  added: Result['added']
+  listed: Result['rejected']
+  refused: Map<Cells, string>
+}
+/** One for each society, kept while the app is open: somebody who goes to look at a flat finds their corrections when they come back. */
+const unfinished = new Map<string, Table>()
 
 /** A sheet of residents, pasted or picked. Every row is judged while it can still be put right, and nothing is half done. */
 export function ImportResidents() {
@@ -35,18 +50,24 @@ export function ImportResidents() {
 function Import({ flats }: { flats: FlatLine[] }) {
   const client = useApiClient()
   const queryClient = useQueryClient()
-  const [raw, setRaw] = useState<Line[] | null>(null)
-  const [places, setPlaces] = useState<Places>({ tower: null, flat: null, name: null, phone: null, relation: null })
-  const [headed, setHeaded] = useState(false)
-  const [everyoneIs, setEveryoneIs] = useState<Relation | null>(null)
-  const [rows, setRows] = useState<Cells[]>([])
+  const society = useSociety()
+  const [before] = useState(() => unfinished.get(society.id))
+  const [raw, setRaw] = useState<Line[] | null>(before?.raw ?? null)
+  const [places, setPlaces] = useState<Places>(before?.places ?? { tower: null, flat: null, name: null, phone: null, relation: null })
+  const [headed, setHeaded] = useState(before?.headed ?? false)
+  const [everyoneIs, setEveryoneIs] = useState<Relation | null>(before?.everyoneIs ?? null)
+  const [rows, setRows] = useState<Cells[]>(before?.rows ?? [])
   const [mapping, setMapping] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   /** Everyone added so far, over one or several goes. */
-  const [added, setAdded] = useState<Result['added']>([])
-  const [listed, setListed] = useState<Result['rejected']>([])
+  const [added, setAdded] = useState<Result['added']>(before?.added ?? [])
+  const [listed, setListed] = useState<Result['rejected']>(before?.listed ?? [])
   /** What the server said about the rows still here. */
-  const [refused, setRefused] = useState<Map<Cells, string>>(new Map())
+  const [refused, setRefused] = useState<Map<Cells, string>>(before?.refused ?? new Map())
+  useEffect(() => {
+    if (raw && rows.length) unfinished.set(society.id, { raw, places, headed, everyoneIs, rows, added, listed, refused })
+    else unfinished.delete(society.id)
+  }, [society.id, raw, places, headed, everyoneIs, rows, added, listed, refused])
   const judged = useMemo(() => judge(rows, flats), [rows, flats])
   const ready = judged.filter((j, i) => !j.problem && !refused.has(rows[i]!)).length
   const wrong = rows.length - ready
@@ -202,6 +223,7 @@ function Summary({ added, listed, left, flats, onAgain }: { added: Result['added
 
 function PasteHere({ flats, onText }: { flats: FlatLine[]; onText: (text: string) => void }) {
   const society = useSociety()
+  const wide = useWide()
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const some = [flats[0], flats[1], flats[Math.floor(flats.length / 2)], flats.at(-1)].map((f) => f?.label ?? 'A-101')
@@ -235,11 +257,11 @@ function PasteHere({ flats, onText }: { flats: FlatLine[]; onText: (text: string
         </div>
         <label className="absolute inset-0 grid place-items-center bg-gradient-to-t from-card from-35% via-card/85 to-card/20">
           <span className="sr-only">Paste the cells here</span>
-          <textarea className="absolute inset-0 size-full cursor-text resize-none bg-transparent p-4 text-transparent caret-enamel-text outline-none rounded-card focus-visible:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" autoFocus value="" onChange={(e) => e.target.value.trim() && onText(e.target.value)} onPaste={(e) => { e.preventDefault(); const text = e.clipboardData.getData('text/plain'); if (text.trim()) onText(text) }} spellCheck={false} />
+          <textarea className="absolute inset-0 size-full cursor-text resize-none bg-transparent p-4 text-transparent caret-enamel-text outline-none rounded-card focus-visible:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" autoFocus={wide} value="" onChange={(e) => e.target.value.trim() && onText(e.target.value)} onPaste={(e) => { e.preventDefault(); const text = e.clipboardData.getData('text/plain'); if (text.trim()) onText(text) }} spellCheck={false} />
           <span className="pointer-events-none relative mt-28 flex flex-col items-center gap-2 px-6 text-center">
             <ClipboardText size={44} weight="duotone" className="text-enamel-text" aria-hidden />
             <span className="t-title">Paste the cells here</span>
-            <span className="max-w-[38ch] text-ink-2">Copy them in Excel or Google Sheets, then press Ctrl V. Headings and extra columns are fine.</span>
+            <span className="max-w-[38ch] text-ink-2">Copy them in Excel or Google Sheets, then {wide ? `press ${/Mac/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl'} V` : 'press and hold here and choose Paste'}. Headings and extra columns are fine.</span>
           </span>
         </label>
       </div>

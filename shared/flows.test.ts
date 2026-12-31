@@ -117,7 +117,7 @@ describe('permissions', () => {
 
 describe('live events', () => {
   const event: LiveEvent = { type: 'ring', orgId: 'o1', societyId: 's1', touch: ['gate'], to: { unitIds: ['u1'] } }
-  const who = (over: Partial<Listener>): Listener => ({ orgId: 'o1', societyId: 's1', role: 'resident', userId: 'x', unitIds: [], ...over })
+  const who = (over: Partial<Listener>): Listener => ({ orgId: 'o1', societyId: 's1', role: 'resident', userId: 'x', unitIds: [], livesIn: [], ...over })
   it('reaches only the flat it is for', () => {
     expect(receives(event, who({ unitIds: ['u1'] }))).toBe(true)
     expect(receives(event, who({ unitIds: ['u2'] }))).toBe(false)

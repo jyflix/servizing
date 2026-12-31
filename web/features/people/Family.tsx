@@ -15,7 +15,7 @@ import { Confirm, Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import type { MyFlat, MyPerson } from './MyHome'
 import { appAddress, SendMessage } from './share'
-import { first, relationWords } from './words'
+import { dated, first, relationWords } from './words'
 
 type Age = 'adult' | 'senior' | 'child'
 
@@ -121,7 +121,7 @@ function Member({ person: p, flat, onClose }: { person: MyPerson; flat: MyFlat; 
     <div className="space-y-5 pb-2">
       <div className="flex items-center gap-4">
         <Avatar name={p.name} size={64} />
-        <Facts className="min-w-0 flex-1" items={[[t('Mobile', 'मोबाइल'), p.phone ? fmtPhone(p.phone) : grown ? t('Not added', 'नहीं जोड़ा') : null], [t('App', 'ऐप'), grown ? (p.onApp ? t('Signed in', 'साइन इन है') : t('Not signed in', 'साइन इन नहीं')) : null], [t('Here since', 'कब से'), p.movedInOn && fmtDate(p.movedInOn, { year: true })]]} />
+        <Facts className="min-w-0 flex-1" items={[[t('Mobile', 'मोबाइल'), p.phone ? fmtPhone(p.phone) : grown ? t('Not added', 'नहीं जोड़ा') : null], [t('App', 'ऐप'), grown ? (p.onApp ? t('Signed in', 'साइन इन है') : t('Not signed in', 'साइन इन नहीं')) : null], [t('Here since', 'कब से'), p.movedInOn && dated(fmtDate(p.movedInOn, { year: true }), t)]]} />
         {!p.isMe && <CallButton phone={p.phone} name={p.name} />}
       </div>
       {!p.isMe && p.phone && !p.onApp && <Send person={{ name: p.name, phone: p.phone }} flat={flat.label} />}

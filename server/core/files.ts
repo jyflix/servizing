@@ -1,11 +1,15 @@
 import { and, eq, gte, inArray, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { visible } from '@shared/forms'
 import { newId } from '@shared/ids'
 import { schema } from '../db/client'
+import { mayOpenPaper } from '../modules/community'
+import { mayRead as mayReadTicket } from '../modules/tickets.view'
 import type { Ctx } from './context'
+import type { InSociety } from './trpc'
 
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
-const { files, tickets, ticketPhotos, visits, parcels, helpers, helperUnits, documents, notices, residents } = schema
+const { files, tickets, ticketPhotos, visits, parcels, helpers, helperUnits, compliances } = schema
 type FileKind = (typeof files.$inferSelect)['kind']
 const KINDS = files.kind.enumValues
 
@@ -26,6 +30,8 @@ export async function saveFile(ctx: Ctx, req: Request): Promise<Response> {
   const url = new URL(req.url)
   const kind = url.searchParams.get('kind') as FileKind | null
   if (!kind || !KINDS.includes(kind)) return say(400, 'Unknown kind of file.')
+  // Anybody can ask to join a flat. Until the office agrees, the only picture they may leave here is their own.
+  if (ctx.me.role === 'resident' && !ctx.me.unitIds.length && kind !== 'avatar') return say(403, 'The office has to confirm your flat first.')
   const declared = Number(req.headers.get('content-length') ?? 0)
   if (declared > MAX_FILE_BYTES) return say(413, 'That file is too big. The limit is 4 MB.')
   const bytes = new Uint8Array(await req.arrayBuffer())
@@ -41,7 +47,7 @@ export async function saveFile(ctx: Ctx, req: Request): Promise<Response> {
     societyId: ctx.me.societyId,
     ownerId: ctx.user.id,
     kind,
-    name: (url.searchParams.get('name') ?? '').slice(0, 120),
+    name: visible(url.searchParams.get('name') ?? '').slice(0, 120),
     mime,
     size: bytes.length,
     bytes,
@@ -51,13 +57,14 @@ export async function saveFile(ctx: Ctx, req: Request): Promise<Response> {
 
 export async function readFile(ctx: Ctx, id: string): Promise<Response> {
   if (!ctx.me || !ctx.user) return say(401, 'Please sign in again.')
-  const [file] = await ctx.db.select().from(files).where(eq(files.id, id))
+  const [file] = /^[\w-]{3,60}$/.test(id) ? await ctx.db.select().from(files).where(eq(files.id, id)) : []
   if (!file || !(await mayRead(ctx, file))) return say(404, 'We could not find that file.')
   return new Response(file.bytes as unknown as BodyInit, {
     headers: {
       'content-type': file.mime,
       'content-length': String(file.size),
-      'cache-control': 'private, max-age=31536000, immutable',
+      // What is behind an id never changes. Pictures of visitors are deleted on a schedule, so no phone may keep one for a year.
+      'cache-control': file.kind === 'visitor' ? 'private, max-age=86400' : 'private, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       ...(file.mime === 'application/pdf' ? { 'content-disposition': `inline; filename="${file.name.replace(/[^\w. -]/g, '') || 'document.pdf'}"` } : {}),
@@ -65,36 +72,39 @@ export async function readFile(ctx: Ctx, id: string): Promise<Response> {
   })
 }
 
-/** Staff can open what their job needs. Residents can open what concerns their own flat. */
+/** Staff can open what their job needs. Residents can open what concerns their own flat. A picture goes by the rule of the thing it belongs to. */
 async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boolean> {
   const me = ctx.me!
-  if (file.orgId && file.orgId !== me.orgId) return false
-  if (file.ownerId === me.userId) return true
+  if (file.orgId !== me.orgId) return false
+  // Their own face goes with them from one society to the next. Everything else stays where it was taken.
+  if (file.kind === 'avatar' && file.ownerId === me.userId) return true
   if (me.role === 'hq') return true
-  if (file.societyId && file.societyId !== me.societyId) return false
+  const { db, member, society } = ctx
+  if (!member || !society || (file.societyId && file.societyId !== society.id)) return false
+  if (file.ownerId === me.userId) return true
+  if (me.role === 'resident' && !me.unitIds.length) return false
   if (file.kind === 'avatar') return true
-  const { db } = ctx
-  const mine = me.unitIds.length ? me.unitIds : ['-']
+  const here = { ...ctx, member, society, me: { ...me, societyId: society.id } } as InSociety
   /** Gate pictures are for the people living in the flat, from the day they moved in. */
   const livingThere = (unit: AnyPgColumn, at: AnyPgColumn) => (me.lives.length ? or(...me.lives.map((l) => and(eq(unit, l.unitId), gte(at, l.since)))) : sql`false`)
   switch (file.kind) {
     case 'ticket': {
-      if (me.can('ticket.viewAll') || me.can('ticket.work')) return true
       const [row] = await db
-        .select({ unitId: tickets.unitId, raisedBy: tickets.raisedBy })
+        .select({ id: tickets.id })
         .from(ticketPhotos)
         .innerJoin(tickets, eq(tickets.id, ticketPhotos.ticketId))
-        .where(eq(ticketPhotos.fileId, file.id))
-      return Boolean(row && (row.unitId === null || row.raisedBy === me.userId || mine.includes(row.unitId)))
+        .where(and(eq(ticketPhotos.fileId, file.id), eq(tickets.societyId, society.id), mayReadTicket(here)))
+        .limit(1)
+      return Boolean(row)
     }
     case 'visitor': {
       if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), livingThere(visits.unitId, visits.createdAt)))
+      const [row] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), livingThere(visits.unitId, visits.createdAt))).limit(1)
       return Boolean(row)
     }
     case 'parcel': {
       if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), livingThere(parcels.unitId, parcels.receivedAt)))
+      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), livingThere(parcels.unitId, parcels.receivedAt))).limit(1)
       return Boolean(row)
     }
     case 'helper': {
@@ -103,30 +113,24 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
         .select({ id: helpers.id })
         .from(helpers)
         .innerJoin(helperUnits, eq(helperUnits.helperId, helpers.id))
-        .where(and(eq(helpers.photoId, file.id), inArray(helperUnits.unitId, mine)))
+        .where(and(eq(helpers.photoId, file.id), eq(helperUnits.active, true), inArray(helperUnits.unitId, me.lives.map((l) => l.unitId))))
+        .limit(1)
       return Boolean(row)
     }
     case 'document': {
-      const [doc] = await db.select({ audience: documents.audience }).from(documents).where(eq(documents.fileId, file.id))
-      const [notice] = doc ? [] : await db.select({ audience: notices.audience }).from(notices).where(eq(notices.fileId, file.id))
-      const audience = doc?.audience ?? notice?.audience
-      if (!audience) return false
-      if (me.role !== 'resident' || audience === 'everyone' || audience === 'residents') return true
-      if (audience === 'staff') return false
-      const [as] = await db
-        .select({ id: residents.id })
-        .from(residents)
-        .where(and(eq(residents.userId, me.userId), eq(residents.societyId, me.societyId!), eq(residents.status, 'active'), eq(residents.relation, audience === 'owners' ? 'owner' : 'tenant')))
-        .limit(1)
-      return Boolean(as) || (audience === 'owners' && me.committee)
+      if (await mayOpenPaper(here, file.id)) return true
+      if (!me.can('asset.view')) return false
+      const [licence] = await db.select({ id: compliances.id }).from(compliances).where(and(eq(compliances.fileId, file.id), eq(compliances.societyId, society.id))).limit(1)
+      return Boolean(licence)
     }
     case 'bill':
       return me.can('expense.view')
     case 'payment':
       return me.can('payment.record') || me.can('bill.view')
     case 'patrol':
+      return me.can('patrol.review')
     case 'incident':
-      return me.can('patrol.review') || me.can('incident.report')
+      return me.can('incident.manage') || me.can('people.manage')
     case 'upkeep':
       return me.can('asset.view')
     default:

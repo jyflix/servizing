@@ -44,10 +44,12 @@ export function CrewStrip({ people, carrying, over, only, onOnly }: { people: Pe
         {me.can('attendance.manage') && <Link to={`${base}/attendance`} className="font-[640] text-enamel-text underline underline-offset-4">{t('See attendance', 'हाज़िरी देखें')}</Link>}
       </p>
     )
+  // With nobody of that trade here, nobody is pushed into the background either: any of them may still take it.
+  const some = carrying !== null && people.some((p) => suits(p, carrying) > 0)
   return (
-    <ul className="scroll-x -mx-1 flex gap-1.5 px-1 py-1" aria-label={t('On duty now', 'अभी ड्यूटी पर')}>
+    <ul className="scroll-x -mx-1 flex gap-1.5 px-1 py-1 after:w-[var(--panel)] after:shrink-0 after:content-['']" aria-label={t('On duty now', 'अभी ड्यूटी पर')}>
       {people.map((p) => {
-        const fit = carrying ? suits(p, carrying) : 2
+        const fit = carrying ? (some ? suits(p, carrying) : 1) : 2
         const on = over === p.userId
         const picked = only === p.userId
         return (

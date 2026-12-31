@@ -19,7 +19,7 @@ import { Plate } from '@/ui/Plate'
 import { AddHelper } from './AddHelper'
 import { countDays, DayDot, firstMonth, PoliceCheck, thisMonth, useWhere, usualWords } from './helperBits'
 import { MyHelperSheet } from './MyHelperSheet'
-import { helperWords } from './words'
+import { dated, helperWords } from './words'
 
 export type MyHelper = Out['helpers']['mine']['items'][number]
 
@@ -105,9 +105,9 @@ function HelperCard({ helper: h, month, plate, onOpen }: { helper: MyHelper; mon
           <span className="block text-[3.75rem] t-figure t-num">{came}</span>
           <span className="mt-1.5 block font-[600] leading-snug">{t(came === 1 ? 'day came' : 'days came', 'दिन आए')}</span>
           <span className="mt-1 block t-small text-ink-3">{!came ? t('No entry this month', 'इस महीने एंट्री नहीं') : without ? t(`No entry on ${without}`, `${without} दिन एंट्री नहीं`) : t('Every day so far', 'अब तक हर दिन')}</span>
-          {from && <span className="block t-small text-ink-3">{t(`First came ${fmtDate(from)}`, `पहली बार ${fmtDate(from)}`)}</span>}
+          {from && <span className="block t-small text-ink-3">{t('First came', 'पहली बार')} {dated(fmtDate(from), t)}</span>}
         </span>
-        <span className="block w-[10.25rem] shrink-0" aria-label={fmtMonth(month)}>
+        <span className="block w-[10.25rem] shrink-0" aria-label={dated(fmtMonth(month), t)}>
           <MonthGrid month={month} cell={(day) => <DayDot day={day} came={days.get(day)} />} className="!gap-x-1.5 !gap-y-[0.3rem]" />
         </span>
         </span>

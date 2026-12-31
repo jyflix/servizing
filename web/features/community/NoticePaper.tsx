@@ -7,11 +7,11 @@ import { Tree } from '@/art/parts'
 import { useSociety } from '@/app/me'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
-import { Button } from '@/ui/Button'
+import { Button, IconButton } from '@/ui/Button'
 import { Stamp } from '@/ui/Moments'
 import { saveToCalendar } from './calendarFile'
 import { FileRow } from './files'
-import { forWhom, longWeekday, noticeFace, weekday, type Notice } from './words'
+import { forWhom, longWeekday, noticeFace, onDay, onDayHi, weekday, type Notice } from './words'
 
 /** A page torn from a wall calendar: the quickest way to say when. */
 export function DateLeaf({ at, size = 'm', className }: { at: Date | string; size?: 's' | 'm'; className?: string }) {
@@ -37,8 +37,8 @@ export function SocietyMark({ size = 34 }: { size?: number }) {
   )
 }
 
-const LINK = /(https?:\/\/[^\s)]+|www\.[^\s)]+|(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}\b)/g
-/** Phone numbers and web addresses in a sentence become something to tap. */
+const LINK = /((?:https?:\/\/|www\.)[^\s)]*[^\s).,;:!?।]|(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}\b)/g
+/** Phone numbers and web addresses in a sentence become something to tap. The full stop after one is not part of it. */
 function Line({ text }: { text: string }) {
   return (
     <>
@@ -98,16 +98,21 @@ export function WhenWhere({ notice: n, still }: { notice: Pick<Notice, 'id' | 't
   if (!n.startsAt) return null
   const at = n.startsAt
   const near = Math.abs(daysBetween(istDay(), istDay(at))) < 2
+  const ahead = !still && at > new Date()
+  const add = t('Add to my calendar', 'मेरे कैलेंडर में जोड़ें')
+  const save = () => saveToCalendar({ id: n.id, title: n.title, startsAt: at, place: n.venue, detail: n.body })
   return (
-    <div className="flex items-center gap-4">
-      <DateLeaf at={at} />
-      <div className="min-w-0 flex-1">
-        <p className="t-heading">{near ? day(at) : longWeekday(at, t)}, <span className="whitespace-nowrap t-num">{time(at)}</span></p>
-        {n.venue && <p className="mt-0.5 flex items-start gap-1 text-ink-2"><MapPin size={17} weight="fill" className="mt-[0.2rem] shrink-0 text-ink-3" aria-hidden />{n.venue}</p>}
+    // With large letters on a small phone there is no room beside the words, so the button moves under them.
+    <div className="@container">
+      <div className="flex items-center gap-3.5">
+        <DateLeaf at={at} />
+        <div className="min-w-0 flex-1">
+          <p className="t-heading">{near ? day(at) : longWeekday(at, t)}, <span className="whitespace-nowrap t-num">{time(at)}</span></p>
+          {n.venue && <p className="mt-0.5 text-ink-2 [overflow-wrap:anywhere]"><MapPin size={17} weight="fill" className="mr-1 inline -translate-y-px text-ink-3" aria-hidden />{n.venue}</p>}
+        </div>
+        {ahead && <IconButton icon={CalendarPlus} tone="card" label={add} onClick={save} className="@max-[15rem]:hidden" />}
       </div>
-      {!still && at > new Date() && (
-        <Button size="s" tone="slab" icon={CalendarPlus} className="!px-2.5" aria-label={t('Add to my calendar', 'मेरे कैलेंडर में जोड़ें')} title={t('Add to my calendar', 'मेरे कैलेंडर में जोड़ें')} onClick={() => saveToCalendar({ id: n.id, title: n.title, startsAt: at, place: n.venue, detail: n.body })}>{''}</Button>
-      )}
+      {ahead && <Button tone="line" full icon={CalendarPlus} onClick={save} className="mt-3 @min-[15rem]:hidden">{t('Add to calendar', 'कैलेंडर में जोड़ें')}</Button>}
     </div>
   )
 }
@@ -147,7 +152,7 @@ export function NoticePaper({ notice: n, children, still, className }: { notice:
             <span className="block text-ink-3 t-small">{n.fromHeadOffice ? t('Head office', 'मुख्यालय') : t('Society office', 'सोसाइटी ऑफिस')}</span>
           </p>
           {n.ackAt && (
-            <span className="shrink-0 pb-1 pr-1 text-right" aria-label={t(`You confirmed this on ${day(n.ackAt)}`, `आपने ${day(n.ackAt)} को पढ़कर पुष्टि की`)}>
+            <span className="shrink-0 pb-1 pr-1 text-right" aria-label={t(`You confirmed this ${onDay(day(n.ackAt))}`, `आपने ${onDayHi(day(n.ackAt))} पढ़कर पुष्टि की`)}>
               <Stamp size="m" land={Date.now() - n.ackAt.getTime() < 4000}>{t('Read', 'पढ़ लिया')}</Stamp>
             </span>
           )}

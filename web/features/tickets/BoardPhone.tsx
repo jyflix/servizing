@@ -1,6 +1,8 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useBase } from '@/app/base'
 import { useWords } from '@/lib/i18n'
+import { useMorph } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Empty } from '@/ui/Feedback'
 import { Segmented } from '@/ui/Segmented'
@@ -14,14 +16,14 @@ export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Rec
   const list = lanes[lane].slice(0, 60)
   const info = LANES.find((l) => l.id === lane)!
   return (
-    <div className="space-y-4">
+    <div className="relative -mx-4 space-y-4 overflow-x-clip px-4">
       <Segmented<Lane> className="[&_button]:!px-1.5" label={t('Show', 'दिखाएं')} value={lane} onChange={onLane} options={LANES.map((l) => ({ value: l.id, label: t(l.short.en, l.short.hi), count: lanes[l.id].length }))} />
       {list.length ? (
         <ul className="space-y-2.5">
           <AnimatePresence initial={false} mode="popLayout">
             {list.map((x) => (
               <motion.li key={x.id} layout="position" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.14 } }} transition={spring.calm}>
-                <BoardCard ticket={x} onOpen={() => onOpen(x)} onGive={() => onGive(x)} />
+                <Travels ticket={x} onOpen={() => onOpen(x)} onGive={() => onGive(x)} />
               </motion.li>
             ))}
           </AnimatePresence>
@@ -33,4 +35,10 @@ export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Rec
       )}
     </div>
   )
+}
+
+/** The card becomes the slip at the top of the page it opens. */
+function Travels(card: { ticket: Item; onOpen: () => void; onGive: () => void }) {
+  const morph = useMorph(`${useBase()}/complaints/${card.ticket.id}`)
+  return <div style={morph}><BoardCard {...card} /></div>
 }

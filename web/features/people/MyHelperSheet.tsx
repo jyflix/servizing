@@ -1,7 +1,7 @@
 import { Clock, Trash } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fmtDate, fmtMonth, fmtWeekday } from '@shared/time'
+import { fmtDate, fmtMonth } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
@@ -15,7 +15,7 @@ import { Confirm, Sheet } from '@/ui/Sheet'
 import { AddHelper } from './AddHelper'
 import { countDays, DayDot, firstMonth, PoliceCheck, Stars, thisMonth, useWhere, usualWords } from './helperBits'
 import type { MyHelper } from './MyHelpers'
-import { first, helperWords } from './words'
+import { dated, first, helperWords } from './words'
 
 /** One helper up close: every day with its times, what I think of them, and taking them off my list. */
 export function MyHelperSheet({ helper, onClose }: { helper: MyHelper | null; onClose: () => void }) {
@@ -94,13 +94,13 @@ export function Days({ helperId, name }: { helperId: string; name: string }) {
           <p className="mt-4 min-h-11 text-center" aria-live="polite">
             {picked ? (
               <span className="font-[600]">
-                {`${fmtWeekday(picked.day, false)}, ${fmtDate(picked.day)}. `}
+                {`${dated(fmtDate(picked.day, { weekday: true }), t)}. `}
                 <span className="text-ink-2">{picked.times.map((x) => (x.outAt ? t(`${time(x.inAt)} to ${time(x.outAt)}`, `${time(x.inAt)} से ${time(x.outAt)}`) : t(`In at ${time(x.inAt)}, nobody noted the way out`, `${time(x.inAt)} पर आए, जाने का समय दर्ज नहीं`))).join(', ')}</span>
               </span>
             ) : (
               <span>
                 <span className="font-[680]">{t(`${first(name)} came on ${came} ${came === 1 ? 'day' : 'days'}`, `${first(name)} ${came} दिन आए`)}</span>
-                <span className="block t-label text-ink-3">{!came ? t(`No entry at the gate in ${fmtMonth(month)}`, `${fmtMonth(month)} में गेट पर एंट्री नहीं`) : from ? t(`First on ${fmtDate(from)}${without ? `, and no entry on ${without} ${without === 1 ? 'day' : 'days'} since` : ', and every day since'}`, `पहली बार ${fmtDate(from)}${without ? `, उसके बाद ${without} दिन एंट्री नहीं` : ', उसके बाद हर दिन'}`) : without ? t(`No entry at the gate on ${without} ${without === 1 ? 'day' : 'days'}`, `${without} दिन गेट पर एंट्री नहीं`) : t('Not a day missed', 'एक भी दिन नहीं छूटा')}</span>
+                <span className="block t-label text-ink-3">{!came ? t(`No entry at the gate in ${fmtMonth(month)}`, `${dated(fmtMonth(month), t)} में गेट पर एंट्री नहीं`) : from ? t(`First on ${fmtDate(from)}${without ? `, and no entry on ${without} ${without === 1 ? 'day' : 'days'} since` : ', and every day since'}`, `पहली बार ${dated(fmtDate(from), t)}${without ? `, उसके बाद ${without} दिन एंट्री नहीं` : ', उसके बाद हर दिन'}`) : without ? t(`No entry at the gate on ${without} ${without === 1 ? 'day' : 'days'}`, `${without} दिन गेट पर एंट्री नहीं`) : t('Not a day missed', 'एक भी दिन नहीं छूटा')}</span>
               </span>
             )}
           </p>

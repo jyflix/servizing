@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { rupees } from '@shared/money'
 import { cx } from '@/lib/cx'
-import { useNow } from '@/lib/hooks'
+import { useMedia, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -78,7 +78,7 @@ export function PromiseWords({ spot, problem, draft }: { spot: Spot; problem: Pr
   return (
     <p className="leading-snug" aria-live="polite">
       <span className="font-[680]">{sayPromise(p, slot, words)}</span>{' '}
-      <span className="text-ink-2">{labour ? t(`Labour is usually ${rupees(labour)}, and parts are extra.`, `मज़दूरी आमतौर पर ${rupees(labour)}, पुर्ज़े अलग से।`) : spot.unit ? null : t('Your neighbours can follow it too.', 'पड़ोसी भी इसे फ़ॉलो कर सकते हैं।')}</span>
+      <span className="text-ink-2">{labour ? t(`Labour is usually ${rupees(labour)}, plus parts.`, `मज़दूरी आमतौर पर ${rupees(labour)}, पुर्ज़े अलग से।`) : spot.unit ? null : t('Your neighbours can follow it too.', 'पड़ोसी भी इसे फ़ॉलो कर सकते हैं।')}</span>
     </p>
   )
 }
@@ -90,6 +90,9 @@ export function Details({ spot, problem, draft, onDraft, busy, onSend, resident 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => onDraft({ ...draft, [k]: v })
   const mustSay = problem.sub.id === 'other'
   const ready = !mustSay || draft.words.trim().length > 3
+  // The promise stays in sight with the button, but on a short phone the two of them would cover half the form.
+  const short = useMedia('(max-height: 780px)')
+  const promise = <div className="mb-3 rounded-card bg-card p-4 shadow-[inset_0_0_0_1px_var(--line)]"><PromiseWords spot={spot} problem={problem} draft={draft} /></div>
   return (
     <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (ready) onSend() }}>
       <PhotoPicker ids={draft.photos} onChange={(photos) => set('photos', photos)} kind="ticket" max={4} prompt={t('Add a photo', 'फ़ोटो जोड़ें')} />
@@ -109,8 +112,9 @@ export function Details({ spot, problem, draft, onDraft, busy, onSend, resident 
           <CaretRight size={16} weight="bold" aria-hidden />
         </button>
       ))}
-      <ActionBar className="!mt-4">
-        <div className="mb-3 rounded-card bg-card p-4 shadow-[inset_0_0_0_1px_var(--line)]"><PromiseWords spot={spot} problem={problem} draft={draft} /></div>
+      {short && promise}
+      <ActionBar className={short ? '!mt-0' : '!mt-4'}>
+        {!short && promise}
         <Button type="submit" size="xl" full icon={PaperPlaneRight} busy={busy} disabled={!ready}>{ready ? t('Send', 'भेजें') : t('Say what it is first', 'पहले बताएं क्या है')}</Button>
       </ActionBar>
     </form>

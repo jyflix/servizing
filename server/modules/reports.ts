@@ -10,7 +10,9 @@ import { OPEN_STATUSES, statusShort } from '@shared/tickets'
 import { audit } from '../core/audit'
 import { allow, forbid, router, type InSociety } from '../core/trpc'
 import { schema } from '../db/client'
+import { asShown, withMoney } from './billing.books'
 import { countIf, deadline, flatAnswered, inOneVisit, instant, inTime, rang, realDay, share, shortDay } from './society'
+import { waitedMs } from './tickets.view'
 
 const { tickets, ticketEvents, memberships, users, units, visits, helperLogs, invoices, payments, expenses, vendors } = schema
 const assignee = alias(users, 'assignee')
@@ -61,7 +63,7 @@ function deskCounts({ from, to }: { from: Date; to: Date }, now: Date) {
       onTime: countIf(and(fixed, inTime)),
       firstVisit: countIf(and(fixed, inOneVisit)),
       // From raised to fixed, without the time it stood on hold.
-      medianMs: sql<number | null>`percentile_cont(0.5) within group (order by (extract(epoch from (${tickets.resolvedAt} - ${tickets.createdAt})) * 1000 - ${tickets.heldMs})::float8) filter (where ${fixed})`.mapWith(Number),
+      medianMs: sql<number | null>`percentile_cont(0.5) within group (order by (extract(epoch from (${tickets.resolvedAt} - ${tickets.createdAt})) * 1000 - ${waitedMs})::float8) filter (where ${fixed})`.mapWith(Number),
       ratings: countIf(and(fixed, isNotNull(tickets.rating))),
       stars: sql<number>`coalesce(sum(${tickets.rating}) filter (where ${fixed}), 0)`.mapWith(Number),
     },
@@ -129,15 +131,23 @@ const TABLES = {
   invoices: {
     needs: 'bill.view',
     head: ['Bill number', 'For', 'Flat', 'Issued on', 'Due on', 'Before GST (₹)', 'GST (₹)', 'Total (₹)', 'Late interest (₹)', 'Paid (₹)', 'Balance (₹)', 'Status'],
-    read: async ({ db, society }, p) => {
+    read: async ({ db, society, platform }, p) => {
       const found = await db
-        .select({ number: invoices.number, title: invoices.title, unit: units.label, issuedOn: invoices.issuedOn, dueOn: invoices.dueOn, subtotal: invoices.subtotalPaise, gst: invoices.gstPaise, total: invoices.totalPaise, late: invoices.latePaise, paid: invoices.paidPaise, status: invoices.status })
+        .select({
+          id: invoices.id, unitId: invoices.unitId, unit: units.label, number: invoices.number, title: invoices.title, period: invoices.period, issuedOn: invoices.issuedOn, dueOn: invoices.dueOn, subtotalPaise: invoices.subtotalPaise, gstPaise: invoices.gstPaise,
+          totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
+        })
         .from(invoices)
         .innerJoin(units, eq(units.id, invoices.unitId))
         .where(and(eq(invoices.societyId, society.id), gte(invoices.issuedOn, p.from), lte(invoices.issuedOn, p.to)))
         .orderBy(asc(invoices.issuedOn), asc(invoices.number))
         .limit(MOST_ROWS + 1)
-      return found.map((i) => [i.number, i.title, i.unit, i.issuedOn, i.dueOn, rs(i.subtotal), rs(i.gst), rs(i.total), rs(i.late), rs(i.paid), i.status === 'void' ? rs(0) : rs(i.total + i.late - i.paid), i.status === 'void' ? 'Cancelled' : words(i.status)])
+      // The same sums as on the screens, interest up to today included.
+      const today = istDay(platform.now())
+      return (await withMoney(db, found)).map((b) => {
+        const i = asShown(b, today, society.settings.billing.lateMonthlyPct)
+        return [i.number, i.title, i.unit, i.issuedOn, i.dueOn, rs(b.subtotalPaise), rs(b.gstPaise), rs(i.totalPaise), rs(i.latePaise), rs(i.paidPaise), rs(i.outstandingPaise), i.status === 'void' ? 'Cancelled' : words(i.status)]
+      })
     },
   },
   payments: {
@@ -152,7 +162,9 @@ const TABLES = {
         .where(and(eq(payments.societyId, society.id), gte(payments.paidOn, p.from), lte(payments.paidOn, p.to)))
         .orderBy(asc(payments.paidOn), asc(payments.createdAt))
         .limit(MOST_ROWS + 1)
-      return found.map((x) => [x.receipt, x.paidOn, x.unit, rs(x.amount), paymentLabels[x.method], x.reference, { submitted: 'To be checked', confirmed: 'Confirmed', rejected: 'Not matched' }[x.status], x.by, at(x.decidedAt), x.note])
+      // With a receipt it had been accepted once: a cheque that came back, or an entry made by mistake.
+      const state = { submitted: 'To be checked', confirmed: 'Confirmed', rejected: 'Not matched' }
+      return found.map((x) => [x.receipt, x.paidOn, x.unit, rs(x.amount), paymentLabels[x.method], x.reference, x.status === 'rejected' && x.receipt ? 'Taken back' : state[x.status], x.by, at(x.decidedAt), x.note])
     },
   },
   visits: {

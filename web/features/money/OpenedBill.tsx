@@ -7,7 +7,7 @@ import { rupees } from '@shared/money'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
-import { goto } from '@/lib/nav'
+import { goto, useMorph } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
@@ -18,14 +18,14 @@ import { billState, lineBasis, lineLabel, useDates, type Bill } from './words'
  * What the big figure is made of. One bill shows all its lines at once; with several, each opens on a tap and the newest is
  * already open, because that is the one people are asking about.
  */
-export function OpenedBills({ bills, billTo }: { bills: readonly Bill[]; billTo: (id: string) => string }) {
+export function OpenedBills({ bills, billTo, checking }: { bills: readonly Bill[]; billTo: (id: string) => string; checking: boolean }) {
   const [open, setOpen] = useState<string | null>(bills[0]?.id ?? null)
   const many = bills.length > 1
   return (
     <Paper torn="both" className="py-3">
       {bills.map((b, i) => (
         <div key={b.id} className={cx(i > 0 && 'border-t border-line')}>
-          <BillHead bill={b} open={open === b.id} onToggle={many ? () => setOpen(open === b.id ? null : b.id) : undefined} />
+          <BillHead bill={b} to={billTo(b.id)} checking={checking} open={open === b.id} onToggle={many ? () => setOpen(open === b.id ? null : b.id) : undefined} />
           <AnimatePresence initial={false}>
             {open === b.id && (
               <motion.div initial={many ? { height: 0, opacity: 0 } : false} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.calm} className="overflow-hidden">
@@ -39,15 +39,18 @@ export function OpenedBills({ bills, billTo }: { bills: readonly Bill[]; billTo:
   )
 }
 
-function BillHead({ bill: b, open, onToggle }: { bill: Bill; open: boolean; onToggle?: () => void }) {
+function BillHead({ bill: b, to, checking, open, onToggle }: { bill: Bill; to: string; checking: boolean; open: boolean; onToggle?: () => void }) {
   const { t } = useWords()
+  // The month's name travels to the head of the full bill. It is set in the same letters here, only smaller, so it grows and does not blur.
+  const morph = useMorph(to)
   const { date, bill: named } = useDates()
-  const s = billState(b, t, date)
+  // "Due" under a payment that has been sent would only make people pay twice.
+  const s = checking && b.outstandingPaise > 0 ? { tone: 'bay' as const, words: t('Being checked', 'जांच हो रही है') } : billState(b, t, date)
   const inner = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block t-heading">{named(b)}</span>
-        <Status tone={s.tone} bare className="mt-0.5">{s.words}</Status>
+        <span className="block w-fit text-lg font-[780] leading-[1.1] tracking-[-0.006em] [font-stretch:114%]" style={morph}>{named(b)}</span>
+        <Status tone={s.tone} bare className="mt-1">{s.words}</Status>
       </span>
       {onToggle && (
         <>

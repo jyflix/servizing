@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { count, rupees, rupeesInWords } from '@shared/money'
 import { useWords } from '@/lib/i18n'
 import { cx } from '@/lib/cx'
 import { Stamp } from '@/ui/Moments'
+import { hindiInWords } from './hindiNumbers'
 import { Letterhead, MadeByComputer, Paper } from './Paper'
 import { lateBasis, lineBasis, lineLabel, paidBy, readable, useDates, type Invoice } from './words'
 
@@ -10,8 +11,8 @@ import { lateBasis, lineBasis, lineLabel, paidBy, readable, useDates, type Invoi
  * One bill as the office would print it. Every amount says how it was reached, and every payment says when it came and
  * which receipt it has, so there is nothing left to ring up about.
  */
-export function BillPaper({ bill: b, onReceipt }: { bill: Invoice; onReceipt?: (paymentId: string) => void }) {
-  const { t } = useWords()
+export function BillPaper({ bill: b, onReceipt, morph }: { bill: Invoice; onReceipt?: (paymentId: string) => void; morph?: CSSProperties }) {
+  const { t, lang } = useWords()
   const { date, bill: named } = useDates()
   const late = b.late.filter((s) => s.amountPaise > 0)
   const void_ = b.status === 'void'
@@ -21,7 +22,7 @@ export function BillPaper({ bill: b, onReceipt }: { bill: Invoice; onReceipt?: (
       <Letterhead society={b.society} unit={b.unit} what={t('Maintenance bill', 'रखरखाव का बिल')} />
       <div className="mt-5 flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="t-title">{named(b)}</h2>
+          <h2 className="w-fit t-title" style={morph}>{named(b)}</h2>
           <p className="mt-1 t-label text-ink-2 t-num">{t('Bill', 'बिल')} {b.number}</p>
         </div>
         {b.status === 'paid' && <Stamp land={false} className="mr-1 mt-1">{t('Paid', 'चुकता')}</Stamp>}
@@ -78,7 +79,7 @@ export function BillPaper({ bill: b, onReceipt }: { bill: Invoice; onReceipt?: (
         <span className="t-heading">{t('This bill', 'कुल बिल')}</span>
         <span className="text-2xl t-figure t-num">{rupees(b.totalPaise)}</span>
       </div>
-      <p className="mt-2 t-small text-ink-2">{rupeesInWords(b.totalPaise)}</p>
+      <p className="mt-2 t-small text-ink-2">{lang === 'hi' ? hindiInWords(b.totalPaise) : rupeesInWords(b.totalPaise)}</p>
 
       {late.length > 0 && (
         <Block title={t('Late charge', 'देरी का शुल्क')} sub={t(`The bill was not fully paid by ${date(b.dueOn)}. This stops the day it is paid.`, `${date(b.dueOn)} तक पूरा भुगतान नहीं हुआ। भुगतान के दिन से यह रुक जाता है।`)}>
@@ -99,7 +100,7 @@ export function BillPaper({ bill: b, onReceipt }: { bill: Invoice; onReceipt?: (
                   {p.reference && <span className="mr-3 t-num">{readable(p.reference)}</span>}
                   {p.receiptNo &&
                     (onReceipt ? (
-                      <button type="button" onClick={() => onReceipt(p.paymentId)} className="font-[640] text-enamel-text underline decoration-1 underline-offset-[3px] print:no-underline">
+                      <button type="button" onClick={() => onReceipt(p.paymentId)} className="whitespace-nowrap py-1 font-[640] text-enamel-text underline decoration-1 underline-offset-[3px] print:no-underline">
                         {t('Receipt', 'रसीद')} {p.receiptNo}
                       </button>
                     ) : (

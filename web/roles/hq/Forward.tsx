@@ -1,7 +1,7 @@
 import { ArrowRight, CaretRight, CheckCircle, PencilSimple, RocketLaunch, UserPlus } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { memo, useState } from 'react'
-import { Link, useViewTransitionState } from 'react-router'
+import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { count, plural } from '@shared/money'
 import { fmtDate } from '@shared/time'
@@ -22,12 +22,13 @@ import { compared, views, type MeasureId, type Portfolio, type Society, type Vie
 import { Stage, type From } from './Stage'
 import { Strip } from './Strip'
 import { FlagLine } from './Decisions'
+import { useWalking } from './way'
 import { kinds } from './words'
 
 /** The society that has been asked to step forward: who it is, what is wrong there, and how it stands against the others. */
-export const Forward = memo(function Forward({ society: s, portfolio, view, onView, from, onLanded }: { society: Society; portfolio: Portfolio; view: View; onView: (id: MeasureId) => void; from: From; onLanded: () => void }) {
+export const Forward = memo(function Forward({ society: s, portfolio, view, onView, from, still, onLanded }: { society: Society; portfolio: Portfolio; view: View; onView: (id: MeasureId) => void; from: From; still: boolean; onLanded: () => void }) {
   const to = `/hq/society/${s.id}`
-  const going = useViewTransitionState(to)
+  const walking = useWalking(to)
   const wide = useWide()
   const [edit, setEdit] = useState(false)
   const [invite, setInvite] = useState(false)
@@ -76,12 +77,11 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
     </div>
   )
   return (
-    <article aria-label={s.name} className="card relative">
-      <style>{WALK_IN}</style>
-      <div className="rounded-t-card" style={going ? { viewTransitionName: 'going-in' } : undefined}>
-        <Stage society={{ id: s.id, name: s.name, tree: s.tree as TreeId, towers: s.towers }} lights={view.lights(s)} from={from} onLanded={onLanded}>
+    <article aria-label={s.name} className={cx('card relative', walking)}>
+      <div data-picture className="rounded-t-card">
+        <Stage society={{ id: s.id, name: s.name, tree: s.tree as TreeId, towers: s.towers }} lights={view.lights(s)} from={from} still={still} onLanded={onLanded}>
           <AnimatePresence initial={false} mode="popLayout">
-            <motion.div key={s.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ ...spring.calm, delay: 0.05 }} className="absolute left-0 top-0 max-w-[calc(100%-3.25rem)] p-5 min-[560px]:max-w-[62%]">
+            <motion.div key={s.id} data-picture-words initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ ...spring.calm, delay: 0.05 }} className="absolute left-0 top-0 max-w-[calc(100%-3.25rem)] p-5 min-[560px]:max-w-[62%]">
               <h2 className="text-2xl font-[800] leading-[1.02] [font-stretch:112%] min-[560px]:text-[1.75rem] min-[560px]:[font-stretch:114%]">{s.name}</h2>
               <p className="mt-1.5 t-label opacity-90">{s.city}, {s.state}</p>
               <p className="hidden t-label opacity-90 min-[560px]:block">{kinds[s.kind].label}, {plural(s.flats, 'flat')}</p>
@@ -99,7 +99,7 @@ export const Forward = memo(function Forward({ society: s, portfolio, view, onVi
         </Stage>
       </div>
 
-      <div className="p-5 pt-4">
+      <div className="rounded-b-card bg-card p-5 pt-4">
         <div className="flex items-center gap-x-4 gap-y-3 max-[559px]:gap-x-2.5">
           {s.admin ? (
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -145,14 +145,3 @@ function Opening({ society: s }: { society: Society }) {
     </div>
   )
 }
-
-/** Going inside is walking up to the building: the picture grows past the edges as the society's own pages arrive. Coming back is the same walk, backwards. */
-const WALK_IN = `
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-group(going-in) { z-index: 3; animation-duration: 420ms; }
-  ::view-transition-old(going-in) { transform-origin: 76% 82%; animation: going-in 420ms cubic-bezier(0.3, 0, 0.8, 0.15) both; }
-  ::view-transition-new(going-in) { transform-origin: 76% 82%; animation: coming-out 380ms cubic-bezier(0.05, 0.7, 0.1, 1) both; }
-}
-@keyframes going-in { to { transform: scale(2.3); opacity: 0; } }
-@keyframes coming-out { from { transform: scale(1.7); opacity: 0; } }
-`

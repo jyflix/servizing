@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, like, lt, max, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
@@ -113,6 +113,21 @@ function occupancyOf(living: readonly Resident[], current: Occupancy): Occupancy
   // Only family is left: of whoever had the flat until now.
   return !living.length ? 'vacant' : current === 'vacant' ? 'owner' : current
 }
+
+/** The day the last household left each of these flats. Flats nobody has moved out of are not in it. */
+async function lastLeft(tx: Db, unitIds: readonly string[]): Promise<Map<string, string>> {
+  const left = await tx
+    .select({ unitId: residents.unitId, on: max(residents.movedOutOn) })
+    .from(residents)
+    .where(and(inArray(residents.unitId, [...unitIds]), eq(residents.status, 'moved_out'), eq(residents.livesHere, true)))
+    .groupBy(residents.unitId)
+  return new Map(left.flatMap((l) => (l.on ? [[l.unitId, l.on] as const] : [])))
+}
+/**
+ * The moving-in day of a new household. A flat's gate is an open book from that day on, so it cannot be before the last
+ * household left, whatever was typed: they would read who came to see the family before them.
+ */
+const notBefore = (day: string, left: string | undefined): string => (left && day < left ? left : day)
 
 /** An adult who lives there, if anyone does: the one already chosen, or else the tenant, the owner, the longest there. */
 function mainContact(linked: readonly Resident[]): Resident | undefined {
@@ -287,6 +302,8 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
     const [tenant] = tenants.get(n.unitId) ?? []
     if (tenant && !lives(n)) lettings.push({ unit: labels.get(n.unitId)!, tenant: tenant.name, owners: [{ id, name: n.name, userId: account(n) }] })
   }
+  const lived = groupBy(roll.filter(livesThere), (r) => r.unitId)
+  const left = await lastLeft(tx, arriving.map((p) => p.person.unitId).filter((id) => !lived.has(id)))
   // First, because an account can be on a flat's list only once.
   await tx.delete(residents).where(inArray(residents.id, answered))
   await tx.update(residents).set({ primary: false }).where(inArray(residents.unitId, arriving.filter((p) => p.person.primary).map((p) => p.person.unitId)))
@@ -296,14 +313,14 @@ async function addPeople(tx: Db, ctx: InSociety, roll: readonly Resident[], flat
       .values(
         arriving.map(({ id, person: n }, i) => ({
           id, societyId: ctx.society.id, unitId: n.unitId, userId: account(n), name: n.name, phone: n.phone, relation: n.relation, child: n.child, senior: n.senior, primary: n.primary ?? false,
-          livesHere: lives(n), movedInOn: n.movedInOn, status: 'active' as const,
+          livesHere: lives(n), movedInOn: n.movedInOn && lives(n) ? notBefore(n.movedInOn, left.get(n.unitId)) : n.movedInOn, status: 'active' as const,
           // A millisecond apart, so that a flat's people stay in the order they were given.
           createdAt: new Date(now.getTime() + i),
         })),
       )
       .onConflictDoUpdate({
         target: residents.id,
-        set: { status: 'active', name: sql`excluded.name`, relation: sql`excluded.relation`, child: sql`excluded.child`, senior: sql`excluded.senior`, primary: sql`excluded."primary"`, livesHere: sql`excluded.lives_here`, movedInOn: sql`excluded.moved_in_on` },
+        set: { status: 'active', name: sql`excluded.name`, relation: sql`excluded.relation`, child: sql`excluded.child`, senior: sql`excluded.senior`, primary: sql`excluded."primary"`, livesHere: sql`excluded.lives_here`, movedInOn: sql`excluded.moved_in_on`, createdAt: sql`excluded.created_at` },
       })
   // Last, because the row being completed may have been added just now by the same sheet.
   for (const p of joining.filter((p) => p.already)) await tx.update(residents).set({ phone: p.person.phone, userId: account(p.person) }).where(eq(residents.id, p.id))
@@ -653,6 +670,8 @@ export const peopleRouter = router({
           inDirectory: input.inDirectory ?? before.inDirectory, livesHere: input.livesHere ?? (relation === 'tenant' || before.livesHere), movedInOn: input.movedInOn ?? before.movedInOn, primary: input.primary ?? before.primary,
         }
         checkRole({ ...after, primary: input.primary ?? false })
+        // An owner who comes back to a flat they had let starts afresh at its gate.
+        if (after.livesHere && !before.livesHere) after.movedInOn = notBefore(after.movedInOn ?? istDay(before.createdAt), (await lastLeft(tx, [unitId])).get(unitId))
 
         let userId = before.userId
         if (after.phone !== before.phone) {

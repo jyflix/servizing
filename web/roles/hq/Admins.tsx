@@ -11,7 +11,7 @@ import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
 import { goto } from '@/lib/nav'
 import { Avatar } from '@/ui/Avatar'
-import { Button, ButtonLink } from '@/ui/Button'
+import { Button, ButtonLink, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
@@ -68,11 +68,14 @@ export function Admins() {
               <ul className="card ruled overflow-clip">
                 {run.map((s) => (
                   <li key={s.societyId} className="gap-x-6 px-4 py-3.5 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] min-[900px]:items-start min-[900px]:px-5">
-                    <Name place={s} className="min-[900px]:min-h-12" />
-                    <ul className="mt-3 space-y-3.5 min-[900px]:mt-0">
+                    <div className="flex items-center gap-2">
+                      <Name place={s} className="flex-1 min-[900px]:min-h-12" />
+                      {!wide && <IconButton icon={UserPlus} label={`Invite another admin for ${s.society}`} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="-mr-1 text-enamel-text" />}
+                    </div>
+                    <ul className="mt-2.5 space-y-3.5 min-[900px]:mt-0">
                       {s.admins.map((a) => <Admin key={a.membershipId} person={a} society={{ id: s.societyId, name: s.society }} onLink={(seat) => setLink({ seat, society: s.society })} />)}
                     </ul>
-                    <Button size="s" tone="ghost" icon={UserPlus} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="mt-2 max-[899px]:-ml-3">Invite another</Button>
+                    {wide && <Button size="s" tone="ghost" icon={UserPlus} onClick={() => setInvite({ id: s.societyId, name: s.society })} className="mt-1">Invite another</Button>}
                   </li>
                 ))}
               </ul>
@@ -105,21 +108,21 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
   const away = a.lastSeenAt ? Math.floor((now - a.lastSeenAt.getTime()) / DAY) : null
   const gone = a.status === 'suspended'
   return (
-    <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2', gone && 'opacity-60')}>
+    <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 min-[481px]:flex-nowrap', gone && 'opacity-60')}>
       <Avatar name={a.name} size={42} />
-      <div className="min-w-0 flex-1 basis-40 leading-tight">
-        <p className="truncate font-[640]">{a.name}</p>
+      <div className="min-w-32 flex-1 basis-40 leading-tight">
+        <p className="font-[640] leading-tight [overflow-wrap:anywhere]">{a.name}</p>
         <p className="mt-0.5 t-small text-ink-2 t-num">+91 {fmtPhone(a.phone)}</p>
       </div>
-      <div className="t-label text-ink-2 max-[480px]:order-last max-[480px]:w-full max-[480px]:pl-[3.375rem]">
+      <div className="t-label text-ink-2 max-[480px]:order-last max-[480px]:w-full max-[480px]:pl-[3.375rem] min-[481px]:max-w-[13rem] min-[481px]:text-right">
         {gone ? (
           <Status tone="off">No longer has access</Status>
         ) : a.joining === 'joined' && a.lastSeenAt ? (
           away! >= QUIET_DAYS ? <span className="font-[640] text-bay-text">Not seen for {plural(away!, 'day')}</span> : <>Last here {seen(a.lastSeenAt, now)}</>
         ) : (
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-[481px]:justify-end">
             <Status tone={a.joining === 'invited' ? 'enamel' : 'stop'}>{a.joining === 'invited' ? 'Has not opened the link yet' : 'The link ran out unopened'}</Status>
-            <Button size="s" tone="ghost" icon={a.joining === 'invited' ? LinkSimple : ArrowsClockwise} busy={renew.busy} onClick={() => void renew.run({ societyId: society.id, name: a.name, phone: a.phone })}>Make a new link</Button>
+            <Button size="s" tone="ghost" className="max-[480px]:-ml-3.5 min-[481px]:-mr-3.5" icon={a.joining === 'invited' ? LinkSimple : ArrowsClockwise} busy={renew.busy} onClick={() => void renew.run({ societyId: society.id, name: a.name, phone: a.phone })}>Make a new link</Button>
           </span>
         )}
       </div>

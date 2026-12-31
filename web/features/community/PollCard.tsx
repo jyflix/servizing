@@ -18,7 +18,7 @@ import { Plate } from '@/ui/Plate'
 import { Confirm } from '@/ui/Sheet'
 import { Prose } from './NoticePaper'
 import { Tank } from './Tank'
-import { onDay, type T } from './words'
+import { onDay, onDayHi, type T } from './words'
 
 export type Poll = Out['community']['polls']['open'][number]
 const pct = (n: number) => `${Math.round(n)}%`
@@ -115,7 +115,7 @@ export function PollCard({ poll, bare }: { poll: Poll; bare?: boolean }) {
           <p className="min-w-0 flex-1 basis-60">
             {p.open
               ? t(`${p.ownersOnly ? 'One vote for each flat, by its owner.' : 'One vote for each flat, by any adult living there or its owner.'} Open until ${day(p.closesAt)}, ${time(p.closesAt)}.`, `${p.ownersOnly ? 'हर फ्लैट का एक वोट, सिर्फ़ मालिक दे सकते हैं।' : 'हर फ्लैट का एक वोट, घर का कोई भी बड़ा दे सकता है।'} ${day(p.closesAt)}, ${time(p.closesAt)} तक खुला।`)
-              : t(`Closed ${onDay(day(p.closesAt))}. ${plural(p.flatsVoted, 'flat')} voted, out of ${p.flatsOccupied}.`, `${day(p.closesAt)} को बंद हुआ। ${p.flatsOccupied} में से ${p.flatsVoted} फ्लैट ने वोट दिया।`)}
+              : t(`Closed ${onDay(day(p.closesAt))}. ${plural(p.flatsVoted, 'flat')} voted, out of ${p.flatsOccupied}.`, `${onDayHi(day(p.closesAt))} बंद हुआ। ${p.flatsOccupied} में से ${p.flatsVoted} फ्लैट ने वोट दिया।`)}
           </p>
         </div>
         {resident && p.open && (
@@ -149,7 +149,7 @@ function Turnout({ poll: p }: { poll: Poll }) {
     <div>
       <p className="mb-2 flex items-baseline justify-between gap-3 t-label"><span>{plural(p.flatsVoted, 'flat has', 'flats have')} voted, out of {p.flatsOccupied}</span><span className="font-[700] t-num">{p.turnoutPct}%</span></p>
       <Meter value={p.turnoutPct} label="Flats that have voted" />
-      {p.resultsHidden && <p className="mt-2.5 flex items-center gap-2 text-ink-2 t-label"><EyeSlash size={17} weight="bold" className="text-ink-3" aria-hidden />The count stays hidden from everyone, you included, until it closes.</p>}
+      {p.resultsHidden && <p className="mt-2.5 flex items-center gap-2 text-ink-2 t-label"><EyeSlash size={17} weight="bold" className="shrink-0 text-ink-3" aria-hidden />The count stays hidden from everyone, you included, until it closes.</p>}
     </div>
   )
 }

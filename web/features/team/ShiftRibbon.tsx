@@ -1,4 +1,4 @@
-import type { Shift } from '@shared/duty'
+import { shiftSpan, type RosterShift, type Shift } from '@shared/duty'
 import { DAY, HOUR, istDay, istMinutes, startOfDay } from '@shared/time'
 import type { Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -6,6 +6,10 @@ import { patchStyle } from './Days'
 import { hoursShort, shiftFace, useDays } from './words'
 
 export type Staff = Out['team']['staff']['items'][number]
+/** Added, but never opened the app. Nobody can tell whether they are here until a supervisor writes it down, so they are not called missing. */
+export const notJoined = (p: Staff): boolean => !p.joined && (p.today?.state === 'missing' || p.today?.state === 'expected')
+/** Whoever has not come by the end of a shift is not on the way any more. */
+export const shiftOver = (d: { day: string; shift: RosterShift }, now: number): boolean => d.shift !== 'OFF' && now >= shiftSpan(d.day, d.shift).to.getTime()
 
 /** Where each shift sits on a day that begins at six in the morning, in hours from then. */
 const SPAN: Record<Shift, [from: number, hours: number]> = { A: [0, 8], B: [8, 8], C: [16, 8], G: [3, 9] }
@@ -21,11 +25,11 @@ export function ShiftRibbon({ people, now, picked, onPick }: { people: Staff[]; 
   const at = Math.min(1, Math.max(0, (now - start) / DAY))
   const day = istDay(start)
   const words = (s: Shift): string => {
-    const mine = people.filter((p) => p.today && p.today.shift === s)
+    const mine = people.filter((p) => p.today && p.today.shift === s && !notJoined(p))
     const today = mine.filter((p) => p.today!.day === day)
     const n = (state: string) => today.filter((p) => p.today!.state === state).length
     const [here, missing, coming, done] = [n('on_duty'), n('missing'), n('expected'), n('finished')]
-    const parts = [here && t(`${here} here`, `${here} यहां`), missing && t(`${missing} not yet`, `${missing} बाकी`), coming && t(`${coming} coming`, `${coming} आएंगे`), !here && !coming && done && t(`${done} gone home`, `${done} घर गए`)].filter(Boolean)
+    const parts = [here && t(`${here} here`, `${here} यहां`), missing && (shiftOver({ day, shift: s }, now) ? t(`${missing} did not come`, `${missing} नहीं आए`) : t(`${missing} not yet`, `${missing} बाकी`)), coming && t(`${coming} coming`, `${coming} आएंगे`), !here && !coming && done && t(`${done} gone home`, `${done} घर गए`)].filter(Boolean)
     return parts.join(', ') || t('Nobody', 'कोई नहीं')
   }
   const bar = (s: Shift) => {

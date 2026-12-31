@@ -680,7 +680,8 @@ describe('the office', () => {
     expect(await find({ search: '00002' })).toEqual(['A-102 2026-11 due'])
     expect(await find({ status: 'paid' })).toEqual(['A-101 2026-11 paid'])
     expect(await find({ status: 'overdue', unitId: flat(2) })).toEqual(['A-201 2026-11 due'])
-    expect(await vikram.api.billing.invoices({ month: '2026-11' })).toMatchObject({ count: 6, totalPaise: 30000_00, paidPaise: 5005_00, more: false })
+    // Five rupees of it were interest, which is not part of what was billed.
+    expect(await vikram.api.billing.invoices({ month: '2026-11' })).toMatchObject({ count: 6, totalPaise: 30000_00, paidPaise: 5000_00, more: false })
     await vikram.api.billing.voidInvoice({ invoiceId: (await billOf(1, '2026-11')).id, reason: 'A mistake' })
     expect(await find({ month: '2026-11', status: 'void' })).toEqual(['A-102 2026-11 void'])
     expect((await vikram.api.billing.payments({ search: 'R/26-27/00001' })).items).toMatchObject([{ unit: 'A-101', owesPaise: null }])

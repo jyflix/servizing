@@ -5,7 +5,8 @@ import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { can, isStaff, roleInfo } from '@shared/roles'
 import { useMe } from '@/app/me'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi, type Out } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { Field, Input, PhoneInput, useFields } from '@/ui/Form'
 import { Menu } from '@/ui/Menu'
@@ -25,7 +26,7 @@ export function StaffMenu({ person: p, staff }: { person: Person; staff: Staff[]
   const { t } = useDays()
   const [open, setOpen] = useState<'change' | 'suspend' | 'restore' | null>(null)
   const [made, setMade] = useState<Made | null>(null)
-  const link = useAct(api.team.reinvite.mutationOptions(), { touch: ['team'], onDone: setMade })
+  const link = useOnce(api.team.reinvite.mutationOptions(), { touch: ['team'], onDone: setMade })
   const close = () => setOpen(null)
   if (!me.can('staff.manage')) return null
   const gone = p.status === 'suspended'
@@ -59,7 +60,7 @@ function ChangeForm({ person: p, staff, onDone }: { person: Person; staff: Staff
   const { t, lang } = useDays()
   const f = useFields({ name: p.name, phone: p.phone })
   const [hat, setHat] = useState<Hat>({ role: isStaff(p.role) ? p.role : 'guard', title: p.title, skills: p.skills as Skill[], shift: p.shift, post: p.post })
-  const save = useAct(api.team.update.mutationOptions(), {
+  const save = useOnce(api.team.update.mutationOptions(), {
     touch: ['team'], feel: 'yes', onDone,
     done: (r) => (r.jobsReturned ? t(`Saved. ${plural(r.jobsReturned, 'job')} went back to be assigned.`, `सेव हो गया। ${r.jobsReturned} काम वापस गए।`) : t('Saved', 'सेव हो गया')),
   })
@@ -87,7 +88,7 @@ function SuspendSheet({ person: p, open, onClose }: { person: Person; open: bool
   const { t } = useDays()
   const [why, setWhy] = useState('')
   const name = first(p.name)
-  const go = useAct(api.team.suspend.mutationOptions(), {
+  const go = useOnce(api.team.suspend.mutationOptions(), {
     touch: ['team', 'tickets'], onDone: onClose,
     done: (r) => (r.jobsReturned ? t(`${name} is suspended. ${plural(r.jobsReturned, 'job')} went back to be assigned.`, `${name} निलंबित हैं। ${r.jobsReturned} काम वापस गए।`) : t(`${name} is suspended`, `${name} निलंबित हैं`)),
   })
@@ -109,7 +110,7 @@ export function RestoreSheet({ person: p, open, onClose }: { person: Person; ope
   const api = useApi()
   const { t } = useDays()
   const name = first(p.name)
-  const go = useAct(api.team.restore.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`${name} is back on the team`, `${name} टीम में वापस हैं`), onDone: onClose })
+  const go = useOnce(api.team.restore.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`${name} is back on the team`, `${name} टीम में वापस हैं`), onDone: onClose })
   return (
     <Confirm
       open={open}

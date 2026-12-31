@@ -68,27 +68,29 @@ function Head({ id, flat, line, all }: { id: string; flat?: Flat; line?: FlatLin
   const tower = useMemo(() => (all && line ? buildingsOf(all.filter((x) => x.towerId === line.towerId)) : null), [all, line])
   const paint = useCallback((x: FlatLine, light: Light) => (x.occupancy === 'vacant' ? false : lamplight(light)), [])
   const say = useCallback((x: FlatLine) => (x.primary?.livesHere ? x.primary.name : occupancyWords[x.occupancy]), [])
-  if (!f) return <Skeleton className="h-44 rounded-card" />
+  if (!f) return <Skeleton className="h-80 rounded-card min-[900px]:h-60" />
   const floors = tower?.[0]?.floors ?? 10
   const cell = Math.min(17, 206 / (floors + 2.5))
-  const main = flat?.people.find((p) => p.primary)
+  const main = flat?.people.find((p) => p.primary) ?? line?.primary
   const since = flat?.people.filter((p) => p.livesHere && p.movedInOn).map((p) => p.movedInOn!).sort()[0]
+  // Nobody lives there: say whose it is, not "vacant" a second time.
+  const state = f.occupancy === 'vacant' ? (main ? `Belongs to ${main.name}` : 'No owner on record') : `${occupancyWords[f.occupancy]}${since ? ` since ${fmtDate(since, { year: true })}` : ''}`
   return (
     <header className="card grid overflow-hidden min-[900px]:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="min-w-0 p-5 min-[900px]:p-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-col justify-between p-5 min-[900px]:p-6">
+        <div className="flex items-start gap-4 min-[900px]:items-center min-[900px]:gap-6">
           <Plate label={f.label} size={wide ? 'xl' : 'l'} style={morph} />
-          <div className="min-w-0">
-            <p className="t-title [overflow-wrap:anywhere]">{main?.livesHere ? main.name : line?.primary?.livesHere ? line.primary.name : occupancyWords[f.occupancy]}</p>
+          <div className="min-w-0 flex-1">
+            <p className="t-title [overflow-wrap:anywhere]">{main?.livesHere ? main.name : occupancyWords[f.occupancy]}</p>
             <p className="mt-1.5 t-label text-ink-2">{[`Tower ${f.tower}, ${floorWords(f.floor, english)}`, f.layout, `${count(f.areaSqft)} sq ft`].join(' · ')}</p>
-            <p className="mt-0.5 t-label text-ink-2">{[occupancyWords[f.occupancy], since && `here since ${fmtDate(since, { year: true })}`].filter(Boolean).join(', ')}</p>
+            <p className="mt-0.5 t-label text-ink-2">{state}</p>
           </div>
         </div>
-        {flat && <FlatActions flat={flat} className="mt-5" />}
+        <FlatActions flat={f} known={flat} className="mt-5" />
       </div>
       {tower && wide && (
-        <div className="relative w-[21rem] border-l border-line" style={{ height: Math.max(240, facadeHeight(tower, cell)) }}>
-          <Facade towers={tower} paint={paint} say={say} cell={cell} ring={id} onPick={(x) => go(`${base}/people/${x.id}`, 'tab', { replace: true })} className="absolute inset-x-0 bottom-0 h-full [&>div]:absolute [&>div]:bottom-0" />
+        <div className="relative w-[21rem] border-l border-line" style={{ minHeight: Math.max(240, facadeHeight(tower, cell)) }}>
+          <Facade towers={tower} paint={paint} say={say} cell={cell} ring={id} onPick={(x) => go(`${base}/people/${x.id}`, 'tab', { replace: true })} className="!absolute inset-0 [&>div]:absolute [&>div]:bottom-0" />
         </div>
       )}
     </header>

@@ -23,6 +23,8 @@ interface Line extends Hit {
   sub: string
 }
 const PER_GROUP = 6
+/** Whoever is most likely to be on the line comes first. Children do not ring the desk. */
+const CALLS = { owner: 0, tenant: 0, family: 1 } as const
 
 /** One box for everything a caller might say first: a flat, a name, a number, a number plate. */
 export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => void; autoFocus?: boolean; ref: Ref<HTMLInputElement> }) {
@@ -37,8 +39,7 @@ export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => voi
   const lines = useMemo(() => {
     if (!live || !q.data) return []
     const flats: Line[] = q.data.flats.slice(0, PER_GROUP).map((f) => ({ key: `f${f.unitId}`, group: 'Flats', icon: House, unitId: f.unitId, unit: f.unit, title: f.main ?? occupancyWords[f.occupancy], sub: f.main ? occupancyWords[f.occupancy] : `Tower ${f.tower}` }))
-    // Children do not ring the desk.
-    const people: Line[] = q.data.people.toSorted((a, b) => Number(a.child) - Number(b.child)).slice(0, PER_GROUP).map((p) => ({ key: `p${p.id}`, group: 'People', icon: User, unitId: p.unitId, unit: p.unit, personId: p.id, title: p.name, sub: [p.child ? 'Child' : relationWords[p.relation].en, !p.livesHere && 'lives elsewhere', p.phone && fmtPhone(p.phone)].filter(Boolean).join(', ') }))
+    const people: Line[] = q.data.people.toSorted((a, b) => Number(a.child) - Number(b.child) || CALLS[a.relation] - CALLS[b.relation]).slice(0, PER_GROUP).map((p) => ({ key: `p${p.id}`, group: 'People', icon: User, unitId: p.unitId, unit: p.unit, personId: p.id, title: p.name, sub: [p.child ? 'Child' : relationWords[p.relation].en, !p.livesHere && 'lives elsewhere', p.phone && fmtPhone(p.phone)].filter(Boolean).join(', ') }))
     const cars: Line[] = q.data.vehicles.slice(0, PER_GROUP).map((v) => ({ key: `v${v.id}`, group: 'Vehicles', icon: vehicleIcon[v.kind], unitId: v.unitId, unit: v.unit, title: fmtVehicle(v.number), sub: [v.colour, v.model, v.slot && `parking ${v.slot}`].filter(Boolean).join(' ') }))
     // What was typed says what it most likely is: "b 9" a flat, a long number a phone, a word a name.
     const flat = /^[a-z]{0,3}[\s-]?\d{1,4}$/i.test(query)
@@ -55,7 +56,7 @@ export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => voi
   return (
     <div className="relative" role="search">
       <div className="relative">
-        <MagnifyingGlass size={28} weight="bold" className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden />
+        <MagnifyingGlass size={28} weight="bold" className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-ink-3 max-[619px]:left-4 max-[619px]:size-6" aria-hidden />
         <input
           ref={ref}
           value={text}
@@ -84,7 +85,7 @@ export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => voi
               setText('')
             }
           }}
-          className="h-[4.5rem] w-full rounded-[1.375rem] bg-card pl-16 pr-16 text-[1.375rem] font-[600] text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2),var(--shadow-lift)] outline-none placeholder:font-[480] placeholder:text-ink-3 focus:shadow-[inset_0_0_0_3px_var(--enamel-text),var(--shadow-lift)] [&::-webkit-search-cancel-button]:hidden"
+          className={cx(text ? 'pr-16' : 'pr-16 max-[619px]:pr-4', 'h-[4.5rem] w-full rounded-[1.375rem] bg-card pl-16 text-[1.375rem] font-[600] max-[619px]:h-16 max-[619px]:pl-[3.25rem] max-[619px]:text-[1.125rem] text-ink shadow-[inset_0_0_0_1.5px_var(--slab-2),var(--shadow-lift)] outline-none placeholder:font-[480] placeholder:text-ink-3 focus:shadow-[inset_0_0_0_3px_var(--enamel-text),var(--shadow-lift)] [&::-webkit-search-cancel-button]:hidden')}
         />
         <span className="absolute right-4 top-1/2 grid -translate-y-1/2 place-items-center text-ink-3">
           {typing && live ? <Spinner size={24} /> : text ? <button type="button" aria-label="Clear" onClick={() => setText('')} className="grid size-11 place-items-center rounded-full hover:bg-slab"><X size={20} weight="bold" /></button> : <kbd className="hidden rounded-lg bg-slab px-2.5 py-1 font-sans font-[640] min-[900px]:block" title="Press / to search from anywhere">/</kbd>}
@@ -93,9 +94,9 @@ export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => voi
       {text.trim().length > 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-card bg-raised shadow-lift">
           {lines.length > 0 ? (
-            <ul id={list} role="listbox" aria-label="Found" className="max-h-[min(30rem,60dvh)] overflow-y-auto p-2">
+            <div id={list} role="listbox" aria-label="Found" className="max-h-[min(30rem,60dvh)] overflow-y-auto p-2">
               {lines.map((l, i) => (
-                <li key={l.key} role="presentation">
+                <div key={l.key} role="presentation">
                   {lines[i - 1]?.group !== l.group && <p className="px-3 pb-1 pt-2 t-small text-ink-3">{l.group}</p>}
                   <button
                     id={`${id}-${i}`}
@@ -113,10 +114,10 @@ export function DeskSearch({ onPick, autoFocus, ref }: { onPick: (h: Hit) => voi
                     <span className="min-w-0 flex-1"><span className="block truncate font-[640]"><Marked text={l.title} part={query} /></span><span className="block truncate t-small text-ink-2">{l.sub}</span></span>
                     {i === at && <kbd className="hidden rounded-md bg-card px-2 py-0.5 font-sans t-small font-[640] text-ink-2 min-[900px]:block">Enter</kbd>}
                   </button>
-                </li>
+                </div>
               ))}
-              {q.data?.more && <li className="px-3 py-2 t-small text-ink-3">There are more. Type another letter or two.</li>}
-            </ul>
+              {q.data?.more && <p className="px-3 py-2 t-small text-ink-3">There are more. Type another letter or two.</p>}
+            </div>
           ) : (
             <p className="px-5 py-4 text-ink-2" role="status">{!live ? 'Type one more letter.' : typing ? 'Looking' : `Nothing found for “${query}”. Try part of the name, or the last four digits.`}</p>
           )}

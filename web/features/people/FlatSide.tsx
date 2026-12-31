@@ -69,7 +69,7 @@ export function OpenComplaints({ flat }: { flat: Flat }) {
         <Rows>
           {list.map((x) => {
             const s = statusWords[x.status]
-            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} lead={<Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' ? 'stop' : 'off'} />} title={x.title} sub={<span className="flex items-center gap-1.5"><Lamp tone={s.tone} live={s.live} />{s.en}{x.assignee && `, ${x.assignee.name}`}<span className="text-ink-3">#{x.number}</span></span>} end={<SlaClock ticket={x} />} />
+            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} lead={<Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' ? 'stop' : 'off'} />} title={x.title} sub={<span className="flex flex-wrap items-center gap-x-1.5"><Lamp tone={s.tone} live={s.live} /><span className="min-w-0">{s.en}{x.assignee && `, ${x.assignee.name}`}</span><span className="whitespace-nowrap text-ink-3">#{x.number}</span></span>} end={<SlaClock ticket={x} />} />
           })}
         </Rows>
       ) : <p className="card p-4 text-ink-2">Nothing is open for this flat.</p>}
@@ -147,7 +147,7 @@ export function Details({ flat }: { flat: Flat }) {
   return (
     <Section title="The flat" action={manage ? <Button size="s" tone="ghost" icon={PencilSimple} onClick={() => setEdit(true)}>Change</Button> : undefined}>
       <div className="card p-4">
-        <Facts items={[['Layout', flat.layout], ['Area', `${count(flat.areaSqft)} sq ft`], ['Keys given', flat.handedOverOn ? fmtDate(flat.handedOverOn, { year: true }) : 'Not yet'], ['Phone at home', flat.homePhone ? fmtPhone(flat.homePhone) : null], ['At the gate', flat.callFirst ? 'The guard phones them, not the app' : 'The app rings them']]} />
+        <Facts items={[['Layout', flat.layout], ['Area', `${count(flat.areaSqft)} sq ft`], ['Keys given', flat.handedOverOn ? fmtDate(flat.handedOverOn, { year: true }) : 'Not yet'], ['Phone at home', flat.homePhone ? fmtPhone(flat.homePhone) : null], ['At the gate', flat.occupancy === 'vacant' ? null : flat.callFirst ? 'The guard phones them, not the app' : 'The app rings them']]} />
       </div>
       <Sheet open={edit} onClose={() => setEdit(false)} title={`About ${flat.label}`} width={460}><DetailsForm flat={flat} onDone={() => setEdit(false)} /></Sheet>
     </Section>

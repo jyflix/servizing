@@ -4,7 +4,7 @@ import type { Draft } from './complaints'
 import type { GulmoharStory } from './gulmohar'
 import { ORG_ID, type Soc } from './people'
 import type { Row } from './save'
-import { later } from './tools'
+import { earliest, later } from './tools'
 
 interface Letter<K extends MessageKind> {
   to: string[]
@@ -17,11 +17,11 @@ interface Letter<K extends MessageKind> {
 }
 
 /** Puts a message in people's inboxes, in the words and the language the app would have used. */
-export function send<K extends MessageKind>(soc: Soc | null, rows: { notifications: Row<'notifications'>[]; users: Row<'users'>[] }, { to, kind, params, link, at, read, data }: Letter<K>): void {
+export function send<K extends MessageKind>(soc: Soc, rows: { notifications: Row<'notifications'>[]; users: Row<'users'>[] }, { to, kind, params, link, at, read, data }: Letter<K>): void {
   const text = (messages[kind] as (p: unknown) => ReturnType<(typeof messages)['notice']>)(params)
   for (const userId of to) {
     const lang = rows.users.find((u) => u.id === userId)?.lang ?? 'en'
-    rows.notifications.push({ id: `ntf_${rows.notifications.length + 1}`, userId, societyId: soc?.id ?? null, kind, ...text[lang], link, data: data ?? null, readAt: read ? later(at, 12) : null, createdAt: at })
+    rows.notifications.push({ id: `ntf_${rows.notifications.length + 1}`, userId, societyId: soc.id, kind, ...text[lang], link, data: data ?? null, readAt: read ? earliest(later(at, 12), soc.clock.now) : null, createdAt: at })
   }
 }
 

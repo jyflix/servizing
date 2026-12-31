@@ -6,6 +6,13 @@ import type { Tone } from '@/ui/Lamp'
 import type { Out } from '@/lib/api'
 
 type T = (en: string, hi: string) => string
+
+const DATE_HI: Record<string, string> = {
+  Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर',
+  Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि',
+}
+/** Dates are made in English by `shared/time`. This says their months and weekdays in the reader's language. */
+export const dated = (text: string, t: T): string => t(text, text.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*/g, (_, w: string) => DATE_HI[w]!))
 export type Relation = Out['people']['flat']['people'][number]['relation']
 export type Occupancy = Out['people']['flats'][number]['occupancy']
 export type VehicleKind = Out['people']['flat']['vehicles'][number]['kind']
@@ -15,6 +22,8 @@ export const relationWords: Record<Relation, { en: string; hi: string }> = {
   tenant: { en: 'Tenant', hi: 'किरायेदार' },
   family: { en: 'Family', hi: 'परिवार' },
 }
+/** What somebody says who asks to join. */
+export const claims: Record<Relation, string> = { owner: 'says they own it', tenant: 'says they are renting it', family: 'says they are family' }
 export const occupancyWords: Record<Occupancy, string> = { owner: 'Owner lives here', tenant: 'Rented', vacant: 'Vacant' }
 
 export const vehicleWords: Record<VehicleKind, { en: string; hi: string }> = {
@@ -94,8 +103,8 @@ export const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 const OLD_CHECK_MONTHS = 24
 export function policeCheck(verifiedOn: string | null, t: T): { tone: Tone; text: string; short: string } {
   if (!verifiedOn) return { tone: 'bay', text: t('No police check on record', 'पुलिस जांच का रिकॉर्ड नहीं है'), short: t('No police check', 'पुलिस जांच नहीं') }
-  const date = fmtDate(verifiedOn, { year: true })
-  const month = fmtMonth(verifiedOn.slice(0, 7), false)
+  const date = dated(fmtDate(verifiedOn, { year: true }), t)
+  const month = dated(fmtMonth(verifiedOn.slice(0, 7), false), t)
   if (verifiedOn.slice(0, 7) < addMonths(istDay().slice(0, 7), -OLD_CHECK_MONTHS)) return { tone: 'bay', text: t(`Police check is old: ${date}`, `पुलिस जांच पुरानी है: ${date}`), short: t(`Checked ${month}, old`, `जांच ${month}, पुरानी`) }
   return { tone: 'go', text: t(`Police check done on ${date}`, `पुलिस जांच ${date} को हुई`), short: t(`Checked ${month}`, `जांच ${month}`) }
 }

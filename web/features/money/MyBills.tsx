@@ -1,5 +1,5 @@
 import { ChartPieSlice, Hourglass, Receipt as ReceiptIcon, WarningCircle } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
@@ -23,6 +23,7 @@ import { allBeingChecked, Due } from './Due'
 import { OpenedBills } from './OpenedBill'
 import { Passbook } from './Passbook'
 import { PaySheet, type PayStep } from './PaySheet'
+import { RateNews } from './RateNews'
 import { ReceiptSheet } from './ReceiptSheet'
 import { lineBasis, useDates, type MyBillsData, type Payment } from './words'
 
@@ -36,7 +37,11 @@ export function MyBills() {
   const [asked, setFlat] = useParam('flat')
   // An old link may name a flat that is no longer theirs.
   const flat = me.homes.some((h) => h.unitId === asked && h.status === 'active') ? asked! : undefined
-  const q = useQuery(api.billing.myBills.queryOptions({ unitId: flat }))
+  // Somebody with several flats is here about the one that owes. It is chosen once: paying it must not turn the page to another.
+  const [owing, setOwing] = useState<string | null>(null)
+  const q = useQuery(api.billing.myBills.queryOptions({ unitId: flat ?? (owing || undefined) }))
+  if (!flat && owing === null && q.data) setOwing((q.data.outstandingPaise === 0 && q.data.flats.find((f) => f.outstandingPaise > 0)?.unitId) || '')
+  usePaymentElsewhere(q.data, setFlat)
   if (bill) return <Navigate to={`${base}/bills/${bill}`} replace />
   return (
     <Page title={t('Bills', 'बिल')} actions={<TopActions />} wide className="!max-w-6xl">
@@ -50,6 +55,18 @@ export function MyBills() {
       </Await>
     </Page>
   )
+}
+
+const holds = (d: MyBillsData, payment: string) => [...d.claims, ...d.payments].some((p) => p.id === payment)
+/** A message may be about a payment for another of their flats. Then the page turns to that flat, so the payment is seen with its own bills. */
+function usePaymentElsewhere(d: MyBillsData | undefined, open: (unitId: string) => void) {
+  const api = useApi()
+  const [payment] = useParam('payment')
+  const others = d && payment && !holds(d, payment) ? d.flats.filter((f) => f.unitId !== d.unitId) : []
+  const found = useQueries({ queries: others.map((f) => api.billing.myBills.queryOptions({ unitId: f.unitId })) }).find((q) => q.data && holds(q.data, payment!))?.data?.unitId
+  useEffect(() => {
+    if (found) open(found)
+  }, [found]) // eslint-disable-line react/exhaustive-deps
 }
 
 function Book({ data: d }: { data: MyBillsData }) {
@@ -72,7 +89,7 @@ function Book({ data: d }: { data: MyBillsData }) {
       </>
     )
   const ledger = (
-    <Section title={t('Passbook', 'पासबुक')} action={<span className="t-small text-ink-3">{t('Tap a line for its proof', 'सबूत देखने के लिए दबाएं')}</span>}>
+    <Section title={t('Passbook', 'पासबुक')} action={<span className="t-small text-ink-3">{t('Tap for the bill or receipt', 'बिल या रसीद के लिए दबाएं')}</span>}>
       <Passbook bills={d.bills} payments={[...d.claims, ...d.payments]} billTo={billTo} onPayment={setReceipt} more={d.moreBills || d.morePayments} />
     </Section>
   )
@@ -80,16 +97,20 @@ function Book({ data: d }: { data: MyBillsData }) {
     <div className={cx(wide ? 'grid grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] items-start gap-x-12' : 'space-y-7')}>
       <div className="space-y-7">
         <Due data={d} news={news} onPay={() => setAsked('pay')} onReceipt={setReceipt} />
-        <Notes data={d} onTell={() => setAsked('tell')} onOpen={setReceipt} />
-        {shown.length > 0 && <OpenedBills bills={shown} billTo={billTo} />}
-        {d.nextBill.length > 0 && <NextBill data={d} />}
-        {!wide && <Whereabouts />}
+        {/* When a payment goes through, the words above change size. The papers below slide to their new place instead of jumping there. */}
+        <motion.div layout="position" transition={spring.calm} className="space-y-7">
+          <Notes data={d} onTell={() => setAsked('tell')} onOpen={setReceipt} />
+          <RateNews unit={d.unit} areaSqft={d.areaSqft} />
+          {shown.length > 0 && <OpenedBills bills={shown} billTo={billTo} checking={allBeingChecked(d)} />}
+          {d.nextBill.length > 0 && <NextBill data={d} />}
+          {!wide && <Whereabouts />}
+        </motion.div>
       </div>
       <div className="space-y-7">
         {ledger}
         {wide && <Whereabouts />}
       </div>
-      <PaySheet data={d} start={pay} onClose={() => setAsked(null)} />
+      <PaySheet data={d} start={pay} onClose={() => setAsked(null)} onAway={() => setAsked('tell')} />
       <ReceiptSheet id={receipt} known={[...d.claims, ...d.payments]} onClose={() => setReceipt(null)} onTellAgain={() => setAsked('tell')} />
       <span className="sr-only" aria-live="polite">{news && t(`Payment of ${rupees(news.amountPaise)} received, ${date(news.paidOn)}`, `${rupees(news.amountPaise)} का भुगतान मिल गया`)}</span>
     </div>
@@ -98,14 +119,11 @@ function Book({ data: d }: { data: MyBillsData }) {
 
 /** A payment that has just been confirmed while the page was open, whether it was sent from here or handed over at the office. */
 function useArrival(payments: readonly Payment[]): Payment | null {
-  const known = useRef<Set<string> | null>(null)
-  const [news, setNews] = useState<Payment | null>(null)
-  useEffect(() => {
-    const came = known.current && payments.find((p) => p.status === 'confirmed' && !known.current!.has(p.id))
-    if (came) setNews(came)
-    known.current = new Set(payments.map((p) => p.id))
-  }, [payments])
-  return news
+  const [seen, setSeen] = useState(() => ({ ids: new Set(payments.map((p) => p.id)), news: null as Payment | null }))
+  // Found while drawing and not after it, or the page would show its old words for one frame before the good news.
+  const came = payments.find((p) => p.status === 'confirmed' && !seen.ids.has(p.id))
+  if (came) setSeen({ ids: new Set(payments.map((p) => p.id)), news: came })
+  return came ?? seen.news
 }
 
 /** Things that would otherwise lead to a second payment or a phone call: part of it being checked, or one that did not count. */
@@ -113,10 +131,10 @@ function Notes({ data: d, onTell, onOpen }: { data: MyBillsData; onTell: () => v
   const { t } = useWords()
   const { date } = useDates()
   const claims = allBeingChecked(d) ? d.claims.slice(1) : d.claims
-  const newest = d.payments.find((p) => p.decidedAt)
-  const refused = d.payments.find((p) => p.status === 'rejected' && p.decidedAt && Date.now() - p.decidedAt.getTime() < 14 * DAY)
-  // Old news once they have paid again.
-  const trouble = refused && !d.claims.length && newest?.id === refused.id && d.outstandingPaise > 0 ? refused : null
+  // By when it was decided and not by when it was paid: a cheque can come back long after newer payments went through.
+  const latest = [...d.payments].filter((p) => p.decidedAt).sort((a, b) => b.decidedAt!.getTime() - a.decidedAt!.getTime())[0]
+  // Old news after two weeks, or once they have paid again.
+  const trouble = latest?.status === 'rejected' && Date.now() - latest.decidedAt!.getTime() < 14 * DAY && !d.claims.length && d.outstandingPaise > 0 ? latest : null
   if (!claims.length && !trouble) return null
   return (
     <ul className="space-y-2.5">
@@ -203,8 +221,10 @@ function Whereabouts() {
 /** More than one flat: each by its plate, with what it owes, so the one that needs paying is plain. */
 function Flats({ flats, value, onChange }: { flats: MyBillsData['flats']; value: string; onChange: (id: string) => void }) {
   const { t } = useWords()
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => row.current!.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [value])
   return (
-    <div role="radiogroup" aria-label={t('Which flat', 'कौन सा फ्लैट')} className="scroll-x -mx-4 flex gap-2.5 px-4 py-0.5 md:mx-0 md:px-0">
+    <div ref={row} role="radiogroup" aria-label={t('Which flat', 'कौन सा फ्लैट')} className="scroll-x -mx-4 flex gap-2.5 px-4 py-0.5 md:mx-0 md:px-0">
       {flats.map((f) => {
         const on = f.unitId === value
         return (

@@ -26,7 +26,7 @@ function printOnly(node: HTMLElement, title: string) {
   const copy = node.cloneNode(true) as HTMLElement
   copy.style.width = '86mm'
   doc.body.append(copy)
-  const pictures = [...doc.images].map((i) => (i.complete ? null : new Promise((done) => { i.onload = done; i.onerror = done })))
+  const pictures = [...doc.images].map((i) => (i.complete ? null : new Promise((done) => { i.addEventListener('load', done); i.addEventListener('error', done) })))
   void Promise.all([...pictures, doc.fonts?.ready, new Promise((done) => setTimeout(done, 250))]).then(() => {
     frame.contentWindow!.addEventListener('afterprint', () => frame.remove())
     frame.contentWindow!.focus()

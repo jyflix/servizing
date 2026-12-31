@@ -18,6 +18,7 @@ import { useKeep } from './acts'
 import { Costs } from './Costs'
 import { priorityWords } from './face'
 import { kitFor } from './kit'
+import { Later } from './Later'
 import { NextStep } from './NextStep'
 import { PartsSheet } from './PartsSheet'
 import { Proof, Shown } from './Photos'
@@ -31,7 +32,7 @@ import { jobTitle, onWhen, type Detail } from './words'
  * One job, for the person doing it. The door to find, what is wrong, who to ring, what to carry, and the next step held at the
  * bottom of the screen where a thumb is. Hindi first, large, and readable in the sun.
  */
-export function CrewView({ ticket: x, onLeave }: { ticket: Detail; onLeave: () => void }) {
+export function CrewView({ ticket: x, early, onLeave }: { ticket: Detail; early: boolean; onLeave: () => void }) {
   const words = useWords()
   const { t } = words
   const wide = useWide()
@@ -73,14 +74,14 @@ export function CrewView({ ticket: x, onLeave }: { ticket: Detail; onLeave: () =
     </Rows>
   )
 
-  const work = (
+  const work = !early && (
     <>
       {x.canAddParts && <Working ticket={x} />}
       <Costs ticket={x} title={x.charges.length > 0 || x.parts.length > 0} />
       {over && x.rating !== null && <Section title={t('What they said', 'उन्होंने क्या कहा')}><Rated ticket={x} /></Section>}
     </>
   )
-  const talk = (
+  const talk = early ? <Later className="h-72" says /> : (
     <Section title={t('What has happened', 'अब तक क्या हुआ')}>
       <div className="card p-4">
         <Story ticket={x} />

@@ -1,7 +1,7 @@
-import { allocate, buildBill, type InvoiceLine, type PaymentMethod } from '@shared/billing'
+import { buildBill, type InvoiceLine, type PaymentMethod } from '@shared/billing'
 import { plural, rupees, type Paise } from '@shared/money'
 import { addMonths, daysBetween, financialYear, fmtMonth } from '@shared/time'
-import { groupBy, standing, sumOf } from '../../modules/billing.books'
+import { groupBy, spread, standing, sumOf } from '../../modules/billing.books'
 import { chargeBasis } from '../../modules/billing.monthly'
 import type { Flat, Soc } from './people'
 import { vendorId } from './plant'
@@ -157,6 +157,7 @@ class Books {
 
   /** Takes in one flat's money, in the order it came, and puts it on the oldest bills first as the app does. */
   receive(flat: Flat, bills: Bill[], coming: Coming[]) {
+    const came: Payment[] = []
     for (const c of coming.sort((a, b) => a.at.getTime() - b.at.getTime())) {
       const payment = this.payment(flat, c)
       // The bank statement for this evening has not come yet, so nobody has seen this money.
@@ -166,8 +167,10 @@ class Books {
       payment.amountPaise = c.amount?.(owed) ?? owed
       this.soc.rows.payments.push(payment)
       this.receipts.push({ payment, at: payment.decidedAt! })
-      for (const a of allocate(payment.amountPaise, bills.map((b) => ({ id: b.id, dueOn: b.dueOn, outstandingPaise: standing(b, payment.paidOn, this.pct).owedPaise }))).applied)
-        bills.find((b) => b.id === a.invoiceId)!.applied.push({ paymentId: payment.id, paidOn: payment.paidOn, amountPaise: a.amountPaise })
+      // Of two on one day, the one that the office saw first counts first.
+      came.push(payment)
+      came.sort((a, b) => (a.paidOn === b.paidOn ? a.decidedAt!.getTime() - b.decidedAt!.getTime() : a.paidOn < b.paidOn ? -1 : 1))
+      for (const [i, { applied }] of spread(bills, came.map((p) => ({ paymentId: p.id, paidOn: p.paidOn, amountPaise: p.amountPaise })), this.pct).entries()) bills[i]!.applied = applied
     }
   }
 

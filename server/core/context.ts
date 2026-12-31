@@ -29,6 +29,8 @@ export interface Me {
   unitIds: string[]
   /** The ones they actually live in, and since when. Gate alerts and visitor history follow this, not ownership. */
   lives: { unitId: string; since: Date }[]
+  /** All of them, and from when the flat's complaints are their business: an owner's since the flat is theirs, everyone else's since they moved in. */
+  belongs: { unitId: string; since: Date }[]
   committee: boolean
   can: (permission: Permission) => boolean
 }
@@ -60,7 +62,7 @@ export function readToken(headers: Headers): string | null {
   if (bearer?.startsWith('Bearer ')) return bearer.slice(7)
   const cookies = headers.get('cookie') ?? ''
   const found = cookies.split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`))
-  return found ? decodeURIComponent(found.slice(SESSION_COOKIE.length + 1)) : null
+  return found ? found.slice(SESSION_COOKIE.length + 1) : null
 }
 
 export async function createContext(services: Services, req: Request, answer?: Headers, ip = ''): Promise<Ctx> {
@@ -115,10 +117,11 @@ export async function createContext(services: Services, req: Request, answer?: H
   const homes =
     member.role === 'resident' && member.societyId
       ? await db
-          .select({ unitId: schema.residents.unitId, livesHere: schema.residents.livesHere, movedInOn: schema.residents.movedInOn, createdAt: schema.residents.createdAt })
+          .select({ unitId: schema.residents.unitId, relation: schema.residents.relation, livesHere: schema.residents.livesHere, movedInOn: schema.residents.movedInOn, createdAt: schema.residents.createdAt })
           .from(schema.residents)
           .where(and(eq(schema.residents.userId, member.userId), eq(schema.residents.societyId, member.societyId), eq(schema.residents.status, 'active')))
       : []
+  const since = (h: (typeof homes)[number]) => (h.movedInOn ? startOfDay(h.movedInOn) : h.createdAt)
   ctx.me = {
     userId: found.user.id,
     name: found.user.name,
@@ -126,7 +129,8 @@ export async function createContext(services: Services, req: Request, answer?: H
     orgId: member.orgId,
     societyId: ctx.society?.id ?? null,
     unitIds: homes.map((h) => h.unitId),
-    lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: h.movedInOn ? startOfDay(h.movedInOn) : h.createdAt })),
+    lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: since(h) })),
+    belongs: homes.map((h) => ({ unitId: h.unitId, since: h.relation === 'owner' && h.createdAt < since(h) ? h.createdAt : since(h) })),
     committee: member.committee,
     can: (p) => can(member.role, p, member.committee),
   }

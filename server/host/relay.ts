@@ -20,13 +20,13 @@ export function pack(from: string, event: LiveEvent): string[] {
   const text = JSON.stringify({ from, event })
   if (Buffer.byteLength(text) <= MAX_BYTES) return [text]
   if (event.data) return pack(from, { ...event, data: undefined })
-  const { roles, userIds = [], unitIds = [] } = event.to ?? {}
+  const { roles, userIds = [], unitIds = [], livingThere } = event.to ?? {}
   if (userIds.length + unitIds.length < 2) return []
   const u = Math.ceil(userIds.length / 2)
   const f = Math.floor(unitIds.length / 2)
   return [
-    ...pack(from, { ...event, to: { roles, userIds: userIds.slice(0, u), unitIds: unitIds.slice(0, f) } }),
-    ...pack(from, { ...event, to: { userIds: userIds.slice(u), unitIds: unitIds.slice(f) } }),
+    ...pack(from, { ...event, to: { roles, userIds: userIds.slice(0, u), unitIds: unitIds.slice(0, f), livingThere } }),
+    ...pack(from, { ...event, to: { userIds: userIds.slice(u), unitIds: unitIds.slice(f), livingThere } }),
   ]
 }
 

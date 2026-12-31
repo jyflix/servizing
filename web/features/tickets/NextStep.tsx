@@ -54,7 +54,7 @@ export function NextStep({ ticket: x, onParts, onLeave, docked = true }: { ticke
   ].filter(Boolean)
 
   const since = x.events.findLast((e) => e.kind === 'started' || e.kind === 'resumed')?.createdAt ?? x.startedAt
-  const say = x.status === 'in_progress' ? (since ? t(`Working since ${time(since)}`, `${time(since)} से काम चालू`) : t('Work is going on', 'काम चल रहा है')) : next?.say
+  const say = x.status === 'in_progress' ? (since ? t(`Working since ${time(since)}`, `${time(since)} से काम चालू`) : x.events.length ? t('Work is going on', 'काम चल रहा है') : '\u00a0') : next?.say
   const body = (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={x.status} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={spring.base}>

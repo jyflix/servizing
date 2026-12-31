@@ -32,17 +32,20 @@ export function Numbering({ n, className }: { n: number; className?: string }) {
   )
 }
 
-/** A sheet from the complaint book. Paper stays paper at night. */
+/** A sheet from the complaint book. Paper stays paper at night. Clipped, because a stamp comes down from twice its size and must not widen the page. */
 export function Paper({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div style={{ filter: 'drop-shadow(0 1px 1px rgb(40 32 8 / 0.16)) drop-shadow(0 7px 14px rgb(40 32 8 / 0.13))' }}>
-      <div className={cx('relative bg-[light-dark(#fdf0c4,#ecdca4)]', className)} style={{ mask: TORN, WebkitMask: TORN }}>
+      <div className={cx('relative overflow-clip bg-[light-dark(#fdf0c4,#ecdca4)]', className)} style={{ mask: TORN, WebkitMask: TORN }}>
         <div className="scheme-light">{children}</div>
       </div>
     </div>
   )
 }
 const Rule = () => <div className="border-t-2 border-dotted border-[#c9b46a]" aria-hidden />
+
+/** An address no page has, for a slip that stays where it is. */
+const NOWHERE = '/-'
 
 export interface SlipTicket {
   id: string
@@ -65,15 +68,17 @@ export interface SlipTicket {
  * made, and it heads the complaint's page from the day it is raised to the day it is stamped.
  *
  * `land` drops the stamp now, because the complaint has just been closed. `small` is for the side of the board, where the promise
- * is already on the clock below it.
+ * is already on the clock below it. `to` is its own address, once it may travel to and from the lists.
  */
 export function Slip({ ticket: x, land, unstamped, small, to }: { ticket: SlipTicket; land?: boolean; unstamped?: boolean; small?: boolean; to?: string }) {
   const words = useWords()
-  const { t, day, time } = words
-  const morph = useMorph(to ?? '')
+  const { t } = words
+  const morph = useMorph(to ?? NOWHERE)
   const over = x.status === 'closed' || x.status === 'cancelled'
+  // The stamp's place is kept from the moment the work is done, so nothing moves when it lands.
+  const stamping = over || x.status === 'resolved'
   const crew = crewWords[categoryOf(x.category).skill]
-  const when = (at: Date) => `${day(at)}, ${time(at)}`
+  const when = (at: Date) => inWords(at, words)
   return (
     <motion.div style={morph} initial={false} animate={land ? { y: [0, 0, 4, 0], scale: [1, 1, 0.988, 1] } : { y: 0 }} transition={land ? { duration: 0.62, times: [0, 0.4, 0.56, 1], ease: 'easeOut' } : undefined}>
       <Paper className={small ? 'px-4 py-4' : 'px-5 py-5'}>
@@ -97,7 +102,7 @@ export function Slip({ ticket: x, land, unstamped, small, to }: { ticket: SlipTi
             </div>
           </div>
           {(!small || over) && <Rule />}
-          {(!small || over) && <p className="t-label leading-snug">
+          {(!small || over) && <p className={cx('t-label leading-snug', stamping && 'flex min-h-11 items-center pr-[8.75rem]')}>
             {over
               ? x.status === 'closed' && x.resolvedAt
                 ? t(`Fixed ${inWords(x.resolvedAt, words)}`, `ठीक हुई: ${when(x.resolvedAt)}`)
@@ -126,6 +131,8 @@ const LINES = 13
 const feed = Array.from({ length: LINES * 2 + 1 }, (_, i) => `${-103 + (103 * Math.ceil(i / 2)) / LINES}%`)
 const beats = Array.from({ length: LINES * 2 + 1 }, (_, i) => (Math.floor(i / 2) + (i % 2 ? 0.62 : 0)) / LINES)
 const PRINT_SECONDS = 1.25
+/** The page has to be there before its printer can start. */
+const ARRIVED = 0.3
 
 /** Prints its slip out of a slot, tears it off, and leaves it where it is. For the moment a complaint is raised, and only then. */
 export function Printed({ children, onDone, say }: { children: ReactNode; onDone: () => void; say: string }) {
@@ -142,8 +149,8 @@ export function Printed({ children, onDone, say }: { children: ReactNode; onDone
       return
     }
     let on = true
-    const taps = Array.from({ length: LINES }, (_, i) => setTimeout(() => haptic('tap'), (i * PRINT_SECONDS * 1000) / LINES))
-    const run = animate(y, feed, { duration: PRINT_SECONDS, times: beats, ease: 'linear', delay: 0.1 })
+    const taps = Array.from({ length: LINES }, (_, i) => setTimeout(() => haptic('tap'), (ARRIVED + (i * PRINT_SECONDS) / LINES) * 1000))
+    const run = animate(y, feed, { duration: PRINT_SECONDS, times: beats, ease: 'linear', delay: ARRIVED })
     void run.then(() => {
       if (!on) return
       haptic('heavy')

@@ -1,6 +1,6 @@
 import { FileArrowUp, MagnifyingGlass } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fmtPhone, fmtVehicle } from '@shared/format'
 import { count } from '@shared/money'
 import type { Light } from '@/art/light'
@@ -9,7 +9,7 @@ import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useSettled, useWide } from '@/lib/hooks'
+import { useWide } from '@/lib/hooks'
 import { useGo, useMorph, useParam } from '@/lib/nav'
 import { ButtonLink } from '@/ui/Button'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
@@ -19,12 +19,15 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Table, type Column } from '@/ui/Table'
 import { buildingsOf, cellFor, Facade, faded, lamplight } from './Facade'
+import { useSearch } from './search'
 import { occupancyWords } from './words'
 
 export type FlatLine = Out['people']['flats'][number]
 type Lens = 'all' | 'lived' | 'vacant' | 'rented' | 'owing'
 
 const inLens: Record<Exclude<Lens, 'owing'>, (f: FlatLine) => boolean> = { all: () => true, lived: (f) => f.occupancy !== 'vacant', vacant: (f) => f.occupancy === 'vacant', rented: (f) => f.occupancy === 'tenant' }
+/** How long the list was when a flat was opened from it. Coming back needs as many rows to find the same place. */
+let rowsShown = 0
 /** From not yet due to long overdue. The words in the legend say the same. */
 const OWES = ['', '#ffe08a', '#f7a41d', '#ea6a27', '#cf2f1c']
 
@@ -46,25 +49,29 @@ export function Flats() {
   )
 }
 
-export function useWidth() {
+const widths = new Map<string, number>()
+/** How wide this part of the page is. It starts from the width it had last time, so that a page somebody comes back to is as tall as it was at once, and the browser finds their place in it. */
+export function useWidth(name: string) {
   const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [width, setWidth] = useState(widths.get(name) ?? 0)
   useLayoutEffect(() => {
     const el = ref.current!
-    const measure = () => setWidth(el.clientWidth)
+    const measure = () => {
+      widths.set(name, el.clientWidth)
+      setWidth(el.clientWidth)
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [name])
   return [ref, width] as const
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 /** What was typed, looked for in what is on screen, and at the server for families and cars the list does not show. */
-function useFound(flats: readonly FlatLine[], text: string) {
+function useFound(flats: readonly FlatLine[], text: string, typed: string) {
   const api = useApi()
-  const typed = useSettled(text.trim(), 180)
   const far = useQuery(api.people.search.queryOptions({ query: typed }, { enabled: typed.length >= 2 }))
   return useMemo(() => {
     if (!text.trim()) return null
@@ -86,15 +93,16 @@ function Building({ flats }: { flats: FlatLine[] }) {
   const go = useGo()
   const base = useBase()
   const wide = useWide()
-  const [box, width] = useWidth()
+  const [box, width] = useWidth('flats')
   const [param, setParam] = useParam('show')
   const [chosen, setChosen] = useParam('tower')
-  const [text, setText] = useState('')
+  const { text, setText, typed } = useSearch(180)
+  const [limit] = useState(() => (document.documentElement.dataset.nav === 'pop' && rowsShown) || (wide ? 60 : 30))
   const [fromWindow, setFromWindow] = useState(false)
   const money = me.can('bill.view')
   const lens: Lens = param === 'lived' || param === 'vacant' || param === 'rented' || (param === 'owing' && money) ? param : 'all'
   const dues = useQuery(api.society.facade.queryOptions({ lens: 'dues' }, { enabled: money }))
-  const found = useFound(flats, text)
+  const found = useFound(flats, text, typed)
   const owes = useMemo(() => new Map(dues.data?.towers.flatMap((t) => t.flats.filter((f) => f.level > 0).map((f) => [f.id, f] as const)) ?? []), [dues.data])
   const fits = useCallback((f: FlatLine) => (lens === 'owing' ? owes.has(f.id) : inLens[lens](f)) && (!found || found.has(f.id)), [lens, owes, found])
   const towers = useMemo(() => buildingsOf(flats), [flats])
@@ -127,7 +135,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
   const cell = wide ? Math.max(12, beside ? besides : above) : Math.max(34, cellFor(shownTowers, width - 26, 720, 50))
 
   const columns: Column<FlatLine>[] = [
-    { key: 'flat', head: 'Flat', width: '7rem', phone: 'title', sort: (f) => f.tower.padStart(4) + String(f.floor).padStart(3, '0') + String(f.place).padStart(2, '0'), cell: (f) => <span className="flex items-center gap-3"><RowPlate label={f.label} to={to(f)} off={fromWindow} />{!wide && <span className="font-[640]">{f.primary?.livesHere ? f.primary.name : occupancyWords[f.occupancy]}</span>}</span> },
+    { key: 'flat', head: 'Flat', width: '7rem', phone: 'title', sort: (f) => f.tower.padStart(4) + String(f.floor).padStart(3, '0') + String(f.place).padStart(2, '0'), cell: (f) => <span data-flat={f.id} className="flex items-center gap-3"><RowPlate label={f.label} to={to(f)} off={fromWindow} />{!wide && <span className="min-w-0"><span className="block font-[640] [overflow-wrap:anywhere]">{f.primary?.livesHere ? f.primary.name : occupancyWords[f.occupancy]}</span>{f.primary && !f.primary.livesHere && <span className="block t-small font-[450] text-ink-2">{f.primary.name} owns it</span>}</span>}</span> },
     {
       key: 'who', head: 'Who lives here', phone: 'hide', sort: (f) => (f.primary?.livesHere ? f.primary.name : null),
       cell: (f) => {
@@ -150,6 +158,19 @@ function Building({ flats }: { flats: FlatLine[] }) {
       { key: 'size', head: 'Size', align: 'right' as const, phone: 'hide' as const, sort: (f: FlatLine) => f.areaSqft, cell: (f: FlatLine) => <span className="whitespace-nowrap text-ink-2">{f.layout}, {count(f.areaSqft)} sq ft</span> },
     ]),
   ]
+  // The flat is fetched while the mouse button is still down, so that its page opens complete.
+  const client = useQueryClient()
+  useEffect(() => {
+    const el = box.current!
+    const press = (e: PointerEvent) => {
+      const at = e.target as Element
+      const id = at.getAttribute('data-id') ?? at.closest('tr')?.querySelector('[data-flat]')?.getAttribute('data-flat')
+      if (id && e.pointerType === 'mouse') void client.prefetchQuery(api.people.flat.queryOptions({ unitId: id }))
+    }
+    el.addEventListener('pointerdown', press)
+    return () => el.removeEventListener('pointerdown', press)
+  }, [box, client, api])
+
   const picture = width > 0 && (
     <figure className="min-w-0">
       <Facade towers={shownTowers} paint={paint} say={say} cell={cell} numbers={!wide} to={to} onPick={(f) => { setFromWindow(true); go(to(f)) }} className="rounded-card" />
@@ -169,7 +190,8 @@ function Building({ flats }: { flats: FlatLine[] }) {
       )}
       <div className={beside ? 'grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-start gap-6' : 'space-y-5'}>
         {(wide || !found) && <div className={beside ? 'sticky top-20' : ''}>{picture}</div>}
-        <Table rows={rows} columns={columns} rowKey={(f) => f.id} onRow={(f) => { setFromWindow(false); go(to(f)) }} initialSort={{ key: 'flat', dir: 1 }} limit={wide ? 60 : 30} empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={found ? 'No flat matches' : 'No flat like that'}>{found ? 'Try part of the name, or the last four digits of the phone or the number plate.' : undefined}</Empty></div>} />
+        {/* Who owes longest comes first when that is the question. */}
+        <Table key={lens === 'owing' ? 'owing' : 'flats'} rows={rows} columns={columns} rowKey={(f) => f.id} onRow={(f) => { setFromWindow(false); rowsShown = box.current!.querySelectorAll('[data-flat]').length; go(to(f)) }} initialSort={{ key: lens === 'owing' ? 'owes' : 'flat', dir: 1 }} limit={limit} empty={<div className="card"><Empty compact icon={MagnifyingGlass} title={found ? 'No flat matches' : 'No flat like that'}>{found ? 'Try part of the name, or the last four digits of the phone or the number plate.' : undefined}</Empty></div>} />
       </div>
     </div>
   )

@@ -8,7 +8,7 @@ import { useWords } from '@/lib/i18n'
 import { fade, spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { saveToCalendar } from './calendarFile'
-import { Ticket, tornTop } from './Ticket'
+import { Flight, flying, Ticket, tornTop } from './Ticket'
 import type { Visit } from './words'
 
 export interface Torn {
@@ -68,10 +68,11 @@ function Tear({ torn: { visit: v, from, missed }, onDone }: { torn: Torn; onDone
 
   return (
     <dialog ref={dialog} onCancel={(e) => { e.preventDefault(); onDone() }} aria-label={pending ? t('Your request', 'आपका अनुरोध') : t('Your ticket', 'आपका टिकट')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent">
-      <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.92)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={onDone} />
+      <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.97)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={onDone} />
       {!calm && <motion.div animate={free ? { y: 90, opacity: 0 } : { y: 0, opacity: 1 }} transition={spring.calm} className="absolute rounded-b-xl bg-card" style={{ ...tornTop, left: from.left, width: from.width, top: from.bottom - STUB, height: STUB }} aria-hidden />}
       <motion.div exit={{ opacity: 0, y: 24, transition: { duration: 0.16 } }} className="pointer-events-none relative flex h-full flex-col items-center justify-center overflow-y-auto px-5 py-8">
-        <motion.div ref={ticket} initial={calm ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={fade} className="pointer-events-auto relative z-10 w-full max-w-[22rem]" style={{ x, y, scale, rotate, originX: 0, originY: 1 }}>
+        <motion.div ref={ticket} initial={calm ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={fade} className="pointer-events-auto relative z-10 w-full max-w-[22rem]" style={{ x, y, scale, rotate, originX: 0, originY: 1, ...flying }}>
+          <Flight />
           <Ticket visit={v} big />
         </motion.div>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: free ? 1 : 0 }} transition={{ ...fade, delay: calm ? 0 : 0.16 }} className="pointer-events-auto mt-7 w-full max-w-[22rem] text-center text-white">

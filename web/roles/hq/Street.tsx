@@ -24,6 +24,22 @@ export interface Plot {
   tone: Tone | null
 }
 
+/** How tall the words above the street are. They grow with larger text and longer names, and the roofs have to make room for them. */
+export function useTall<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [tall, setTall] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setTall(el.offsetHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, tall] as const
+}
+
 const ROAD = 20
 /** Room for a name on two lines. */
 const NAME = 92
@@ -68,7 +84,7 @@ function layOut(plots: readonly Plot[], width: number, sky: number, headroom: nu
  * Every society on one road, to one scale, with its own towers and its own trees. The lit windows carry whatever is being
  * looked at. It keeps the whole street on a desk's screen and runs on sideways on a phone.
  */
-export function Street({ plots, picked, onPick, onOver, over, away, focus, many, label, headroom = 26, children, className }: { plots: readonly Plot[]; picked: readonly string[]; onPick: (id: string) => void; onOver?: (id: string | null) => void; over?: string | null; /** The one whose building has just left for the panel below. */ away?: string | null; /** Brought into view when nobody is picked. */ focus?: string; many?: boolean; label: string; /** Sky kept clear above the tallest tower, for a title. */ headroom?: number; children?: ReactNode; className?: string }) {
+export function Street({ plots, picked, onPick, onOver, over, away, focus, many, still = false, label, headroom = 26, children, className }: { plots: readonly Plot[]; picked: readonly string[]; onPick: (id: string) => void; onOver?: (id: string | null) => void; over?: string | null; /** The one whose building has just left for the panel below. */ away?: string | null; /** Brought into view when nobody is picked. */ focus?: string; many?: boolean; /** Somebody has only been away for a moment: everything stands as they left it, with its lights on. */ still?: boolean; label: string; /** Sky kept clear above the tallest tower, for a title. */ headroom?: number; children?: ReactNode; className?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const frameRef = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
@@ -87,13 +103,15 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
   const shape = plots.map((p) => `${p.id}${p.towers.map((t) => `${t.floors}x${t.perFloor}`).join()}`).join()
   const plan = useMemo(() => layOut(plots, width, sky, headroom), [shape, width, sky, headroom]) // eslint-disable-line react/exhaustive-deps
 
-  // A society chosen somewhere else on the page is brought into view.
+  // A society chosen somewhere else on the page is brought into view. Whoever comes back finds the street already there.
   const first = picked[0] ?? focus
-  useEffect(() => {
+  const settled = useRef(!still)
+  useLayoutEffect(() => {
     if (many || !first || !width || plan.total <= width) return
     const i = plots.findIndex((p) => p.id === first)
     const at = plan.places[i]
-    if (at) road.current?.scrollTo({ left: at.x + at.width / 2 - width / 2, behavior: 'smooth' })
+    if (at) road.current?.scrollTo({ left: at.x + at.width / 2 - width / 2, behavior: settled.current ? 'smooth' : 'instant' })
+    settled.current = true
   }, [first, many, width, plan]) // eslint-disable-line react/exhaustive-deps
 
   const walk = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -139,7 +157,7 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
                   >
                     {/* The ground lights up under the one being pointed at. */}
                     <span className={cx('absolute inset-x-[-8%] rounded-[50%] transition-opacity duration-150', over === p.id || (on && !many) ? 'opacity-100' : 'opacity-0')} style={{ top: sky - 9, height: 26, background: `radial-gradient(closest-side, ${light.dark ? 'rgb(255 214 120 / 0.55)' : 'rgb(255 255 255 / 0.8)'}, transparent)` }} />
-                    <Standing plot={p} at={at} sky={sky} cell={plan.cell} light={light} order={i} away={away === p.id} />
+                    <Standing plot={p} at={at} sky={sky} cell={plan.cell} light={light} order={i} away={away === p.id} still={still} />
                     <span className={cx('absolute inset-x-0 flex flex-col items-center px-1 pb-2 pt-2 text-center', on ? (many ? 'text-white' : 'text-ink') : light.dark ? 'text-white' : 'text-[#14201a]')} style={{ top: sky + ROAD }}>
                       {on && <motion.span layoutId={many ? undefined : `on-${id}`} initial={many ? { opacity: 0, scale: 0.9 } : false} animate={{ opacity: 1, scale: 1 }} transition={spring.lively} className={cx('absolute inset-0 rounded-xl', many ? 'bg-enamel enamelled' : 'bg-card shadow-lift')} />}
                       <span className="relative flex max-w-full items-center gap-1.5 text-[0.9375rem] font-[760] leading-tight t-num">
@@ -182,15 +200,15 @@ function Along({ road, top }: { road: RefObject<HTMLDivElement | null>; top: num
 }
 
 /** One society on its plot: the towers come up out of the ground, then their lights come on. */
-const Standing = memo(function Standing({ plot: p, at, sky, cell, light, order, away }: { plot: Plot; at: { width: number; building: number; height: number }; sky: number; cell: number; light: Light; order: number; away: boolean }) {
+const Standing = memo(function Standing({ plot: p, at, sky, cell, light, order, away, still }: { plot: Plot; at: { width: number; building: number; height: number }; sky: number; cell: number; light: Light; order: number; away: boolean; still: boolean }) {
   const seed = seedOf(p.id + p.name)
   const tree = cell / 13.5
   const side = (at.width - at.building) / 2
   return (
-    <motion.span aria-hidden initial={{ y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.calm, delay: order * 0.035 }} className="pointer-events-none absolute inset-x-0 top-0 block" style={{ height: sky }}>
+    <motion.span aria-hidden initial={still ? false : { y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.calm, delay: order * 0.035 }} className="pointer-events-none absolute inset-x-0 top-0 block" style={{ height: sky }}>
       <motion.span initial={false} animate={away ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }} transition={away ? { duration: 0 } : spring.calm} className="absolute bottom-0 block" style={{ left: side, width: at.building, height: at.height }}>
         <svg data-building={p.id} viewBox={frame(p.towers)} className="block size-full overflow-visible">
-          <Buildings id={p.id} towers={p.towers} tree={p.tree} light={light} lights={p.lights} wait={0.12 + order * 0.035} />
+          <Buildings id={p.id} towers={p.towers} tree={p.tree} light={light} lights={p.lights} wait={still ? null : 0.12 + order * 0.035} />
         </svg>
       </motion.span>
       <svg className="absolute bottom-0 left-0 overflow-visible" width={at.width} height={1} viewBox={`0 0 ${at.width} 1`}>

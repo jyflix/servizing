@@ -110,6 +110,17 @@ export async function removePart(ctx: InSociety, input: { ticketId: string; id: 
   refresh(ctx, t, true)
 }
 
+/** The last time a job was marked as the builder's. It names the charges that were let go, so that they can come back. */
+async function lastDefect(tx: Db, ticketId: string) {
+  const [mark] = await tx.select({ id: ticketEvents.id, data: ticketEvents.data }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, ticketId), sql`${ticketEvents.data} ->> 'defect' = 'true'`)).orderBy(desc(ticketEvents.createdAt), desc(ticketEvents.id)).limit(1)
+  return { id: mark?.id ?? '-', data: mark?.data ?? {}, waived: (mark?.data?.waived as string[] | undefined) ?? [] }
+}
+/** Charges that were let go later, when the bill they were on was cancelled, come back with the others. */
+export async function keepWaived(tx: Db, ticketId: string, chargeIds: string[]): Promise<void> {
+  const { id, data, waived } = await lastDefect(tx, ticketId)
+  await tx.update(ticketEvents).set({ data: { ...data, waived: [...waived, ...chargeIds] } }).where(eq(ticketEvents.id, id))
+}
+
 /**
  * Marks work as the builder's to pay for, under the five-year defect period. What was put down for the flat's next bill is
  * taken off, and comes back if this turns out to be a mistake. Anything already billed is for Accounts to credit.
@@ -126,8 +137,7 @@ export async function setDefect(ctx: InSociety, input: { ticketId: string; defec
     let waived: string[] = []
     if (input.defect) waived = (await tx.update(charges).set({ waivedAt: now, waivedBy: me.userId }).where(and(open, isNull(charges.waivedAt))).returning({ id: charges.id })).map((c) => c.id)
     else {
-      const [last] = await tx.select({ data: ticketEvents.data }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, t.id), sql`${ticketEvents.data} ->> 'defect' = 'true'`)).orderBy(desc(ticketEvents.createdAt), desc(ticketEvents.id)).limit(1)
-      const ids = (last?.data?.waived as string[] | undefined) ?? []
+      const ids = (await lastDefect(tx, t.id)).waived
       if (ids.length) await tx.update(charges).set({ waivedAt: null, waivedBy: null }).where(and(open, inArray(charges.id, ids)))
     }
     await addEvent(ctx, tx, t.id, 'comment', { note: input.defect ? 'The builder pays for this one under the defect period. Nothing is charged to the flat.' : 'This is ordinary maintenance after all, not a builder defect.', data: { defect: input.defect, waived } })

@@ -1,7 +1,7 @@
-import { DownloadSimple, Printer, UsersThree } from '@phosphor-icons/react'
+import { CalendarBlank, DownloadSimple, Printer, UsersThree } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useState } from 'react'
-import { fmtWeekday, istDay, istWeekday, startOfDay } from '@shared/time'
+import { fmtMonth, fmtWeekday, istDay, istWeekday, startOfDay } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -23,7 +23,7 @@ type PersonMonth = MonthView['people'][number]
 type Cell = PersonMonth['cells'][number]
 
 /** The whole month on one sheet: people down the side, days across. Days nobody wrote down stay hollow. */
-export function AttendanceMonth({ month, onMonth }: { month: string; onMonth: (m: string) => void }) {
+export function AttendanceMonth({ month, onMonth, onDay }: { month: string; onMonth: (m: string) => void; onDay: (day: string) => void }) {
   const api = useApi()
   const wide = useWide()
   const society = useSociety()
@@ -31,6 +31,8 @@ export function AttendanceMonth({ month, onMonth }: { month: string; onMonth: (m
   const q = useQuery(api.team.attendance.queryOptions({ month }))
   const book = q.data?.view === 'month' ? q.data : undefined
   const sheet = usePrintMonth(book)
+  const now = istDay().slice(0, 7)
+  const blank = Boolean(book?.people.length) && month < now && book!.people.every((p) => p.cells.every((c) => !c.status))
   const [open, setOpen] = useState<OneDay | null>(null)
   const [person, setPerson] = useState<string | null>(null)
   const one = book?.people.find((p) => p.userId === person) ?? null
@@ -38,19 +40,23 @@ export function AttendanceMonth({ month, onMonth }: { month: string; onMonth: (m
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <MonthNav month={month} onChange={onMonth} max={istDay().slice(0, 7)} className="max-[899px]:w-full" />
+        <MonthNav month={month} onChange={onMonth} max={now} className="max-[899px]:w-full" />
         <div className="flex gap-2 max-[899px]:grid max-[899px]:w-full max-[899px]:grid-cols-2">
-          <Button tone="line" size="s" icon={Printer} disabled={!book?.people.length} onClick={print}>{t('Print', 'प्रिंट')}</Button>
-          <Button tone="line" size="s" icon={DownloadSimple} disabled={!book?.people.length} onClick={() => book && downloadMonth(book, society.code)}>{t('Spreadsheet', 'एक्सेल फ़ाइल')}</Button>
+          <Button tone="line" size="s" icon={Printer} disabled={!book?.people.length || blank} onClick={print}>{t('Print', 'प्रिंट')}</Button>
+          <Button tone="line" size="s" icon={DownloadSimple} disabled={!book?.people.length || blank} onClick={() => book && downloadMonth(book, society.code)}>{t('Spreadsheet', 'एक्सेल फ़ाइल')}</Button>
         </div>
       </div>
       <Await query={q} skeleton={<Skeleton className="h-96 rounded-card" />}>
         {(d) =>
           d.view !== 'month' ? null : !d.people.length ? (
             <Empty icon={UsersThree} title={t('Nobody worked here that month', 'उस महीने यहां कोई नहीं था')} />
+          ) : blank ? (
+            <Empty icon={CalendarBlank} title={t(`Nothing was written down in ${fmtMonth(month)}`, `${fmtMonth(month)} में कुछ दर्ज नहीं हुआ`)} action={<Button tone="slab" onClick={() => onMonth(now)}>{t('This month', 'यह महीना')}</Button>}>
+              {t('To fill in an old day, open One day and pick its date.', 'पुराना दिन भरने के लिए "एक दिन" खोलकर तारीख चुनें।')}
+            </Empty>
           ) : (
             <>
-              {wide ? <Grid book={d} onPick={pick} /> : <People book={d} onPick={setPerson} />}
+              {wide ? <Grid book={d} onPick={pick} onDay={onDay} /> : <People book={d} onPick={setPerson} />}
               <Legend />
             </>
           )
@@ -77,8 +83,8 @@ function Legend() {
 
 const sunday = (day: string) => istWeekday(startOfDay(day)) === 0
 
-function Grid({ book, onPick }: { book: MonthView; onPick: (p: PersonMonth, c: Cell) => void }) {
-  const { t } = useDays()
+function Grid({ book, onPick, onDay }: { book: MonthView; onPick: (p: PersonMonth, c: Cell) => void; onDay: (day: string) => void }) {
+  const { t, date } = useDays()
   const today = istDay()
   const g = useGrid(book.people.length, book.days.length)
   const totals = [t('Days', 'दिन'), t('Late', 'देर'), t('Leave', 'छुट्टी'), t('Absent', 'गैर'), t('Hours', 'घंटे')]
@@ -88,7 +94,9 @@ function Grid({ book, onPick }: { book: MonthView; onPick: (p: PersonMonth, c: C
         <div role="row" className="contents">
           <span role="columnheader" aria-label={t('Name', 'नाम')} className="sticky left-0 z-10 rounded-tl-card bg-card px-4 py-2.5 t-small text-ink-3 shadow-[inset_1px_1px_0_var(--line)]">{t('Name', 'नाम')}</span>
           {book.days.map((d) => (
-            <span key={d} role="columnheader" className={cx('pb-1.5 pt-2 text-center text-[0.75rem] leading-tight t-num', d === today ? 'font-[760] text-enamel-text' : sunday(d) ? 'text-stop-text' : 'text-ink-3')}>{fmtWeekday(d, false).slice(0, 1)}<br />{Number(d.slice(8))}</span>
+            <span key={d} role="columnheader">
+              <button type="button" tabIndex={-1} disabled={d > today} title={t(`Everyone on ${date(d)}`, `${date(d)} को सभी`)} onClick={() => onDay(d)} className={cx('w-full rounded-md pb-1.5 pt-2 text-center text-[0.75rem] leading-tight t-num enabled:hover:bg-slab disabled:cursor-default', d === today ? 'font-[760] text-enamel-text' : sunday(d) ? 'text-stop-text' : 'text-ink-3')}>{fmtWeekday(d, false).slice(0, 1)}<br />{Number(d.slice(8))}</button>
+            </span>
           ))}
           {totals.map((w) => <span key={w} role="columnheader" className="self-end pb-1.5 pr-1.5 text-right text-[0.75rem] text-ink-3 last:pr-4">{w}</span>)}
         </div>

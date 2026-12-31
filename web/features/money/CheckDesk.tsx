@@ -1,20 +1,20 @@
 import { ArrowsLeftRight, Check, CheckCircle, Copy, Equals, X } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { rupees } from '@shared/money'
 import { daysBetween, fmtAgo, fmtDate, istDay } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useNow } from '@/lib/hooks'
+import { useMedia, useNow } from '@/lib/hooks'
 import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Form'
-import { Photo } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
 import { useKeys } from './hooks'
 import { Kbd } from './Kbd'
-import { methodName, readable, referenceName, type OfficePayment } from './words'
+import { Picture } from './Picture'
+import { ago, methodName, readable, referenceName, type OfficePayment } from './words'
 
 const en = (s: string) => s
 const USUAL = ['We cannot find it in the bank statement', 'The amount in the bank is different', 'The reference number does not match', 'It is already on your account'] as const
@@ -31,10 +31,20 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   const [saying, setSaying] = useState(false)
   const [own, setOwn] = useState<string | null>(null)
   const decide = useAct(api.billing.decide.mutationOptions(), { touch: ['billing'], feel: 'yes' })
+  // Room for the picture beside the sums, or only under them.
+  const beside = useMedia('(min-width: 1100px)')
+  const reasons = useRef<HTMLDivElement>(null)
+  const since = useRef(0)
   useEffect(() => {
+    since.current = performance.now()
     setSaying(false)
     setOwn(null)
   }, [c.id])
+  useEffect(() => {
+    if (saying) reasons.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [saying])
+  /** One press answers for the payment that was read, never for the one that has just taken its place. */
+  const read = () => performance.now() - since.current > 450
 
   const step = (d: number) => {
     const next = claims[at + d]
@@ -51,7 +61,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
   }
   useKeys({
     ArrowDown: () => step(1), ArrowUp: () => step(-1),
-    y: mayDecide ? () => void done('confirm') : undefined,
+    y: mayDecide ? () => read() && void done('confirm') : undefined,
     n: mayDecide ? () => setSaying(true) : undefined,
     Escape: saying ? () => setSaying(false) : undefined,
     ...(saying ? Object.fromEntries(USUAL.map((r, i) => [String(i + 1), () => void done('reject', r)])) : {}),
@@ -68,7 +78,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
                 <Plate label={x.unit} size="s" />
                 <span className="min-w-0">
                   <span className="block font-[680] t-num">{rupees(x.amountPaise)}</span>
-                  <span className="block t-small text-ink-3">{fmtAgo(x.createdAt, now)}</span>
+                  <span className="block whitespace-nowrap t-small text-ink-3">{fmtAgo(x.createdAt, now)}</span>
                 </span>
               </button>
             </motion.li>
@@ -76,68 +86,74 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
         </AnimatePresence>
       </ul>
 
-      <div className="min-w-0 p-5 min-[900px]:border-l min-[900px]:border-line min-[900px]:p-7">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={c.id} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>
-            <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Plate label={c.unit} size="l" />
-              <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.claimedBy ?? c.billedTo ?? c.unit}</span><span className="t-small text-ink-3">told us {fmtAgo(c.createdAt, now)}</span></p>
-            </header>
-            <div className={cx(c.photoId && 'grid grid-cols-[minmax(0,1fr)_auto] gap-5 min-[900px]:gap-9')}>
-              <div className="min-w-0">
-                <Compare c={c} />
-                <Proof c={c} />
-              </div>
-              {c.photoId && (
-                <figure className="mt-6 w-24 min-[900px]:w-44">
-                  <Photo id={c.photoId} alt={`Screenshot from ${c.unit}`} className="aspect-[9/16] w-full" />
-                  <figcaption className="mt-2 text-center t-small text-ink-3">Their screenshot</figcaption>
+      <div className={cx('min-w-0 p-5 min-[900px]:border-l min-[900px]:border-line min-[900px]:p-7', c.photoId && 'min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_14.5rem] min-[1100px]:gap-9')}>
+        <div className="min-w-0">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={c.id} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={spring.quick}>
+              <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Plate label={c.unit} size="l" />
+                <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.claimedBy ?? c.billedTo ?? c.unit}</span><span className="t-small text-ink-3">told us {ago(c.createdAt, now)}</span></p>
+              </header>
+              <Compare c={c} />
+              <Proof c={c} />
+              {c.photoId && !beside && (
+                <figure className="mt-5 flex items-center gap-4 rounded-2xl bg-slab/60 p-3">
+                  <span className="shrink-0"><Picture id={c.photoId} alt={`${proofName(c)} from ${c.unit}`} most={9} className="min-w-16" /></span>
+                  <figcaption><span className="block font-[640]">{proofName(c)}</span><span className="t-small text-ink-2">Tap it to see it large.</span></figcaption>
                 </figure>
               )}
-            </div>
-          </motion.div>
-        </AnimatePresence>
+            </motion.div>
+          </AnimatePresence>
 
-        {!mayDecide ? (
-          <p className="mt-6 t-label text-ink-3">Accounts and the society admin confirm payments.</p>
-        ) : saying ? (
-          <div className="mt-6">
-            <p className="mb-2 font-[640]">What should {c.unit} be told?</p>
-            <ul className="space-y-1.5">
-              {USUAL.map((r, i) => (
-                <li key={r}>
-                  <button type="button" disabled={decide.busy} onClick={() => void done('reject', r)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control bg-slab px-4 text-left font-[560] hover:bg-slab-2 active:scale-[0.995] disabled:opacity-50">
-                    {r}
-                    <Kbd>{i + 1}</Kbd>
-                  </button>
+          {!mayDecide ? (
+            <p className="mt-6 t-label text-ink-3">Accounts and the society admin confirm payments.</p>
+          ) : saying ? (
+            <div ref={reasons} className="mt-6 scroll-mb-[calc(var(--tabbar)+0.75rem)] min-[900px]:scroll-mb-4">
+              <p className="mb-2 font-[640]">What should {c.unit} be told?</p>
+              <ul className="space-y-1.5">
+                {USUAL.map((r, i) => (
+                  <li key={r}>
+                    <button type="button" disabled={decide.busy} onClick={() => void done('reject', r)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control bg-slab px-4 text-left font-[560] hover:bg-slab-2 active:scale-[0.995] disabled:opacity-50">
+                      {r}
+                      <Kbd>{i + 1}</Kbd>
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  {own === null ? (
+                    <button type="button" onClick={() => setOwn('')} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control px-4 text-left font-[560] text-enamel-text hover:bg-slab">
+                      Something else
+                      <Kbd>5</Kbd>
+                    </button>
+                  ) : (
+                    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) void done('reject', own.trim()) }}>
+                      <span className="min-w-0 flex-1"><Input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={200} aria-label="Reason" autoFocus onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOwn(null) } }} /></span>
+                      <Button type="submit" tone="stop" busy={decide.busy} disabled={!own.trim()}>Send</Button>
+                    </form>
+                  )}
                 </li>
-              ))}
-              <li>
-                {own === null ? (
-                  <button type="button" onClick={() => setOwn('')} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control px-4 text-left font-[560] text-enamel-text hover:bg-slab">
-                    Something else
-                    <Kbd>5</Kbd>
-                  </button>
-                ) : (
-                  <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) void done('reject', own.trim()) }}>
-                    <span className="min-w-0 flex-1"><Input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={200} aria-label="Reason" autoFocus onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOwn(null) } }} /></span>
-                    <Button type="submit" tone="stop" busy={decide.busy} disabled={!own.trim()}>Send</Button>
-                  </form>
-                )}
-              </li>
-            </ul>
-            <Button tone="ghost" className="mt-2" onClick={() => setSaying(false)}>Go back</Button>
-          </div>
-        ) : (
-          <div className="mt-7 grid grid-cols-2 gap-3 min-[900px]:flex">
-            <Button tone="line" size="l" icon={X} disabled={decide.busy} onClick={() => setSaying(true)} className="min-[900px]:min-w-52">Not found<Kbd>N</Kbd></Button>
-            <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="min-[900px]:min-w-64">In the bank<Kbd>Y</Kbd></Button>
-          </div>
+              </ul>
+              <Button tone="ghost" className="mt-1" onClick={() => setSaying(false)}>Go back<Kbd>Esc</Kbd></Button>
+            </div>
+          ) : (
+            <div className="mt-7 grid grid-cols-2 gap-3 min-[900px]:flex">
+              <Button tone="line" size="l" icon={X} disabled={decide.busy} onClick={() => setSaying(true)} className="whitespace-nowrap max-[899px]:!px-3 min-[900px]:min-w-48">Not found<Kbd>N</Kbd></Button>
+              <Button tone="go" size="l" icon={Check} busy={decide.busy} onClick={() => void done('confirm')} className="whitespace-nowrap max-[899px]:!px-3 min-[900px]:min-w-60">In the bank<Kbd>Y</Kbd></Button>
+            </div>
+          )}
+        </div>
+        {c.photoId && beside && (
+          <figure key={c.photoId} className="flex flex-col items-center">
+            <Picture id={c.photoId} alt={`${proofName(c)} from ${c.unit}`} most={30} />
+            <figcaption className="mt-2.5 text-center t-small text-ink-3">{proofName(c)}. Click to enlarge.</figcaption>
+          </figure>
         )}
       </div>
     </div>
   )
 }
+
+const proofName = (c: OfficePayment) => (c.method === 'cheque' ? 'Photo of the cheque' : 'Their screenshot')
 
 /** The two sums that have to agree, and in one word whether they do. */
 function Compare({ c }: { c: OfficePayment }) {

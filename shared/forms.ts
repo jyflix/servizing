@@ -1,14 +1,23 @@
 import { z } from 'zod'
 import { addDays } from './time'
 
+/**
+ * Signs nobody can see: control characters, blanks of no width, and the ones that turn the text after them around. With them a
+ * name can look empty, or like somebody else's. The two joiners that Hindi needs are left alone.
+ */
+const UNSEEN = /[\p{Cc}\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu
+/** The same text with only what can be seen, and its line breaks. */
+export const visible = (s: string): string => s.replace(UNSEEN, (c) => (c === '\n' || c === '\t' ? c : ''))
+const text = () => z.string().overwrite(visible).trim()
+
 /** Field rules shared by server and client, with messages people can act on. */
 export const phone = z
   .string()
   .transform((s) => s.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, ''))
   .refine((s) => /^[5-9]\d{9}$/.test(s), 'Enter a 10-digit mobile number.')
 export const optionalPhone = z.union([z.literal('').transform(() => ''), phone]).optional()
-export const personName = z.string().trim().min(2, 'Enter a name.').max(80, 'That name is too long.')
-export const line = (max = 120) => z.string().trim().max(max, `Keep this under ${max} characters.`)
+export const personName = text().min(2, 'Enter a name.').max(80, 'That name is too long.')
+export const line = (max = 120) => text().max(max, `Keep this under ${max} characters.`)
 export const need = (what: string, max = 120) => line(max).min(1, `Enter ${what}.`)
 /** A day that exists: the pattern alone would let the 30th of February through. */
 export const day = z

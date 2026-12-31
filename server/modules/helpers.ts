@@ -145,7 +145,7 @@ const myFlats = (ctx: InSociety) => ctx.me.lives.map((h) => h.unitId)
 /** Fresh data for the gate and for every flat the helper works in. */
 async function tell(ctx: InSociety, helperId: string, alsoUnits: string[] = []) {
   const flats = (await flatsOf(ctx.db, [helperId]))(helperId)
-  touch(ctx, ctx.society.orgId, ctx.society.id, ['helpers', 'people'], { roles: PERMISSIONS['helper.manage'], unitIds: [...flats.map((u) => u.unitId), ...alsoUnits] })
+  touch(ctx, ctx.society.orgId, ctx.society.id, ['helpers', 'people'], { roles: PERMISSIONS['helper.manage'], unitIds: [...flats.map((u) => u.unitId), ...alsoUnits], livingThere: true })
 }
 
 /** A flat that takes a helper back after letting them go starts with a clean rating. */
@@ -295,7 +295,7 @@ export const helpersRouter = router({
         orgId: society.orgId, societyId: society.id, to: { unitIds, livingThere: true }, kind: 'helper_in', params: { name: helper.name, kind: helper.kind },
         link: '/resident/helpers', topic: 'helpers', ttlSeconds: 3600, tag: `helper-${helper.id}`,
       })
-      touch(ctx, society.orgId, society.id, ['helpers'], { roles: PERMISSIONS['helper.manage'], unitIds })
+      touch(ctx, society.orgId, society.id, ['helpers'], { roles: PERMISSIONS['helper.manage'], unitIds, livingThere: true })
     }
     return { id: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn, inAt, already, flats: flats.map((u) => u.unit) }
   }),

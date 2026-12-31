@@ -16,6 +16,7 @@ import { JoinLink } from './JoinLink'
 import { AdminStep, CheckStep, PlaceStep, TowersStep } from './newSteps'
 import { Site } from './Site'
 import { useTaken } from './taken'
+import { showWrong } from './wrong'
 
 type Made = Out['org']['createSociety']
 const whole = (n: number) => count(Math.round(n))
@@ -58,7 +59,7 @@ export function NewSociety() {
       setTried(new Set([...tried, step]))
       const tower = step === 1 ? firstTowerWithTrouble(mine) : null
       if (tower !== null && !Object.keys(mine).some((k) => k.startsWith(`${d.at}.`))) set({ at: tower })
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+      requestAnimationFrame(showWrong)
       return
     }
     goTo((step + 1) as Step)
@@ -83,9 +84,9 @@ export function NewSociety() {
     <Site draft={d} stage={stage} onTower={step === 1 && !made ? (at) => set({ at }) : undefined} className="h-full">
       <AnimatePresence initial={false}>
         {stage !== 'plot' && (
-          <motion.p initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring.calm} className="absolute left-[4.25rem] top-3 min-[900px]:left-7 min-[900px]:top-6">
-            <Ticker value={total} format={whole} className="block text-[2rem] t-figure min-[900px]:text-[3.5rem]" />
-            <span className="mt-0.5 block t-label opacity-90 min-[900px]:mt-1.5 min-[900px]:text-base">{total === 1 ? 'flat' : 'flats'} in {plural(d.towers.length, 'tower')}</span>
+          <motion.p initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring.calm} className="absolute left-[4.25rem] top-[1.05rem] flex items-baseline gap-2 min-[900px]:left-7 min-[900px]:top-6 min-[900px]:block">
+            <Ticker value={total} format={whole} className="block text-[1.625rem] t-figure min-[900px]:text-[3.5rem]" />
+            <span className="block t-label opacity-90 min-[900px]:mt-1.5 min-[900px]:text-base">{total === 1 ? 'flat' : 'flats'} in {plural(d.towers.length, 'tower')}</span>
           </motion.p>
         )}
       </AnimatePresence>

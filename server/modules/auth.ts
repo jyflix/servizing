@@ -1,4 +1,5 @@
-import { and, desc, eq, gt, ilike, isNull, ne, or, sql } from 'drizzle-orm'
+import { TRPCError } from '@trpc/server'
+import { and, desc, eq, gt, ilike, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { brand } from '@shared/brand'
 import * as f from '@shared/forms'
@@ -6,10 +7,10 @@ import { maskPhone } from '@shared/forms'
 import { newId, numericCode, sha256 } from '@shared/ids'
 import { personaById } from '@shared/personas'
 import { roleInfo } from '@shared/roles'
-import { MINUTE } from '@shared/time'
-import { limit } from '../core/limit'
+import { DAY, MINUTE } from '@shared/time'
+import { isFull, limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
-import { checkPin, hashPin } from '../core/pin'
+import { checkPin, hashPin, isEasyPin } from '../core/pin'
 import { endCookie, hasOtherRole, startSession } from '../core/session'
 import type { Ctx } from '../core/context'
 import { conflict, forbid, notFound, open, refuse, router, signedIn } from '../core/trpc'
@@ -19,6 +20,10 @@ const { users, loginCodes, memberships, societies, orgs, invites, sessions, resi
 const CODE_MINUTES = 10
 const CODES_PER_HOUR = 6
 const TRIES_PER_CODE = 5
+/** Four digits are only ten thousand guesses, so somebody who keeps guessing is stopped for the day. */
+const WRONG_PINS_A_DAY = 25
+const BY_LINK = 'You came in with a joining link. Sign out and sign in with your mobile number first.'
+const EASY_PIN = 'Choose a PIN that is harder to guess. Years, pairs and digits in a row are what people try first.'
 
 /** Sends a six-digit code to a number. Shows it on screen instead only in the demo and while developing. */
 async function sendCode({ db, platform }: Ctx, phone: string): Promise<{ sent: boolean; shown: string | null }> {
@@ -54,11 +59,10 @@ async function spendCode({ db, platform }: Ctx, phone: string, code: string): Pr
     .orderBy(desc(loginCodes.createdAt))
     .limit(1)
   if (!latest || latest.expiresAt < now) throw refuse('That code has expired. Ask for a new one.')
-  if (latest.attempts >= TRIES_PER_CODE) throw refuse('Too many wrong tries. Ask for a new code.')
-  if (latest.codeHash !== (await sha256(`${phone}:${code}`))) {
-    await db.update(loginCodes).set({ attempts: latest.attempts + 1 }).where(eq(loginCodes.id, latest.id))
-    throw refuse('That code is not right. Check it and try again.')
-  }
+  // Counted before it is judged, and by the database, so that a hundred guesses sent at the same moment are still only five.
+  const [counted] = await db.update(loginCodes).set({ attempts: sql`${loginCodes.attempts} + 1` }).where(and(eq(loginCodes.id, latest.id), lt(loginCodes.attempts, TRIES_PER_CODE))).returning({ id: loginCodes.id })
+  if (!counted) throw refuse('Too many wrong tries. Ask for a new code.')
+  if (latest.codeHash !== (await sha256(`${phone}:${code}`))) throw refuse('That code is not right. Check it and try again.')
   const [used] = await db.update(loginCodes).set({ usedAt: now }).where(and(eq(loginCodes.id, latest.id), isNull(loginCodes.usedAt))).returning({ id: loginCodes.id })
   if (!used) throw refuse('That code was already used. Ask for a new one.')
 }
@@ -93,17 +97,23 @@ export const authRouter = router({
   }),
 
   pinLogin: open.input(z.object({ phone: f.phone, pin: f.pin })).mutation(async ({ ctx, input }) => {
-    limit(`pin:${input.phone}`, 6, 900, 'Too many wrong PINs. Wait 15 minutes, or sign in with a code.')
     limit(`pin:${ctx.ip}`, 60, 3600)
+    limit(`pin:${input.phone}`, 6, 900, 'Too many wrong PINs. Wait 15 minutes, or sign in with a code.')
+    const wrong = `wrong-pin:${input.phone}`
+    if (isFull(wrong, WRONG_PINS_A_DAY)) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many wrong PINs today. Sign in with a code, or ask your society office for a new joining link.' })
     const [user] = await ctx.db.select().from(users).where(eq(users.phone, input.phone))
-    if (!user?.pinHash || !(await checkPin(input.pin, user.pinHash))) throw refuse('That number and PIN do not match.')
+    const right = await checkPin(input.pin, user?.pinHash)
+    if (!user || !right) {
+      limit(wrong, WRONG_PINS_A_DAY, DAY / 1000)
+      throw refuse('That number and PIN do not match.')
+    }
     return { token: await startSession(ctx, user.id) }
   }),
 
   setPin: signedIn.input(z.object({ pin: f.pin })).mutation(async ({ ctx, input }) => {
-    if (/^(\d)\1{3}$/.test(input.pin) || '01234567890'.includes(input.pin)) throw refuse('Choose a PIN that is harder to guess.')
+    if (isEasyPin(input.pin)) throw refuse(EASY_PIN)
     // Otherwise whoever opened the link first could set a PIN and use it later to reach this person's other roles.
-    if (ctx.viaLink && (await hasOtherRole(ctx.db, ctx.user.id, ctx.member?.id ?? null))) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number first.')
+    if (ctx.viaLink && (await hasOtherRole(ctx.db, ctx.user.id, ctx.member?.id ?? null))) throw forbid(BY_LINK)
     await ctx.db.update(users).set({ pinHash: await hashPin(input.pin) }).where(eq(users.id, ctx.user.id))
     return { ok: true }
   }),
@@ -141,6 +151,10 @@ export const authRouter = router({
     else if (await hasOtherRole(ctx.db, found.userId, found.membershipId)) throw refuse('You already use the app. Sign in with your mobile number, and your new role will be there.')
     const [used] = await ctx.db.update(invites).set({ usedAt: now }).where(live).returning({ id: invites.id })
     if (!used) throw refuse(over)
+    // The office makes a second link when the first went to the wrong chat, or the phone is lost. Whoever came in before loses
+    // that session here, and the PIN they may have set. A code proves the person, so then only what a link had opened is closed.
+    await ctx.db.delete(sessions).where(and(eq(sessions.userId, found.userId), byText ? eq(sessions.viaLink, true) : undefined))
+    if (!byText) await ctx.db.update(users).set({ pinHash: null }).where(eq(users.id, found.userId))
     return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }
   }),
 
@@ -164,6 +178,7 @@ export const authRouter = router({
     .mutation(async ({ ctx, input }) => {
       limit(`setup:${ctx.ip}`, 10, 3600)
       if (!ctx.platform.setupKey || input.setupKey.trim() !== ctx.platform.setupKey) throw forbid('That setup key is not right. It is printed in the server log.')
+      if (isEasyPin(input.pin)) throw refuse(EASY_PIN)
       const done = await ctx.db.transaction(async (tx) => {
         await tx.execute(sql`lock table orgs in exclusive mode`)
         const [exists] = await tx.select({ id: orgs.id }).from(orgs).limit(1)
@@ -191,15 +206,22 @@ export const authRouter = router({
       .limit(8)
   }),
   societyTowers: signedIn.input(z.object({ societyId: f.id })).query(({ ctx, input }) =>
-    ctx.db.select({ id: towers.id, name: towers.name, floors: towers.floors, perFloor: towers.perFloor }).from(towers).where(eq(towers.societyId, input.societyId)).orderBy(towers.sort),
+    ctx.db
+      .select({ id: towers.id, name: towers.name, floors: towers.floors, perFloor: towers.perFloor })
+      .from(towers)
+      .innerJoin(societies, eq(societies.id, towers.societyId))
+      .where(and(eq(towers.societyId, input.societyId), eq(societies.status, 'live')))
+      .orderBy(towers.sort),
   ),
   /** Asks the office to link this person to a flat. */
   joinFlat: signedIn
     .input(z.object({ societyId: f.id, unitLabel: f.need('your flat number', 20), name: f.personName, relation: z.enum(['owner', 'tenant', 'family']) }))
     .mutation(async ({ ctx, input }) => {
       limit(`join:${ctx.user.id}`, 10, 3600)
-      const [society] = await ctx.db.select().from(societies).where(eq(societies.id, input.societyId))
+      const [society] = await ctx.db.select().from(societies).where(and(eq(societies.id, input.societyId), eq(societies.status, 'live')))
       if (!society) throw notFound('society')
+      // Asking for a flat puts on the resident's hat, which this person may already have there. A joining link opens one role and no other.
+      if (ctx.viaLink && !(ctx.member?.role === 'resident' && ctx.member.societyId === society.id)) throw forbid(BY_LINK)
       const wanted = input.unitLabel.toUpperCase().replace(/\s+/g, '')
       const [unit] = await ctx.db.select().from(units).where(and(eq(units.societyId, society.id), eq(sql`replace(upper(${units.label}), ' ', '')`, wanted)))
       if (!unit) throw refuse(`${society.name} has no flat ${wanted}. Check the tower and number.`)

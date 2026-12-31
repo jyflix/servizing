@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, lt, max, or, sql } from 'drizzle-orm'
 import { ageBucket, allocate, lateInterest } from '@shared/billing'
 import { newId } from '@shared/ids'
 import type { Paise } from '@shared/money'
@@ -134,16 +134,18 @@ export const selectBills = (db: Db) =>
     .innerJoin(units, eq(units.id, invoices.unitId))
 type BillRow = Awaited<ReturnType<typeof selectBills>>[number]
 
-/** Adds the money on each bill, in the order it was paid. */
+/** Adds the money on each bill, in the order it was paid. In parts, because a statement can only name so many bills. */
 export async function withMoney<B extends { id: string }>(db: Db, bills: readonly B[]) {
-  const found = bills.length
-    ? await db
+  const found: { id: string; invoiceId: string; paymentId: string; paidOn: string; amountPaise: Paise }[] = []
+  for (const part of chunks(bills, 10_000))
+    found.push(
+      ...(await db
         .select({ id: allocations.id, invoiceId: allocations.invoiceId, paymentId: allocations.paymentId, paidOn: payments.paidOn, amountPaise: allocations.amountPaise })
         .from(allocations)
         .innerJoin(payments, eq(payments.id, allocations.paymentId))
-        .where(inArray(allocations.invoiceId, bills.map((b) => b.id)))
-        .orderBy(asc(payments.paidOn))
-    : []
+        .where(inArray(allocations.invoiceId, part.map((b) => b.id)))
+        .orderBy(asc(payments.paidOn), sql`coalesce(${payments.decidedAt}, ${payments.createdAt})`, asc(payments.id))),
+    )
   const byBill = groupBy(found, (a) => a.invoiceId)
   return bills.map((b) => ({ ...b, applied: byBill.get(b.id) ?? [] }))
 }
@@ -167,10 +169,28 @@ export function asShown({ applied, period, ...bill }: BillRow & { applied: reado
     latePaise: now.latePaise,
     lateOwedPaise: now.lateOwedPaise,
     paidPaise: now.paidPaise,
-    // If the society has just lowered its interest, a part-paid bill can look overpaid until tonight's run.
     outstandingPaise: Math.max(0, now.owedPaise),
     daysLate: open ? Math.max(0, daysBetween(bill.dueOn, today)) : 0,
   }
+}
+
+/** How much of the bill itself is still to be paid, its interest left out. Whatever says "so much of the month's bills is paid" goes by this. */
+export const unpaidPart = (b: { outstandingPaise: Paise; lateOwedPaise: Paise }): Paise => Math.max(0, b.outstandingPaise - b.lateOwedPaise)
+
+/**
+ * The bills of any number of societies that are overdue or partly paid, for sums across all of them. The other open bills owe
+ * exactly what they say, so the database can add those up by itself.
+ */
+export async function billsInArrears(db: Db, societyIds: readonly string[], today: string) {
+  const bills = await db
+    .select({
+      id: invoices.id, societyId: invoices.societyId, unitId: invoices.unitId, period: invoices.period, dueOn: invoices.dueOn, totalPaise: invoices.totalPaise, lateMonthlyPct: invoices.lateMonthlyPct,
+      currentPct: sql<number>`(${societies.settings} #>> '{billing,lateMonthlyPct}')::float8`,
+    })
+    .from(invoices)
+    .innerJoin(societies, eq(societies.id, invoices.societyId))
+    .where(and(inArray(invoices.societyId, [...societyIds]), inArray(invoices.status, OPEN_BILL), or(lt(invoices.dueOn, today), eq(invoices.status, 'part_paid'))))
+  return withMoney(db, bills)
 }
 
 /** What each flat owes today, the longest overdue first. */
@@ -223,11 +243,37 @@ export function looseMoney(db: Db, societyId: string, unitIds?: readonly string[
 
 // ── Writing ──────────────────────────────────────────────────────────
 /**
+ * Money can turn up after other money has paid a bill late: a transfer the office took a week to confirm, or what a cancelled
+ * bill gave back. If it was paid first it counts first, so those bills are opened again. What they cost in interest for
+ * our delay goes back to the flat.
+ */
+async function openOvertaken(tx: Db, societyId: string, unitIds?: readonly string[]): Promise<void> {
+  const idle = await tx
+    .select({ unitId: payments.unitId, paidOn: payments.paidOn })
+    .from(payments)
+    .leftJoin(allocations, eq(allocations.paymentId, payments.id))
+    .where(and(eq(payments.societyId, societyId), eq(payments.status, 'confirmed'), unitIds ? inArray(payments.unitId, [...unitIds]) : undefined))
+    .groupBy(payments.id)
+    .having(sql`${payments.amountPaise} > coalesce(sum(${allocations.amountPaise}), 0)`)
+  if (!idle.length) return
+  const paidLate = await tx
+    .select({ id: invoices.id, unitId: invoices.unitId, lastOn: max(payments.paidOn) })
+    .from(invoices)
+    .innerJoin(allocations, eq(allocations.invoiceId, invoices.id))
+    .innerJoin(payments, eq(payments.id, allocations.paymentId))
+    .where(and(eq(invoices.status, 'paid'), gt(invoices.latePaise, 0), inArray(invoices.unitId, idle.map((p) => p.unitId))))
+    .groupBy(invoices.id)
+  const overtaken = paidLate.filter((b) => idle.some((p) => p.unitId === b.unitId && p.paidOn < b.lastOn!)).map((b) => b.id)
+  if (overtaken.length) await tx.update(invoices).set({ status: 'part_paid' }).where(inArray(invoices.id, overtaken))
+}
+
+/**
  * Brings the open bills of these flats up to date with the money that has come in: who paid what, interest to today, and status.
  * It works from the facts each time, so it is right after a payment, a cancelled bill or a returned cheque alike, and running it
  * again changes nothing. Call it inside a transaction that holds the flats' locks.
  */
 export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date, unitIds?: readonly string[]): Promise<void> {
+  await openOvertaken(tx, society.id, unitIds)
   const today = istDay(now)
   const pct = society.settings.billing.lateMonthlyPct
   const open = await openBills(tx, society.id, unitIds)
@@ -262,6 +308,15 @@ export async function settle(tx: Db, society: Pick<Society, 'id' | 'settings'>, 
       from (values ${sql.join(rows, sql`, `)}) as v(id, paid, late, status)
       where invoices.id = v.id`)
   }
+}
+
+/** Settles every flat with an overdue bill: each night, and at once when a society lowers its interest. Call it inside a transaction. */
+export async function settleLate(tx: Db, society: Pick<Society, 'id' | 'settings'>, now: Date): Promise<void> {
+  const late = await tx.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), lt(invoices.dueOn, istDay(now))))
+  if (!late.length) return
+  const unitIds = late.map((u) => u.unitId)
+  await lockFlats(tx, society.id, unitIds)
+  await settle(tx, society, now, unitIds)
 }
 
 /** A day money changed hands: not still to come, and not a slip of the year. */

@@ -208,8 +208,13 @@ describe('incidents', () => {
 describe('permits', () => {
   type Ask = Parameters<Person['api']['security']['askPermit']>[0]
   const ask = (p: Person, over: Partial<Ask> = {}) => p.api.security.askPermit({ unitId: soc.units[0]!.id, kind: 'move_out', fromDay: THU, toDay: THU, vehicleNo: 'HR 26 CK 4821', ...over })
-  const owe = (unitId: string, totalPaise: number, over: Partial<typeof schema.invoices.$inferInsert> = {}) =>
-    w.db.insert(schema.invoices).values({ id: newId('inv'), societyId: soc.id, unitId, number: newId('n'), period: newId('p'), title: 'December', issuedOn: '2026-12-01', dueOn: '2026-12-10', lines: [], subtotalPaise: totalPaise, totalPaise, ...over })
+  const owe = async (unitId: string, totalPaise: number, over: Partial<typeof schema.invoices.$inferInsert> = {}) => {
+    const [id, paymentId] = [newId('inv'), newId('pay')]
+    await w.db.insert(schema.invoices).values({ id, societyId: soc.id, unitId, number: newId('n'), period: newId('p'), title: 'December', issuedOn: '2026-12-01', dueOn: '2026-12-10', lines: [], subtotalPaise: totalPaise, totalPaise, ...over })
+    if (!over.paidPaise) return
+    await w.db.insert(schema.payments).values({ id: paymentId, societyId: soc.id, unitId, amountPaise: over.paidPaise, method: 'upi', status: 'confirmed', paidOn: '2026-12-09' })
+    await w.db.insert(schema.allocations).values({ id: newId('alc'), paymentId, invoiceId: id, amountPaise: over.paidPaise })
+  }
 
   it('goes from asked to approved to finished, with a code that works at the gate on the day', async () => {
     const { id } = await ask(meera)
@@ -261,7 +266,8 @@ describe('permits', () => {
 
   it('shows the office what a family moving out still owes, and never stops them for it', async () => {
     const flat = soc.units[0]!.id
-    await owe(flat, 5_000_00, { latePaise: 75_00, paidPaise: 1_000_00, status: 'part_paid' })
+    // ₹4,000 and ₹3,000 left, with ₹40 and ₹30 for twenty days of paying late.
+    await owe(flat, 5_000_00, { paidPaise: 1_000_00, status: 'part_paid' })
     await owe(flat, 3_000_00)
     await owe(flat, 9_000_00, { status: 'paid', paidPaise: 9_000_00 })
     await owe(flat, 9_000_00, { status: 'void' })
@@ -270,10 +276,10 @@ describe('permits', () => {
     await ask(meera, { kind: 'renovation', contractor: 'Sharma', detail: 'Tiles' })
     const dues = async (p: Person) => (await p.api.security.permits({})).items.map((x) => x.duesPaise)
     const accountant = await w.person('accountant', soc.id)
-    for (const p of [pooja, admin, accountant]) expect((await dues(p)).sort()).toEqual([7_075_00, null])
+    for (const p of [pooja, admin, accountant]) expect((await dues(p)).sort()).toEqual([7_070_00, null])
     for (const p of [meera, suresh, anil]) expect(await dues(p)).toEqual([null, null])
-    expect(await pooja.api.security.decidePermit({ permitId: id, approve: true })).toMatchObject({ status: 'approved', duesPaise: 7_075_00 })
-    expect(await audits('permit.approve')).toEqual(['Pooja approved moving out for A-101, Thu, 31 Dec, with ₹7,075 unpaid'])
+    expect(await pooja.api.security.decidePermit({ permitId: id, approve: true })).toMatchObject({ status: 'approved', duesPaise: 7_070_00 })
+    expect(await audits('permit.approve')).toEqual(['Pooja approved moving out for A-101, Thu, 31 Dec, with ₹7,070 unpaid'])
   })
   it('says zero, not nothing, when a family moving out owes nothing', async () => {
     await ask(meera)

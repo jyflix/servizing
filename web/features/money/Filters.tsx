@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { addMonths, fmtMonth, istMonth } from '@shared/time'
+import { addMonths, istMonth } from '@shared/time'
+import { useWords } from '@/lib/i18n'
 import { SearchInput, Select } from '@/ui/Form'
 import { useKeys } from './hooks'
 import { Kbd } from './Kbd'
+import { useDates } from './words'
 
 /** One row of filters over a table: the search first, because that is what most people come for. `/` goes straight to it. */
 export function Filters({ text, onText, placeholder, children }: { text: string; onText: (v: string) => void; placeholder: string; children?: ReactNode }) {
@@ -44,10 +46,12 @@ export function Pick<T extends string>({ label, value, onChange, options, classN
 }
 
 /** This month back to a year ago, or any of them. */
-export function MonthPick({ value, onChange, ahead = 0 }: { value: string; onChange: (v: string) => void; ahead?: number }) {
+export function MonthPick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useWords()
+  const { month } = useDates()
   const now = istMonth()
-  const months = Array.from({ length: 13 + ahead }, (_, i) => addMonths(now, ahead - i))
+  const months = Array.from({ length: 13 }, (_, i) => addMonths(now, -i))
   // A link may name an older month than the list goes back to.
   const all = value !== 'any' && !months.includes(value) ? [...months, value] : months
-  return <Pick label="Month" value={value} onChange={onChange} options={[{ value: 'any', label: 'Any month' }, ...all.map((m) => ({ value: m, label: fmtMonth(m) }))]} className="min-[700px]:w-48" />
+  return <Pick label={t('Month', 'महीना')} value={value} onChange={onChange} options={[{ value: 'any', label: t('Any month', 'कोई भी महीना') }, ...all.map((m) => ({ value: m, label: month(m) }))]} className="min-[700px]:w-48" />
 }

@@ -11,7 +11,13 @@ export interface LiveEvent {
   societyId: string | null
   touch: Area[]
   /** Who should receive it. Everyone in the society when absent. */
-  to?: { roles?: readonly Role[]; userIds?: string[]; unitIds?: string[] }
+  to?: {
+    roles?: readonly Role[]
+    userIds?: string[]
+    unitIds?: string[]
+    /** With `unitIds`: only those who live there, not an owner who has let the flat. Use it for anything about the gate. */
+    livingThere?: boolean
+  }
   data?: Record<string, unknown>
 }
 
@@ -20,15 +26,20 @@ export interface Listener {
   societyId: string | null
   role: Role
   userId: string
+  /** Every flat they belong to. Empty until the office has confirmed one. */
   unitIds: string[]
+  /** The ones they live in. */
+  livesIn: string[]
 }
 
 /** Whether this listener may see the event. The server filters with it before anything leaves the building. */
 export function receives(event: LiveEvent, who: Listener): boolean {
   if (event.orgId !== who.orgId) return false
   if (event.societyId !== null && who.role !== 'hq' && event.societyId !== who.societyId) return false
-  if (!event.to) return true
-  return Boolean(
-    event.to.roles?.includes(who.role) || event.to.userIds?.includes(who.userId) || event.to.unitIds?.some((u) => who.unitIds.includes(u)),
-  )
+  const { to } = event
+  // Whoever the office has not confirmed yet hears what is meant for them by name, and nothing of what goes on in the society.
+  if (who.role === 'resident' && !who.unitIds.length) return Boolean(to?.userIds?.includes(who.userId))
+  if (!to) return true
+  const flats = to.livingThere ? who.livesIn : who.unitIds
+  return Boolean(to.roles?.includes(who.role) || to.userIds?.includes(who.userId) || to.unitIds?.some((u) => flats.includes(u)))
 }

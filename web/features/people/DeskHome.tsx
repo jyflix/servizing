@@ -73,7 +73,7 @@ export function DeskHome() {
 /** Between calls: the flats just spoken to, and the ones most likely to ring, because something there is still open. */
 function Idle({ seen, onPick }: { seen: Seen[]; onPick: (s: { unitId: string }) => void }) {
   const api = useApi()
-  const [box, width] = useWidth()
+  const [box, width] = useWidth('desk')
   const q = useQuery(api.society.facade.queryOptions({ lens: 'complaints' }))
   const flats = useQuery(api.people.flats.queryOptions())
   const who = (unitId: string) => flats.data?.find((f) => f.id === unitId)?.primary?.name ?? 'Vacant'

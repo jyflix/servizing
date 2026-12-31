@@ -1,10 +1,10 @@
-import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { DAY, HOUR } from '@shared/time'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
 import { schema } from '../db/client'
 
-const { visits, parcels, units, files, loginCodes, sessions, notifications, auditLog } = schema
+const { visits, passes, parcels, units, societies, files, loginCodes, sessions, notifications, auditLog } = schema
 
 export const gateJobs: Job[] = [
   {
@@ -34,19 +34,22 @@ export const gateJobs: Job[] = [
     },
   },
   {
+    /** Reminds whoever lived in the flat when the parcel came. A landlord has nothing to collect, and the code is not for the next family. */
     name: 'gate.parcels',
     every: { dailyAt: '18:00' },
     run: async (s) => {
       const now = s.platform.now()
       const waiting = await s.db
-        .select({ id: parcels.id, courier: parcels.courier, pieces: parcels.pieces, code: parcels.code, unitId: parcels.unitId, unit: units.label, societyId: parcels.societyId })
+        .select({
+          courier: parcels.courier, pieces: parcels.pieces, code: parcels.code, unit: units.label, societyId: parcels.societyId, orgId: societies.orgId,
+          userIds: sql<string[]>`array(select r.user_id from residents r where r.unit_id = ${parcels.unitId} and r.status = 'active' and r.lives_here and not r.child and r.user_id is not null and coalesce((r.moved_in_on || 'T00:00:00+05:30')::timestamptz, r.created_at) <= ${parcels.receivedAt})`,
+        })
         .from(parcels)
         .innerJoin(units, eq(units.id, parcels.unitId))
+        .innerJoin(societies, eq(societies.id, parcels.societyId))
         .where(and(eq(parcels.status, 'held'), lt(parcels.receivedAt, new Date(now.getTime() - DAY))))
         .limit(1000)
-      const orgs = new Map((await liveSocieties(s)).map((x) => [x.id, x.orgId]))
-      for (const p of waiting)
-        await notify(s, { orgId: orgs.get(p.societyId)!, societyId: p.societyId, to: { unitIds: [p.unitId] }, kind: 'parcel_in', params: p, link: '/resident/gate?tab=parcels', topic: 'parcels' })
+      for (const { orgId, societyId, userIds, ...p } of waiting) await notify(s, { orgId, societyId, to: { userIds }, kind: 'parcel_in', params: p, link: '/resident/gate?tab=parcels', topic: 'parcels' })
     },
   },
   {
@@ -60,11 +63,21 @@ export const gateJobs: Job[] = [
         const { visitorPhotoDays, visitorLogDays } = soc.settings.retention
         await s.db.delete(files).where(and(eq(files.societyId, soc.id), eq(files.kind, 'visitor'), lt(files.createdAt, ago(visitorPhotoDays))))
         await s.db.update(visits).set({ photoId: null }).where(and(eq(visits.societyId, soc.id), isNotNull(visits.photoId), lt(visits.createdAt, ago(visitorPhotoDays))))
-        // The entry stays for the count; the person in it does not.
+        const long = ago(visitorLogDays)
+        // First the sentences that name the visitor, because the visits say which name to look for. Who decided, and why, stays on record.
+        await s.db.execute(sql`
+          update audit_log set summary = replace(replace(replace(replace(summary, ' let ' || v.name || ' in to ', ' let a visitor in to '), ' about ' || v.name || ': ', ' about a visitor: '), ' visit by ' || v.name || ' was ', ' visit by a visitor was '), 'not theirs: ' || v.flag_note, 'not theirs')
+          from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and v.name <> 'Visitor'`)
+        // The entry stays for the count; the person in it does not. Somebody the guard wrote down as "Visitor" had a phone as well.
         await s.db
           .update(visits)
+          .set({ name: 'Visitor', phone: null, vehicleNo: '', note: '', flagNote: '' })
+          .where(and(eq(visits.societyId, soc.id), lt(visits.createdAt, long), or(ne(visits.name, 'Visitor'), isNotNull(visits.phone), ne(visits.vehicleNo, ''), ne(visits.note, ''), ne(visits.flagNote, ''))))
+        await s.db
+          .update(passes)
           .set({ name: 'Visitor', phone: null, vehicleNo: '', note: '' })
-          .where(and(eq(visits.societyId, soc.id), lt(visits.createdAt, ago(visitorLogDays)), sql`${visits.name} <> 'Visitor'`))
+          .where(and(eq(passes.societyId, soc.id), lt(passes.validTo, long), or(ne(passes.name, 'Visitor'), isNotNull(passes.phone), ne(passes.vehicleNo, ''), ne(passes.note, ''))))
+        await s.db.delete(notifications).where(and(eq(notifications.societyId, soc.id), eq(notifications.kind, 'visit_inside'), lt(notifications.createdAt, long)))
       }
       await s.db.delete(loginCodes).where(lt(loginCodes.createdAt, ago(2)))
       await s.db.delete(sessions).where(lt(sessions.expiresAt, now))

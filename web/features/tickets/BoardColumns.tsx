@@ -1,7 +1,8 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { LayoutGroup, motion } from 'motion/react'
-import { useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { cx } from '@/lib/cx'
+import { useCalm } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { BoardCard, canGive } from './BoardCard'
@@ -25,10 +26,16 @@ interface Props {
 export function BoardColumns({ lanes, open, only, carrying, onOpen, onGive, onGrab }: Props) {
   const { t } = useWords()
   const [all, setAll] = useState<Lane[]>([])
+  const box = useRef<HTMLDivElement>(null)
+  const calm = useCalm()
+  // The panel takes room from the last columns, so the card it belongs to is brought out from behind it. A link that opens one does the same.
+  useEffect(() => {
+    if (open) box.current?.querySelector(`[data-ticket="${CSS.escape(open)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+  }, [open, calm])
   return (
     <LayoutGroup>
-      <div className="scroll-x -mx-1 px-1 pb-2">
-        <div className="grid min-w-[60rem] grid-cols-4">
+      <div ref={box} className="scroll-x -mx-1 px-1 pb-2">
+        <div className="mr-[var(--panel)] grid min-w-[60rem] grid-cols-4">
           {LANES.map((lane, i) => {
             const has = (x: Item) => Number(x.assignee?.id === only)
             const list = only ? [...lanes[lane.id]].sort((a, b) => has(b) - has(a)) : lanes[lane.id]
@@ -41,7 +48,7 @@ export function BoardColumns({ lanes, open, only, carrying, onOpen, onGive, onGr
                 </h2>
                 <ul className="space-y-2.5">
                   {shown.map((x) => (
-                    <motion.li key={x.id} layoutId={x.id} layout="position" transition={spring.calm} className="relative">
+                    <motion.li key={x.id} data-ticket={x.id} layoutId={x.id} layout="position" transition={spring.calm} className="relative scroll-mb-4 scroll-mr-[calc(var(--panel)+0.75rem)] scroll-mt-44">
                       <BoardCard ticket={x} chosen={open === x.id} faint={carrying?.id === x.id || (only !== null && x.assignee?.id !== only)} onOpen={() => onOpen(x)} onGive={() => onGive(x)} onGrab={onGrab && canGive(x) ? onGrab(x) : undefined} />
                     </motion.li>
                   ))}

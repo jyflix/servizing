@@ -1,7 +1,7 @@
 import { CalendarBlank, CaretDown, Clock, MapPin } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { addDays, fmtDate, istDay } from '@shared/time'
 import { Plan } from '@/art/Plans'
@@ -20,10 +20,10 @@ import { Lamp } from '@/ui/Lamp'
 import { BackButton, Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
 import { BookingBar } from './BookingBar'
-import { OnHold } from './places'
+import { OnHold, PICTURE } from './places'
 import { SlotGrid } from './SlotGrid'
 import { TornTicket, type Torn } from './TornTicket'
-import { isPaused, lengthWords, priceWords, reason, toVisits, useHere, type Booking, type Place } from './words'
+import { firstDay, isPaused, lengthWords, priceWords, reason, toVisits, useHere, type Booking, type Place, type Slot } from './words'
 
 /** One place: pick a day, see all of it, take a time. */
 export function BookAmenity() {
@@ -53,10 +53,13 @@ function Booker({ place: a }: { place: Place }) {
   const [unitId, setUnitId] = useState(homes[0]?.unitId)
   const [asked, setAsked] = useParam('day')
   const lastDay = addDays(today, a.advanceDays)
-  const day = asked && asked >= today && asked <= lastDay ? asked : today
+  const first = firstDay(a)
+  const day = asked && asked >= today && asked <= lastDay ? asked : first
   const [picked, setPicked] = useState<number[]>([])
   const [torn, setTorn] = useState<Torn | null>(null)
-  const [busy, setBusy] = useState(false)
+  /** The times on their way to the server. They stay as they were asked for until every one has its answer. */
+  const [sending, setSending] = useState<Slot[] | null>(null)
+  const busy = sending !== null
   const bar = useRef<HTMLDivElement>(null)
   const q = useQuery(api.amenities.slots.queryOptions({ amenityId: a.id, day, unitId }, { placeholderData: keepPreviousData }))
   const mine = useQuery(api.amenities.mine.queryOptions()).data
@@ -72,11 +75,11 @@ function Booker({ place: a }: { place: Place }) {
 
   const pickDay = (next: string) => {
     setPicked([])
-    setAsked(next === today ? null : next)
+    setAsked(next === first ? null : next)
   }
-  const send = async (people: number, note: string) => {
-    if (!unitId || !chosen.length || busy) return
-    setBusy(true)
+  const send = async (people: number, note: string): Promise<boolean> => {
+    if (!unitId || !chosen.length || busy) return false
+    setSending(chosen)
     const from = bar.current!.getBoundingClientRect()
     const made: Booking[] = []
     // One after another: each time is its own booking, and if one has just gone the rest are not lost.
@@ -85,12 +88,18 @@ function Booker({ place: a }: { place: Place }) {
       if (!b) break
       made.push(b)
     }
-    setBusy(false)
+    setSending(null)
+    if (!made.length) {
+      // What was picked and typed stays, to try again. A time that has just gone drops out by itself.
+      void q.refetch()
+      return false
+    }
     setPicked([])
-    if (!made.length) return
     const missed = made.length < chosen.length ? t(`We got ${made.length} of the ${chosen.length} times. The rest had just been taken.`, `${chosen.length} में से ${made.length} समय मिले। बाकी अभी-अभी चले गए।`) : null
     setTorn({ visit: toVisits(made)[0]!, from, missed })
+    return true
   }
+  const taking = sending ?? chosen
 
   const facts = (
     <div className="space-y-4">
@@ -127,16 +136,16 @@ function Booker({ place: a }: { place: Place }) {
         <div className={cx('space-y-4 transition-opacity duration-150', !settled && 'opacity-50')}>
           {d.why && <p className="rounded-2xl bg-slab px-4 py-3.5 font-[600]" role="status">{reason(d.why, t)}</p>}
           {a.status === 'open' && <SlotGrid day={d} picked={picked} onPick={setPicked} most={most} />}
-          {!d.why && d.flat && d.weeklyLimit > 0 && <p className="px-0.5 text-ink-3 t-small">{t(`${d.flat.label} can book here ${most === 1 ? 'once' : `${most} times`}${d.usedThisWeek ? ' more' : ''} in that week.`, `${d.flat.label} उस हफ़्ते यहां ${d.usedThisWeek ? 'और ' : ''}${most} बार बुक कर सकता है।`)}</p>}
+          {!d.why && d.flat && d.weeklyLimit > 0 && <p className="px-0.5 text-ink-3 t-small">{t(`${d.flat.label} can book here ${d.usedThisWeek ? (most === 1 ? 'once more' : `${most} more times`) : most === 1 ? 'once' : `${most} times`} that week.`, `${d.flat.label} उस हफ़्ते यहां ${d.usedThisWeek ? 'और ' : ''}${most} बार बुक कर सकता है।`)}</p>}
         </div>
       )}
     </div>
   )
   const booking = (
     <AnimatePresence>
-      {chosen.length > 0 && d && (
+      {taking.length > 0 && d && (
         <motion.div key="bar" ref={bar} initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0, transition: { duration: 0.12 } }} transition={spring.calm} className={torn || busy ? 'pointer-events-none' : undefined}>
-          <BookingBar place={a} slots={chosen} busy={busy} onBook={(people, note) => void send(people, note)} />
+          <BookingBar place={a} slots={taking} busy={busy} onBook={send} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -149,7 +158,7 @@ function Booker({ place: a }: { place: Place }) {
           <div className="grid grid-cols-[minmax(18rem,24rem)_minmax(0,46rem)] items-start gap-9 pt-4">
             <div className="sticky top-6 space-y-5">
               <BackButton to={`${here}/bookings`} />
-              <Hero place={a} className="rounded-card" />
+              <Hero place={a} still={Boolean(torn)} className="rounded-card" />
               {facts}
               <Rules rules={a.rules} open />
             </div>
@@ -158,11 +167,8 @@ function Booker({ place: a }: { place: Place }) {
         </Page>
       ) : (
         <div className="mx-auto max-w-2xl">
-          <div className="relative">
-            <Hero place={a} className="h-[13.5rem] pb-5" />
-            <span className="absolute left-3 top-[calc(0.75rem+var(--safe-top))] rounded-full bg-card shadow-lift [&_button]:!m-0"><BackButton to={`${here}/bookings`} /></span>
-          </div>
-          <div className="relative -mt-5 space-y-6 rounded-t-sheet bg-paper px-4 pb-6 pt-5">
+          <Hero place={a} still={Boolean(torn)}><span className="absolute left-3 top-[calc(0.75rem+var(--safe-top))] rounded-full bg-card shadow-lift [&_button]:!m-0"><BackButton to={`${here}/bookings`} /></span></Hero>
+          <div className="space-y-6 px-4 pb-6 pt-5">
             {facts}
             {times}
             <Rules rules={a.rules} />
@@ -170,16 +176,18 @@ function Booker({ place: a }: { place: Place }) {
           <div className="sticky bottom-[var(--tabbar)] z-10 px-3">{booking}</div>
         </div>
       )}
-      <TornTicket torn={torn} onDone={() => { setTorn(null); go(`${here}/bookings`, 'pop', { replace: true }) }} />
+      <TornTicket torn={torn} onDone={() => go(`${here}/bookings`, 'pop', { replace: true, state: { fresh: torn?.visit.first.id } })} />
     </>
   )
 }
 
-function Hero({ place: a, className }: { place: Place; className?: string }) {
+/** The place from above. It arrives from its card on the page before, and what lies on it travels along. `still` is for leaving with a ticket, which is then the one thing that moves. */
+function Hero({ place: a, still, className, children }: { place: Place; still: boolean; className?: string; children?: ReactNode }) {
   const morph = useMorph(useLocation().pathname)
   return (
-    <div className={cx('overflow-hidden', className)} style={morph}>
-      <Plan kind={a.kind} className={cx('block size-full', a.status === 'closed' && 'opacity-60 grayscale')} />
+    <div className={cx('relative overflow-hidden', className)} style={still ? undefined : morph}>
+      <Plan kind={a.kind} className={cx('block w-full', PICTURE, a.status === 'closed' && 'opacity-60 grayscale')} />
+      {children}
     </div>
   )
 }

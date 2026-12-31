@@ -1,6 +1,6 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { plural, rupees } from '@shared/money'
 import { addDays, istDay } from '@shared/time'
 import { FlatPicker } from '@/features/gate/FlatPicker'
@@ -16,7 +16,7 @@ import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Row, Rows } from '@/ui/Surface'
 import { SlotGrid } from './SlotGrid'
-import { forCrowds, type Place } from './words'
+import { firstDay, forCrowds, type Place } from './words'
 
 export interface Start {
   place?: Place
@@ -46,7 +46,9 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
   const [flat, setFlat] = useState<Flat | null>(null)
   const [placeId, setPlaceId] = useState(start.place?.id ?? places[0]?.id ?? '')
   const place = places.find((a) => a.id === placeId)
-  const [day, setDay] = useState(start.day)
+  // A place whose last time of today has begun is looked at from tomorrow.
+  const startOn = (a: Place | undefined, wanted: string) => (a && wanted < firstDay(a) ? firstDay(a) : wanted)
+  const [day, setDay] = useState(start.at ? start.day : startOn(place, start.day))
   const [picked, setPicked] = useState<number[]>(start.at ? [start.at.getTime()] : [])
   const [people, setPeople] = useState(start.place?.shared ? 1 : 2)
   const [note, setNote] = useState('')
@@ -55,7 +57,7 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
   const book = useAct(api.amenities.bookFor.mutationOptions(), { touch: ['amenities', 'billing'], feel: 'yes' })
   const d = q.data?.amenity.id === placeId ? q.data : undefined
   const settled = d?.day === day && !q.isPlaceholderData
-  const chosen = d && settled ? d.slots.filter((s) => s.open && picked.includes(s.startsAt.getTime())) : []
+  const chosen = useMemo(() => (d && settled ? d.slots.filter((s) => s.open && picked.includes(s.startsAt.getTime())) : []), [d, settled, picked])
   // Drop a time that this flat cannot have.
   useEffect(() => {
     if (settled && !busy && chosen.length !== picked.length) setPicked(chosen.map((s) => s.startsAt.getTime()))
@@ -87,7 +89,7 @@ function Form({ start, places, onDone }: { start: Start; places: Place[]; onDone
       )}
       <div className={cx('space-y-6', !flat && 'pointer-events-none opacity-40')} inert={!flat}>
         <Field label="Place">
-          <Select value={placeId} onChange={(e) => { setPlaceId(e.target.value); setPicked([]); setPeople(places.find((a) => a.id === e.target.value)?.shared ? 1 : 2) }}>
+          <Select value={placeId} onChange={(e) => { const next = places.find((a) => a.id === e.target.value); setPlaceId(e.target.value); setDay(startOn(next, day)); setPicked([]); setPeople(next?.shared ? 1 : 2) }}>
             {places.map((a) => <option key={a.id} value={a.id}>{a.name}{a.pricePaise ? `, ${rupees(a.pricePaise)}` : ''}</option>)}
           </Select>
         </Field>

@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fmtMetres, type DayStatus, type RosterShift } from '@shared/duty'
 import { hhmmOf, istDay, istMinutes } from '@shared/time'
 import { plural } from '@shared/money'
 import { useMe } from '@/app/me'
-import { useAct, useApi } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { arrowKeys, tabStop } from '@/lib/keys'
@@ -35,13 +37,23 @@ export const mayMark = (me: ReturnType<typeof useMe>, userId: string): boolean =
 
 /** The whole entry for a day: times, a note, and the marks that are too rare for a button in the list. */
 export function MarkSheet({ entry, onClose }: { entry: OneDay | null; onClose: () => void }) {
+  const api = useApi()
   const { date } = useDays()
   // Held while the sheet slides away, so its words do not vanish first.
   const [kept, setKept] = useState(entry)
   if (entry && entry !== kept) setKept(entry)
+  // The month only knows the mark. When they came, the note and who wrote it are in that day's own page of the book.
+  const short = kept !== null && kept.inAt === undefined
+  const q = useQuery(api.team.attendance.queryOptions({ day: kept?.day }, { enabled: short }))
+  const full = short && q.data?.view === 'day' && q.data.day === kept.day ? q.data.people.find((p) => p.userId === kept.userId) : undefined
   return (
     <Sheet open={Boolean(entry)} onClose={onClose} title={kept?.name} sub={kept ? date(kept.day) : undefined}>
-      {kept && <MarkForm key={`${kept.userId}${kept.day}`} entry={kept} onDone={onClose} />}
+      {kept && (
+        // Nothing can be typed before the rest has arrived, so nothing typed can be lost to it.
+        <div inert={short && !full && q.isPending}>
+          <MarkForm key={`${kept.userId}${kept.day}${full ? ' full' : ''}`} entry={full ?? kept} onDone={onClose} />
+        </div>
+      )}
     </Sheet>
   )
 }
@@ -52,7 +64,7 @@ function MarkForm({ entry: e, onDone }: { entry: OneDay; onDone: () => void }) {
   const { t, pick, shiftLong, hours } = useDays()
   const [status, setStatus] = useState<DayStatus | null>(e.marked ? e.status : null)
   const f = useFields({ inAt: clockOf(e.inAt), outAt: clockOf(e.outAt), note: e.note ?? '' })
-  const save = useAct(api.team.markFor.mutationOptions(), {
+  const save = useOnce(api.team.markFor.mutationOptions(), {
     touch: ['team', 'tickets'], feel: 'yes', onDone,
     done: (r) => (r.jobsReturned ? t(`Saved. ${plural(r.jobsReturned, 'job')} went back to be assigned.`, `सेव हो गया। ${r.jobsReturned} काम वापस गए।`) : t('Saved', 'सेव हो गया')),
   })

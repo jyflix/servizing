@@ -17,7 +17,7 @@ import { AskPoll } from './AskPoll'
 import { outcome, PollCard, type Poll } from './PollCard'
 import { useHere } from './words'
 
-/** Questions put to the flats. Residents answer them; the office asks and closes them. */
+/** Questions put to the flats. Residents answer them; the office asks and closes them. On a desk they stand in two columns, read across. */
 export function Polls() {
   const api = useApi()
   const client = useApiClient()
@@ -60,9 +60,13 @@ export function Polls() {
         {(d) => (
           <div className={cx(wide && d.open.length < 2 && closed.length ? 'grid grid-cols-[minmax(0,1fr)_minmax(19rem,25rem)] items-start gap-8' : 'space-y-8', wide && d.open.length < 2 && !closed.length && 'max-w-3xl')}>
             {d.open.length ? (
-              <ul className={cx('grid items-start gap-5', wide && d.open.length > 1 && 'grid-cols-2')}>
-                {d.open.map((p) => <li key={p.id} ref={p.id === id ? spot : undefined} className={cx('min-w-0 scroll-mt-20 rounded-card', p.id === id && d.open.length > 1 && 'shadow-[0_0_0_3px_var(--enamel-text)]')}><PollCard poll={p} /></li>)}
-              </ul>
+              <div className={cx('grid items-start gap-5', wide && d.open.length > 1 && 'grid-cols-2')}>
+                {(wide && d.open.length > 1 ? [0, 1] : [null]).map((side) => (
+                  <ul key={side} className="min-w-0 space-y-5">
+                    {d.open.filter((_, i) => side === null || i % 2 === side).map((p) => <li key={p.id} ref={p.id === id ? spot : undefined} className={cx('scroll-mt-20 rounded-card', p.id === id && d.open.length > 1 && 'shadow-[0_0_0_3px_var(--enamel-text)]')}><PollCard poll={p} /></li>)}
+                  </ul>
+                ))}
+              </div>
             ) : (
               <div className="card"><Empty compact icon={HandPalm} title={t('Nothing to vote on now', 'अभी वोट करने को कुछ नहीं')} action={ask || undefined} /></div>
             )}

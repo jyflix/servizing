@@ -7,15 +7,17 @@ import { DAY, istDay, MINUTE, startOfDay } from '@shared/time'
 import { nextVisitStatus, PASS_KINDS, VISIT_KINDS, type VisitAction, type VisitStatus } from '@shared/visits'
 import { audit } from '../core/audit'
 import type { InSociety } from '../core/trpc'
+import { limit } from '../core/limit'
 import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits } = schema
 const seenByUser = alias(users, 'seen_by_user')
 const decidedByUser = alias(users, 'decided_by_user')
 const guardUser = alias(users, 'guard_user')
+const CODE_TRIES = 5
 
 /** A visit as every screen shows it, with names in place of ids. */
 const visitColumns = {
@@ -33,6 +35,16 @@ const selectVisits = (db: Db) =>
     .leftJoin(decidedByUser, eq(decidedByUser.id, visits.decidedBy))
     .leftJoin(guardUser, eq(guardUser.id, visits.guardId))
 export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
+
+/**
+ * A visit as the gate sees it. The guard types a visitor's number once and never needs to read it back. The flat's own phone is
+ * there to be rung while the flat has not answered, and not to be looked up afterwards.
+ */
+function atTheGate(ctx: InSociety, v: VisitRow): VisitRow {
+  if (ctx.me.can('people.manage')) return v
+  const asking = v.status === 'waiting' || v.status === 'no_reply'
+  return { ...v, phone: v.phone && f.maskPhone(v.phone), homePhone: asking && ctx.me.can('gate.operate') ? v.homePhone : f.maskPhone(v.homePhone) }
+}
 
 /** A ring that has run out reads as "no reply" at once, without waiting for the housekeeping job. */
 const settle = <T extends { status: VisitStatus; ringUntil: Date | null }>(v: T, now: Date): T => (v.status === 'waiting' && v.ringUntil && v.ringUntil < now ? { ...v, status: 'no_reply' } : v)
@@ -75,7 +87,7 @@ function tellGate(ctx: InSociety, v: VisitRow) {
     orgId,
     societyId,
     touch: ['gate'],
-    to: { unitIds: [v.unitId], roles: ['guard', 'admin'] },
+    to: { unitIds: [v.unitId], livingThere: true, roles: ['guard', 'admin'] },
     data: { visitId: v.id, status: v.status, unitId: v.unitId, unit: v.unit, name: v.name, decidedBy: v.decidedBy },
   })
   touch(ctx, orgId, societyId, ['gate', 'society'], { roles: ['supervisor', 'helpdesk', 'hq'] })
@@ -107,6 +119,14 @@ const myUnit = (ctx: InSociety, unitId: string) => {
   return unitId
 }
 const myUnits = (ctx: InSociety) => ctx.me.lives.map((h) => h.unitId)
+/** A visit to where I live, since I live there. */
+async function myVisit(ctx: InSociety, id: string): Promise<VisitRow> {
+  const v = await findVisit(ctx, id)
+  const home = ctx.me.lives.find((h) => h.unitId === v.unitId)
+  if (!home) throw notFound('flat')
+  if (v.createdAt < home.since) throw notFound('visit')
+  return v
+}
 /** Rows of my flats from the day I moved in: never the last household's visitors. */
 const sinceIMovedIn = (ctx: InSociety, unitId: AnyPgColumn, at: AnyPgColumn): SQL | undefined => or(...ctx.me.lives.map((h) => and(eq(unitId, h.unitId), gte(at, h.since))))
 
@@ -146,10 +166,10 @@ export const gateRouter = router({
     const limits = society.settings.gate.overstay
     return {
       now,
-      waiting: open.map((v) => settle(v, now)),
+      waiting: open.map((v) => atTheGate(ctx, settle(v, now))),
       inside: inside.map((v) => {
         const allowed = v.kind === 'delivery' ? limits.delivery : v.kind === 'cab' ? limits.cab : v.kind === 'service' ? limits.service : 0
-        return { ...v, overstay: Boolean(allowed && v.enteredAt && now.getTime() - v.enteredAt.getTime() > allowed * MINUTE) }
+        return { ...atTheGate(ctx, v), overstay: Boolean(allowed && v.enteredAt && now.getTime() - v.enteredAt.getTime() > allowed * MINUTE) }
       }),
       expected,
       parcelsHeld: held?.n ?? 0,
@@ -211,7 +231,7 @@ export const gateRouter = router({
       else tellGate(ctx, v)
     }
     const created = await selectVisits(db).where(inArray(visits.id, ids))
-    return created
+    return created.map((v) => atTheGate(ctx, v))
   }),
 
   ringAgain: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
@@ -221,31 +241,31 @@ export const gateRouter = router({
     if (v.rings >= 5) throw refuse('This flat has been rung five times. Please call them.')
     const after = await move(ctx, input.visitId, 'ask_again', { ringUntil: new Date(now.getTime() + seconds * 1000), rings: v.rings + 1, askedAt: now, seenAt: null, seenBy: null, decidedAt: null, decidedBy: null, decidedVia: null })
     await ringFlat(ctx, after, seconds)
-    return after
+    return atTheGate(ctx, after)
   }),
 
   /** The guard phoned the flat and got an answer. */
   recordCall: allow('gate.operate').input(z.object({ visitId: f.id, answer: z.enum(['approve', 'deny', 'leave_at_gate']) })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, input.answer, { decidedAt: ctx.platform.now(), decidedVia: 'call', ringUntil: null })
     await audit(ctx.db, ctx.me, 'gate.call', 'visit', v.id, `${ctx.me.name} phoned ${v.unit} about ${v.name}: ${input.answer === 'approve' ? 'allowed' : input.answer === 'deny' ? 'not allowed' : 'leave at gate'}`)
-    return v
+    return atTheGate(ctx, v)
   }),
 
   /** Letting someone in without the flat's word. Allowed, but never quietly. */
   override: allow('gate.operate').input(z.object({ visitId: f.id, reason: f.need('the reason', 160) })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, 'approve', { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'override', overrideReason: input.reason, ringUntil: null })
     await audit(ctx.db, ctx.me, 'gate.override', 'visit', v.id, `${ctx.me.name} let ${v.name} in to ${v.unit} without an answer: ${input.reason}`)
-    return v
+    return atTheGate(ctx, v)
   }),
 
   letIn: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, 'let_in', { enteredAt: ctx.platform.now(), guardId: ctx.me.userId })
     if (v.kind !== 'child_exit') await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', transient: true, ttlSeconds: 900 })
-    return v
+    return atTheGate(ctx, v)
   }),
-  checkOut: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(({ ctx, input }) => move(ctx, input.visitId, 'check_out', { leftAt: ctx.platform.now(), leftVia: 'guard' })),
+  checkOut: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => atTheGate(ctx, await move(ctx, input.visitId, 'check_out', { leftAt: ctx.platform.now(), leftVia: 'guard' }))),
   /** The visitor gave up, or it was a mistake. */
-  cancel: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(({ ctx, input }) => move(ctx, input.visitId, 'cancel', { ringUntil: null })),
+  cancel: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => atTheGate(ctx, await move(ctx, input.visitId, 'cancel', { ringUntil: null }))),
 
   /** What a six-digit code opens: a pass, a helper's card or a moving permit. */
   checkCode: allow('gate.operate').input(z.object({ code: z.string().regex(/^\d{6}$/, 'Codes have six digits.') })).mutation(async ({ ctx, input }) => {
@@ -262,7 +282,7 @@ export const gateRouter = router({
     if (pass) {
       const problem =
         pass.status === 'cancelled' ? 'The resident cancelled this pass.' : pass.uses >= pass.maxUses ? 'This pass has already been used.' : pass.validTo < now ? 'This pass has expired.' : pass.validFrom.getTime() - 30 * MINUTE > now.getTime() ? 'This pass is for later.' : null
-      return { type: 'pass' as const, pass, problem }
+      return { type: 'pass' as const, pass: { ...pass, phone: pass.phone && !ctx.me.can('people.manage') ? f.maskPhone(pass.phone) : pass.phone }, problem }
     }
     const [helper] = await db.select().from(helpers).where(and(eq(helpers.societyId, society.id), eq(helpers.code, input.code)))
     if (helper) return { type: 'helper' as const, helper: { id: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn }, problem: helper.status === 'blocked' ? `Not allowed in: ${helper.blockedReason || 'blocked by the office'}` : null }
@@ -300,7 +320,7 @@ export const gateRouter = router({
       const v = await findVisit(ctx, visitId)
       tellGate(ctx, v)
       await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', ttlSeconds: 900 })
-      return v
+      return atTheGate(ctx, v)
     }),
 
   /** Whose car is this? Last four digits are enough. */
@@ -327,16 +347,17 @@ export const gateRouter = router({
   }),
   /** Tells the guard the request has reached a phone. */
   seen: allow('gate.approve').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
-    const v = await findVisit(ctx, input.visitId)
-    myUnit(ctx, v.unitId)
+    const v = await myVisit(ctx, input.visitId)
     if (v.seenAt) return { ok: true }
     await ctx.db.update(visits).set({ seenAt: ctx.platform.now(), seenBy: ctx.me.userId }).where(and(eq(visits.id, v.id), isNull(visits.seenAt)))
     touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { roles: ['guard', 'admin'] })
     return { ok: true }
   }),
   decide: allow('gate.approve').input(z.object({ visitId: f.id, answer: z.enum(['approve', 'deny', 'leave_at_gate']), note: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
-    const v = await findVisit(ctx, input.visitId)
-    myUnit(ctx, v.unitId)
+    const v = await myVisit(ctx, input.visitId)
+    // The guard asks before a child goes out alone. A child with a phone of its own must not be the one who says yes.
+    const [me] = await ctx.db.select({ child: residents.child }).from(residents).where(and(eq(residents.userId, ctx.me.userId), eq(residents.unitId, v.unitId), eq(residents.status, 'active')))
+    if (me?.child) throw forbid('A grown-up in the flat has to answer this.')
     if (input.answer === 'leave_at_gate' && v.kind !== 'delivery') throw refuse('Only deliveries can be left at the gate.')
     return move(ctx, v.id, input.answer, { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app', ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' } : {}) })
   }),
@@ -351,8 +372,7 @@ export const gateRouter = router({
   }),
   /** "This was not mine." Goes to the supervisor. */
   flag: allow('gate.approve').input(z.object({ visitId: f.id, note: f.line(200).default('') })).mutation(async ({ ctx, input }) => {
-    const v = await findVisit(ctx, input.visitId)
-    myUnit(ctx, v.unitId)
+    const v = await myVisit(ctx, input.visitId)
     await ctx.db.update(visits).set({ flaggedAt: ctx.platform.now(), flagNote: input.note }).where(eq(visits.id, v.id))
     await audit(ctx.db, ctx.me, 'gate.flag', 'visit', v.id, `${v.unit} says the visit by ${v.name} was not theirs${input.note ? `: ${input.note}` : ''}`)
     touch(ctx, ctx.society.orgId, ctx.society.id, ['gate', 'society'], { roles: ['supervisor', 'admin'] })
@@ -391,13 +411,13 @@ export const gateRouter = router({
       const code = await freshGateCode(db, society.id, now)
       const id = newId('pas')
       await db.insert(passes).values({ id, societyId: society.id, createdBy: me.userId, ...input, name, phone: input.phone || null, code, createdAt: now })
-      touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [input.unitId], roles: ['guard', 'admin'] })
+      touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [input.unitId], livingThere: true, roles: ['guard', 'admin'] })
       return { id, code }
     }),
   cancelPass: allow('gate.approve').input(z.object({ passId: f.id })).mutation(async ({ ctx, input }) => {
     const [p] = await ctx.db.update(passes).set({ status: 'cancelled' }).where(and(eq(passes.id, input.passId), inArray(passes.unitId, ['-', ...myUnits(ctx)]), eq(passes.status, 'active'))).returning()
     if (!p) throw notFound('pass')
-    touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { unitIds: [p.unitId], roles: ['guard', 'admin'] })
+    touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { unitIds: [p.unitId], livingThere: true, roles: ['guard', 'admin'] })
     return { ok: true }
   }),
 
@@ -412,7 +432,7 @@ export const gateRouter = router({
       myUnit(ctx, input.unitId)
       if (input.callFirst && !input.homePhone) throw refuse('Add the phone the guard should call.')
       await ctx.db.update(units).set({ gateRules: { delivery: input.delivery, cab: input.cab }, homePhone: input.homePhone ?? '', callFirst: input.callFirst }).where(eq(units.id, input.unitId))
-      touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { unitIds: [input.unitId], roles: ['guard'] })
+      touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { unitIds: [input.unitId], livingThere: true, roles: ['guard'] })
       return { ok: true }
     }),
 
@@ -443,7 +463,7 @@ export const gateRouter = router({
       const code = numericCode(4)
       await db.insert(parcels).values({ id, societyId: society.id, unitId: unit.id, courier: input.courier, pieces: input.pieces, note: input.note, photoId: input.photoId ?? null, code, receivedBy: me.userId, receivedAt: platform.now() })
       await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [unit.id], livingThere: true }, kind: 'parcel_in', params: { courier: input.courier, pieces: input.pieces, unit: unit.label, code }, link: '/resident/gate?tab=parcels', topic: 'parcels' })
-      touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [unit.id], roles: ['guard', 'admin', 'helpdesk'] })
+      touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [unit.id], livingThere: true, roles: ['guard', 'admin', 'helpdesk'] })
       return { id }
     }),
   handOver: allow('gate.operate').input(z.object({ parcelId: f.id, code: z.string().trim().max(4).default(''), collectedBy: f.need('who collected it', 60), withoutCode: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
@@ -451,11 +471,15 @@ export const gateRouter = router({
     const [p] = await db.select({ parcel: parcels, unit: units.label }).from(parcels).innerJoin(units, eq(units.id, parcels.unitId)).where(and(eq(parcels.id, input.parcelId), eq(parcels.societyId, society.id)))
     if (!p) throw notFound('parcel')
     if (p.parcel.status !== 'held') throw conflict('This parcel has already been handed over.')
-    if (!input.withoutCode && p.parcel.code !== input.code) throw refuse('That code is not right. Ask them to open the parcel in their app.')
+    if (!input.withoutCode) {
+      // Four digits are quickly tried out, and a parcel given away with a guessed code would look properly collected.
+      limit(`parcel-code:${p.parcel.id}`, CODE_TRIES, DAY / 1000, 'Too many wrong codes. Hand it over without the code and write down who took it.')
+      if (p.parcel.code !== input.code) throw refuse('That code is not right. Ask them to open the parcel in their app.')
+    }
     const [done] = await db.update(parcels).set({ status: 'collected', collectedAt: platform.now(), collectedBy: input.collectedBy }).where(and(eq(parcels.id, p.parcel.id), eq(parcels.status, 'held'))).returning({ id: parcels.id })
     if (!done) throw conflict('This parcel has already been handed over.')
     if (input.withoutCode) await audit(db, me, 'parcel.no_code', 'parcel', p.parcel.id, `${me.name} gave ${p.unit}'s ${p.parcel.courier} parcel to ${input.collectedBy} without the code`)
-    touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [p.parcel.unitId], roles: ['guard', 'admin', 'helpdesk'] })
+    touch(ctx, society.orgId, society.id, ['gate'], { unitIds: [p.parcel.unitId], livingThere: true, roles: ['guard', 'admin', 'helpdesk'] })
     return { ok: true }
   }),
 
@@ -478,7 +502,8 @@ export const gateRouter = router({
         )
         .orderBy(desc(visits.createdAt))
         .limit(60)
-      const hide = !ctx.me.can('people.manage')
-      return { items: items.map((v) => ({ ...settle(v, now), phone: v.phone && hide ? f.maskPhone(v.phone) : v.phone })), more: items.length === 60 }
+      // Read afterwards, so even a flat that has not answered yet is not there to be rung from here.
+      const hide = (phone: string) => (ctx.me.can('people.manage') ? phone : f.maskPhone(phone))
+      return { items: items.map((v) => ({ ...settle(v, now), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) })), more: items.length === 60 }
     }),
 })

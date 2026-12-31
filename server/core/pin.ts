@@ -13,11 +13,21 @@ export async function hashPin(pin: string): Promise<string> {
   return `${ROUNDS}.${hex(salt)}.${await derive(pin, salt, ROUNDS)}`
 }
 
-export async function checkPin(pin: string, stored: string): Promise<boolean> {
-  const [rounds = '0', salt = '', want = ''] = stored.split('.')
+/** Looks like a stored PIN and belongs to nobody. */
+const NOBODYS = `${ROUNDS}.${'0'.repeat(32)}.${'0'.repeat(64)}`
+
+/**
+ * `stored` is missing when nobody has the number, or when they never set a PIN. The work is done all the same: an answer that
+ * came back sooner would say which numbers belong to residents.
+ */
+export async function checkPin(pin: string, stored: string | null | undefined): Promise<boolean> {
+  const [rounds = '0', salt = '', want = ''] = (stored ?? NOBODYS).split('.')
   const got = await derive(pin, unhex(salt), Number(rounds))
   // Same length every time, so comparing every character leaks nothing useful.
   let diff = got.length ^ want.length
   for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i % Math.max(1, want.length))
-  return diff === 0
+  return stored ? diff === 0 : false
 }
+
+/** The PINs people try first: 1111, 1122, 1212, 1234 and 4321, and every year somebody could have been born in. */
+export const isEasyPin = (pin: string): boolean => /^(\d)\1(\d)\2$|^(\d\d)\3$|^(19|20)\d\d$/.test(pin) || '01234567890'.includes(pin) || '09876543210'.includes(pin)

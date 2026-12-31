@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { DAY } from '@shared/time'
 import { isOpen } from '@shared/tickets'
 import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, useApiClient, type Out } from '@/lib/api'
 import { useWide } from '@/lib/hooks'
@@ -60,7 +61,8 @@ export function MyComplaints() {
 function MineList() {
   const client = useApiClient()
   const base = useBase()
-  const { t, day } = useWords()
+  const { t } = useWords()
+  const says = useSays()
   const q = useInfiniteQuery({
     queryKey: [['tickets', 'mine'], { type: 'pages' }],
     queryFn: ({ pageParam }) => client.tickets.mine.query({ page: pageParam }),
@@ -69,13 +71,13 @@ function MineList() {
   })
   const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
   const many = new Set(items.map((x) => x.unit)).size > 1
-  const asks = items.filter((x) => x.status === 'resolved')
-  const open = items.filter((x) => isOpen(x.status))
+  const asks = items.filter((x) => x.status === 'resolved' && says(x))
+  const open = items.filter((x) => isOpen(x.status) || (x.status === 'resolved' && !says(x)))
   const over = items.filter((x) => x.status === 'closed' || x.status === 'cancelled')
   return (
     <Await query={q} isEmpty={() => !items.length} empty={<Empty icon={Wrench} title={t('Nothing to fix', 'कुछ ठीक नहीं करना')}>{t('When something breaks at home or outside, report it here and watch it get fixed.', 'घर में या बाहर कुछ खराब हो तो यहां बताएं और देखें कि कब ठीक होता है।')}</Empty>}>
       {() => (
-        <div className="space-y-5">
+        <div className="relative -mx-4 space-y-5 overflow-x-clip px-4">
           <AnimatePresence initial={false}>
             {asks.map((x) => (
               <motion.div key={x.id} exit={{ opacity: 0, x: 60, transition: { duration: 0.16 } }} transition={spring.calm}>
@@ -93,7 +95,7 @@ function MineList() {
           {over.length > 0 && (
             <Section title={<span className="text-ink-2">{t('Earlier', 'पहले की')}</span>}>
               <Rows>
-                {over.map((x) => <Row key={x.id} to={`${base}/complaints/${x.id}${unrated(x) ? '?rate=1' : ''}`} chevron={false} lead={<Tile icon={categoryIcon(x.category)} />} title={titleOf(x, t)} sub={x.status === 'cancelled' ? t('Cancelled', 'रद्द') : `${day(x.closedAt ?? x.createdAt)}${x.assignee ? `, ${firstOf(x.assignee.name)}` : ''}`} end={x.rating ? <Stars value={x.rating} size={15} label={t(`${x.rating} of 5 stars`, `5 में से ${x.rating} स्टार`)} /> : unrated(x) ? <span className="font-[660] text-enamel-text t-label">{t('Rate it', 'रेट करें')}</span> : <span className="text-ink-3 t-small t-num">#{x.number}</span>} />)}
+                {over.map((x) => <Over key={x.id} ticket={x} to={`${base}/complaints/${x.id}`} />)}
               </Rows>
               {q.hasNextPage && <Button tone="slab" full className="mt-3" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('Show older', 'और पुरानी')}</Button>}
             </Section>
@@ -101,6 +103,31 @@ function MineList() {
         </div>
       )}
     </Await>
+  )
+}
+
+/** Whoever lives in a flat says whether it is fixed and how it went. An owner who has let it only looks on. */
+function useSays() {
+  const { homes } = useMe()
+  return (x: Mine): boolean => !x.unitId || homes.some((h) => h.unitId === x.unitId && h.livesHere)
+}
+
+/** Finished with, one way or another. */
+function Over({ ticket: x, to }: { ticket: Mine; to: string }) {
+  const { t, day } = useWords()
+  const morph = useMorph(to)
+  const says = useSays()
+  const asks = says(x) && unrated(x)
+  return (
+    <Row
+      to={asks ? `${to}?rate=1` : to}
+      style={morph}
+      chevron={false}
+      lead={<Tile icon={categoryIcon(x.category)} />}
+      title={titleOf(x, t)}
+      sub={x.status === 'cancelled' ? t('Cancelled', 'रद्द') : `${day(x.closedAt ?? x.createdAt)}${x.assignee ? `, ${firstOf(x.assignee.name)}` : ''}`}
+      end={x.rating ? <Stars value={x.rating} size={15} label={t(`${x.rating} of 5 stars`, `5 में से ${x.rating} स्टार`)} /> : asks ? <span className="font-[660] text-enamel-text t-label">{t('Rate it', 'रेट करें')}</span> : <span className="text-ink-3 t-small t-num">#{x.number}</span>}
+    />
   )
 }
 
@@ -114,8 +141,9 @@ function Asking({ ticket: x }: { ticket: Mine }) {
   const { t } = useWords()
   const to = `${base}/complaints/${x.id}`
   const step = useStep(x.id, { onDone: () => go(`${to}?rate=1`) })
+  const morph = useMorph(to)
   return (
-    <section className="rounded-card bg-card p-4 shadow-[inset_0_0_0_2.5px_var(--go)]">
+    <section style={morph} className="rounded-card bg-card p-4 shadow-[inset_0_0_0_2.5px_var(--go)]">
       <button type="button" onClick={() => go(to)} className="flex w-full items-center gap-3.5 text-left">
         <Tile icon={categoryIcon(x.category)} tone="go" size={46} />
         <span className="min-w-0 flex-1">
@@ -165,9 +193,11 @@ function CommonRow({ ticket: x }: { ticket: Common }) {
   const base = useBase()
   const { t } = useWords()
   const to = `${base}/complaints/${x.id}`
+  const wide = useWide()
   const morph = useMorph(to)
   return (
-    <li style={morph} className="flex items-center gap-2 pr-3.5">
+    // Side by side with my own list, one of mine is on the page twice, and only one of the two can travel.
+    <li style={wide && x.raisedByMe ? undefined : morph} className="flex items-center gap-2 pr-3.5">
       <Link to={to} viewTransition onClick={() => goto('push')} className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-3 pl-4 transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
         <Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' ? 'stop' : 'off'} />
         <span className="min-w-0 flex-1">

@@ -93,9 +93,11 @@ function register(soc: Soc): void {
     const n = (seen.get(a.kind) ?? 0) + 1
     seen.set(a.kind, n)
     const [status, note] = trouble[`${p.code} ${a.key}`] ?? ['running', '']
-    const year = p.since || Number(clock.today.slice(0, 4))
+    // Where the first keys are only being given now, the machines went in a few months ago.
+    const installedOn = p.since ? `${p.since}-0${d.int(1, 3)}-1${d.int(0, 9)}` : clock.day(-60 - 30 * d.int(0, 2) - d.int(0, 9))
+    const year = Number(installedOn.slice(0, 4))
     rows.assets.push({
-      id: `ast_${code(soc)}_${a.key}`, societyId: soc.id, name: a.name, kind: a.kind, place: a.place, make: a.make, model: a.model, serial: `${a.make.slice(0, 2).toUpperCase()}${year % 100}-${d.digits(5)}`, installedOn: `${year}-0${d.int(1, 3)}-1${d.int(0, 9)}`, warrantyTill: `${year + 2}-03-31`,
+      id: `ast_${code(soc)}_${a.key}`, societyId: soc.id, name: a.name, kind: a.kind, place: a.place, make: a.make, model: a.model, serial: `${a.make.slice(0, 2).toUpperCase()}${year % 100}-${d.digits(5)}`, installedOn, warrantyTill: `${year + 2}-03-31`,
       vendorId: a.vendor ? vendorId(soc, a.vendor) : null, code: `${a.kind.toUpperCase()}-${n}`, status, note, createdAt: clock.at(-140, '11:00'),
     })
   }
@@ -198,7 +200,9 @@ function licence(soc: Soc): void {
   const { rows, clock, d, p } = soc
   for (const [title, authority, left] of p.licences) {
     const letters = title.split(' ').map((w) => w[0]!.toUpperCase()).join('').slice(0, 3)
-    rows.compliances.push({ id: soc.newId('lic'), societyId: soc.id, title, authority, number: `${letters}/${clock.day(left - 365).slice(0, 4)}/${d.digits(4)}`, issuedOn: clock.day(left - 365), expiresOn: clock.day(left), createdAt: clock.at(Math.min(left - 360, -20), '15:00') })
+    // Most are good for a year. One with more than that left was given for five.
+    const issued = left - (left < 365 ? 365 : 5 * 365)
+    rows.compliances.push({ id: soc.newId('lic'), societyId: soc.id, title, authority, number: `${letters}/${clock.day(issued).slice(0, 4)}/${d.digits(4)}`, issuedOn: clock.day(issued), expiresOn: clock.day(left), createdAt: clock.at(Math.min(issued + 5, -20), '15:00') })
   }
 }
 

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { istDay, istMinutes, minutesOf } from '@shared/time'
+import { istDay, istMinutes, MINUTE, minutesOf } from '@shared/time'
 import { rows, schema } from '../db/client'
 import type { Services } from './context'
 
@@ -10,29 +10,38 @@ export interface Job {
   run: (services: Services) => Promise<void>
 }
 
+/** A day's work that failed, or whose server was stopped halfway, is tried again after this long. */
+const TRY_AGAIN_MS = 15 * MINUTE
+
 /**
  * Runs whatever is due. Each run is claimed in the database first, so several server instances never do the same work twice.
- * `now` comes from the platform clock, which lets tests walk through a month in milliseconds.
+ * Work for the day counts as done only once it is: until then it can be claimed again after a while, or one lost connection
+ * would leave a whole day without its reminders. `now` comes from the platform clock, which lets tests walk through a month
+ * in milliseconds.
  */
 export async function runDueJobs(services: Services, jobs: readonly Job[]): Promise<string[]> {
   const ran: string[] = []
   const now = services.platform.now()
+  const before = (ms: number) => sql`${new Date(now.getTime() - ms).toISOString()}::timestamptz`
+  const done = sql`${JSON.stringify(istDay(now))}::jsonb`
   for (const job of jobs) {
+    const key = `job:${job.name}`
+    const daily = 'dailyAt' in job.every
     if ('dailyAt' in job.every && istMinutes(now) < minutesOf(job.every.dailyAt)) continue
-    const mark = 'dailyAt' in job.every ? istDay(now) : ''
     const claimed = await rows<{ key: string }>(
       services.db,
-      'dailyAt' in job.every
-        ? sql`insert into app_state (key, value, updated_at) values (${`job:${job.name}`}, ${JSON.stringify(mark)}::jsonb, ${now.toISOString()}::timestamptz)
-              on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at
-              where app_state.value is distinct from excluded.value returning key`
-        : sql`insert into app_state (key, value, updated_at) values (${`job:${job.name}`}, '"run"'::jsonb, ${now.toISOString()}::timestamptz)
+      'seconds' in job.every
+        ? sql`insert into app_state (key, value, updated_at) values (${key}, '"run"'::jsonb, ${before(0)})
               on conflict (key) do update set updated_at = excluded.updated_at
-              where app_state.updated_at <= ${new Date(now.getTime() - job.every.seconds * 1000).toISOString()}::timestamptz returning key`,
+              where app_state.updated_at <= ${before(job.every.seconds * 1000)} returning key`
+        : sql`insert into app_state (key, value, updated_at) values (${key}, ${JSON.stringify({ started: istDay(now) })}::jsonb, ${before(0)})
+              on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at
+              where app_state.value is distinct from ${done} and (app_state.value is distinct from excluded.value or app_state.updated_at <= ${before(TRY_AGAIN_MS)}) returning key`,
     )
     if (!claimed.length) continue
     try {
       await job.run(services)
+      if (daily) await services.db.execute(sql`update app_state set value = ${done} where key = ${key}`)
       ran.push(job.name)
     } catch (error) {
       console.error(`job ${job.name} failed`, error)

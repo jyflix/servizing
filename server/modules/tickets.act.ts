@@ -15,7 +15,7 @@ import { conflict, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { linkTo, promisedTimes, rankCrew, refreshScreens, whereOf, WORKERS } from './tickets.create'
 import { lateLevel } from './tickets.jobs'
-import { actorsOf, findTicket, isServed, mustAllow, ownersOf, type Ticket } from './tickets.view'
+import { actorsOf, findTicket, isServed, mustAllow, ownersOf, waitsOf, type Ticket } from './tickets.view'
 
 const { tickets, ticketEvents, ticketPhotos, ticketFollowers, users, memberships, files } = schema
 type EventKind = (typeof ticketEvents.$inferSelect)['kind']
@@ -111,13 +111,10 @@ async function move(ctx: InSociety, t: Ticket, m: Move): Promise<void> {
   })
 }
 
+/** What the column cannot hold moves the deadline itself, so nobody is called late for a very long wait. */
+export const heldFor = (heldMs: number, resolveBy: Date) => ({ heldMs: Math.min(heldMs, MAX_HELD), resolveBy: new Date(resolveBy.getTime() + Math.max(0, heldMs - MAX_HELD)) })
 /** The clock runs again, with the working time that was left when it stopped. */
-function offHold(t: Ticket, now: Date) {
-  if (!t.heldAt) return {}
-  const heldMs = heldAfterResume({ ...t, heldAt: t.heldAt }, now)
-  // What the column cannot hold moves the deadline itself, so nobody is called late for a very long wait.
-  return { heldAt: null, holdReason: '', heldMs: Math.min(heldMs, MAX_HELD), resolveBy: new Date(t.resolveBy.getTime() + Math.max(0, heldMs - MAX_HELD)) }
-}
+const offHold = (t: Ticket, now: Date) => (t.heldAt ? { heldAt: null, holdReason: '', ...heldFor(heldAfterResume({ ...t, heldAt: t.heldAt }, now), t.resolveBy) } : {})
 
 /** A right code is the resident's word that the work is done. Guessing is cut off quickly and leaves a trace. */
 async function checkCode(ctx: InSociety, t: Ticket, code: string): Promise<void> {
@@ -261,7 +258,10 @@ export async function assign(ctx: InSociety, input: { ticketId: string; userId: 
   refreshScreens(ctx, society, t, [person.id, t.assigneeId])
 }
 
-/** A new priority is a new promise, counted from when the complaint was raised or last reopened. */
+/**
+ * A new priority is a new promise, counted from when the complaint was raised or last reopened. The time it stood on hold is
+ * given back on the new clock too: a job that slept a night on hold has not used that night of its four hours.
+ */
 export async function setPriority(ctx: InSociety, input: { ticketId: string; priority: Priority; note: string }): Promise<void> {
   const { db, me, society, platform } = ctx
   const t = await findTicket(ctx, input.ticketId)
@@ -270,12 +270,17 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
   if (!isOpen(t.status)) throw conflict('This complaint is already finished.')
   if (priority === 'emergency' && t.status === 'on_hold') throw refuse('Take this job off hold first. An emergency cannot wait.')
   const now = platform.now()
-  const times = promisedTimes(t.clockFrom, { ...t, priority }, society.settings)
+  const promised = promisedTimes(t.clockFrom, { ...t, priority }, society.settings)
   await db.transaction(async (tx) => {
+    // Nobody can put it on hold or take it up again while the waits are added up.
+    await tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, t.id)).for('update')
+    const waits = await waitsOf(tx, t)
+    const heldMs = waits.reduce((held, { from, to }) => (to ? heldAfterResume({ priority, resolveBy: promised.resolveBy, heldMs: held, heldAt: from }, to) : held), 0)
+    const times = { ...promised, ...heldFor(heldMs, promised.resolveBy) }
     const [changed] = await tx
       .update(tickets)
       // A gentler promise that is not late yet starts the ladder again from where it now belongs.
-      .set({ priority, ...times, escalation: Math.min(t.escalation, lateLevel({ ...t, ...times }, now)), updatedAt: now })
+      .set({ priority, ...times, escalation: Math.min(t.escalation, lateLevel({ ...t, priority, ...times }, now)), updatedAt: now })
       .where(and(unchanged(ctx, t), eq(tickets.status, t.status)))
       .returning({ id: tickets.id })
     if (!changed) throw conflict('Someone else has just changed this complaint. Please look again.')

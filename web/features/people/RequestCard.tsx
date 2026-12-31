@@ -21,10 +21,9 @@ import { FlatCloseUp } from './FlatCloseUp'
 import type { FacadeTower } from './Facade'
 import type { FlatLine } from './Flats'
 import type { Request } from './Requests'
-import { everyone, first, names, type Permit } from './words'
+import { claims, everyone, first, names, type Permit } from './words'
 
 const english = (en: string) => en
-const claims = { owner: 'says they own it', tenant: 'says they are renting it', family: 'says they are family' }
 
 /** What approving would change, said before it is done. `ask` marks the ones that move somebody else. */
 function meaning(r: Request): { text: string; ask: boolean } {

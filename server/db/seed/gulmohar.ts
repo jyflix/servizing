@@ -135,7 +135,8 @@ export function gulmohar(soc: Soc, rota: Rota): GulmoharStory {
       at: pumpAt, category: 'water', sub: 'pressure', title: `${PUMP_CHECK.pump}, ${PUMP_CHECK.item}: ${PUMP_CHECK.value} bar, should be ${PUMP_CHECK.range}`, place: 'Pump room', source: 'upkeep', assetId: 'ast_gul_pump_2',
       detail: `${santosh.name} found this during "${PUMP_CHECK.title}".\n${PUMP_CHECK.item}: ${PUMP_CHECK.value} bar, should be ${PUMP_CHECK.range}\nThe seal is dripping. Pump 1 is carrying the load.`,
     },
-    (s) => void s.assign(service(pumpAt, 20), santosh, anil).accept(service(pumpAt, 32)),
+    // Not on the working clock: the check can be forty minutes old and the working day a quarter of an hour.
+    (s) => void s.assign(later(pumpAt, 20), santosh, anil).accept(later(pumpAt, 32)),
     { userId: santosh.userId, role: 'system' },
   )
   const going = [

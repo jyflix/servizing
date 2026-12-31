@@ -18,7 +18,8 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
-import { quarterEnd, quarterWords } from './words'
+import { useDraft } from './useDraft'
+import { midWhen, quarterEnd, quarterWords } from './words'
 
 type Results = Out['community']['pulseResults']
 type Answer = Results['answers'][number]
@@ -163,7 +164,8 @@ function Said({ answers, more, onOpen, picked }: { answers: Answer[]; more: bool
                   <ScoreChip score={a.score} />
                   <span className="min-w-0 flex-1">
                     <span className="block leading-snug [overflow-wrap:anywhere]">{a.comment}</span>
-                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-3 t-small">{a.unit && <Plate label={a.unit} size="s" />}{a.name && <span>{a.name}</span>}<span>{fmtDate(a.at)}</span>{a.calledAt && <span className="flex items-center gap-1 text-go-text"><PhoneCall size={14} weight="fill" aria-hidden />{a.calledBy ? `${a.calledBy.split(' ')[0]} called` : 'Called back'}</span>}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-3 t-small">{a.unit && <Plate label={a.unit} size="s" />}{a.name && <span>{a.name}</span>}<span>{fmtDate(a.at)}</span></span>
+                    {a.calledAt && <span className="mt-1.5 block text-ink-2 t-small [overflow-wrap:anywhere]"><PhoneCall size={15} weight="fill" className="mr-1.5 inline text-go-text" aria-hidden /><span className="font-[650] text-go-text">{a.calledBy ? `${a.calledBy.split(' ')[0]} called` : 'Called back'}{a.callNote && ':'}</span> {a.callNote}</span>}
                   </span>
                 </button>
               </li>
@@ -189,8 +191,8 @@ function AnswerSheet({ answer, onClose }: { answer: Answer | null; onClose: () =
 function AnswerBody({ answer: a, onDone }: { answer: Answer; onDone: () => void }) {
   const api = useApi()
   const me = useMe()
-  const [note, setNote] = useState('')
-  const follow = useAct(api.community.followUp.mutationOptions(), { touch: ['community'], feel: 'yes', done: 'Noted. They are off the list.', onDone })
+  const [{ note }, set, sent] = useDraft(`call ${a.id}`, { note: '' })
+  const follow = useAct(api.community.followUp.mutationOptions(), { touch: ['community'], feel: 'yes', done: 'Noted. They are off the list.', onDone: () => { sent(); onDone() } })
   return (
     <div className="space-y-6 pb-2">
       <div className="flex items-center gap-4">
@@ -200,11 +202,11 @@ function AnswerBody({ answer: a, onDone }: { answer: Answer; onDone: () => void 
       </div>
       <p className={cx('text-lg leading-snug [overflow-wrap:anywhere]', !a.comment && 'text-ink-3')}>{a.comment || 'They gave a score and no reason.'}</p>
       {a.calledAt ? (
-        <div className="rounded-2xl bg-go-soft px-4 py-3.5 text-go-text"><p className="flex items-center gap-2 font-[660]"><PhoneCall size={19} weight="fill" aria-hidden />{a.calledBy ?? 'Someone'} called back, {fmtWhen(a.calledAt)}</p>{a.callNote && <p className="mt-1.5 text-ink">{a.callNote}</p>}</div>
+        <div className="rounded-2xl bg-go-soft px-4 py-3.5 text-go-text"><p className="flex items-center gap-2 font-[660]"><PhoneCall size={19} weight="fill" aria-hidden />{a.calledBy ?? 'Someone'} called back {midWhen(a.calledAt)}</p>{a.callNote && <p className="mt-1.5 text-ink">{a.callNote}</p>}</div>
       ) : (
         a.toCall && me.can('people.manage') && (
           <form className="space-y-4 border-t border-line pt-5" onSubmit={(e) => { e.preventDefault(); void follow.run({ pulseId: a.id, note: note.trim() }) }}>
-            <Field label="What came out of the call?" hint="The rest of the office can read this."><Textarea rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lift was out twice in November. Told her the new motor comes on the 12th." /></Field>
+            <Field label="What came out of the call?" hint="The rest of the office can read this."><Textarea rows={3} maxLength={300} value={note} onChange={(e) => set({ note: e.target.value })} placeholder="Lift was out twice in November. Told her the new motor comes on the 12th." /></Field>
             <Button type="submit" size="l" full busy={follow.busy} disabled={note.trim().length < 3}>I have called them</Button>
           </form>
         )

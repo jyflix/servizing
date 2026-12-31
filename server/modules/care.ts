@@ -26,6 +26,8 @@ const RESPONDERS: Role[] = ['guard', 'supervisor', 'helpdesk', 'admin']
 const CANCEL_MS = MINUTE
 /** A call for help this long after the last one is a new emergency, even if nobody closed the old alert. */
 const OVER_MS = 30 * MINUTE
+/** Alerts taken back within an hour by somebody the office has not confirmed, before the next one waits a minute to ring. */
+const TAKEN_BACK = 3
 /** An alert nobody has answered rings again every minute for this long. */
 const RING_MS = 10 * MINUTE
 /** An alert nobody closed is closed after this long, and the record says so. */
@@ -73,16 +75,17 @@ async function findSos(ctx: InSociety, id: string): Promise<SosRow> {
 
 const secondsTo = (from: Date, to: Date | null) => to && Math.round((to.getTime() - from.getTime()) / 1000)
 
-/** Adds the times people ask about, and keeps full phone numbers from guards: the flat's own gate phone is there for them. */
 /** Guards do not see residents' numbers, except to ring someone who is calling for help right now. */
 const hidesNumbers = (ctx: InSociety, a: Pick<SosRow, 'drill' | 'status'>) => ctx.me.role === 'guard' && (a.drill || !OPEN.includes(a.status))
 
+/** Adds the times people ask about. The flat's own phone stays with a guard as long as the alert is out, drill or not. */
 const view = (ctx: InSociety, { orgId: _orgId, societyId: _societyId, ...a }: SosRow) => {
   const mine = a.userId === ctx.me.userId
   const masked = hidesNumbers(ctx, a)
   return {
     ...a,
     phone: masked ? f.maskPhone(a.phone) : a.phone,
+    homePhone: a.homePhone && masked && !OPEN.includes(a.status) ? f.maskPhone(a.homePhone) : a.homePhone,
     ackPhone: a.ackPhone && masked ? f.maskPhone(a.ackPhone) : a.ackPhone,
     mine,
     cancelUntil: mine && OPEN.includes(a.status) ? new Date(a.createdAt.getTime() + CANCEL_MS) : null,
@@ -193,6 +196,17 @@ async function openAlert(ctx: InSociety, input: { kind: SosKind; unitId?: string
   })
 }
 
+/**
+ * Anybody can say that a flat here is theirs, and they are heard. One who presses and takes it back again and again is still
+ * seen on every screen at once, but the phones only join in with the next round, if the alert still stands by then.
+ */
+async function criesWolf(ctx: InSociety): Promise<boolean> {
+  const { db, me, platform } = ctx
+  if (me.role !== 'resident' || me.unitIds.length) return false
+  const [taken] = await db.select({ n: count() }).from(sosAlerts).where(and(eq(sosAlerts.userId, me.userId), eq(sosAlerts.status, 'false_alarm'), gte(sosAlerts.createdAt, new Date(platform.now().getTime() - HOUR))))
+  return taken!.n >= TAKEN_BACK
+}
+
 // ── The morning check-in ─────────────────────────────────────────────
 
 /** Who the morning list is for: residents the office has marked as senior and who live here. */
@@ -243,8 +257,11 @@ export const careRouter = router({
       const { id, ring, closed } = await openAlert(ctx, input)
       if (closed) await tell(ctx, 'sos_end', await findSos(ctx, closed))
       const a = await findSos(ctx, id)
-      if (!ring) return { ...view(ctx, a), told: (await findRecipients(ctx.db, a.orgId, a.societyId, { ...household(a), roles: RESPONDERS, except: a.userId })).length }
-      const told = await alarm(ctx, a, ring === 'again')
+      const everyone = async () => (await findRecipients(ctx.db, a.orgId, a.societyId, { ...household(a), roles: RESPONDERS, except: a.userId })).length
+      if (!ring) return { ...view(ctx, a), told: await everyone() }
+      const quietly = await criesWolf(ctx)
+      if (quietly) await tell(ctx, 'sos', a)
+      const told = quietly ? await everyone() : await alarm(ctx, a, ring === 'again')
       await audit(ctx.db, ctx.me, 'care.sos', 'sos', a.id, ring === 'again' ? `${ctx.me.name} pressed SOS again at ${a.unit} (${a.kind})` : `${ctx.me.name} raised ${called(a)} at ${a.unit}`)
       return { ...view(ctx, a), told }
     }),
@@ -280,7 +297,7 @@ export const careRouter = router({
 
   /** Everyone who needs help right now, unanswered first, with who lives there. */
   active: allow('sos.respond').query(async ({ ctx }) => {
-    const { db, society, me, platform } = ctx
+    const { db, society, platform } = ctx
     const list = await selectSos(db)
       .where(and(eq(sosAlerts.societyId, society.id), inArray(sosAlerts.status, OPEN)))
       .orderBy(sql`${sosAlerts.ackAt} is not null`, asc(sosAlerts.createdAt))

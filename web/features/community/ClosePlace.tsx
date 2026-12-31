@@ -11,6 +11,7 @@ import { Chips, Field, Input, Switch, Textarea } from '@/ui/Form'
 import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Row, Rows } from '@/ui/Surface'
+import { useDraft } from './useDraft'
 import type { Booking, Place } from './words'
 
 const usual = ['Under repair', 'Being repainted', 'Deep cleaning', 'Taken for a society event', 'Water being treated']
@@ -42,14 +43,12 @@ export function ClosePlace({ place, onClose }: { place: Place | null; onClose: (
 
 function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
   const api = useApi()
-  const [why, setWhy] = useState('')
-  const [until, setUntil] = useState('')
-  const [drop, setDrop] = useState(true)
+  const [{ why, until, drop }, set, sent] = useDraft(`close ${a.id}`, { why: '', until: '', drop: true })
   const ahead = useAhead(a)
   const close = useAct(api.amenities.setStatus.mutationOptions(), {
     touch: ['amenities', 'billing'],
     done: (r) => (r.cancelled ? `Closed. ${plural(r.cancelled, 'booking')} cancelled, and each family has been told.` : r.upcoming ? `Closed. ${plural(r.upcoming, 'booking')} still ${r.upcoming === 1 ? 'stands' : 'stand'}, so please let them know.` : 'Closed. Nobody had it booked.'),
-    onDone,
+    onDone: () => { sent(); onDone() },
   })
   const note = `${why.trim().replace(/[.\s]+$/, '')}${until ? ` until ${fmtDate(until, { weekday: true })}` : ''}.`
   const hit = ahead.data?.filter((b) => !until || istDay(b.startsAt) <= until) ?? []
@@ -57,10 +56,10 @@ function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
   return (
     <div className="space-y-6 pb-2">
       <Field label="Why is it closed?" hint="Residents read this where the place used to be.">
-        <Chips label="Usual reasons" value={why} onChange={setWhy} options={usual.map((u) => ({ value: u, label: u }))} className="mb-3" />
-        <Textarea rows={2} maxLength={110} value={why} onChange={(e) => setWhy(e.target.value)} className="!min-h-[4.25rem]" />
+        <Chips label="Usual reasons" value={why} onChange={(v) => set({ why: v })} options={usual.map((u) => ({ value: u, label: u }))} className="mb-3" />
+        <Textarea rows={2} maxLength={110} value={why} onChange={(e) => set({ why: e.target.value })} className="!min-h-[4.25rem]" />
       </Field>
-      <Field label="Closed until" optional className="max-w-60"><Input type="date" min={istDay()} value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
+      <Field label="Closed until" optional className="max-w-60"><Input type="date" min={istDay()} value={until} onChange={(e) => set({ until: e.target.value })} /></Field>
       <Await query={ahead} skeleton={<SkeletonRows rows={3} />}>
         {() =>
           hit.length ? (
@@ -71,7 +70,7 @@ function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
               </Rows>
               {hit.length > 40 && <p className="mt-2 text-ink-3 t-small">And {hit.length - 40} more.</p>}
               <div className="card mt-3 px-4 py-1">
-                <Switch checked={drop} onChange={setDrop} label={ahead.data!.length === hit.length ? 'Cancel them and tell each family' : `Cancel every booking ahead, ${ahead.data!.length} in all`} sub={drop ? 'Anything they were to pay comes off the next bill' : 'They keep their times, in case the work is over early. Please call them.'} />
+                <Switch checked={drop} onChange={(v) => set({ drop: v })} label={ahead.data!.length === hit.length ? 'Cancel them and tell each family' : `Cancel every booking ahead, ${ahead.data!.length} in all`} sub={drop ? 'Anything they were to pay comes off the next bill' : 'They keep their times, in case the work is over early. Please call them.'} />
               </div>
               {drop && spared > 0 && <p className="mt-2 text-bay-text t-label">{plural(spared, 'booking')} after that date would be cancelled too. Turn this off if they should stay.</p>}
             </section>

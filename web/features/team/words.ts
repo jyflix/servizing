@@ -3,6 +3,7 @@ import { SKILLS, type Skill } from '@shared/catalog'
 import { SHIFTS, shiftHours, type DayStatus, type DutyState, type RosterShift, type Shift } from '@shared/duty'
 import { roleInfo, type Role } from '@shared/roles'
 import { fmtClock, fmtDate, minutesOf } from '@shared/time'
+import { useMe } from '@/app/me'
 import { useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
 
@@ -24,6 +25,7 @@ export const BRUSHES: readonly RosterShift[] = ['A', 'G', 'B', 'C', 'OFF']
 const clockWord = (hhmm: string) => fmtClock(minutesOf(hhmm)).replace(':00', '')
 /** `6 am`, for places too small for the whole span. */
 export const startsAt = (s: Shift): string => clockWord(SHIFTS[s].from)
+export const endsAt = (s: Shift): string => clockWord(SHIFTS[s].to)
 /** `6 am to 2 pm` */
 export const hoursShort = (s: Shift, lang: 'en' | 'hi'): string => `${clockWord(SHIFTS[s].from)} ${lang === 'hi' ? 'से' : 'to'} ${clockWord(SHIFTS[s].to)}`
 
@@ -52,6 +54,13 @@ export function useDays() {
     /** A month of work in hours, never in days: a day at work is not a day of the calendar. */
     workHours: (minutes: number) => t(`${Math.round(minutes / 60)} hours`, `${Math.round(minutes / 60)} घंटे`),
   }
+}
+
+/** Who settles leave and attendance for the person reading this. A supervisor's own go to the admin. */
+export function useBoss(): string {
+  const me = useMe()
+  const { t } = useWords()
+  return me.active.role === 'supervisor' ? t('The admin', 'एडमिन') : t('Your supervisor', 'सुपरवाइज़र')
 }
 
 /** What someone is doing right now, for lists of people. */

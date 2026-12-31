@@ -25,7 +25,7 @@ import type { Flat } from './FlatPage'
 import { RowPlate } from './Flats'
 import { useAccount } from './FlatSide'
 import { useWhere } from './helperBits'
-import { floorWords, helperWords, occupancyWords, permitFace, permitState, relationWords } from './words'
+import { floorWords, helperWords, low, occupancyWords, permitFace, permitState, relationWords } from './words'
 
 const english = (en: string) => en
 
@@ -48,18 +48,19 @@ function Card({ flat, who, onClose }: { flat: Flat; who: string | null; onClose:
   const people = [...flat.people].sort((a, b) => Number(b.id === who) - Number(a.id === who))
   return (
     <>
-      <header className="flex items-start gap-4 p-5 pb-4">
+      {/* On a phone the name gets a line of its own under the plate. */}
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-3 p-5 pb-4">
         <RowPlate label={flat.label} to={`${base}/people/${flat.id}`} size="l" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-[619px]:order-1 max-[619px]:basis-full">
           <h2 className="t-title [overflow-wrap:anywhere]">{caller?.name ?? occupancyWords[flat.occupancy]}</h2>
           <p className="mt-1 t-label text-ink-2">{`Tower ${flat.tower}, ${floorWords(flat.floor, english)}. ${flat.layout}. ${occupancyWords[flat.occupancy]}.`}</p>
         </div>
-        <span className="-mr-1.5 -mt-1 flex items-center gap-1">
+        <span className="-mr-1.5 -mt-1 flex items-center gap-1 max-[619px]:ml-auto">
           <ButtonLink to={`${base}/people/${flat.id}`} tone="ghost" size="s" icon={ArrowSquareOut}>Open</ButtonLink>
           <IconButton icon={X} label="Close this flat" onClick={onClose} />
         </span>
       </header>
-      <FlatActions flat={flat} focusFirst className="px-5" />
+      <FlatActions flat={flat} known={flat} focusFirst className="px-5" />
       <div className="mt-5 grid border-t border-line min-[760px]:grid-cols-2">
         <Block title="People" className="min-[760px]:border-r">
           <ul className="space-y-1">
@@ -120,10 +121,15 @@ function InsideNow({ flat }: { flat: Flat }) {
     <Block title="Inside now">
       <ul>
         {guests.map((v) => line(v.id, visitorName(v), v.enteredAt ? `since ${time(v.enteredAt)}` : kindFace[v.kind].en, true))}
-        {help.map((h) => line(h.id, h.name, `${helperWords[h.kind].en}, ${where(h).text.toLowerCase()}`, true))}
-        {coming.map((p) => line(p.id, p.name || p.company, `expected, until ${fmtTime(p.validTo)}`, false))}
-        {!guests.length && !help.length && !coming.length && <li className="text-ink-2">{q.isPending && me.can('gate.log') ? 'Checking the gate' : 'No visitors or house help.'}</li>}
+        {help.map((h) => line(h.id, h.name, `${helperWords[h.kind].en}, ${low(where(h).text)}`, true))}
+        {!guests.length && !help.length && <li className="text-ink-2">{q.isPending && me.can('gate.log') ? 'Checking the gate' : 'No visitors or house help.'}</li>}
       </ul>
+      {coming.length > 0 && (
+        <>
+          <h4 className="mb-1 mt-4 t-label text-ink-3">Expected today</h4>
+          <ul>{coming.map((p) => line(p.id, p.name || p.company, `until ${fmtTime(p.validTo)}`, false))}</ul>
+        </>
+      )}
     </Block>
   )
 }

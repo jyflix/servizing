@@ -13,7 +13,7 @@ import { schema } from '../db/client'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
 import { createTicket, rankCrew, refreshScreens, whereOf } from './tickets.create'
 import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
-import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMyFlat, isShared, itemColumns, ownersOf, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
+import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMine, isMyFlat, isShared, itemColumns, ownersOf, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
 
 export { raiseSystemTicket } from './tickets.create'
 export { ticketJobs } from './tickets.jobs'
@@ -62,10 +62,9 @@ export const ticketsRouter = router({
   // ── Reading ────────────────────────────────────────────────────────
   /** Complaints about my flats, and any I raised myself. The ones still going on come first. */
   mine: member.input(paged).query(async ({ ctx, input }) => {
-    const { db, me, society } = ctx
-    const own = me.unitIds.length ? or(eq(tickets.raisedBy, me.userId), inArray(tickets.unitId, me.unitIds)) : eq(tickets.raisedBy, me.userId)
+    const { db, society } = ctx
     const rows = await selectItems(db)
-      .where(and(eq(tickets.societyId, society.id), own))
+      .where(and(eq(tickets.societyId, society.id), isMine(ctx)))
       .orderBy(over, desc(tickets.createdAt), desc(tickets.number))
       .limit(PAGE + 1)
       .offset(input.page * PAGE)

@@ -1,6 +1,6 @@
 import { BellSlash, Broom, CurrencyInr, House, Key } from '@phosphor-icons/react'
 import { useState, type ReactNode } from 'react'
-import { rupees } from '@shared/money'
+import { plural, rupees } from '@shared/money'
 import { fmtDate, istDay } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
@@ -29,7 +29,8 @@ function Leave({ start, flat, onDone }: { start: string[]; flat: Flat; onDone: (
   const empties = living.length > 0 && living.every((p) => chosen.includes(p.id))
   const names = everyone(people.map((p) => first(p.name)), english)
   const many = people.length > 1
-  const things = [flat.vehicles.length && `${flat.vehicles.length} ${flat.vehicles.length === 1 ? 'vehicle' : 'vehicles'}`, flat.helpers.length && `${flat.helpers.length} house help`, 'the standing rules for deliveries'].filter((x): x is string => Boolean(x))
+  // The server clears all of these when nobody of the household is left.
+  const things = [flat.vehicles.length && plural(flat.vehicles.length, 'vehicle'), flat.helpers.length && `${flat.helpers.length} house help`, flat.homePhone && 'the phone at home', 'bookings still to come', 'the rules for deliveries and cabs'].filter((x): x is string => Boolean(x))
   const owes = flat.dues?.outstandingPaise ?? 0
   return (
     <div className="space-y-6 pb-2">
@@ -46,7 +47,7 @@ function Leave({ start, flat, onDone }: { start: string[]; flat: Flat; onDone: (
             <Fact icon={BellSlash}>The gate stops ringing {names} for {flat.label}, and the passes they made stop working.</Fact>
             <Fact icon={Key}>{many ? 'They are' : `${names} is`} signed out here, unless they have another flat in the society.</Fact>
             {empties && <Fact icon={House}>{flat.label} becomes vacant, so its window goes dark.</Fact>}
-            {empties && <Fact icon={Broom}>The next family starts clean: {everyone(things, english)} come off the flat. The helpers stay registered at the gate.</Fact>}
+            {empties && <Fact icon={Broom}>The next family starts clean: {everyone(things, english)} come off the flat.{flat.helpers.length > 0 && ' The helpers stay registered at the gate.'}</Fact>}
             <Fact icon={CurrencyInr}>{owes ? `${rupees(owes)} is unpaid. It stays on the flat's account and does not hold anyone back.` : 'Bills, payments and complaints stay with the flat.'}</Fact>
           </ul>
         </section>

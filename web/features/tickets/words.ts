@@ -35,12 +35,14 @@ interface Times {
   time: (at: Date | number) => string
 }
 const soft = (day: string) => day.replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())
+/** `4:40 pm` that never leaves its `pm` behind at the end of a line. */
+const clock = (at: Date, w: Pick<Times, 'time'>): string => w.time(at).replace(' ', '\u00a0')
 /** `today, 4:40 pm`, for the middle of a sentence. */
-export const inWords = (at: Date, w: Pick<Times, 'day' | 'time'>): string => `${soft(w.day(at))}, ${w.time(at)}`
+export const inWords = (at: Date, w: Pick<Times, 'day' | 'time'>): string => `${soft(w.day(at))}, ${clock(at, w)}`
 /** `tomorrow, 4:40 pm` or `on Sat, 2 Jan, 4:40 pm`. */
 export const onWhen = (at: Date, w: Times): string => {
   const day = w.day(at)
-  return w.t(`${/^(Today|Tomorrow|Yesterday)/.test(day) ? soft(day) : `on ${day}`}, ${w.time(at)}`, `${day}, ${w.time(at)}`)
+  return w.t(`${/^(Today|Tomorrow|Yesterday)/.test(day) ? soft(day) : `on ${day}`}, ${clock(at, w)}`, `${day}, ${clock(at, w)}`)
 }
 
 /** Who we promise to send, as part of a sentence. */

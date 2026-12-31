@@ -14,6 +14,7 @@ import type { Me } from '../core/context'
 import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, forbid, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
+import { settleLate } from './billing.books'
 import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, realDay, share, tally } from './society'
 
 const { societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
@@ -322,9 +323,9 @@ export const orgRouter = router({
       db
         .select({ societyId: compliances.societyId, title: compliances.title, expiresOn: compliances.expiresOn })
         .from(compliances)
-        .where(and(inArray(compliances.societyId, ids), lte(compliances.expiresOn, addDays(today, LICENCE_NOTICE_DAYS))))
+        .where(and(inArray(compliances.societyId, ids), isNull(compliances.archivedAt), lte(compliances.expiresOn, addDays(today, LICENCE_NOTICE_DAYS))))
         .orderBy(asc(compliances.expiresOn)),
-      db.select({ societyId: assets.societyId, name: assets.name, place: assets.place }).from(assets).where(and(inArray(assets.societyId, ids), eq(assets.status, 'down'))).orderBy(asc(assets.name)),
+      db.select({ societyId: assets.societyId, name: assets.name, place: assets.place }).from(assets).where(and(inArray(assets.societyId, ids), eq(assets.status, 'down'), isNull(assets.archivedAt))).orderBy(asc(assets.name)),
       db
         .select({ societyId: sosAlerts.societyId, unit: units.label, createdAt: sosAlerts.createdAt })
         .from(sosAlerts)
@@ -425,7 +426,10 @@ export const orgRouter = router({
       await tx.update(societies).set(Object.fromEntries(changed)).where(eq(societies.id, society.id))
       // Moving to a state with a lower ceiling takes the interest down with it, or the next bill would break the rule.
       const cap = lateInterestCap(given.state ?? society.state)
-      if (society.settings.billing.lateMonthlyPct > cap) await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,lateMonthlyPct}', ${String(cap)}::jsonb)` }).where(eq(societies.id, society.id))
+      if (society.settings.billing.lateMonthlyPct > cap) {
+        const [lower] = await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,lateMonthlyPct}', ${String(cap)}::jsonb)` }).where(eq(societies.id, society.id)).returning()
+        await settleLate(tx, lower!, ctx.platform.now())
+      }
       const words = changed.map(([key, value]) => `${key === 'pincode' ? 'PIN code' : key} to ${key === 'tree' ? TREES[value as TreeId].name : value || 'blank'}`).join(', ')
       await audit(tx, { ...ctx.me, societyId: society.id }, 'society.update', 'society', society.id, `${ctx.me.name} changed ${society.name}: ${words}`, { before: Object.fromEntries(changed.map(([key]) => [key, society[key as keyof typeof given]])), after: Object.fromEntries(changed) })
     })

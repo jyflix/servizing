@@ -22,6 +22,8 @@ export function permitNeeds(kind: PermitKind, t: (en: string, hi: string) => str
 
 export interface Draft {
   kind: PermitKind
+  /** The flat it was for, when somebody asks again. */
+  unitId?: string
   detail?: string
   contractor?: string
   contractorPhone?: string
@@ -35,7 +37,7 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
   const { t } = useWords()
   const rule = PERMIT_KINDS[kind]
   const soonest = addDays(istDay(), rule.noticeDays)
-  const [unitId, setUnitId] = useState(flats[0]?.id ?? '')
+  const [unitId, setUnitId] = useState(flats.find((x) => x.id === from?.unitId)?.id ?? flats[0]?.id ?? '')
   const [workers, setWorkers] = useState(from?.workers ?? 0)
   const [atOnce, setAtOnce] = useState(true)
   const f = useFields({ fromDay: soonest, toDay: soonest, detail: from?.detail ?? '', contractor: from?.contractor ?? '', contractorPhone: from?.contractorPhone ?? '', vehicleNo: from?.vehicleNo ?? '' })

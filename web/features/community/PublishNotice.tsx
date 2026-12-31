@@ -77,7 +77,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
   }
   const mustDate = d.kind === 'event' || d.kind === 'meeting'
   const dated = mustDate || d.dated
-  const startsAt = dated && d.day && d.time ? atTime(d.day, d.time) : null
+  const startsAt = useMemo(() => (dated && d.day && d.time ? atTime(d.day, d.time) : null), [dated, d.day, d.time])
   const tower = d.audience === 'staff' ? undefined : towers.data?.find((x) => x.id === d.towerId)
   const to = sentTo({ audience: d.audience, tower: tower?.name ?? null }, english)
   const blanks = blanksIn(`${d.title} ${d.body}`)
@@ -88,7 +88,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
       id: 'draft', kind: d.kind, title: d.title, body: d.body, audience: d.audience, towerId: tower?.id ?? null, tower: tower?.name ?? null, pinned: d.pinned, needsAck: d.needsAck, startsAt, venue: dated ? d.venue : '', asksRsvp: dated && d.rsvp,
       expiresAt: null, createdAt: new Date(), by: me.user.name, file: d.file, readAt: null, ackAt: null, myAnswer: null, to, fromHeadOffice: false, myPeople: null, expired: false, canAnswer: dated && d.rsvp,
     }),
-    [d, tower, startsAt?.getTime(), dated, to, me.user.name], // eslint-disable-line react/exhaustive-deps
+    [d, tower, startsAt, dated, to, me.user.name],
   )
   const start = (id: string) => {
     const s = starters.find((x) => x.id === id)!
@@ -178,8 +178,8 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
   return (
     <Page wide title="Write a notice" back={`${here}/notices`} actions={<>{!wide && <Button size="s" tone="slab" icon={Eye} onClick={() => setLook(true)}>Preview</Button>}{(d.title || d.body) && <Button size="s" tone="ghost" onClick={() => { setD(blank); onKeep(blank); setNew('1') }}>Clear</Button>}</>}>
       {wide ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-10">
-          <div className="max-w-3xl">{form}<div className="mt-7">{send1}</div></div>
+        <div className="grid grid-cols-[minmax(0,48rem)_auto] items-start justify-start gap-10 min-[1500px]:gap-20">
+          <div>{form}<div className="mt-7">{send1}</div></div>
           <div className="sticky top-20"><PhonePreview notice={notice} /></div>
         </div>
       ) : (

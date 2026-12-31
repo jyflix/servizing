@@ -1,4 +1,4 @@
-import { Check, Keyboard, MagnifyingGlass, Plus, QrCode, SignIn, SignOut, UsersThree } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, Keyboard, MagnifyingGlass, Plus, QrCode, SignIn, SignOut, UsersThree } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -15,7 +15,7 @@ import { sound } from '@/lib/sound'
 import { toast } from '@/lib/toast'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
-import { Button } from '@/ui/Button'
+import { Button, Spinner } from '@/ui/Button'
 import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { SearchInput } from '@/ui/Form'
 import { CodeWindows, Keypad } from '@/ui/Keypad'
@@ -53,6 +53,8 @@ export function Counter() {
   const [mode, setMode] = useState<'keys' | 'scan'>('keys')
   const [code, setCode] = useState('')
   const [wrong, setWrong] = useState<string | null>(null)
+  /** Digits nobody could look up, because the signal was gone. One tap tries them again. */
+  const [again, setAgain] = useState<string | null>(null)
   const [shake, setShake] = useState(0)
   const [busy, setBusy] = useState(false)
   const [person, setPerson] = useState<CounterPerson | null>(null)
@@ -66,11 +68,13 @@ export function Counter() {
     setSaid(null)
     setCode('')
     setWrong(null)
+    setAgain(null)
     if (asked) setAsked(null)
   }
   const show = (p: CounterPerson) => {
     setSaid(null)
     setWrong(null)
+    setAgain(null)
     setPerson(p)
     if (p.status === 'blocked') {
       sound.no()
@@ -87,6 +91,7 @@ export function Counter() {
       const found = items.find((h) => h.code === digits)
       if (found) show({ ...found, flats: found.flats.map((f) => f.unit) })
       else {
+        setAgain(null)
         setWrong(t('No helper has this code. Guests use Pass code on the gate page.', 'यह कोड किसी सहायक का नहीं है। मेहमान का कोड गेट पेज पर डालें।'))
         setShake((n) => n + 1)
         setCode('')
@@ -94,6 +99,7 @@ export function Counter() {
       }
     } catch (e) {
       toast(sayError(e), { tone: 'bad' })
+      setAgain(digits)
       setCode('')
     } finally {
       setBusy(false)
@@ -148,7 +154,13 @@ export function Counter() {
             ) : (
               <motion.div key="pad" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.06 } }} transition={{ duration: 0.08 }} className="space-y-4">
                 <div className="relative">
-                  <CodeWindows value={said ? '' : code} length={6} shake={shake} />
+                  <CodeWindows value={said || again ? '' : code} length={6} shake={shake} />
+                  {again && (
+                    <button type="button" disabled={busy} onClick={() => void look(again)} className="absolute -inset-1 flex items-center justify-center gap-3 rounded-2xl bg-bay px-4 text-lg font-[720] text-bay-ink active:brightness-95">
+                      {busy ? <Spinner size={24} /> : <ArrowClockwise size={24} weight="bold" aria-hidden />}
+                      {t(`Try ${again.slice(0, 3)} ${again.slice(3)} again`, `${again.slice(0, 3)} ${again.slice(3)} फिर देखें`)}
+                    </button>
+                  )}
                   <AnimatePresence>
                     {said && (
                       <motion.button type="button" key={said.name} onClick={() => setSaid(null)} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.lively} className={cx('absolute -inset-1 flex w-[calc(100%+0.5rem)] items-center gap-3 rounded-2xl px-4 text-left text-white', said.out ? 'bg-enamel' : 'bg-go')} role="status">
@@ -171,7 +183,7 @@ export function Counter() {
                     size="l"
                     value={code}
                     length={6}
-                    onChange={(v) => { setSaid(null); setWrong(null); setCode(v) }}
+                    onChange={(v) => { setSaid(null); setWrong(null); setAgain(null); setCode(v) }}
                     onFull={(v) => void look(v)}
                     extra={<button type="button" aria-label={t('Scan the card', 'कार्ड स्कैन करें')} onClick={() => setMode('scan')} className="grid h-[4.5rem] place-items-center rounded-2xl bg-enamel-soft text-enamel-text transition-transform duration-75 active:scale-95"><QrCode size={32} weight="bold" /></button>}
                   />

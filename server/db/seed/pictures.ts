@@ -202,9 +202,8 @@ const SCENES = {
   lift: (s: Sheet, done: boolean) => {
     s.back(['#e2dccb', '#c9c1ab']).paint(rect(-5, 212, 330, 40), ['#9aa39d', '#848e88']).paint(rect(72, 26, 176, 188, 3), '#59655f').paint(rect(80, 34, 160, 180), '#10171a')
     if (!done) s.paint(rect(118, 44, 84, 170), ['#4c5a60', '#2b363b']).paint(rect(126, 150, 68, 5, 2), '#8fa0a6')
-    const leaf = (x: number, w: number) => s.paint(rect(x, 34, w, 180), ['#dfe5e6', '#a8b3b6']).paint(rect(x + w * 0.22, 34, 5, 180), '#f5f8f8', { opacity: 0.7 })
-    if (done) leaf(80, 79.5) && leaf(160.5, 79.5)
-    else leaf(80, 42) && leaf(204, 36)
+    // The two leaves of the door, shut or half open.
+    for (const [x, w] of done ? ([[80, 79.5], [160.5, 79.5]] as const) : ([[80, 42], [204, 36]] as const)) s.paint(rect(x, 34, w, 180), ['#dfe5e6', '#a8b3b6']).paint(rect(x + w * 0.22, 34, 5, 180), '#f5f8f8', { opacity: 0.7 })
     s.paint(rect(134, 6, 52, 16, 3), '#141c1a').paint(line(3, [160, 18], [160, 11]), done ? '#45d68a' : '#e5432e').paint(line(3, [154, done ? 14 : 11], [160, done ? 9 : 17], [166, done ? 14 : 11]), done ? '#45d68a' : '#e5432e')
     s.paint(rect(262, 100, 20, 36, 4), ['#f3f5f4', '#cfd6d3']).paint(circle(272, 111, 4.5), done ? '#ffd27a' : '#9aa6a1').paint(circle(272, 125, 4.5), '#9aa6a1')
     if (done) s.gleam(104, 60)

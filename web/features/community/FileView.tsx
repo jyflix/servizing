@@ -63,7 +63,7 @@ export function FileView({ file, got, failed, retry, className }: { file: Stored
     <a href={got.url} target="_blank" rel="noreferrer" className="grid min-h-72 place-items-center rounded-2xl bg-slab/60 p-8 text-center active:bg-slab">
       <span>
         <FilePdf size={64} weight="duotone" className="mx-auto text-stop-text" aria-hidden />
-        <span className="mt-3 block t-heading">{t('Tap to read it', 'पढ़ने के लिए दबाएं')}</span>
+        <span className="mt-3 block t-heading">{t('Open it to read', 'पढ़ने के लिए खोलें')}</span>
         <span className="mt-1 block text-ink-2 t-label">PDF, {fileSize(file.size)}</span>
       </span>
     </a>

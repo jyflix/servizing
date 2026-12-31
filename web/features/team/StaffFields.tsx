@@ -1,4 +1,5 @@
 import { Calculator, ClipboardText, Headset, Key, ShieldCheck, Wrench, type Icon } from '@phosphor-icons/react'
+import { useRef } from 'react'
 import { SKILLS, type Skill } from '@shared/catalog'
 import type { Shift } from '@shared/duty'
 import { roleInfo, STAFF_ROLES, type StaffRole } from '@shared/roles'
@@ -28,6 +29,12 @@ export function HatFields({ value: v, onChange, staff, fixedRole }: { value: Hat
   const society = useSociety()
   const { t, pick, lang } = useDays()
   const set = (part: Partial<Hat>) => onChange({ ...v, ...part })
+  // Title, skills and post belong to the work. Another role starts without them, and going back finds them again.
+  const worn = useRef(new Map<StaffRole, Hat>())
+  const wear = (role: StaffRole) => {
+    worn.current.set(v.role, v)
+    onChange({ title: '', skills: [], post: '', ...worn.current.get(role), role, shift: v.shift })
+  }
   const used = staff.filter((p) => p.role === v.role && p.post).map((p) => p.post)
   const posts = [...new Set([...(v.role === 'guard' ? society.gates : v.role === 'technician' ? [] : ['Office']), ...used])].slice(0, 6)
   return (
@@ -36,7 +43,7 @@ export function HatFields({ value: v, onChange, staff, fixedRole }: { value: Hat
         <Choice
           label={t('What they do', 'क्या काम करते हैं')}
           value={v.role}
-          onChange={(role) => set({ role, skills: role === 'technician' ? v.skills : [], post: '' })}
+          onChange={wear}
           options={STAFF_ROLES.map((r) => ({ value: r, label: lang === 'hi' ? roleInfo[r].labelHi : roleInfo[r].label, icon: roleIcon[r], disabled: fixedRole && r !== v.role }))}
         />
       </Field>

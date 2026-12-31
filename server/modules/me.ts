@@ -6,7 +6,7 @@ import { MUTABLE_TOPICS } from '@shared/settings'
 import { conflict, forbid, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
-const { users, memberships, societies, orgs, residents, units, towers, notifications, pushSubscriptions, sessions } = schema
+const { users, memberships, societies, orgs, residents, units, towers, notifications, pushSubscriptions, sessions, files } = schema
 
 export const meRouter = router({
   /** Everything the shell needs: who you are, which hats you have, and which one is on. */
@@ -75,6 +75,10 @@ export const meRouter = router({
     .input(z.object({ name: f.personName.optional(), email: z.union([z.literal(''), z.email('Check the email address.')]).optional(), lang: z.enum(['en', 'hi']).optional(), largeText: z.boolean().optional(), photoId: f.id.nullable().optional(), muted: z.array(z.enum(MUTABLE_TOPICS)).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { muted, email, ...rest } = input
+      if (rest.photoId) {
+        const [mine] = await ctx.db.select({ id: files.id }).from(files).where(and(eq(files.id, rest.photoId), eq(files.ownerId, ctx.user.id), eq(files.kind, 'avatar')))
+        if (!mine) throw refuse('That photo did not upload properly. Please add it again.')
+      }
       await ctx.db
         .update(users)
         .set({ ...rest, ...(email === undefined ? {} : { email: email || null }), ...(muted ? { prefs: { muted } } : {}) })

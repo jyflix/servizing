@@ -44,7 +44,12 @@ async function visits(soc: Soc, n: number, over: Row<typeof schema.visits>) {
 }
 async function bill(soc: Soc, unit: number, period: string, dueOn: string, over: Row<typeof schema.invoices> = {}) {
   const id = newId('inv')
-  await w.db.insert(schema.invoices).values({ id, societyId: soc.id, unitId: soc.units[unit]!.id, number: id, period, title: period, issuedOn: `${period}-01`, dueOn, lines: [], subtotalPaise: 1000_00, totalPaise: 1000_00, ...over })
+  const unitId = soc.units[unit]!.id
+  await w.db.insert(schema.invoices).values({ id, societyId: soc.id, unitId, number: id, period, title: period, issuedOn: `${period}-01`, dueOn, lines: [], subtotalPaise: 1000_00, totalPaise: 1000_00, ...over })
+  if (!over.paidPaise) return
+  // Paid in time, so without interest.
+  await w.db.insert(schema.payments).values({ id: `pay_${id}`, societyId: soc.id, unitId, amountPaise: over.paidPaise, method: 'upi', status: 'confirmed', paidOn: dueOn })
+  await w.db.insert(schema.allocations).values({ id: `alc_${id}`, paymentId: `pay_${id}`, invoiceId: id, amountPaise: over.paidPaise })
 }
 const sentences = async () => (await hq.api.org.portfolio()).attention.map((a) => a.text)
 
@@ -89,7 +94,8 @@ describe('every society side by side', () => {
     expect(await sentences()).toEqual([
       'On-time fixes at Palash Enclave fell from 100% to 60% in a month.',
       "Palash Enclave has collected 10% of December's bills. By this day last month it was 100%.",
-      'Overdue bills at Palash Enclave grew by ₹54K in a month, to ₹54K.',
+      // ₹54,000 and nineteen days of interest on it.
+      'Overdue bills at Palash Enclave grew by ₹54.5K in a month, to ₹54.5K.',
     ])
   })
 
@@ -142,7 +148,7 @@ describe('every society side by side', () => {
     expect(societies).toHaveLength(1)
     expect(societies[0]).toMatchObject({
       name: 'Palash Enclave', code: 'PAL', status: 'live', towers: [{ name: 'A', floors: 3, perFloor: 2, flats: 6, occupied: 5 }], flats: 6, occupied: 5, occupiedPct: 83, admin: { name: 'Palash Enclave admin' },
-      open: 2, late: 2, lateLastWeek: 2, onTimePct: 50, firstVisitPct: 100, gateAnsweredPct: 100, collectionPct: 50, overduePaise: 1000_00, nps: null, licencesDue: 1, licencesExpired: 0, nextLicence: { title: 'Lift licence', daysLeft: 52 },
+      open: 2, late: 2, lateLastWeek: 2, onTimePct: 50, firstVisitPct: 100, gateAnsweredPct: 100, collectionPct: 50, overduePaise: 1010_00, nps: null, licencesDue: 1, licencesExpired: 0, nextLicence: { title: 'Lift licence', daysLeft: 52 },
       before: { late: 0, onTimePct: 100, collectionPct: null },
     })
     const own = await (await w.as(hq.token, soc.id)).society.overview()

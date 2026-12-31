@@ -122,22 +122,23 @@ describe('the dashboard', () => {
     const late = await bill('2026-11', '2026-11-11', { unitId: flat(1), paidPaise: 1000_00, status: 'paid' })
     await pay(late, '2026-11-28', 1000_00)
     await bill('2026-12', '2026-12-11')
-    await bill('2026-12', '2026-12-11', { unitId: flat(1), paidPaise: 250_00, status: 'part_paid' })
+    const part = await bill('2026-12', '2026-12-11', { unitId: flat(1), paidPaise: 250_00, status: 'part_paid' })
+    await pay(part, '2026-12-10', 250_00, { unitId: flat(1) })
     const { money } = await admin.api.society.overview()
     // By 12 November only the first of the two had paid.
     expect(money).toMatchObject({ collectionPct: 13, before: { collectionPct: 50, collectedPaise: 1000_00 } })
   })
 
   it('works out what was overdue a month ago from what was paid since', async () => {
-    // Overdue for 60 days, so half of today's interest was there 30 days ago.
-    await bill('2026-10', '2026-10-31', { latePaise: 30_00 })
+    // Overdue for 60 days, so half of today's interest was there 30 days ago. Nobody has written it down yet.
+    await bill('2026-10', '2026-10-31')
     // Overdue then, cleared last week.
     const cleared = await bill('2026-10', '2026-10-31', { unitId: flat(1), totalPaise: 500_00, paidPaise: 500_00, status: 'paid' })
     await pay(cleared, '2026-12-23', 500_00)
     // Not overdue until this month.
     await bill('2026-12', '2026-12-11')
     const { money } = await admin.api.society.overview()
-    expect(money).toMatchObject({ overduePaise: 2030_00, flatsOverdue: 1, before: { overduePaise: 1515_00 } })
+    expect(money).toMatchObject({ overduePaise: 1030_00 + 1010_00, flatsOverdue: 1, before: { overduePaise: 1515_00 } })
   })
 
   it('counts the staff who should be here by now, and those who are', async () => {
@@ -256,13 +257,15 @@ describe('the building picture', () => {
     await bill('2026-12', '2026-12-10', { unitId: flat(2), latePaise: 10_00 })
     await bill('2026-11', '2026-11-10', { unitId: flat(3) })
     await bill('2026-12', '2027-01-05', { unitId: flat(3) })
-    await bill('2026-10', '2026-10-10', { unitId: flat(4), paidPaise: 400_00, status: 'part_paid' })
+    const part = await bill('2026-10', '2026-10-10', { unitId: flat(4), paidPaise: 400_00, status: 'part_paid' })
+    await pay(part, '2026-10-05', 400_00, { unitId: flat(4) })
+    // With interest up to today, as the flats themselves see it.
     expect(await levels('dues')).toEqual([
       ['A-101', 0, 'Nothing to pay'],
       ['A-102', 1, '₹4,250 due by 11 Jan 2027'],
       ['A-201', 2, '₹1,010 overdue since 10 Dec'],
-      ['A-202', 3, '₹1,000 overdue since 10 Nov'],
-      ['A-301', 4, '₹600 overdue since 10 Oct'],
+      ['A-202', 3, '₹1,025 overdue since 10 Nov'],
+      ['A-301', 4, '₹624 overdue since 10 Oct'],
       ['A-302', 0, 'Nothing to pay'],
     ])
   })

@@ -56,15 +56,42 @@ describe('running late', () => {
   })
 
   it('warns the supervisor at three quarters of the time, even when somebody has it', async () => {
+    // Two working days from 10:30 am: nine and a half hours today, and eight and a half of tomorrow make three quarters.
     const t = await raise()
     await give(t.id)
     await act(raju, t.id, 'accept')
-    w.clock = atTime('2026-12-31', '22:29')
+    w.clock = atTime('2026-12-31', '16:29')
     await run('tickets.escalate')
     expect(await late(ramesh)).toEqual([])
-    w.clock = atTime('2026-12-31', '22:30')
+    w.clock = atTime('2026-12-31', '16:30')
     await run('tickets.escalate')
     expect(await late(ramesh)).toEqual(['Leaking tap or pipe, A-101. Three quarters of its time is gone.'])
+  })
+
+  it('does not count the night against an ordinary job', async () => {
+    const quick = await w.society('AMA', (s) => (s.helpdesk.sla = { plumbing: { respond: 60, resolve: 300 } }))
+    const owner = await w.person('resident', quick.id, { unitIds: [quick.units[0]!.id] })
+    const boss = await w.person('supervisor', quick.id)
+    const head = await w.person('admin', quick.id)
+    w.clock = atTime('2026-12-30', '19:50')
+    const t = await owner.api.tickets.raise({ category: 'plumbing', sub: 'leak', unitId: quick.units[0]!.id })
+    await boss.api.tickets.assign({ ticketId: t.id, userId: boss.userId })
+    await act(boss, t.id, 'accept')
+    expect(t.dueAt).toEqual(atTime('2026-12-31', '12:50'))
+    const told = async (at: string, who: Person) => {
+      w.clock = atTime('2026-12-31', at)
+      await run('tickets.escalate')
+      return late(who)
+    }
+    // Forty-five of its three hundred minutes are gone, though thirteen of the seventeen hours are.
+    expect(await told('08:35', boss)).toEqual([])
+    expect(clockOf(t, w.clock.getTime())).toMatchObject({ used: 0.15, state: 'ok' })
+    expect(await told('11:34', boss)).toEqual([])
+    expect(await told('11:35', boss)).toEqual(['Leaking tap or pipe, A-101. Three quarters of its time is gone.'])
+    // One and a half times five working hours is over at 3:20 pm, not at a quarter past nine at night.
+    expect(await told('12:51', head)).toHaveLength(1)
+    expect(await told('15:19', hq)).toEqual([])
+    expect(await told('15:20', hq)).toHaveLength(1)
   })
 
   it('leaves work on hold alone, and never counts the wait against the crew', async () => {
@@ -167,6 +194,33 @@ describe('changing how urgent it is', () => {
     w.later(30 * DAY)
     await run('tickets.escalate')
     expect(await levels(t.id)).toEqual([1, 2, 3, 1, 2, 3])
+  })
+
+  it('gives back the time on hold on the new clock too', async () => {
+    w.clock = atTime('2026-12-30', '18:00')
+    const t = await raise()
+    await start(t.id)
+    w.clock = atTime('2026-12-30', '19:00')
+    await act(raju, t.id, 'hold', { holdReason: 'part' })
+    w.clock = atTime('2026-12-31', '09:00')
+    await act(raju, t.id, 'resume')
+    // Every hour counts from now on, but the night it stood on hold was not the crew's: one hour used, three left.
+    expect((await setPriority(t.id, 'high')).dueAt).toEqual(atTime('2026-12-31', '12:00'))
+    await run('tickets.escalate')
+    expect([await late(ramesh), await late(hq)]).toEqual([[], []])
+    // The same however the wait ended, and with a wait that is still going on.
+    await act(raju, t.id, 'hold', { holdReason: 'vendor' })
+    w.clock = atTime('2026-12-31', '10:00')
+    await raju.api.team.askLeave({ fromDay: '2026-12-31', toDay: '2026-12-31', reason: 'Fever' })
+    await admin.api.team.decideLeave({ leaveId: (await admin.api.team.leaves({ only: 'pending' })).items[0]!.id, approve: true })
+    await give(t.id, ramesh)
+    expect((await setPriority(t.id, 'normal')).dueAt).toEqual(atTime('2027-01-02', '09:00'))
+    expect((await setPriority(t.id, 'high')).dueAt).toEqual(atTime('2026-12-31', '13:00'))
+    await act(ramesh, t.id, 'hold', { holdReason: 'part' })
+    w.clock = atTime('2026-12-31', '23:30')
+    expect((await setPriority(t.id, 'low')).heldAt).toEqual(atTime('2026-12-31', '10:00'))
+    await setPriority(t.id, 'high')
+    expect((await act(ramesh, t.id, 'resume')).dueAt).toEqual(atTime('2027-01-01', '02:30'))
   })
 
   it('does not overwrite somebody else’s change', async () => {

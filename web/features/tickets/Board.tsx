@@ -1,12 +1,12 @@
 import { Kanban, ListMagnifyingGlass, MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi } from '@/lib/api'
-import { useNow, useWide } from '@/lib/hooks'
+import { useMedia, useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { toast } from '@/lib/toast'
@@ -23,7 +23,7 @@ import { AssignSheet } from './Candidates'
 import { useCarry } from './carry'
 import { isLate } from './clock'
 import { CrewStrip, useOnDuty } from './CrewStrip'
-import { TicketPanel } from './TicketPanel'
+import { PANEL, TicketPanel } from './TicketPanel'
 import type { Item } from './words'
 
 /**
@@ -36,6 +36,8 @@ export function Board() {
   const me = useMe()
   const go = useGo()
   const wide = useWide()
+  /** Room for the heading, four columns to look at and a complaint beside them. */
+  const roomy = useMedia('(min-width: 1360px)')
   const { t } = useWords()
   const now = useNow(60_000)
   const queryClient = useQueryClient()
@@ -67,7 +69,8 @@ export function Board() {
 
   const show = (x: { id: string } | null) => {
     if (x && !wide) return go(`${base}/complaints/${x.id}`)
-    setParams((q) => { const next = new URLSearchParams(q); if (x) next.set('id', x.id); else next.delete('id'); return next }, { replace: true })
+    // The board stays exactly where it is, however far down the card was.
+    setParams((q) => { const next = new URLSearchParams(q); if (x) next.set('id', x.id); else next.delete('id'); return next }, { replace: true, preventScrollReset: true })
   }
   const setView = (v: 'board' | 'list') => setParams(v === 'list' ? { view: 'list' } : {}, { replace: true })
 
@@ -80,7 +83,7 @@ export function Board() {
 
   return (
     <div className="flex items-start">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" style={{ '--panel': open && !roomy ? PANEL : '0px' } as CSSProperties}>
         <Page
           wide
           title={title}
@@ -125,7 +128,7 @@ export function Board() {
           )}
         </Page>
       </div>
-      {wide && <TicketPanel id={open} onClose={() => show(null)} />}
+      {wide && <TicketPanel id={open} over={!roomy} onClose={() => show(null)} />}
       <AssignSheet ticket={giving} onClose={() => setGiving(null)} />
       {carry.layer((x) => <BoardCard ticket={x} carried onOpen={() => {}} />)}
     </div>

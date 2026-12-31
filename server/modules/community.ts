@@ -41,7 +41,7 @@ type Home = Awaited<ReturnType<typeof myHomes>>[number]
 const ofThisSociety = (ctx: InSociety): SQL => and(eq(notices.orgId, ctx.society.orgId), or(eq(notices.societyId, ctx.society.id), isNull(notices.societyId)))!
 
 /** Notices meant for me. What I am and which tower I am in are read together, so an owner in one tower who rents in another is not mixed up. */
-async function meantForMe(ctx: InSociety): Promise<SQL> {
+export async function meantForMe(ctx: InSociety): Promise<SQL> {
   if (ctx.me.role !== 'resident') return inArray(notices.audience, ['everyone', 'staff'])
   const homes = await myHomes(ctx)
   const reaches = (audiences: Audience[], list: Home[]) =>
@@ -80,6 +80,24 @@ async function peopleFor(ctx: InSociety, to: { audience: Audience; towerId: stri
     for (const { title, role, ...p } of list) if (!found.has(p.userId)) found.set(p.userId, { ...p, place: title || roleInfo[role].label })
   }
   return [...found.values()]
+}
+
+/** Papers this person may read: residents what is for them, and owners' papers only if they own a flat or sit on the committee. The office sees everything. */
+async function papersFor(ctx: InSociety): Promise<SQL | undefined> {
+  const { me } = ctx
+  if (me.role !== 'resident') return me.can('document.manage') || me.role === 'hq' ? undefined : inArray(documents.audience, ['everyone', 'staff'])
+  const homes = await myHomes(ctx)
+  if (!homes.length) return sql`false`
+  return inArray(documents.audience, me.committee || homes.some((h) => h.relation === 'owner') ? ['everyone', 'residents', 'owners'] : ['everyone', 'residents'])
+}
+
+/** Whether an upload hangs on a document or notice this person may read. What may be read and what may be opened are the same thing. */
+export async function mayOpenPaper(ctx: InSociety, fileId: string): Promise<boolean> {
+  const { db, me, society } = ctx
+  const [paper] = await db.select({ id: documents.id }).from(documents).where(and(eq(documents.fileId, fileId), eq(documents.societyId, society.id), await papersFor(ctx))).limit(1)
+  if (paper) return true
+  const [notice] = await db.select({ id: notices.id }).from(notices).where(and(eq(notices.fileId, fileId), ofThisSociety(ctx), me.can('notice.publish') ? undefined : await meantForMe(ctx))).limit(1)
+  return Boolean(notice)
 }
 
 const audienceLabels: Record<Audience, string> = { everyone: 'Everyone', residents: 'Residents', owners: 'Owners', tenants: 'Tenants', staff: 'Staff' }
@@ -206,8 +224,9 @@ async function showPolls(ctx: InSociety, list: Awaited<ReturnType<typeof selectP
       turnoutPct: share(voted, flats!.n),
       myFlats: homes.map((h) => {
         const why = whyNoVote(p, h)
-        // How the owner voted on a resolution is not the tenant's to see.
-        const vote = why ? undefined : votes.find((v) => v.pollId === p.id && v.unitId === h.unitId)
+        const since = ctx.me.lives.find((home) => home.unitId === h.unitId)?.since
+        // How the owner voted on a resolution is not the tenant's to see, and how the last family voted is not the next one's.
+        const vote = why ? undefined : votes.find((v) => v.pollId === p.id && v.unitId === h.unitId && !(since && v.at < since))
         return { unitId: h.unitId, unit: h.unit, optionId: vote?.optionId ?? null, votedBy: vote?.by ?? null, votedAt: vote?.at ?? null, canVote: open && !why, why: why ?? (open ? null : 'This poll has closed.') }
       }),
     }
@@ -416,20 +435,13 @@ export const communityRouter = router({
   }),
 
   // ── Documents ──────────────────────────────────────────────────────
-  /** Residents see what is for them, owners' papers only if they own a flat. The office sees everything. */
   documents: member.input(z.object({ before: z.date().optional() })).query(async ({ ctx, input }) => {
-    const { me } = ctx
-    const owner = (await myHomes(ctx)).some((h) => h.relation === 'owner')
-    const forMe =
-      me.role === 'resident'
-        ? me.unitIds.length ? inArray(documents.audience, owner ? ['everyone', 'residents', 'owners'] : ['everyone', 'residents']) : sql`false`
-        : me.can('document.manage') || me.role === 'hq' ? undefined : inArray(documents.audience, ['everyone', 'staff'])
     const found = await ctx.db
       .select({ id: documents.id, title: documents.title, category: documents.category, audience: documents.audience, fileId: documents.fileId, fileName: files.name, mime: files.mime, size: files.size, by: users.name, createdAt: documents.createdAt })
       .from(documents)
       .innerJoin(users, eq(users.id, documents.createdBy))
       .leftJoin(files, eq(files.id, documents.fileId))
-      .where(and(eq(documents.societyId, ctx.society.id), forMe, input.before ? lt(documents.createdAt, input.before) : undefined))
+      .where(and(eq(documents.societyId, ctx.society.id), await papersFor(ctx), input.before ? lt(documents.createdAt, input.before) : undefined))
       .orderBy(desc(documents.createdAt))
       .limit(101)
     return { items: found.slice(0, 100).map((d) => ({ ...d, to: audienceLabels[d.audience] })), more: found.length > 100 }

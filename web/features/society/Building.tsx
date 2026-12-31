@@ -87,11 +87,11 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
 
   return (
     <section aria-label="The building" className={cx('relative', wide && 'card overflow-hidden')}>
-      <div ref={box} className="relative overflow-hidden" style={{ background: light.sky[0] }}>
+      <div ref={box} data-picture className="relative overflow-hidden" style={{ background: light.sky[0] }}>
         {!wide && <div className="h-[var(--safe-top)]" />}
         <div className="relative">
           {width > 0 && (wide ? <WideStreet width={width} above={above} towers={towers} now={now} picture={picture} /> : <TowerSlides width={width} above={above} towers={towers} now={now} picture={picture} />)}
-          <div ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0', wide ? 'px-6 pt-5' : 'px-5 pt-3.5', light.dark ? 'text-white' : 'text-[#14201a]')}>
+          <div ref={words} data-picture-words className={cx('pointer-events-none absolute inset-x-0 top-0', wide ? 'px-6 pt-5' : 'px-5 pt-3.5', light.dark ? 'text-white' : 'text-[#14201a]')}>
             <div className="flex min-h-10 items-center justify-between gap-3">
               <p className="min-w-0 truncate t-label opacity-85">{small}</p>
               <div className={cx('pointer-events-auto flex shrink-0 items-center gap-1', light.dark ? '[&>button:first-child]:text-white [&>button:first-child:hover]:bg-white/15' : '[&>button:first-child]:text-[#14201a]')}>{actions}</div>
@@ -101,7 +101,7 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
           </div>
         </div>
       </div>
-      <div className={cx('relative', wide ? 'border-t border-line' : 'mx-4 -mt-5 rounded-card bg-card shadow-lift')}>
+      <div className={cx('relative bg-card', wide ? 'border-t border-line' : 'mx-4 -mt-5 rounded-card shadow-lift')}>
         <div className={cx('grid gap-1.5', wide ? 'p-3' : 'p-2')}>
           {onLens && <LensSwitch lens={lens} lenses={data.lenses} onChange={onLens} onAim={onAim} />}
           <Scale data={data} only={only} onOnly={setOnly} words={wide ? 'full' : 'short'} />
@@ -205,7 +205,7 @@ export function BuildingSkeleton() {
   const wide = useWide()
   return (
     <div className={cx('overflow-hidden', wide && 'card')} aria-hidden>
-      <div className={cx('relative flex items-end justify-center gap-7 bg-slab/70', wide ? 'h-[27rem] px-10 pb-11' : 'h-[27rem] px-12 pb-14')}>
+      <div data-picture className={cx('relative flex items-end justify-center gap-7 bg-slab/70', wide ? 'h-[27rem] px-10 pb-11' : 'h-[27rem] px-12 pb-14')}>
         {(wide ? [15, 15, 12.5, 10] : [15.5]).map((h, i) => <Skeleton key={i} className="w-full max-w-56 !rounded-t-md !rounded-b-none !bg-slab-2" />).map((el, i) => <div key={i} className="flex w-full max-w-56 [&>span]:h-full" style={{ height: `${(wide ? [15, 15, 12.5, 10] : [15.5])[i]}rem` }}>{el}</div>)}
       </div>
       <div className={cx(wide ? 'space-y-3 p-3' : 'mx-4 -mt-5 space-y-3 rounded-card bg-card p-2 shadow-lift')}>

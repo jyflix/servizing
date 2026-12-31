@@ -128,7 +128,7 @@ export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell,
   const last = spots.at(-1)
   const right = last ? last.x + towerWidth(last.t.perFloor, cell) : full
   return (
-    <div className={cx('scroll-x relative overflow-y-hidden', className)} style={{ background: light.sky[2] }} ref={box} onPointerLeave={() => setOver(null)}>
+    <div className={cx('scroll-x relative overflow-y-hidden', className)} style={{ background: light.sky[2], minHeight: height }} ref={box} onPointerLeave={() => setOver(null)}>
       {width > 0 && (
         <div className="relative" style={{ width: full, height }}>
           <svg width={full} height={height} className="block" role="group" aria-label={`Flats in ${society.name}. Use the arrow keys to move between windows.`}>

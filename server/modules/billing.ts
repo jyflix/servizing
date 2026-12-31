@@ -12,8 +12,8 @@ import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, standing, sumOf, takeNumbers, withMoney } from './billing.books'
-import { chargeBasis, checkMonth, firstMonthFrom, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
+import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
+import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
 import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, letterhead, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
 const { allocations, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
@@ -244,7 +244,7 @@ export const billingRouter = router({
     const billed = new Map(
       (
         await db
-          .select({ month: invoices.period, bills: count(), paidBills: sql<number>`(count(*) filter (where ${invoices.status} = 'paid'))::int`, billedPaise: sql<number>`sum(${invoices.totalPaise})::float8`, paidPaise: sql<number>`sum(${invoices.paidPaise})::float8` })
+          .select({ month: invoices.period, bills: count(), paidBills: sql<number>`(count(*) filter (where ${invoices.status} = 'paid'))::int`, billedPaise: sql<number>`sum(${invoices.totalPaise})::float8` })
           .from(invoices)
           .where(and(eq(invoices.societyId, society.id), ne(invoices.status, 'void'), gte(invoices.period, months[0]!), lte(invoices.period, month)))
           .groupBy(invoices.period)
@@ -260,7 +260,7 @@ export const billingRouter = router({
           .groupBy(paidIn)
       ).map((c) => [c.month, c.paise]),
     )
-    const open = (await openBills(db, society.id)).map((b) => ({ ...asShown(b, today, society.settings.billing.lateMonthlyPct), bucket: ageBucket(b.dueOn, today) }))
+    const open = (await openBills(db, society.id)).map((b) => ({ ...asShown(b, today, society.settings.billing.lateMonthlyPct), period: b.period, bucket: ageBucket(b.dueOn, today) }))
     const owe = open.filter((b) => b.outstandingPaise > 0)
     const [claims] = await db.select({ count: count(), paise: sql<number>`coalesce(sum(${payments.amountPaise}), 0)::float8`, oldest: min(payments.createdAt) }).from(payments).where(and(eq(payments.societyId, society.id), eq(payments.status, 'submitted')))
     const flatsIn = (list: typeof owe) => new Set(list.map((b) => b.unitId)).size
@@ -268,11 +268,11 @@ export const billingRouter = router({
     return {
       month,
       title: fmtMonth(month),
-      /** This month: what was billed for it, how much of that is paid, and all money that came in. */
+      /** This month: what was billed for it, how much of that is paid, and all money that came in. Interest is not part of what was billed. */
       bills: now?.bills ?? 0,
       paidBills: now?.paidBills ?? 0,
       billedPaise: now?.billedPaise ?? 0,
-      billedPaidPaise: now?.paidPaise ?? 0,
+      billedPaidPaise: (now?.billedPaise ?? 0) - sumOf(open.filter((b) => b.period === month), unpaidPart),
       collectedPaise: collected.get(month) ?? 0,
       /** Everything unpaid, with interest up to today. */
       outstandingPaise: sumOf(owe, (b) => b.outstandingPaise),
@@ -307,19 +307,21 @@ export const billingRouter = router({
       // Newest first, and each batch in the order of the building.
       const page = await selectBills(db).where(where).orderBy(desc(invoices.issuedOn), asc(invoices.number)).limit(PAGE + 1).offset(input.offset)
       const bills = await withMoney(db, page.slice(0, PAGE))
+      const shown = (b: (typeof bills)[number]) => asShown(b, today, society.settings.billing.lateMonthlyPct)
       const billed = await contacts(db, society.id, bills.map((b) => b.unitId))
       const [all] = await db
-        .select({ count: count(), totalPaise: sql<number>`coalesce(sum(${invoices.totalPaise}) filter (where ${invoices.status} <> 'void'), 0)::float8`, paidPaise: sql<number>`coalesce(sum(${invoices.paidPaise}), 0)::float8` })
+        .select({ count: count(), totalPaise: sql<number>`coalesce(sum(${invoices.totalPaise}) filter (where ${invoices.status} <> 'void'), 0)::float8`, paidPaise: sql<number>`coalesce(sum(${invoices.totalPaise}) filter (where ${invoices.status} = 'paid'), 0)::float8` })
         .from(invoices)
         .innerJoin(units, eq(units.id, invoices.unitId))
         .where(where)
+      const partly = await withMoney(db, await selectBills(db).where(and(where, eq(invoices.status, 'part_paid'))))
       return {
-        items: bills.map((b) => ({ ...asShown(b, today, society.settings.billing.lateMonthlyPct), billedTo: billed.get(b.unitId)?.name ?? null })),
+        items: bills.map((b) => ({ ...shown(b), billedTo: billed.get(b.unitId)?.name ?? null })),
         more: page.length > PAGE,
-        /** Over everything that matches, not only this page. Cancelled bills are left out of the amount. */
+        /** Over everything that matches, not only this page. Cancelled bills are left out of the amount, and interest out of what is paid of it. */
         count: all?.count ?? 0,
         totalPaise: all?.totalPaise ?? 0,
-        paidPaise: all?.paidPaise ?? 0,
+        paidPaise: (all?.paidPaise ?? 0) + sumOf(partly, (b) => b.totalPaise - unpaidPart(shown(b))),
       }
     }),
 
@@ -413,7 +415,7 @@ export const billingRouter = router({
     return { ...result, fromAdvancePaise: sumOf(sent, (b) => b.paidPaise) }
   }),
 
-  /** Bills are never edited. A wrong one is cancelled, its money goes back to the flat, and the month can be billed again. */
+  /** Bills are never edited. A wrong one is cancelled, its money goes back to the flat, and the month can be billed again, without what was called off since. */
   voidInvoice: allow('bill.manage').input(z.object({ invoiceId: f.id, reason: f.need('the reason', 200) })).mutation(async ({ ctx, input }) => {
     const { db, society, me, platform } = ctx
     const now = platform.now()
@@ -428,9 +430,10 @@ export const billingRouter = router({
         .returning({ id: invoices.id })
       if (!done) throw conflict('This bill is already cancelled.')
       const back = await tx.delete(allocations).where(eq(allocations.invoiceId, bill.id)).returning({ amountPaise: allocations.amountPaise })
-      await tx.update(charges).set({ invoiceId: null }).where(eq(charges.invoiceId, bill.id))
+      const off = await freeCharges(tx, bill.id, me.userId, now)
       await settle(tx, society, now, [bill.unitId])
-      await audit(tx, me, 'bill.void', 'invoice', bill.id, `${me.name} cancelled bill ${bill.number} of ${rupees(bill.totalPaise)} for ${bill.unit}: ${input.reason}`, { reason: input.reason, on: istDay(now) })
+      const words = off.map((c) => `. ${c.label} (${rupees(c.amountPaise)}) was called off, so it will not be billed again`).join('')
+      await audit(tx, me, 'bill.void', 'invoice', bill.id, `${me.name} cancelled bill ${bill.number} of ${rupees(bill.totalPaise)} for ${bill.unit}: ${input.reason}${words}`, { reason: input.reason, on: istDay(now) })
       return sumOf(back, (a) => a.amountPaise)
     })
     await notify(ctx, { ...toFlat(ctx, bill.unitId), kind: 'bill_cancelled', params: { month: bill.title, amount: bill.totalPaise, reason: input.reason }, link: `/resident/bills?bill=${bill.id}` })
@@ -632,16 +635,7 @@ export const billingJobs: Job[] = [
     name: 'billing.interest',
     every: { dailyAt: '02:00' },
     run: async (s) => {
-      const now = s.platform.now()
-      for (const society of await liveSocieties(s)) {
-        const late = await s.db.selectDistinct({ unitId: invoices.unitId }).from(invoices).where(and(eq(invoices.societyId, society.id), inArray(invoices.status, OPEN_BILL), lt(invoices.dueOn, istDay(now))))
-        const unitIds = late.map((u) => u.unitId)
-        if (!unitIds.length) continue
-        await s.db.transaction(async (tx) => {
-          await lockFlats(tx, society.id, unitIds)
-          await settle(tx, society, now, unitIds)
-        })
-      }
+      for (const society of await liveSocieties(s)) await s.db.transaction((tx) => settleLate(tx, society, s.platform.now()))
     },
   },
 ]

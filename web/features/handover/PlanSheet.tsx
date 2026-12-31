@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { phone as phoneRule } from '@shared/forms'
 import { addDays, addMonths, fmtDate, fmtWeekday, istDay } from '@shared/time'
 import { ApiProvider, useAct, useApi } from '@/lib/api'
@@ -18,14 +18,24 @@ export interface Place {
 
 /** Puts a flat on its way, or changes the date and the owner of one that already is. */
 export function PlanSheet({ open, onClose, editing, societies, start }: { open: boolean; onClose: () => void; editing: Handover | null; /** Head office chooses among these. Null inside one society. */ societies: Place[] | null; start?: string | null }) {
+  const id = useId()
+  const [busy, setBusy] = useState(false)
+  // The buttons stay in view however long the form gets, so they stand outside it and name it.
+  const footer = (
+    <div className={editing ? '' : 'grid grid-cols-2 gap-2.5'}>
+      {!editing && <Button type="submit" form={id} value={NEXT} tone="slab" size="l" busy={busy}>Save, and the next</Button>}
+      <Button type="submit" form={id} size="l" full busy={busy}>Save</Button>
+    </div>
+  )
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? `Handing over ${editing.unit}` : 'Plan a handover'} sub={editing ? undefined : 'The checklist starts by itself, ninety days before the keys.'} width={520}>
-      <PlanForm key={editing?.id ?? 'new'} editing={editing} societies={societies} start={start ?? null} onClose={onClose} />
+    <Sheet open={open} onClose={onClose} title={editing ? `Handing over ${editing.unit}` : 'Plan a handover'} sub={editing ? undefined : 'The checklist starts by itself, ninety days before the keys.'} width={520} footer={footer}>
+      <PlanForm key={editing?.id ?? 'new'} id={id} editing={editing} societies={societies} start={start ?? null} onBusy={setBusy} onClose={onClose} />
     </Sheet>
   )
 }
+const NEXT = 'next'
 
-function PlanForm({ editing: h, societies, start, onClose }: { editing: Handover | null; societies: Place[] | null; start: string | null; onClose: () => void }) {
+function PlanForm({ id, editing: h, societies, start, onBusy, onClose }: { id: string; editing: Handover | null; societies: Place[] | null; start: string | null; onBusy: (busy: boolean) => void; onClose: () => void }) {
   const api = useApi()
   const today = istDay()
   const [society, setSociety] = useState(h?.societyId ?? start ?? (societies?.length === 1 ? societies[0]!.id : ''))
@@ -39,7 +49,9 @@ function PlanForm({ editing: h, societies, start, onClose }: { editing: Handover
   const submit = async (more: boolean) => {
     setTried(true)
     if (Object.values(bad).some(Boolean)) return
+    onBusy(true)
     const out = await save.run({ id: h?.id, unitId: flat!.id, ownerName: f.v.ownerName.trim(), ownerPhone: f.v.ownerPhone, possessionOn: f.v.possessionOn, note: h?.note ?? '' })
+    onBusy(false)
     if (!out) return
     toast(h ? `Saved for ${out.unit}` : `${out.unit} is planned for ${fmtDate(out.possessionOn)}`, { tone: 'good' })
     if (!more) return onClose()
@@ -49,7 +61,7 @@ function PlanForm({ editing: h, societies, start, onClose }: { editing: Handover
     setTried(false)
   }
   return (
-    <form className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); void submit(false) }}>
+    <form id={id} className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (!save.busy) void submit((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === NEXT) }}>
       {societies && !h && societies.length > 1 && (
         <Field label="Society">
           <Select value={society} onChange={(e) => { setSociety(e.target.value); setFlat(null) }}>
@@ -68,10 +80,6 @@ function PlanForm({ editing: h, societies, start, onClose }: { editing: Handover
       </Field>
       {!h && <Chips label="Day the keys are given" value={f.v.possessionOn} onChange={(d) => f.set('possessionOn', d)} options={soon} className="-mt-1.5" />}
       {save.error && <p role="alert" className="rounded-control bg-stop-soft p-3.5 t-label text-stop-text">{save.error}</p>}
-      <div className={h ? '' : 'grid grid-cols-2 gap-2.5'}>
-        {!h && <Button tone="slab" size="l" busy={save.busy} onClick={() => void submit(true)}>Save, and the next</Button>}
-        <Button type="submit" size="l" full busy={save.busy}>Save</Button>
-      </div>
     </form>
   )
 }

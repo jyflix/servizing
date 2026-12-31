@@ -43,7 +43,7 @@ export function PermitDesk() {
   const picked = id ? (items.find((p) => p.id === id) ?? past.items.find((p) => p.id === id) ?? null) : null
   const old = past.items.filter((p) => !items.some((o) => o.id === p.id))
   return (
-    <Page title="Moving and works" wide actions={<><Button icon={Plus} onClick={() => setAsking(true)}>{wide ? 'Write a permit' : 'New'}</Button><TopActions /></>}>
+    <Page title="Moving and works" wide actions={<><Button icon={Plus} size={wide ? 'm' : 's'} className="min-h-11" onClick={() => setAsking(true)}>{wide ? 'Write a permit' : 'New'}</Button><TopActions /></>}>
       <Await query={open} skeleton={<div className="space-y-6"><Skeleton className="h-52 rounded-card" /><SkeletonRows /></div>}>
         {({ items: list }) => {
           const toDecide = list.filter(waiting)
@@ -154,11 +154,12 @@ function WriteSheet({ open, onClose, all }: { open: boolean; onClose: () => void
   )
 }
 function Write({ onDone, all }: { onDone: () => void; all: Permit[] }) {
+  const wide = useWide()
   const [flat, setFlat] = useState<{ id: string; label: string } | null>(null)
   const [kind, setKind] = useState<PermitKind | null>(null)
   return (
     <div className="space-y-5 pb-2">
-      <Choice<PermitKind> label="What for" value={kind} onChange={setKind} options={(Object.keys(PERMIT_KINDS) as PermitKind[]).map((k) => ({ value: k, label: permitFace[k].en, icon: permitFace[k].icon }))} />
+      <Choice<PermitKind> label="What for" columns={wide ? 4 : 2} value={kind} onChange={setKind} options={(Object.keys(PERMIT_KINDS) as PermitKind[]).map((k) => ({ value: k, label: permitFace[k].en, icon: permitFace[k].icon }))} />
       {flat ? (
         <div className="flex items-center gap-3"><Plate label={flat.label} size="l" /><Button size="s" tone="ghost" onClick={() => setFlat(null)}>Another flat</Button></div>
       ) : (

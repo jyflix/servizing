@@ -1,6 +1,7 @@
 import { CalendarCheck, House } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { useMe } from '@/app/me'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -12,9 +13,9 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
 import { Page } from '@/ui/Page'
 import { Row, Rows, Section } from '@/ui/Surface'
-import { OnHold, PlaceCard, useNextFree } from './places'
-import { Ticket } from './Ticket'
-import { bookingWords, isPaused, toVisits, useHere, useSpan, type Place, type Visit } from './words'
+import { OnHold, PICTURE, PlaceCard, useNextFree } from './places'
+import { Flight, flying, Ticket } from './Ticket'
+import { bookingWords, isPaused, toVisits, useHere, useSpan, whole, type Place, type Visit } from './words'
 import { VisitSheet } from './VisitSheet'
 
 /** My tickets, then every place I can book. */
@@ -39,7 +40,7 @@ export function Bookings() {
       <Await
         query={places}
         empty={<Empty icon={CalendarCheck} title={t('No places to book yet', 'अभी बुक करने की कोई जगह नहीं')}>{t('When the office opens the court, the hall or the pool for booking, you will find them here.', 'ऑफिस कोर्ट, हॉल या पूल की बुकिंग खोलेगा तो वे यहां दिखेंगे।')}</Empty>}
-        skeleton={<div className="grid grid-cols-2 gap-x-3.5 gap-y-6 min-[900px]:grid-cols-4">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i}><Skeleton className="aspect-[8/5] !rounded-[1.25rem]" /><Skeleton className="mt-3 h-4 w-3/5" /></div>)}</div>}
+        skeleton={<div className="grid grid-cols-2 gap-x-3.5 gap-y-6 min-[900px]:grid-cols-4">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i}><Skeleton className={cx(PICTURE, '!rounded-[1.25rem]')} /><Skeleton className="mt-3 h-4 w-3/5" /></div>)}</div>}
       >
         {(list) => {
           const probe = list.find((a) => a.status === 'open')
@@ -72,15 +73,24 @@ function Hold({ place }: { place: Place }) {
 function Tickets({ visits, onOpen }: { visits: Visit[]; onOpen: (id: string) => void }) {
   const { t } = useWords()
   const wide = useWide()
-  const [all, setAll] = useState(false)
+  const { state } = useLocation() as { state: { fresh?: string } | null }
+  // The one that was torn off a moment ago is on its way here, so it has to be in sight.
+  const [fresh, setFresh] = useState(state?.fresh)
+  const isFresh = (v: Visit) => Boolean(fresh) && v.parts.some((b) => b.id === fresh)
+  useEffect(() => {
+    const landed = setTimeout(() => setFresh(undefined), 900)
+    return () => clearTimeout(landed)
+  }, [])
   // Two on a phone, so the places to book stay within reach.
   const most = wide ? 4 : 2
+  const [all, setAll] = useState(() => visits.findIndex(isFresh) >= most)
   const shown = all || visits.length === most + 1 ? visits : visits.slice(0, most)
   return (
     <Section title={t('Your tickets', 'आपके टिकट')}>
+      <Flight />
       <ul className="space-y-3.5">
         {shown.map((v) => (
-          <li key={v.key}>
+          <li key={v.key} style={isFresh(v) ? flying : undefined}>
             <button type="button" onClick={() => onOpen(v.first.id)} className="block w-full transition-transform duration-100 active:scale-[0.985]"><Ticket visit={v} /></button>
           </li>
         ))}
@@ -95,11 +105,11 @@ function Earlier({ visits, onOpen }: { visits: Visit[]; onOpen: (id: string) => 
   const span = useSpan()
   const [n, setN] = useState(5)
   return (
-    <Section title={t('Earlier', 'पहले की')}>
+    <Section title={t('Past and cancelled', 'पुरानी और रद्द')}>
       <Rows>
         {visits.slice(0, n).map((v) => {
           const s = bookingWords[v.first.status]
-          return <Row key={v.key} title={v.first.amenity} sub={`${day(v.startsAt)}, ${span(v)}`} end={v.first.status === 'confirmed' ? undefined : <Status bare tone={s.tone}>{t(s.en, s.hi)}</Status>} onClick={() => onOpen(v.first.id)} />
+          return <Row key={v.key} title={v.first.amenity} sub={whole(`${day(v.startsAt)}, ${span(v)}`)} end={v.first.status === 'confirmed' ? undefined : <Status bare tone={s.tone}>{t(s.en, s.hi)}</Status>} onClick={() => onOpen(v.first.id)} />
         })}
         {visits.length > n && <li><button type="button" onClick={() => setN(n + 25)} className="w-full py-3.5 text-center font-[640] text-enamel-text hover:bg-slab/50">{t('Show more', 'और देखें')}</button></li>}
       </Rows>

@@ -1,7 +1,7 @@
-import { CalendarBlank, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { MagnifyingGlass } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { fmtVehicle } from '@shared/format'
-import { fmtDate, istDay } from '@shared/time'
+import { istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
 import { kindFace, visitorName, visitWords } from '@/features/gate/words'
@@ -18,6 +18,7 @@ import { Page } from '@/ui/Page'
 import { Plate } from '@/ui/Plate'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { Table, type Column } from '@/ui/Table'
+import { DayPick } from './DayPick'
 import { GateFigures } from './GateFigures'
 import { NoAnswer, reasonOf } from './NoAnswer'
 import { answerOf, VisitPanel } from './VisitPanel'
@@ -177,23 +178,5 @@ function VisitRows({ list, onOpen }: { list: Visit[]; onOpen: (id: string) => vo
         </section>
       ))}
     </div>
-  )
-}
-
-/** One day of the log, picked from the calendar the device already has. */
-function DayPick({ value, onChange }: { value: string | null; onChange: (day: string | null) => void }) {
-  const { t, day } = useWords()
-  return (
-    <span className="relative inline-flex h-[3.125rem] shrink-0 items-center gap-2 rounded-control bg-card px-4 font-[620] shadow-[inset_0_0_0_1.5px_var(--slab-2)] focus-within:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]">
-      <CalendarBlank size={20} weight="bold" className="text-ink-2" aria-hidden />
-      <span className="max-[480px]:sr-only">{value ? day(value) : t('Any day', 'कोई भी दिन')}</span>
-      {value && <span className="min-[481px]:hidden">{fmtDate(value)}</span>}
-      <input type="date" aria-label={t('Day', 'दिन')} value={value ?? ''} max={istDay()} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => onChange(e.target.value || null)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-      {value && (
-        <button type="button" aria-label={t('Any day', 'कोई भी दिन')} onClick={() => onChange(null)} className="relative -mr-2 grid size-8 place-items-center rounded-full hover:bg-slab">
-          <X size={15} weight="bold" aria-hidden />
-        </button>
-      )}
-    </span>
   )
 }

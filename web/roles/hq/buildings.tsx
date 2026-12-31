@@ -165,9 +165,9 @@ export const redLamp = (light: Light): string => (light.dark ? '#ff6a4d' : '#e03
  * The lit windows. When the numbers change, only the flats that changed switch on or off, a few at a time, the way a real
  * street does at dusk.
  */
-function Lamps({ panes, glow, light, wait }: { panes: Pane[]; glow: Glow[]; light: Light; wait: number }) {
+function Lamps({ panes, glow, light, wait }: { panes: Pane[]; glow: Glow[]; light: Light; wait: number | null }) {
   const key = glow.join('')
-  const [turn, setTurn] = useState<{ n: number; key: string; now: Glow[]; before: Glow[] }>({ n: 0, key, now: glow, before: glow.map(() => 0) })
+  const [turn, setTurn] = useState<{ n: number; key: string; now: Glow[]; before: Glow[] }>({ n: 0, key, now: glow, before: wait === null ? glow : glow.map(() => 0) })
   if (turn.key !== key) setTurn({ n: turn.n + 1, key, now: glow, before: turn.now.length === glow.length ? turn.now : glow.map(() => 0) })
   const { now, before, n } = turn.key === key ? turn : { now: glow, before: glow, n: turn.n }
   const draw = (keep: (i: number) => boolean) => {
@@ -188,7 +188,7 @@ function Lamps({ panes, glow, light, wait }: { panes: Pane[]; glow: Glow[]; ligh
           const mine = (i: number) => Math.floor(panes[i]!.order * 97) % WAVES === wave && now[i] !== before[i]
           const on = draw((i) => mine(i) && now[i] === c)
           const off = draw((i) => mine(i) && before[i] === c)
-          const at = { duration: 0.16, delay: wait + wave * 0.055 }
+          const at = { duration: 0.16, delay: (wait ?? 0) + wave * 0.055 }
           return (
             <g key={`${n}-${wave}-${c}`}>
               {off && <motion.path d={off} fill={colour[c]} initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={at} />}
@@ -209,8 +209,8 @@ export interface BuildingsProps {
   lights: Lights
   /** Painted tower names, when the picture is large enough to read them. */
   names?: boolean
-  /** Seconds before the first lights come on. */
-  wait?: number
+  /** Seconds before the first lights come on. Null when they have been on all along. */
+  wait?: number | null
 }
 /** The towers alone, standing on y = 0. Put it inside an `<svg>` with `viewBox={frame(towers)}`. */
 export const Buildings = memo(function Buildings({ id, towers, tree, light, lights, names, wait = 0 }: BuildingsProps) {

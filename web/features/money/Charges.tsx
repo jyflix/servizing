@@ -10,7 +10,7 @@ import { Choice, Field, Input, MoneyInput, Switch } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
 import { AskReason } from './AskReason'
-import { useKept, useRound } from './hooks'
+import { useDraft, useKept } from './hooks'
 
 type Charge = Out['billing']['charges']['items'][number]
 
@@ -66,10 +66,11 @@ export function Charges({ unitId, unit, mayEdit }: { unitId: string; unit: strin
   )
 }
 
-function AddCharge(props: { open: boolean; onClose: () => void; unitId: string; unit: string }) {
-  return <AddForm key={useRound(props.open)} {...props} />
+function AddCharge({ onClose, ...props }: { open: boolean; onClose: () => void; unitId: string; unit: string }) {
+  const { key, sent } = useDraft(props.open)
+  return <AddForm key={key} {...props} onClose={onClose} onSent={() => { sent(); onClose() }} />
 }
-function AddForm({ open, onClose, unitId, unit }: { open: boolean; onClose: () => void; unitId: string; unit: string }) {
+function AddForm({ open, onClose, onSent, unitId, unit }: { open: boolean; onClose: () => void; onSent: () => void; unitId: string; unit: string }) {
   const api = useApi()
   const [source, setSource] = useState<'other' | 'fine'>('other')
   const [label, setLabel] = useState('')
@@ -77,7 +78,7 @@ function AddForm({ open, onClose, unitId, unit }: { open: boolean; onClose: () =
   const [taxable, setTaxable] = useState<boolean | null>(null)
   // A fine is a penalty and not a service, so it starts without GST. Either can be changed.
   const taxed = taxable ?? source !== 'fine'
-  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: onClose })
+  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: onSent })
   const ready = Boolean(amount) && label.trim().length > 0
   return (
     <Sheet open={open} onClose={onClose} title={`Add a charge for ${unit}`} sub="It goes on their next bill, and they are told today.">

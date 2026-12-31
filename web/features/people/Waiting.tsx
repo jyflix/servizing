@@ -67,7 +67,7 @@ export function Waiting() {
   ]
   const full = groups.filter((g) => g.items.length)
   return (
-    <section aria-label="Waiting for the desk">
+    <section aria-label="Waiting for the desk" className="min-w-0">
       {loading ? <SkeletonRows rows={6} /> : full.length ? (
         <div className="card overflow-clip">
           <h2 className="flex items-baseline justify-between gap-3 px-4 pb-3 pt-4 t-heading">Waiting for you<span className="font-[500] text-ink-3 t-num">{full.reduce((n, g) => n + g.items.length, 0)}</span></h2>

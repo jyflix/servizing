@@ -4,7 +4,7 @@ import { namePicker, type NamePicker } from './names'
 import { visitorPlate, type Flat, type Soc, type Worker } from './people'
 import type { Row } from './save'
 import type { Rota } from './shifts'
-import { later, nth } from './tools'
+import { earliest, later, nth } from './tools'
 
 type Visit = Row<'visits'>
 const SECOND = 1 / 60
@@ -217,7 +217,8 @@ export class Gate {
     for (let i = 0; i < collected; i++) {
       const at = clock.at(-d.int(1, 10), d.int(600, 1230))
       const flat = i < 3 && soc.p.code === 'GUL' ? soc.flat('B-904') : d.pick(soc.livedIn)
-      const collectedAt = later(at, d.int(20, 640))
+      // The same evening or the next morning, while people are up.
+      const collectedAt = earliest(clock.atWork(later(at, d.int(20, 640)), '07:10', '22:40'), clock.awake(3))
       rows.parcels.push({ ...keep(flat, d.pick(deliveries), at, d.draw([[1, 8], [2, 2]])), status: 'collected', collectedAt, collectedBy: soc.member(flat).name })
     }
   }

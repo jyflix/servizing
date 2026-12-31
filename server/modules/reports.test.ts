@@ -62,9 +62,19 @@ describe('how complaints went', () => {
     expect(r.byCategory.map((c) => [c.label, c.raised, c.fixed, c.late])).toEqual([['Plumbing', 6, 3, 2], ['Electrical', 0, 1, 0]])
   })
 
-  it('leaves out the time a job stood on hold', async () => {
-    await fixed(dec(5), 30, { heldMs: 26 * HOUR })
+  it('leaves out the time a job stood on hold, which is not how far that moved its deadline', async () => {
+    const step = (ticketId: string, kind: 'held' | 'resumed' | 'assigned', createdAt: Date) => w.db.insert(schema.ticketEvents).values({ id: newId('evt'), ticketId, actorId: ramesh.userId, actorRole: 'technician', kind, createdAt })
+    // Thirty hours in all, twenty-six of them waiting for a part.
+    const part = await fixed(dec(5), 30, { heldMs: 26 * HOUR })
+    await step(part, 'assigned', dec(5, '10:05'))
+    await step(part, 'held', dec(5, '12:00'))
+    await step(part, 'resumed', dec(6, '14:00'))
     expect(await admin.api.reports.desk(DECEMBER)).toMatchObject({ medianMs: 4 * HOUR, onTimePct: 100, late: 0 })
+    // An hour's wait in the evening can move a promise by a whole night more. The repair still took an hour and a half.
+    const evening = await fixed(dec(8, '17:00'), 2.5, { heldMs: 13 * HOUR, category: 'electrical' })
+    await step(evening, 'held', dec(8, '18:00'))
+    await step(evening, 'assigned', dec(8, '19:00'))
+    expect((await admin.api.reports.desk(DECEMBER)).byCategory.map((c) => [c.label, c.medianMs])).toEqual([['Electrical', 1.5 * HOUR], ['Plumbing', 4 * HOUR]])
   })
 
   it('shows each person’s work, and no average below five ratings', async () => {
@@ -184,13 +194,20 @@ describe('files to download', () => {
 
   it('gives bills, payments and spending in rupees', async () => {
     const unitId = soc.units[1]!.id
-    await w.db.insert(schema.invoices).values({ id: newId('inv'), societyId: soc.id, unitId, number: 'GUL/26-27/00042', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', lines: [], subtotalPaise: 4000_00, gstPaise: 720_00, latePaise: 12_00, totalPaise: 4720_00, paidPaise: 720_50, status: 'part_paid' })
+    const [invoiceId, paymentId] = [newId('inv'), newId('pay')]
+    await w.db.insert(schema.invoices).values({ id: invoiceId, societyId: soc.id, unitId, number: 'GUL/26-27/00042', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', lines: [], subtotalPaise: 4000_00, gstPaise: 720_00, latePaise: 12_00, totalPaise: 4720_00, paidPaise: 720_50, status: 'part_paid' })
     await w.db.insert(schema.invoices).values({ id: newId('inv'), societyId: soc.id, unitId: soc.units[2]!.id, number: 'GUL/26-27/00043', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', lines: [], subtotalPaise: 100_00, totalPaise: 100_00, status: 'void' })
-    await w.db.insert(schema.payments).values({ id: newId('pay'), societyId: soc.id, unitId, amountPaise: 720_50, method: 'upi', reference: '426912345678', status: 'confirmed', receiptNo: 'GUL-R/26-27/00007', paidOn: '2026-12-09', decidedBy: admin.userId, decidedAt: dec(10) })
+    await w.db.insert(schema.payments).values({ id: paymentId, societyId: soc.id, unitId, amountPaise: 720_50, method: 'upi', reference: '426912345678', status: 'confirmed', receiptNo: 'GUL-R/26-27/00007', paidOn: '2026-12-09', decidedBy: admin.userId, decidedAt: dec(10) })
+    await w.db.insert(schema.allocations).values({ id: newId('alc'), paymentId, invoiceId, amountPaise: 720_50 })
+    await w.db.insert(schema.payments).values({ id: newId('pay'), societyId: soc.id, unitId, amountPaise: 100_00, method: 'cheque', reference: '000245', status: 'rejected', receiptNo: 'GUL-R/26-27/00008', paidOn: '2026-12-10', decidedBy: admin.userId, decidedAt: dec(14), note: 'Funds insufficient' })
     await w.db.insert(schema.expenses).values({ id: newId('exp'), societyId: soc.id, category: 'diesel', title: 'Diesel for the generator', amountPaise: 18_500_00, on: '2026-12-04', status: 'paid', createdBy: admin.userId, decidedBy: admin.userId })
     const get = async (report: 'invoices' | 'payments' | 'expenses') => lines((await admin.api.reports.csv({ report, ...DECEMBER })).text).slice(1)
-    expect(await get('invoices')).toEqual(['GUL/26-27/00042,December 2026,A-102,2026-12-01,2026-12-11,4000.00,720.00,4720.00,12.00,720.50,4011.50,Part paid', 'GUL/26-27/00043,December 2026,A-201,2026-12-01,2026-12-11,100.00,0.00,100.00,0.00,0.00,0.00,Cancelled'])
-    expect(await get('payments')).toEqual(['GUL-R/26-27/00007,2026-12-09,A-102,720.50,UPI,426912345678,Confirmed,Farah,2026-12-10 10:00,'])
+    // ₹12 of interest was written down a while ago. By today it is ₹38, and that is what every screen says.
+    expect(await get('invoices')).toEqual(['GUL/26-27/00042,December 2026,A-102,2026-12-01,2026-12-11,4000.00,720.00,4720.00,38.00,720.50,4037.50,Part paid', 'GUL/26-27/00043,December 2026,A-201,2026-12-01,2026-12-11,100.00,0.00,100.00,0.00,0.00,0.00,Cancelled'])
+    expect(await get('payments')).toEqual([
+      'GUL-R/26-27/00007,2026-12-09,A-102,720.50,UPI,426912345678,Confirmed,Farah,2026-12-10 10:00,',
+      'GUL-R/26-27/00008,2026-12-10,A-102,100.00,Cheque,000245,Taken back,Farah,2026-12-14 10:00,Funds insufficient',
+    ])
     expect(await get('expenses')).toEqual(['2026-12-04,Diesel,Diesel for the generator,,18500.00,Paid,Farah,'])
   })
 

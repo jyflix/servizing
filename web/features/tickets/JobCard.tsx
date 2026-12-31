@@ -36,18 +36,24 @@ export function InHand({ job: x }: { job: Job }) {
   const step = useStep(x.id)
   const next = nextFor(x, words)
   const urgent = x.priority === 'emergency'
+  const pressing = urgent || x.priority === 'high'
   const { main, more } = jobTitle(x, t)
   return (
     <article className={cx('overflow-hidden rounded-card bg-card', urgent ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : 'shadow-[inset_0_0_0_3px_var(--ink)]')}>
       <Link to={to} viewTransition onClick={() => goto('push')} className="block px-5 pt-5 active:bg-slab/60">
-        <span className="flex items-start justify-between gap-3">
+        <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3.5">
           <Door job={x} />
           <TimeLeft ticket={x} big className="pt-1" />
         </span>
         <span className="mt-4 block text-[1.5rem] font-[760] leading-[1.18] [overflow-wrap:anywhere]">{main}</span>
-        {more && <span className="mt-1 block text-[1.0625rem] font-[600] leading-snug [overflow-wrap:anywhere]">{more}</span>}
-        {(urgent || x.priority === 'high') && <span className={cx('mt-1.5 block font-[700]', urgent ? 'text-stop-text' : 'text-bay-text')}>{t(priorityWords[x.priority].en, priorityWords[x.priority].hi)}</span>}
-        {x.detail && <span className="mt-1.5 line-clamp-3 text-[1.0625rem] leading-snug text-ink-2">{x.detail}</span>}
+        {(more || pressing) && (
+          <span className="mt-1 block text-[1.0625rem] font-[600] leading-snug [overflow-wrap:anywhere]">
+            {pressing && <span className={cx('font-[720]', urgent ? 'text-stop-text' : 'text-bay-text')}>{t(priorityWords[x.priority].en, priorityWords[x.priority].hi)}</span>}
+            {pressing && more && ', '}
+            {more}
+          </span>
+        )}
+        {x.detail && <span className="mt-1.5 line-clamp-2 text-[1.0625rem] leading-snug text-ink-2">{x.detail}</span>}
       </Link>
       {x.contact && (
         <div className="mx-5 mt-3.5 flex items-center gap-3 border-t border-line pt-3">

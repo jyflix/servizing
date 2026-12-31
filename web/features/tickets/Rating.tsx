@@ -1,9 +1,10 @@
 import { Star } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
+import { useCalm } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
@@ -18,7 +19,13 @@ export function Stars({ value, onChange, size = 22, label }: { value: number; on
   if (!onChange)
     return (
       <span role="img" aria-label={label} className="inline-flex gap-0.5">
-        {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} weight={n <= value ? 'fill' : 'regular'} className={n <= value ? 'text-bay' : 'text-ink-3'} aria-hidden />)}
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} className="relative">
+            <Star size={size} weight={n <= value ? 'fill' : 'regular'} className={n <= value ? 'text-bay' : 'text-ink-3'} aria-hidden />
+            {/* An average seldom ends on a whole star. */}
+            {n > value && n < value + 1 && <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${(value + 1 - n) * 100}%` }}><Star size={size} weight="fill" className="max-w-none text-bay" aria-hidden /></span>}
+          </span>
+        ))}
       </span>
     )
   return (
@@ -35,13 +42,16 @@ export function Stars({ value, onChange, size = 22, label }: { value: number; on
 }
 
 /** After the stamp: how was it, and would you like to thank them. A card reaches the person who did the work, by name. */
-export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: () => void }) {
+export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: (sent: boolean) => void }) {
   const api = useApi()
   const { t } = useWords()
   const keep = useKeep()
   const [stars, setStars] = useState(0)
   const [thanks, setThanks] = useState<Thanks | null>(null)
   const [note, setNote] = useState('')
+  // The stars make the card grow. It is brought into view with its button, wherever it was on the screen.
+  const box = useRef<HTMLElement>(null)
+  const calm = useCalm()
   const who = x.assignee ? firstOf(x.assignee.name) : null
   const glad = stars >= 4
   const send = useAct(api.tickets.rate.mutationOptions(), {
@@ -50,14 +60,14 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: () => vo
     done: (_, sent) => (sent.thanks && who ? t(`Your card is with ${who}`, `आपका कार्ड ${who} को मिल गया`) : t('Thank you for telling us', 'बताने के लिए धन्यवाद')),
     onDone: (now) => {
       keep(now)
-      onDone()
+      onDone(true)
     },
   })
   return (
-    <section className="card p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>
+    <section ref={box} className="card scroll-mb-[calc(var(--tabbar)+0.75rem)] scroll-mt-20 p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>
       <div className="flex items-center gap-3">
         {x.assignee && <Avatar name={x.assignee.name} size={44} />}
-        <h2 className="t-title">{who ? t(`How did ${who} do?`, `${who} का काम कैसा रहा?`) : t('How was the work?', 'काम कैसा रहा?')}</h2>
+        <h2 className="!text-[1.4375rem] t-title">{who ? t(`How did ${who} do?`, `${who} का काम कैसा रहा?`) : t('How was the work?', 'काम कैसा रहा?')}</h2>
       </div>
       <div className="mt-4">
         <Stars value={stars} onChange={(n) => { setStars(n); if (n < 4) setThanks(null) }} label={t('Stars', 'स्टार')} />
@@ -65,7 +75,7 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: () => vo
       </div>
       <AnimatePresence initial={false}>
         {stars > 0 && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={spring.calm} className="-mx-5 overflow-hidden px-5">
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={spring.calm} onAnimationComplete={() => box.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })} className="-mx-5 overflow-hidden px-5">
             {glad && who && (
               <div className="pt-3">
                 <p className="mb-2 t-label">{t(`Send ${who} a card`, `${who} को एक कार्ड भेजें`)}</p>
@@ -92,21 +102,25 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: () => vo
           </motion.div>
         )}
       </AnimatePresence>
-      <Button tone="ghost" full className="mt-1.5" onClick={onDone}>
+      <Button tone="ghost" full className="mt-1.5" onClick={() => onDone(false)}>
         {t('Not now', 'अभी नहीं')}
       </Button>
     </section>
   )
 }
 
-/** What was said about the work, once it has been said. */
-export function Rated({ ticket: x }: { ticket: Detail }) {
+/** What was said about the work, once it has been said. `fresh` is a moment after sending it: it takes the place of the form, in full view. */
+export function Rated({ ticket: x, fresh }: { ticket: Detail; fresh?: boolean }) {
   const { t } = useWords()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (fresh) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [fresh])
   if (x.rating === null) return null
   const sent = x.events.findLast((e) => e.kind === 'rated')?.data?.thanks as Thanks | null | undefined
   const card = sent ? thanksFace[sent] : null
   return (
-    <div className="card flex min-h-24 overflow-hidden">
+    <div ref={box} className="card flex min-h-24 scroll-mb-24 scroll-mt-20 overflow-hidden">
       <div className="min-w-0 flex-1 self-center py-4 pl-5 pr-4">
         <Stars value={x.rating} label={t(`${x.rating} of 5 stars`, `5 में से ${x.rating} स्टार`)} />
         <p className="mt-1.5 t-label text-ink-2 [overflow-wrap:anywhere]">{x.ratingNote || t(starWords[x.rating - 1]!.en, starWords[x.rating - 1]!.hi)}</p>

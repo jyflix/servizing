@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, ne, notInArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { subOf } from '@shared/catalog'
 import { maskPhone } from '@shared/forms'
@@ -18,6 +18,20 @@ const EVENTS_SHOWN = 200
 
 /** The promised time in SQL: the deadline, moved by as much as holds have moved it. */
 export const dueAt = sql`(${tickets.resolveBy} + ${tickets.heldMs} * interval '1 millisecond')`
+
+/** A wait begins when the job is put on hold. It ends when work goes on, somebody else gets the job, or it is taken back from a person who is away. */
+const ofWaits = (e: string) => sql.raw(`(${e}.kind in ('held', 'resumed', 'assigned') or ${e}.data ->> 'offHold' = 'true')`)
+/** How long a complaint really stood on hold, in milliseconds. `heldMs` is how far that moved the deadline, which can be a whole night more. */
+export const waitedMs = sql`(select coalesce(sum(extract(epoch from w.ended - w.began)), 0) * 1000 from (select e.kind, e.created_at as began, lead(e.created_at) over (order by e.created_at, e.id) as ended from ticket_events e where e.ticket_id = tickets.id and ${ofWaits('e')}) w where w.kind = 'held')`
+/** Every wait since the complaint was raised or last reopened, oldest first. One that is still going on has no end. */
+export async function waitsOf(db: Db, t: { id: string; clockFrom: Date }): Promise<{ from: Date; to: Date | null }[]> {
+  const steps = await db
+    .select({ kind: ticketEvents.kind, at: ticketEvents.createdAt })
+    .from(ticketEvents)
+    .where(and(eq(ticketEvents.ticketId, t.id), gte(ticketEvents.createdAt, t.clockFrom), ofWaits('ticket_events')))
+    .orderBy(asc(ticketEvents.createdAt), asc(ticketEvents.id))
+  return steps.flatMap((s, i) => (s.kind === 'held' ? [{ from: s.at, to: steps[i + 1]?.at ?? null }] : []))
+}
 
 /** What lists, boards and phones all show about a complaint. */
 export const itemColumns = {
@@ -53,6 +67,33 @@ const PRIVATE = ['security.wrong_parking', 'security.guard', 'security.noise', '
 export const isShared = sql<boolean>`(${isNull(tickets.unitId)} and ${notInArray(sql`${tickets.category} || '.' || ${tickets.sub}`, PRIVATE)})`
 
 /**
+ * This person's own complaints. For staff, what they raised. For residents, what they raised about a shared area and what is
+ * about a flat of theirs. That one goes with the flat: a family that leaves leaves it behind, and the next family sees it if
+ * it was still open when they came, because somebody has to let the crew in. What was over by then stays with those before them.
+ */
+export function isMine(ctx: InSociety): SQL<boolean> {
+  const { me } = ctx
+  const raised = eq(tickets.raisedBy, me.userId)
+  if (me.role !== 'resident') return sql<boolean>`(${raised})`
+  const aboutMyFlats = me.belongs.map(({ unitId, since }) =>
+    and(
+      eq(tickets.unitId, unitId),
+      or(raised, gte(tickets.createdAt, since), notInArray(tickets.status, ['closed', 'cancelled']), sql`coalesce(${tickets.closedAt}, ${tickets.updatedAt}) >= ${since.toISOString()}::timestamptz`),
+    ),
+  )
+  return sql<boolean>`(${or(and(isNull(tickets.unitId), raised), ...aboutMyFlats)})`
+}
+
+/** Who may read a complaint, and so open its photos. `ticketDetail` then cuts it to what each of them may know. */
+export function mayRead(ctx: InSociety): SQL | undefined {
+  const { me } = ctx
+  if (me.can('ticket.viewAll')) return undefined
+  const given = sql`exists (select 1 from ${ticketEvents} where ${ticketEvents.ticketId} = ${tickets.id} and ${ticketEvents.kind} = 'assigned' and ${ticketEvents.data} ->> 'toUserId' = ${me.userId})`
+  // Neither shared nor about a flat: that is somebody's conduct or somebody's money, and the crew only knows of it when the job is theirs.
+  return or(isShared, isMine(ctx), me.can('ticket.work') ? or(isNotNull(tickets.unitId), eq(tickets.assigneeId, me.userId), given) : undefined)
+}
+
+/**
  * What `ownersOf` needs to know: whether anyone lives in the flat, and whether whoever raised it belongs there.
  * Only for queries that join other tables: alone, the column names would not say whose they are.
  */
@@ -76,6 +117,7 @@ export async function findTicket(ctx: InSociety, id: string) {
       detail: tickets.detail, assigneeId: tickets.assigneeId, raisedBy: tickets.raisedBy, raiser: raiser.name, contact, startedAt: tickets.startedAt, fixNote: tickets.fixNote, ratingNote: tickets.ratingNote,
       closeCode: tickets.closeCode, closedWithCode: tickets.closedWithCode, asset: { id: assets.id, name: assets.name, code: assets.code },
       handsOn: sql<boolean>`exists (select 1 from ${ticketEvents} where ${ticketEvents.ticketId} = ${tickets.id} and ${ticketEvents.actorId} = ${me.userId} and ${ticketEvents.kind} in ('started', 'resolved'))`,
+      mine: isMine(ctx),
       shared: isShared,
       ...belongs,
     })
@@ -84,19 +126,25 @@ export async function findTicket(ctx: InSociety, id: string) {
     .leftJoin(units, eq(units.id, tickets.unitId))
     .leftJoin(worker, eq(worker.id, tickets.assigneeId))
     .leftJoin(assets, eq(assets.id, tickets.assetId))
-    .where(and(eq(tickets.id, id), eq(tickets.societyId, society.id)))
+    .where(and(eq(tickets.id, id), eq(tickets.societyId, society.id), mayRead(ctx)))
   if (!t) throw notFound('complaint')
-  if (!t.shared && !me.can('ticket.viewAll') && !me.can('ticket.work') && t.raisedBy !== me.userId && !isMyFlat(ctx, t)) throw notFound('complaint')
   return t
 }
 export type Ticket = Awaited<ReturnType<typeof findTicket>>
 
 /** An owner who has let the flat still belongs to it: they pay its bills, so they may look on. */
-export const isMyFlat = (ctx: InSociety, t: { unitId: string | null }): boolean => t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
+export const isMyFlat = (ctx: InSociety, t: Pick<Ticket, 'unitId' | 'mine'>): boolean => t.mine && t.unitId !== null && ctx.me.unitIds.includes(t.unitId)
 /** Their home, or a flat of theirs that stands empty. */
-const isHome = (ctx: InSociety, t: Ticket): boolean => ctx.me.lives.some((home) => home.unitId === t.unitId) || (isMyFlat(ctx, t) && !t.occupied)
+const isHome = (ctx: InSociety, t: Ticket): boolean => isMyFlat(ctx, t) && (!t.occupied || ctx.me.lives.some((home) => home.unitId === t.unitId))
+/** They raised it, and have not left the flat it is about. */
+const raisedIt = (ctx: InSociety, t: Ticket): boolean => t.raisedBy === ctx.me.userId && t.mine
+/** The day this household came, when the complaint was made by the one before it. */
+function takenOver(ctx: InSociety, t: Ticket): Date | null {
+  const home = ctx.me.lives.find((h) => h.unitId === t.unitId)
+  return home && t.createdAt < home.since && t.raisedBy !== ctx.me.userId ? home.since : null
+}
 /** The person the work was for. Office staff who typed in a phone call are not, so they never confirm or rate in the resident's name. */
-export const isServed = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) || (t.raisedBy === ctx.me.userId && (t.unitId === null || ctx.me.role === 'resident'))
+export const isServed = (ctx: InSociety, t: Ticket): boolean => isHome(ctx, t) || (raisedIt(ctx, t) && (t.unitId === null || ctx.me.role === 'resident'))
 /** They did this job, or said it was done. */
 export const didTheWork = (ctx: InSociety, t: Ticket): boolean => t.assigneeId === ctx.me.userId || t.handsOn
 
@@ -106,7 +154,7 @@ export function actorsOf(ctx: InSociety, t: Ticket): TicketActor[] {
   const actors: TicketActor[] = []
   if (t.assigneeId === me.userId && me.can('ticket.work')) actors.push('worker')
   if (me.can('ticket.triage')) actors.push('desk')
-  if (t.raisedBy === me.userId || isHome(ctx, t)) actors.push('owner')
+  if (raisedIt(ctx, t) || isHome(ctx, t)) actors.push('owner')
   return actors
 }
 
@@ -150,11 +198,16 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const { db, me, society, platform } = ctx
   const now = platform.now()
   const t = await findTicket(ctx, id)
-  const { closeCode, raisedBy, raiser: raisedByName, shared, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, occupied: _occupied, ...shown } = t
+  const { closeCode, raisedBy, raiser: raisedByName, shared, mine: _mine, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, occupied: _occupied, ...shown } = t
   const actors = actorsOf(ctx, t)
   const oversees = me.can('ticket.viewAll') || me.can('ticket.work')
-  // Neighbours looking at a shared area learn what is being done about it, not who complained.
   const insider = actors.length > 0 || oversees || isMyFlat(ctx, t)
+  // Neighbours looking at a shared area learn what is being done about it, not who complained. Neither does a committee member,
+  // who looks after complaints and not after who among the neighbours made them.
+  const knowsWho = actors.length > 0 || isMyFlat(ctx, t) || (oversees && me.role !== 'resident')
+  // A new family takes over what is still broken, and not what the last one said about it or who they were.
+  const since = takenOver(ctx, t)
+  const wasTheirs = (e: { role: string; createdAt: Date }) => since !== null && e.role === 'resident' && e.createdAt < since
   // A rating is between the people served, whoever did the work and the office. Not for colleagues, not for neighbours.
   const seesRating = actors.length > 0 || me.can('ticket.viewAll')
   const mask = (phone: string) => (me.role === 'guard' ? maskPhone(phone) : phone)
@@ -198,16 +251,17 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const labourAdded = events.some((e) => e.kind === 'part' && e.data?.labour === true && e.data?.undone !== true)
   const seesMoney = me.role !== 'guard' && (oversees || isMyFlat(ctx, t))
   const over = t.status === 'closed' || t.status === 'cancelled'
+  const showsRating = seesRating && !events.some((e) => e.kind === 'rated' && wasTheirs(e))
   const { autoCloseHours } = society.settings.helpdesk
   return {
     ...present(ctx, shown),
-    rating: seesRating ? t.rating : null,
-    ratingNote: seesRating ? t.ratingNote : '',
+    rating: showsRating ? t.rating : null,
+    ratingNote: showsRating ? t.ratingNote : '',
     /** The one person to call about this. */
     owner: t.assignee && { name: firstName(t.assignee.name), phone: mask(t.assignee.phone) },
-    raisedBy: insider ? raisedByName : null,
+    raisedBy: knowsWho && !since ? raisedByName : null,
     raisedByMe: raisedBy === me.userId,
-    contact: actors.length > 0 || me.role === 'hq' ? someone({ name: t.contact.name, phone: mask(t.contact.phone) }) : null,
+    contact: !since && (actors.length > 0 || me.role === 'hq') ? someone({ name: t.contact.name, phone: mask(t.contact.phone) }) : null,
     /** Read out to the crew when the work is really done. Only the flat ever sees it, never the person doing the job, and only while it still opens something. */
     closeCode: isMyFlat(ctx, t) && actors.includes('owner') && isOpen(t.status) && !didTheWork(ctx, t) ? closeCode : null,
     you: { worker: actors.includes('worker'), desk: actors.includes('desk'), owner: actors.includes('owner') },
@@ -222,10 +276,12 @@ export async function ticketDetail(ctx: InSociety, id: string) {
     following: Boolean(follow),
     closesItselfAt: t.status === 'resolved' && t.resolvedAt && autoCloseHours ? new Date(t.resolvedAt.getTime() + autoCloseHours * HOUR) : null,
     reopenUntil: t.status === 'closed' && t.closedAt ? reopenUntil(ctx, t.closedAt) : null,
-    photos: insider ? photos : photos.map((p) => ({ ...p, by: null })),
+    photos: photos.map((p) => (knowsWho && !(since && p.createdAt < since) ? p : { ...p, by: null })),
     parts: insider ? parts : [],
     charges: seesMoney ? bills.map(({ invoiceId, waivedAt, ...c }) => ({ ...c, state: waivedAt ? ('waived' as const) : invoiceId ? ('billed' as const) : ('next_bill' as const) })) : [],
-    events: story.map((e) => ({ ...e, by: insider || e.role !== 'resident' ? e.by : null })),
+    events: story
+      .filter((e) => !wasTheirs(e) || (e.kind !== 'comment' && e.kind !== 'rated'))
+      .map((e) => (wasTheirs(e) ? { ...e, by: null, note: '' } : { ...e, by: knowsWho || e.role !== 'resident' ? e.by : null })),
     olderEvents: events.length > EVENTS_SHOWN,
   }
 }

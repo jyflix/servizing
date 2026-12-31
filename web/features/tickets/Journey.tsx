@@ -25,7 +25,7 @@ interface Moving {
  * Five stops from raised to fixed, and the face of whoever has it travelling between them. It moves by itself when the crew
  * tap on their own phones, so nobody has to ring up and ask.
  */
-export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Date | null)[]; small?: boolean }) {
+export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Date | null | undefined)[]; small?: boolean }) {
   const { t, time, day } = useWords()
   const at = trackIndex(x.status)
   const held = x.status === 'on_hold'
@@ -63,10 +63,12 @@ export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Da
         <ol className="mt-2.5 grid grid-cols-5 text-center">
           {TRACK.map((name, i) => {
             const when = i <= at ? times?.[i] : null
+            const asked = times && i <= at && when === undefined
             return (
               <li key={name} className={cx('px-0.5 t-small leading-tight', i === at ? 'font-[700] text-ink' : i < at ? 'text-ink-2' : 'text-ink-3')}>
                 {t(name, TRACK_HI[i]!)}
                 {when && <span className="mt-0.5 block font-[500] text-ink-3 t-num">{istDay(when) === istDay() ? time(when) : day(when).replace(/^\S+, /, '')}</span>}
+                {asked && <span className="mt-0.5 block opacity-0" aria-hidden>0:00</span>}
               </li>
             )
           })}
@@ -76,8 +78,9 @@ export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Da
   )
 }
 
-/** When it reached each stop. A reopened complaint starts its journey again. */
-export function stopTimes(x: Detail): (Date | null)[] {
+/** When it reached each stop. A reopened complaint starts its journey again. Undefined while the story is still on its way. */
+export function stopTimes(x: Detail): (Date | null | undefined)[] {
+  if (!x.events.length) return [x.clockFrom]
   const story = x.events.filter((e) => e.createdAt >= x.clockFrom)
   return [x.clockFrom, ...[1, 2, 3, 4].map((i) => story.findLast((e) => REACHED[i]!.includes(e.kind))?.createdAt ?? null)]
 }

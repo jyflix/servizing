@@ -1,6 +1,6 @@
 import type { ExpenseCategory, InvoiceLine, PaymentMethod } from '@shared/billing'
-import { rupees } from '@shared/money'
-import { fmtDate, fmtMonth } from '@shared/time'
+import { rupees, rupeesShort, type Paise } from '@shared/money'
+import { fmtAgo, fmtDate, fmtMonth } from '@shared/time'
 import type { Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
@@ -102,6 +102,13 @@ export function book(bills: readonly Bill[], payments: readonly Payment[]): Entr
   ].sort((a, b) => b.on.localeCompare(a.on) || (a.kind === b.kind ? 0 : a.kind === 'payment' ? -1 : 1))
 }
 
+/** `3 h ago`, `yesterday, 9:20 pm` or `on 28 Dec`, for the middle of a sentence. */
+export const ago = (at: Date, now?: number): string => fmtAgo(at, now).replace(/^(\d+ [A-Z])/, 'on $1').replace(/^[A-Z]/, (c) => c.toLowerCase())
+/** A round sum in a sentence, the way it is said: `₹4.5 lakh`. The short `₹4.5 L` is for axes and tiles. */
+export const spoken = (paise: Paise, lang: 'en' | 'hi'): string =>
+  rupeesShort(paise).replace(/ ?(Cr|L|K)$/, (_, unit: 'Cr' | 'L' | 'K') => ` ${{ Cr: ['crore', 'करोड़'], L: ['lakh', 'लाख'], K: ['thousand', 'हज़ार'] }[unit][lang === 'hi' ? 1 : 0]}`)
+/** A flat number that stays in one piece at the end of a line: `B-` on one and `904` on the next is no flat at all. */
+export const whole = (unit: string): string => unit.replace('-', '-\u2060')
 export const firstName = (name: string | null | undefined): string => (name ?? '').trim().split(/\s+/)[0] ?? ''
 /** A number that can be rung. Some roles see `98xxxxxx21`, which must never become a link. */
 export const dialable = (phone: string | null | undefined): string | null => (phone && /^\d{10}$/.test(phone) ? phone : null)

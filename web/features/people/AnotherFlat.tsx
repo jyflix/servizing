@@ -33,7 +33,7 @@ function AskForm({ onDone }: { onDone: () => void }) {
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); void ask.run({ societyId: society.id, unitLabel: `${name}-${number.trim()}`, name: me.user.name, relation }) }}>
       {(towers.data?.length ?? 0) > 1 && <Field label={t('Tower', 'टावर')}><Chips label={t('Tower', 'टावर')} value={name} onChange={(v) => { setTower(v); ask.reset() }} options={towers.data!.map((x) => ({ value: x.name, label: x.name }))} /></Field>}
       <Field label={t('Flat number', 'फ्लैट नंबर')} error={ask.error}><Input value={number} onChange={(e) => { setNumber(e.target.value.replace(/[^0-9A-Za-z]/g, '')); ask.reset() }} inputMode="numeric" autoComplete="off" maxLength={6} autoFocus className="text-lg font-[680] t-num" /></Field>
-      <Field label={t('You are its', 'वहां आप हैं')}><Choice<Relation> label={t('You are its', 'वहां आप हैं')} columns={3} value={relation} onChange={setRelation} options={(['owner', 'tenant', 'family'] as const).map((r) => ({ value: r, label: t(relationWords[r].en, relationWords[r].hi) }))} /></Field>
+      <Field label={t('You are', 'आप हैं')}><Choice<Relation> label={t('You are', 'आप हैं')} columns={3} value={relation} onChange={setRelation} options={(['owner', 'tenant', 'family'] as const).map((r) => ({ value: r, label: t(relationWords[r].en, relationWords[r].hi) }))} /></Field>
       <Button type="submit" size="l" full busy={ask.busy} disabled={!name || number.trim().length < 2}>{t('Ask the office', 'ऑफिस से पूछें')}</Button>
     </form>
   )

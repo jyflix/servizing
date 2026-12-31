@@ -42,7 +42,7 @@ function place(s: Portrayed, width: number, height: number) {
  * One society brought forward. Its building is the very one from the street: it leaves its plot, grows on the way and settles
  * here with the same windows lit, and its own trees come up around it.
  */
-export function Stage({ society: s, lights, from, onLanded, height = 212, children, className }: { society: Portrayed; lights: Lights; from: From; /** The building stands in its new place, so the street can fill the gap it left. */ onLanded?: () => void; height?: number; children?: ReactNode; className?: string }) {
+export function Stage({ society: s, lights, from, still = false, onLanded, height = 212, children, className }: { society: Portrayed; lights: Lights; from: From; /** It was standing here when we left, so it neither arrives nor lights up again. */ still?: boolean; /** The building stands in its new place, so the street can fill the gap it left. */ onLanded?: () => void; height?: number; children?: ReactNode; className?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, '')
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -59,7 +59,10 @@ export function Stage({ society: s, lights, from, onLanded, height = 212, childr
   const { cell, w, right } = place(s, width, height)
   // Drawing the new panel is the heavy part. The building waits at its plot until that is on the screen and sets off then, or on
   // a slow phone it would already have arrived by the first picture anybody sees.
-  const [off, setOff] = useState<string | null>(null)
+  const [off, setOff] = useState<string | null>(still ? s.id : null)
+  // Only for the one that was here before. Whoever is called forward next makes the journey as ever.
+  const [stood] = useState(still ? s.id : null)
+  const rests = stood === s.id && !from
   useEffect(() => {
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => setOff(s.id))
@@ -73,13 +76,13 @@ export function Stage({ society: s, lights, from, onLanded, height = 212, childr
       {width > 0 && (
         <>
           <AnimatePresence initial={false}>
-            <Traveller key={s.id} from={from} go={off === s.id} onLanded={onLanded} style={{ right, bottom: GROUND - 3, width: w, height: up * cell }}>
+            <Traveller key={s.id} from={from} rests={rests} go={off === s.id} onLanded={onLanded} style={{ right, bottom: GROUND - 3, width: w, height: up * cell }}>
               <svg viewBox={frame(s.towers)} className="block size-full overflow-visible">
-                <Buildings id={s.id} towers={s.towers} tree={s.tree} light={light} lights={lights} names={cell > 8} />
+                <Buildings id={s.id} towers={s.towers} tree={s.tree} light={light} lights={lights} names={cell > 8} wait={rests ? null : 0} />
               </svg>
             </Traveller>
           </AnimatePresence>
-          <Grove key={`trees-${s.id}`} go={off === s.id} wait={from ? 0.22 : 0.06} tree={s.tree} light={light} width={width} height={height} left={width - right - w} right={width - right} seed={seedOf(s.id)} />
+          <Grove key={`trees-${s.id}`} rests={rests} go={off === s.id} wait={from ? 0.22 : 0.06} tree={s.tree} light={light} width={width} height={height} left={width - right - w} right={width - right} seed={seedOf(s.id)} />
         </>
       )}
       <div className={cx('relative h-full', light.dark ? 'text-white' : 'text-[#14201a]')}>{children}</div>
@@ -87,12 +90,13 @@ export function Stage({ society: s, lights, from, onLanded, height = 212, childr
   )
 }
 
-function Traveller({ from, go, onLanded, style, children }: { from: From; go: boolean; onLanded?: () => void; style: CSSProperties; children: ReactNode }) {
+function Traveller({ from, rests, go, onLanded, style, children }: { from: From; rests: boolean; go: boolean; onLanded?: () => void; style: CSSProperties; children: ReactNode }) {
   const probe = useRef<HTMLDivElement>(null)
-  const [start, setStart] = useState<{ x: number; y: number; scale: number; opacity: number } | null>(null)
+  const [start, setStart] = useState<{ x: number; y: number; scale: number; opacity: number } | null>(rests ? { x: 0, y: 0, scale: 1, opacity: 1 } : null)
   // Measured before anything is painted: where it is going, against where it was.
   useLayoutEffect(() => {
-    const to = probe.current!.getBoundingClientRect()
+    if (!probe.current) return
+    const to = probe.current.getBoundingClientRect()
     setStart(from ? { x: from.left - to.left, y: from.top - to.top, scale: from.width / to.width, opacity: 1 } : { x: 0, y: 26, scale: 1, opacity: 0 })
   }, []) // eslint-disable-line react/exhaustive-deps
   if (!start) return <div ref={probe} className="invisible absolute" style={style} />
@@ -113,7 +117,7 @@ function Traveller({ from, go, onLanded, style, children }: { from: From; go: bo
 }
 
 /** Its own trees, in front of the building and along the road. They come up just as it lands. */
-const Grove = memo(function Grove({ go, wait, tree, light, width, height, left, right, seed }: { go: boolean; wait: number; tree: TreeId; light: Light; width: number; height: number; left: number; right: number; seed: number }) {
+const Grove = memo(function Grove({ rests, go, wait, tree, light, width, height, left, right, seed }: { rests: boolean; go: boolean; wait: number; tree: TreeId; light: Light; width: number; height: number; left: number; right: number; seed: number }) {
   const spots: { x: number; size: number }[] = [{ x: left - 24, size: 0.92 }, { x: right + 16, size: 1.02 }]
   for (let x = left - 66, i = 0; x > 8; x -= 44, i++) spots.push({ x: x - steady(seed + i) * 12, size: 0.62 + steady(seed + i * 3) * 0.2 })
   for (let x = right + 60, i = 0; x < width; x += 44, i++) spots.push({ x, size: 0.62 + steady(seed + i * 5) * 0.2 })
@@ -122,7 +126,7 @@ const Grove = memo(function Grove({ go, wait, tree, light, width, height, left, 
       <g transform={`translate(0 ${height - GROUND + 4})`}>
         {spots.map(({ x, size }, i) => (
           <g key={i} transform={`translate(${x} ${i > 1 ? -2 : 0})`}>
-            <motion.g initial={{ scale: 0 }} animate={{ scale: go ? 1 : 0 }} transition={{ ...spring.lively, delay: wait + Math.min(i, 6) * 0.035 }} style={{ originX: 0.5, originY: 1 }}>
+            <motion.g initial={rests ? false : { scale: 0 }} animate={{ scale: go ? 1 : 0 }} transition={{ ...spring.lively, delay: wait + Math.min(i, 6) * 0.035 }} style={{ originX: 0.5, originY: 1 }}>
               <Tree x={0} kind={tree} size={size} light={light} seed={seed + i * 4} sway={i < 2} />
             </motion.g>
           </g>
@@ -141,8 +145,9 @@ const Ground = memo(function Ground({ id, light, minutes, width, height }: { id:
       <g transform={`translate(${width * 0.6} 0)`}>
         <SkyLight minutes={minutes} width={width * 0.36} height={height * 0.8} light={light} />
       </g>
-      <Cloud y={26} seconds={150} delay={30} light={light} width={width} />
-      <Cloud y={62} scale={0.7} seconds={120} delay={80} light={light} width={width} />
+      {/* Lower than the words, so that nothing drifts behind the name. */}
+      <Cloud y={92} scale={0.9} seconds={150} delay={30} light={light} width={width} />
+      <Cloud y={112} scale={0.6} seconds={120} delay={80} light={light} width={width} />
       <FarCity width={width} base={height - GROUND} light={light} seed={4} />
       <rect y={height - GROUND} width={width} height={GROUND} fill={light.ground} />
       <rect y={height - GROUND} width={width} height={2.5} fill={light.groundEdge} />

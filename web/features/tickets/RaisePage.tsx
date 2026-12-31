@@ -89,7 +89,8 @@ function Raise() {
   const promise = problem ? promiseFor(problem.category.id, problem.sub.priority, new Date(now), rules, slotFor(draft, now)) : null
   return (
     <Page className={wide ? '!max-w-[64rem]' : undefined} title={title} back={back}>
-      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_21rem] items-start gap-10' : 'space-y-5'}>
+      {/* A question slides in from the side. Clipped here, or the phone would think the page had grown wider and lose its tab bar. */}
+      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_21rem] items-start gap-10' : 'relative -mx-4 space-y-5 overflow-x-clip px-4'}>
         {!wide && spot && <SlipSoFar spot={spot} category={a.category} sub={a.sub} onWhere={() => a.answer({}, ['unit', 'place', 'category', 'sub', 'other'])} onWhat={() => a.answer({}, a.sub ? ['sub', 'other'] : ['category', 'sub', 'other'])} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={step} ref={question} tabIndex={-1} role="group" aria-label={title} initial={{ opacity: 0, x: forward ? 40 : -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.07 } }} transition={spring.base} className="min-w-0 outline-none">

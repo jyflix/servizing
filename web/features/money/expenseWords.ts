@@ -7,10 +7,10 @@ export const categoryIcon: Record<ExpenseCategory, Icon> = {
   staff: UsersThree, security: ShieldCheck, housekeeping: Broom, electricity: Lightning, diesel: GasPump, water: Drop, repairs: Wrench, amc: Files, garden: Plant, events: Confetti, admin: DesktopTower, other: DotsThreeCircle,
 }
 
-const states: Record<Expense['status'], { tone: Tone; words: string }> = {
-  pending: { tone: 'bay', words: 'To approve' },
-  approved: { tone: 'enamel', words: 'To pay' },
-  paid: { tone: 'go', words: 'Paid' },
-  rejected: { tone: 'off', words: 'Refused' },
+const states: Record<Expense['status'], { tone: Tone; words: [string, string] }> = {
+  pending: { tone: 'bay', words: ['To approve', 'मंज़ूरी बाकी'] },
+  approved: { tone: 'enamel', words: ['To pay', 'भुगतान बाकी'] },
+  paid: { tone: 'go', words: ['Paid', 'भुगतान हुआ'] },
+  rejected: { tone: 'off', words: ['Refused', 'नामंज़ूर'] },
 }
-export const expenseState = (s: Expense['status']): { tone: Tone; words: string } => states[s]
+export const expenseState = (s: Expense['status'], t: (en: string, hi: string) => string): { tone: Tone; words: string } => ({ tone: states[s].tone, words: t(...states[s].words) })

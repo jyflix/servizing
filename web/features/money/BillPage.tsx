@@ -1,4 +1,4 @@
-import { CurrencyInr, ListNumbers, Prohibit } from '@phosphor-icons/react'
+import { CurrencyInr, ListNumbers, PaperPlaneTilt, Prohibit } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -8,7 +8,7 @@ import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
-import { useParam } from '@/lib/nav'
+import { useMorph, useParam } from '@/lib/nav'
 import { ButtonLink } from '@/ui/Button'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Menu } from '@/ui/Menu'
@@ -44,6 +44,7 @@ function Document({ bill: b }: { bill: Invoice }) {
   const wide = useWide()
   const [receipt, setReceipt] = useParam('payment')
   const { date } = useDates()
+  const morph = useMorph(`${base}/bills/${b.id}`)
   const mine = me.active.role === 'resident' && me.homes.some((h) => h.unitId === b.unitId && h.status === 'active')
   const owes = b.outstandingPaise > 0 && b.status !== 'void'
   const pay = owes && mine && <ButtonLink to={`${base}/bills?flat=${b.unitId}&pay=pay`} size="l" full>{t(`Pay ${rupees(b.outstandingPaise)}`, `${rupees(b.outstandingPaise)} का भुगतान करें`)}</ButtonLink>
@@ -57,6 +58,7 @@ function Document({ bill: b }: { bill: Invoice }) {
           {b.cancelled.by && <p className="mt-1.5 t-small">{t(`By ${b.cancelled.by}`, `${b.cancelled.by} ने`)}</p>}
         </div>
       )}
+      {b.cancelled && me.can('bill.manage') && <ButtonLink to={`${base}/bills/new?month=${b.month.slice(0, 7)}`} tone="line" full icon={PaperPlaneTilt}>Bill {b.title.split(' ')[0]} again</ButtonLink>}
       {wide && pay}
       {wide && take}
       <DocActions doc={{ kind: 'bill', bill: b }} />
@@ -67,7 +69,7 @@ function Document({ bill: b }: { bill: Invoice }) {
     <>
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-8' : 'space-y-5'}>
         {!wide && b.cancelled && side}
-        <BillPaper bill={b} onReceipt={setReceipt} />
+        <BillPaper bill={b} onReceipt={setReceipt} morph={morph} />
         {(wide || !b.cancelled) && <div className={wide ? 'sticky top-20' : ''}>{side}</div>}
       </div>
       {!wide && (pay || take) && <ActionBar>{pay || take}</ActionBar>}
@@ -93,11 +95,11 @@ function OfficeMenu({ bill: b }: { bill: Invoice }) {
       <AskReason
         open={ask}
         onClose={() => setAsk(false)}
-        title={`Cancel ${b.number}?`}
+        title={`Cancel ${b.unit}'s bill for ${b.title}?`}
         body={
           b.paidPaise > 0
-            ? `A bill is never edited. This cancels it for good, puts the ${rupees(b.paidPaise)} already paid back on ${b.unit}'s account, and frees ${b.title} to be billed again.`
-            : `A bill is never edited. This cancels it for good and frees ${b.title}, so ${b.unit} can be billed again with the right amounts.`
+            ? `A bill is never edited. This cancels ${b.number} for good, puts the ${rupees(b.paidPaise)} already paid back on the flat's account, and frees the month to be billed again.`
+            : `A bill is never edited. This cancels ${b.number} for good and frees the month, so ${b.unit} can be billed again with the right amounts.`
         }
         yes="Cancel the bill"
         busy={cancel.busy}

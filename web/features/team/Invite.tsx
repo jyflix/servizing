@@ -4,7 +4,8 @@ import { fmtPhone } from '@shared/format'
 import { fmtDate } from '@shared/time'
 import { roleInfo } from '@shared/roles'
 import { useSociety } from '@/app/me'
-import { useAct, useApi } from '@/lib/api'
+import { useOnce } from '@/features/security/once'
+import { useApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
 import { Field, Input, PhoneInput, useFields } from '@/ui/Form'
@@ -43,7 +44,7 @@ function InviteForm({ staff, onMade }: { staff: Staff[]; onMade: (m: Made) => vo
   const { t } = useDays()
   const f = useFields({ name: '', phone: '' })
   const [hat, setHat] = useState<Hat>({ role: 'guard', title: '', skills: [], shift: 'A', post: '' })
-  const invite = useAct(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: onMade })
+  const invite = useOnce(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: onMade })
   const digits = f.v.phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '')
   const noSkill = hat.role === 'technician' && !hat.skills.length
   const ready = f.v.name.trim().length > 1 && digits.length === 10 && !noSkill
