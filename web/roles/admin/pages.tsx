@@ -6,6 +6,7 @@ import { useSociety } from '@/app/me'
 import { NotFound } from '@/app/Root'
 import type { NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { Overview } from '@/features/society/Overview'
 import { useApi } from '@/lib/api'
 
@@ -158,7 +159,7 @@ export function AdminPages({ home }: { home: string }) {
       <Route path="settings" element={<Settings />} />
       <Route path="audit" element={<AuditLog />} />
       <Route path="sos" element={<SosPage back={home} />} />
-      <Route path="sos/:id" element={<SosPage back={home} />} />
+      <Route path="sos/:id" element={<SosRecord back={home} />} />
       <Route path="*" element={<NotFound home={home} />} />
     </Routes>
   )

@@ -6,6 +6,7 @@ import { BaseProvider } from '@/app/base'
 import { NotFound } from '@/app/Root'
 import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { MoneyOverview } from '@/features/money/MoneyOverview'
 import { useApi } from '@/lib/api'
 
@@ -55,7 +56,7 @@ export default function Accounts() {
           <Route path="notices" element={<Notices />} />
           <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/accounts" />} />
-          <Route path="sos/:id" element={<SosPage back="/accounts" />} />
+          <Route path="sos/:id" element={<SosRecord back="/accounts" />} />
           <Route path="*" element={<NotFound home="/accounts" />} />
         </Routes>
       </Shell>

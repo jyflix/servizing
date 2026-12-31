@@ -58,6 +58,8 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
   const ref = useRef<HTMLDialogElement>(null)
   const now = useNow(1000)
   const face = sosFace[a.kind]
+  // In a drill a guard gets the number with its middle hidden. The flat's own phone is still there to ring.
+  const number = [a.phone, a.homePhone].find((n) => n && /^\d{6,}$/.test(n))
   const go = useAct(api.care.ackSos.mutationOptions(), { touch: ['care'], feel: 'yes', onDone: onQuiet })
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
@@ -90,8 +92,8 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
             </button>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <a href={`tel:${a.phone}`} className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-black/25 font-[680]"><PhoneCall size={22} weight="fill" aria-hidden />{t('Call them', 'फ़ोन करें')}</a>
-            <button type="button" onClick={onQuiet} className="min-h-14 rounded-2xl bg-black/25 font-[680]">{responds ? t('Someone else can', 'कोई और जाए') : t('Quieten', 'आवाज़ बंद')}</button>
+            {number && <a href={`tel:${number}`} className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-black/25 font-[680]"><PhoneCall size={22} weight="fill" aria-hidden />{t('Call them', 'फ़ोन करें')}</a>}
+            <button type="button" onClick={onQuiet} className={cx('min-h-14 rounded-2xl bg-black/25 font-[680]', !number && 'col-span-2')}>{responds ? t('Someone else can', 'कोई और जाए') : t('Quieten', 'आवाज़ बंद')}</button>
           </div>
         </div>
       </motion.div>

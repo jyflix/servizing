@@ -6,7 +6,7 @@ import type { Lights } from './buildings'
 
 export type Portfolio = Out['org']['portfolio']
 export type Society = Portfolio['societies'][number]
-type Figures = Pick<Society, 'open' | 'late' | 'onTimePct' | 'firstVisitPct' | 'collectionPct' | 'overduePaise' | 'nps' | 'gateAnsweredPct'>
+type Figures = Pick<Society, 'open' | 'late' | 'onTimePct' | 'firstVisitPct' | 'collectionPct' | 'billedPaise' | 'overduePaise' | 'nps' | 'gateAnsweredPct'>
 
 export type MeasureId = 'complaints' | 'onTime' | 'firstVisit' | 'collected' | 'overdue' | 'score' | 'gate' | 'lived'
 
@@ -39,7 +39,8 @@ export const measures: Record<Exclude<MeasureId, 'lived'>, Measure> = {
   onTime: { id: 'onTime', label: 'Fixed on time', of: (s) => s.onTimePct, was: (s) => s.before.onTimePct, ...share, page: 'reports', none: 'Nothing fixed yet' },
   firstVisit: { id: 'firstVisit', label: 'Fixed at first visit', of: (s) => s.firstVisitPct, was: (s) => s.before.firstVisitPct, ...share, page: 'reports', none: 'Nothing fixed yet' },
   collected: { id: 'collected', label: 'Collected', of: (s) => s.collectionPct, was: (s) => s.before.collectionPct, ...share, page: 'money', none: 'No bills yet' },
-  overdue: { id: 'overdue', label: 'Overdue', of: (s) => s.overduePaise, was: (s) => s.before.overduePaise, say: (n) => (n ? rupeesShort(n) : '₹0'), step: (n) => rupeesShort(Math.abs(n)), up: false, page: 'dues', none: 'No bills yet' },
+  // A society that has never sent a bill is not the best at collecting them.
+  overdue: { id: 'overdue', label: 'Overdue', of: (s) => (s.billedPaise || s.overduePaise ? s.overduePaise : null), was: (s) => s.before.overduePaise, say: (n) => (n ? rupeesShort(n) : '₹0'), step: (n) => rupeesShort(Math.abs(n)), up: false, page: 'dues', none: 'No bills yet' },
   score: { id: 'score', label: 'Resident score', of: (s) => s.nps, was: (s) => s.before.nps, say: signed, step: points, up: true, page: 'pulse', none: 'Not asked yet' },
   gate: { id: 'gate', label: 'Gate answers', of: (s) => s.gateAnsweredPct, was: (s) => s.before.gateAnsweredPct, ...share, page: 'gate-log', none: 'Nobody rung yet' },
 }
@@ -117,13 +118,25 @@ export const views: View[] = [
     key: (p) => `The lit share is how much of ${fmtMonth(p.month).split(' ')[0]}'s bills has been paid.`,
   },
   {
+    id: 'overdue',
+    label: 'Overdue',
+    lights: (s) => ({ lit: s.flatsOverdue, red: s.flatsOverdue }),
+    figure: (s) => (s.overduePaise ? rupeesShort(s.overduePaise) : s.billedPaise ? 'Nothing' : 'No bills yet'),
+    tone: (s) => {
+      const c = change(measures.overdue, s.overduePaise, s.before.overduePaise)
+      return !s.overduePaise ? (s.billedPaise ? 'go' : 'off') : s.flatsOverdue > s.flats * 0.2 ? 'stop' : c && c.by > 0 ? 'bay' : 'go'
+    },
+    total: (t) => ({ figure: rupeesShort(t.overduePaise), words: `overdue in ${t.flatsOverdue} flats` }),
+    key: () => 'Each red window is a flat with a bill past its due date.',
+  },
+  {
     id: 'lived',
     label: 'Lived in',
     lights: (s) => ({ lit: s.towers.map((t) => t.occupied) }),
     figure: (s) => `${s.occupied} of ${s.flats}`,
     tone: () => null,
     total: (t) => ({ figure: or(t.occupiedPct, '0%'), words: 'of flats lived in' }),
-    key: () => 'Each lit window is a flat with somebody at home.',
+    key: () => 'Each lit window is a flat that is lived in.',
   },
   {
     id: 'score',

@@ -6,6 +6,7 @@ import { BaseProvider } from '@/app/base'
 import { NotFound } from '@/app/Root'
 import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { Jobs } from '@/features/tickets/Jobs'
 import { useApi } from '@/lib/api'
 
@@ -49,7 +50,7 @@ export default function Crew() {
           <Route path="notices" element={<Notices />} />
           <Route path="notices/:id" element={<NoticePage />} />
           <Route path="sos" element={<SosPage back="/crew" />} />
-          <Route path="sos/:id" element={<SosPage back="/crew" />} />
+          <Route path="sos/:id" element={<SosRecord back="/crew" />} />
           <Route path="*" element={<NotFound home="/crew" />} />
         </Routes>
       </Shell>

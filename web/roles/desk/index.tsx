@@ -7,6 +7,7 @@ import { useSociety } from '@/app/me'
 import { NotFound } from '@/app/Root'
 import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { DeskHome } from '@/features/people/DeskHome'
 import { useApi } from '@/lib/api'
 
@@ -73,7 +74,7 @@ export default function Desk() {
           <Route path="incidents" element={<Incidents />} />
           <Route path="duty" element={<MyDuty />} />
           <Route path="sos" element={<SosPage back="/desk" />} />
-          <Route path="sos/:id" element={<SosPage back="/desk" />} />
+          <Route path="sos/:id" element={<SosRecord back="/desk" />} />
           <Route path="*" element={<NotFound home="/desk" />} />
         </Routes>
       </Shell>

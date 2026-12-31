@@ -7,6 +7,7 @@ import { NotFound } from '@/app/Root'
 import { BaseProvider } from '@/app/base'
 import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { useApi } from '@/lib/api'
 import { GatePage } from './GatePage'
 import { Home } from './Home'
@@ -79,7 +80,7 @@ function Pages() {
           <Route path="society/pulse" element={<PulsePage />} />
           <Route path="committee/*" element={me.active.committee ? <Committee /> : <Navigate to="/resident/society" replace />} />
           <Route path="sos" element={<SosPage back="/resident" />} />
-          <Route path="sos/:id" element={<SosPage back="/resident" />} />
+          <Route path="sos/:id" element={<SosRecord back="/resident" />} />
           {/* Messages use one address for everyone. Residents have these pages under Society. */}
           {['notices/:id', 'polls', 'bookings', 'documents', 'pulse'].map((path) => (
             <Route key={path} path={path} element={<UnderSociety />} />

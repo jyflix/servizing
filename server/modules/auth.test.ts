@@ -287,5 +287,30 @@ describe('over HTTP', () => {
     const open = async (token: string) => (await app.request(`/api/files/${id}`, { headers: { authorization: `Bearer ${token}` } })).status
     expect(await open(meera.token)).toBe(200)
     expect(await open(arun.token)).toBe(404)
+    // The next family must not see who used to visit, and an owner who has let the flat must not either.
+    const { residents } = schema
+    await w.db.update(residents).set({ livesHere: false }).where(eq(residents.userId, meera.userId))
+    w.later(DAY)
+    const kavya = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], relation: 'tenant' })
+    expect([await open(meera.token), await open(kavya.token), await open(guard.token)]).toEqual([404, 404, 200])
+  })
+
+  it('keeps papers for owners to owners and the committee', async () => {
+    const app = createApp(w.services)
+    const soc = await w.society()
+    const flat = { unitIds: [soc.units[0]!.id] }
+    const admin = await w.person('admin', soc.id)
+    const owner = await w.person('resident', soc.id, flat)
+    const tenant = await w.person('resident', soc.id, { ...flat, relation: 'tenant' })
+    const overseer = await w.person('resident', soc.id, { ...flat, relation: 'family', committee: true })
+    const paper = async (audience: 'owners' | 'staff' | 'residents') => {
+      const res = await app.request('/api/files?kind=document&name=a.pdf', { method: 'POST', headers: { authorization: `Bearer ${admin.token}` }, body: new TextEncoder().encode('%PDF-1.7') })
+      const { id } = (await res.json()) as { id: string }
+      await admin.api.community.addDocument({ title: audience, category: 'accounts', fileId: id, audience })
+      return Promise.all([owner, tenant, overseer].map(async (p) => (await app.request(`/api/files/${id}`, { headers: { authorization: `Bearer ${p.token}` } })).status))
+    }
+    expect(await paper('owners')).toEqual([200, 404, 200])
+    expect(await paper('staff')).toEqual([404, 404, 404])
+    expect(await paper('residents')).toEqual([200, 200, 200])
   })
 })
