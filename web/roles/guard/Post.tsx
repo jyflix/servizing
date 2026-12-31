@@ -30,7 +30,7 @@ import { Sheet } from '@/ui/Sheet'
 import { Row, Rows, Section } from '@/ui/Surface'
 import { Countdown } from '@/ui/Time'
 import { CodeSheet } from './CodeSheet'
-import { KeepParcel } from './Parcels'
+import { KeepParcel } from './KeepParcel'
 import { pad } from './kinds'
 
 type Board = Out['gate']['board']
