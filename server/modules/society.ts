@@ -10,7 +10,7 @@ import { plural, rupees, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
 import { say } from '@shared/say'
 import type { SocietySettings } from '@shared/settings'
-import { quarterOf } from '@shared/sla'
+import { PULSE_COUNTS_FROM, quarterOf } from '@shared/sla'
 import { lateInterestCap } from '@shared/states'
 import { addDays, addMonths, DAY, daysBetween, daysInMonth, endOfDay, fmtDate, istDay, istMonth, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
@@ -205,8 +205,7 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
 export function figures(t: Tally, now: Date) {
   const nps = (happy: number, unhappy: number, scores: number) => (scores ? Math.round(((happy - unhappy) / scores) * 100) : null)
   const quarter = quarterOf(now)
-  // One early answer should not swing a society from 40 to -100, so a new quarter counts from its fifth answer.
-  const settled = t.scores >= 5 || !t.scores1
+  const settled = t.scores >= PULSE_COUNTS_FROM || !t.scores1
   return {
     open: t.open, late: t.late, dueToday: t.dueToday, unassigned: t.unassigned, emergencies: t.emergencies, lateEmergencies: t.lateEmergencies, lateLastWeek: t.lateWeekAgo,
     fixed: t.fixed, onTimePct: share(t.onTime, t.fixed), firstVisitPct: share(t.firstVisit, t.fixed),
@@ -502,7 +501,7 @@ const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; o
           false_alarm: `The SOS from ${from} was a false alarm`,
         }[s.status]
         const over = s.status === 'resolved' || s.status === 'false_alarm'
-        return { id: `${s.id}-${s.status}`, at: s.endedAt ?? s.ackAt ?? s.createdAt, kind: 'sos', tone: over ? 'good' : 'bad', text: sentence(s.drill ? `Drill: ${says}` : says), link: '/sos' }
+        return { id: `${s.id}-${s.status}`, at: s.endedAt ?? s.ackAt ?? s.createdAt, kind: 'sos', tone: over ? 'good' : 'bad', text: sentence(s.drill ? `Drill: ${says}` : says), link: '/sos-history' }
       })
     },
   },

@@ -19,7 +19,7 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
           {back !== undefined && <BackButton to={back} />}
           <div className="@container min-w-0 flex-1 py-2.5">
             {/* Beside three or four buttons on a small phone a long word gets smaller rather than broken in two. A short one has room. */}
-            {title && <h1 className="t-title [overflow-wrap:anywhere]" style={{ fontSize: `min(1.625rem, ${Math.round(170 / longest(title))}cqi)` }}>{title}</h1>}
+            {title && <h1 className="t-title [overflow-wrap:anywhere]" style={{ fontSize: `min(1.625rem, ${Math.floor(155 / longest(title))}cqi)` }}>{title}</h1>}
             {sub && <p className="mt-0.5 t-label text-ink-2">{sub}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

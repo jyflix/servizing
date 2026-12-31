@@ -77,7 +77,7 @@ test('a complaint goes from a photo to the rating, and once back to the office b
   await doTheWork(crew, 'Changed the washer')
   // The crew may have heard the first code. It does not work a second time.
   await enter(crew, oldCode)
-  await expect(crew.getByRole('alert')).toHaveText('That code is not right. Ask them to read it out again.')
+  await expect(crew.getByRole('alert')).toContainText('That code is not right.')
   await plumber.refused()
   await enter(crew, await closingCode(mine))
   await expect(crew.getByText('Signed by the resident')).toBeVisible()

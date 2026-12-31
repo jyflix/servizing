@@ -69,7 +69,7 @@ describe('every society side by side', () => {
     await w.db.insert(schema.sosAlerts).values({ id: newId('sos'), societyId: neem.id, unitId: neem.units[3]!.id, userId: hq.userId, kind: 'medical', createdAt: ago(4 * MINUTE) })
     const { attention, attentionMore, societies } = await hq.api.org.portfolio()
     expect(attention).toEqual([
-      { id: `${neem.id}:sos`, societyId: neem.id, society: 'Neem Heights', tree: 'neem', level: 'urgent', area: 'care', link: `/hq/society/${neem.id}/sos`, text: 'An SOS from A-202 at Neem Heights has had no answer for 4 min.' },
+      { id: `${neem.id}:sos`, societyId: neem.id, society: 'Neem Heights', tree: 'neem', level: 'urgent', area: 'care', link: `/hq/society/${neem.id}/sos-history`, text: 'An SOS from A-202 at Neem Heights has had no answer for 4 min.' },
       { id: `${kachnar.id}:expired`, societyId: kachnar.id, society: 'Kachnar Court', tree: 'neem', level: 'urgent', area: 'assets', link: `/hq/society/${kachnar.id}/licences`, text: 'Fire NOC at Kachnar Court expired 12 days ago.' },
       { id: `${palash.id}:late`, societyId: palash.id, society: 'Palash Enclave', tree: 'neem', level: 'soon', area: 'tickets', link: `/hq/society/${palash.id}/complaints?lateOnly=1`, text: 'Palash Enclave has 6 complaints past their deadline, 4 more than last week.' },
       { id: `${neem.id}:late`, societyId: neem.id, society: 'Neem Heights', tree: 'neem', level: 'watch', area: 'tickets', link: `/hq/society/${neem.id}/complaints?lateOnly=1`, text: 'Neem Heights has 1 complaint past its deadline, the same as last week.' },

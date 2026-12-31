@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { plural } from '@shared/money'
 import { fmtDate, fmtWhen } from '@shared/time'
+import { PULSE_COUNTS_FROM } from '@shared/sla'
 import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
@@ -25,12 +26,8 @@ import { midWhen, quarterEnd, quarterWords } from './words'
 type Results = Out['community']['pulseResults']
 type Answer = Results['answers'][number]
 type Quarter = Results['quarters'][number]
-/**
- * A new quarter counts from its fifth answer, so that one early answer does not swing the score. Head office's page goes by the same
- * number, and this one opens on the quarter that head office is reading.
- */
-const COUNTS = 5
-const justBegun = (quarters: Quarter[]): Quarter | null => (quarters.length > 1 && quarters.at(-1)!.answers < COUNTS ? quarters.at(-1)! : null)
+/** A quarter with too few answers to count yet. The page opens on the one before, which is also the one head office is reading. */
+const justBegun = (quarters: Quarter[]): Quarter | null => (quarters.length > 1 && quarters.at(-1)!.answers < PULSE_COUNTS_FROM ? quarters.at(-1)! : null)
 type Group = 'all' | 'happy' | 'between' | 'unhappy'
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace('-', '−'))
 const groupOf = (score: number): Exclude<Group, 'all'> => (score >= 9 ? 'happy' : score <= 6 ? 'unhappy' : 'between')

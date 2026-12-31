@@ -52,7 +52,7 @@ const inWords = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).jo
 /** Each rule looks at one society for one kind of trouble and says it in a sentence with a number in it. */
 const RULES: Record<string, (s: Facts, now: Date) => Flag | null> = {
   sos: ({ id, name, alarms: [first] }, now) =>
-    first ? { weight: 100, area: 'care', link: inside(id, 'sos'), text: `An SOS from ${first.unit ?? 'the grounds'} at ${name} has had no answer for ${fmtDuration(now.getTime() - first.createdAt.getTime())}.` } : null,
+    first ? { weight: 100, area: 'care', link: inside(id, 'sos-history'), text: `An SOS from ${first.unit ?? 'the grounds'} at ${name} has had no answer for ${fmtDuration(now.getTime() - first.createdAt.getTime())}.` } : null,
   late: ({ id, name, n }) => {
     if (!n.late) return null
     const rise = n.late - n.lateLastWeek

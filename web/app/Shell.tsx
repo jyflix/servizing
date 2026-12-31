@@ -18,6 +18,7 @@ import { Button, IconButton } from '@/ui/Button'
 import { Empty, OfflineBar, SkeletonRows } from '@/ui/Feedback'
 import { Sheet } from '@/ui/Sheet'
 import { AccountSheet, PinSheet } from './Account'
+import { useArrival } from './arrive'
 import { InboxSheet } from './Inbox'
 import { useMe } from './me'
 import { fetchAhead } from './page'
@@ -48,13 +49,20 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
   const { pathname } = useLocation()
   const queryClient = useQueryClient()
   useEffect(() => fetchAhead(() => queryClient.isFetching() > 0), [queryClient])
+  const { t } = useWords()
+  const me = useMe()
+  const main = useRef<HTMLElement>(null)
+  const here = nav.find((i) => i.to === pathname)
+  // Head office may have a tab open for each of its societies.
+  const arrival = useArrival(main, here && t(here.label, here.labelHi ?? here.label), pathname.startsWith('/hq/society/') ? me.society?.name : undefined)
   return (
     <div className={cx('min-h-dvh pt-[var(--strip,0px)] transition-[padding] duration-200', wide && 'grid grid-cols-[15.5rem_minmax(0,1fr)]')}>
       {wide && <Sidebar nav={nav} />}
       <div className={cx('flex min-w-0 flex-col', wide && 'col-start-2')}>
         <OfflineBar />
         {banner}
-        <main className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>
+        <p className="sr-only" role="status">{arrival}</p>
+        <main ref={main} className={cx('page-stage min-w-0 flex-1', wide ? 'pb-10' : 'pb-[calc(var(--tabbar)+0.5rem)]')}>
           <Suspense fallback={<div className="mx-auto w-full max-w-[92rem] px-4 pt-[4.5rem] min-[900px]:px-6"><SkeletonRows rows={6} /></div>}>
             <PageGuard at={pathname}>{children}</PageGuard>
           </Suspense>

@@ -62,6 +62,8 @@ export const quarterOf = (at: Date | number = present()): string => {
 }
 
 /** Net promoter score from 0 to 10 answers: promoters minus detractors, as a whole number from -100 to 100. */
+/** A new quarter counts from its fifth answer, so that one early answer does not swing a society from 40 to -100. */
+export const PULSE_COUNTS_FROM = 5
 export function nps(scores: readonly number[]): number | null {
   if (!scores.length) return null
   const up = scores.filter((s) => s >= 9).length

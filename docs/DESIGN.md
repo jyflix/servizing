@@ -71,14 +71,14 @@ Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `livel
 
 - `Button` (`tone`, `size` s/m/l/xl, `icon`, `after`, `busy`, `full`), `ButtonLink`, `IconButton` (needs `label`).
 - `Page`, `ActionBar`, `BackButton`. `Card`, `Section`, `Rows`, `Row`, `Tile`, `Facts`.
-- `Sheet` (bottom sheet, dialog or side panel, with `footer`), `Confirm` for anything hard to undo.
+- `Sheet` (bottom sheet, dialog or side panel, with `footer`), `Confirm` for anything hard to undo. With `careful`, a tap beside it does not throw away what has been typed.
 - `Field` wrapping `Input`, `Textarea`, `Select`, `PhoneInput`, `MoneyInput` (paise). `Choice`, `Chips`, `Switch`, `Stepper`, `CheckRow`, `SearchInput`, `useFields`.
 - `Await` around every query: it gives the skeleton, the error with a retry, and the empty state. A query without it is a bug.
-- `Segmented`, `Menu`, `Table` (sortable; becomes cards on a phone), `Avatar`, `Tag`.
+- `Segmented`, `Menu`, `Avatar`, `Tag`. `Table` is sortable, becomes cards on a phone, and drops columns by the `room` they say they need.
 - `Ring`, `Countdown`. `Ticker`, `Stamp`, `Tick`, `Slide` (slide to confirm). `Keypad`, `CodeInput`, and `CodeWindows`, which says in `wrong` why a code was refused, where the digits were.
 - `FlatChoice`: door plates to choose from, wherever somebody belongs to several flats.
 - `Photo`, `PhotoPicker`, `BeforeAfter`, `Qr`, `Scan`.
-- `Stat`, `ChartCard`, `Columns`, `Lines`, `Bars`, `Split`, `Spark`, `Meter`.
+- `Stat`, `ChartCard`, `Columns`, `Lines` (`running` dots the way to a period that is not over), `Bars`, `Split`, `Spark`, `Meter`.
 - Icons: `@phosphor-icons/react`, `duotone` in tiles and empty states, `bold` in buttons, `fill` when selected.
 
 Pieces that several areas share and that say the same thing the same way everywhere:
@@ -102,6 +102,7 @@ const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], done
 - `useAct` shows the error, the toast and the haptic, and refetches the areas in `touch`. `run` resolves to undefined on failure.
 - Live events refetch changed areas by themselves; do not poll. `usePages` for long lists.
 - `useMe()` for the person and `me.can('permission')`; `useSociety()` for the society.
+- What a page should still know on the way back: `useAsLeft` for how it was left, `useParam` for what a link should carry.
 - `useBase()` for links in shared pages: `to={`${base}/complaints/${id}`}`. Never hard-code a role's address in `web/features/`.
 - Types come from the API: `Out['tickets']['get']`.
 

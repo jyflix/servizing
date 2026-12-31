@@ -1,5 +1,5 @@
 import type { Icon } from '@phosphor-icons/react'
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react'
 import { Link, type LinkProps } from 'react-router'
 import { cx } from '@/lib/cx'
 import { goto } from '@/lib/nav'
@@ -25,7 +25,7 @@ const sizes: Record<ButtonSize, string> = {
 export const buttonClass = (tone: ButtonTone, size: ButtonSize, full?: boolean): string =>
   cx(
     'relative inline-flex select-none items-center justify-center text-center font-[640] leading-tight [font-stretch:104%] transition-[transform,background-color,filter,opacity] duration-100 ease-out',
-    'active:translate-y-[1.5px] active:scale-[0.985] disabled:opacity-45 disabled:active:translate-y-0 disabled:active:scale-100',
+    'active:translate-y-[1.5px] active:scale-[0.985] disabled:opacity-45 disabled:active:translate-y-0 disabled:active:scale-100 aria-disabled:opacity-45 aria-disabled:active:translate-y-0 aria-disabled:active:scale-100',
     tones[tone],
     sizes[size],
     full && 'w-full',
@@ -44,10 +44,16 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   ref?: Ref<HTMLButtonElement>
 }
 
-export function Button({ tone = 'enamel', size = 'm', icon: I, after: A, busy, full, className, children, type = 'button', disabled, ...rest }: ButtonProps) {
+/** A button that works is not `disabled`: that would take the focus away from under whoever pressed it, and a screen reader would start again at the top. */
+const deaf = (e: MouseEvent) => {
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+export function Button({ tone = 'enamel', size = 'm', icon: I, after: A, busy, full, className, children, type = 'button', disabled, onClick, ...rest }: ButtonProps) {
   const big = size === 'xl' ? 28 : size === 'l' ? 24 : 20
   return (
-    <button type={type} className={cx(buttonClass(tone, size, full), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
+    <button type={type} className={cx(buttonClass(tone, size, full), className)} disabled={disabled && !busy} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={busy ? deaf : onClick} {...rest}>
       {busy ? <Spinner size={big} /> : I && <I size={big} weight="bold" aria-hidden className="shrink-0" />}
       <span className="min-w-0 pt-[0.1em]">{children}</span>
       {A && !busy && <A size={big} weight="bold" aria-hidden className="shrink-0" />}

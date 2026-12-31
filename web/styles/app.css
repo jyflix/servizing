@@ -231,6 +231,10 @@
   h3 {
     text-wrap: balance;
   }
+  /* It has the focus so that it is read out, not to be pressed. */
+  h1[tabindex='-1'] {
+    outline: none;
+  }
 }
 
 /* ── Type ─────────────────────────────────────────────────────────── */
