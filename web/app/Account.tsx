@@ -127,7 +127,8 @@ function Account({ onClose }: { onClose: () => void }) {
 
       <Block title={t('Also tell me about', 'इनकी भी सूचना दें')}>
         <div className="card ruled px-4">
-          {MUTABLE_TOPICS.map((topic) => (
+          {/* Bills, house help and parcels concern the people who live here. */}
+          {MUTABLE_TOPICS.filter((topic) => me.active.role === 'resident' || topic === 'tickets' || topic === 'notices').map((topic) => (
             <Switch key={topic} label={t(...topicWords[topic])} checked={!me.user.muted.includes(topic)} onChange={(on) => void update.run({ muted: on ? me.user.muted.filter((m) => m !== topic) : [...me.user.muted, topic] })} />
           ))}
         </div>
@@ -213,12 +214,12 @@ const Block = ({ title, children }: { title: string; children: ReactNode }) => (
   </section>
 )
 const Setting = ({ icon: I, label, children }: { icon: typeof Sun; label: string; children: ReactNode }) => (
-  <div className="flex items-center gap-3">
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
     <span className="flex w-32 shrink-0 items-center gap-2 t-label">
       <I size={20} weight="duotone" aria-hidden />
       {label}
     </span>
-    <div className="min-w-0 flex-1">{children}</div>
+    <div className="min-w-[12rem] flex-1">{children}</div>
   </div>
 )
 const SwitchRow = ({ icon: I, ...rest }: { icon: typeof Sun; label: string; checked: boolean; onChange: (v: boolean) => void }) => (

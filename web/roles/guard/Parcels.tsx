@@ -42,9 +42,9 @@ export function Parcels() {
                 <Rows>
                   <AnimatePresence initial={false}>
                     {shown.map((p) => (
-                      <motion.div key={p.id} exit={{ x: '105%', opacity: 0 }} transition={{ duration: 0.24, ease: 'easeIn' }}>
-                        <Row lead={p.photoId ? <Photo id={p.photoId} alt={p.courier} still className="size-12 rounded-xl" /> : <Tile icon={Package} tone="bay" size={48} />} title={<span className="text-lg">{p.courier}{p.pieces > 1 && ` × ${p.pieces}`}</span>} sub={ago(p.receivedAt)} end={<Plate label={p.unit} />} onClick={() => setOut(p)} />
-                      </motion.div>
+                      <motion.li key={p.id} exit={{ x: '105%', opacity: 0 }} transition={{ duration: 0.24, ease: 'easeIn' }}>
+                        <Row as="div" lead={p.photoId ? <Photo id={p.photoId} alt={p.courier} still className="size-12 rounded-xl" /> : <Tile icon={Package} tone="bay" size={48} />} title={<span className="text-lg">{p.courier}{p.pieces > 1 && ` × ${p.pieces}`}</span>} sub={ago(p.receivedAt)} end={<Plate label={p.unit} />} onClick={() => setOut(p)} />
+                      </motion.li>
                     ))}
                   </AnimatePresence>
                 </Rows>

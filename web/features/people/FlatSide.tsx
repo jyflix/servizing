@@ -10,6 +10,7 @@ import { useMe } from '@/app/me'
 import { passFace } from '@/features/gate/words'
 import { toPayBy } from '@/features/money/toPay'
 import { categoryIcon, statusWords } from '@/features/tickets/face'
+import { TimeLeft } from '@/features/tickets/TimeLeft'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
@@ -19,7 +20,6 @@ import { Field, Input, PhoneInput, Switch, useFields } from '@/ui/Form'
 import { Lamp, Status } from '@/ui/Lamp'
 import { Sheet } from '@/ui/Sheet'
 import { Facts, Row, Rows, Section, Tile } from '@/ui/Surface'
-import { SlaClock } from '@/ui/Time'
 import type { Flat } from './FlatPage'
 import { useWhere } from './helperBits'
 import { VehicleRow, type VehicleLine } from './plates'
@@ -71,7 +71,7 @@ export function OpenComplaints({ flat }: { flat: Flat }) {
         <Rows>
           {list.map((x) => {
             const s = statusWords[x.status]
-            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} lead={<Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' ? 'stop' : 'off'} />} title={x.title} sub={<span className="flex flex-wrap items-center gap-x-1.5"><Lamp tone={s.tone} live={s.live} /><span className="min-w-0">{s.en}{x.assignee && `, ${x.assignee.name}`}</span><span className="whitespace-nowrap text-ink-3">#{x.number}</span></span>} end={<SlaClock ticket={x} />} />
+            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} lead={<Tile icon={categoryIcon(x.category)} tone={x.priority === 'emergency' ? 'stop' : 'off'} />} title={x.title} sub={<span className="flex flex-wrap items-center gap-x-1.5"><Lamp tone={s.tone} live={s.live} /><span className="min-w-0">{s.en}{x.assignee && `, ${x.assignee.name}`}</span><span className="whitespace-nowrap text-ink-3">#{x.number}</span></span>} end={<TimeLeft ticket={x} />} />
           })}
         </Rows>
       ) : <p className="card p-4 text-ink-2">Nothing is open for this flat.</p>}

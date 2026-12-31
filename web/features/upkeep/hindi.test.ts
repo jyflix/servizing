@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { placeHi } from '@/features/gate/placeWords'
 import { compose } from '@server/db/seed/index'
+import { placeHi } from '@shared/placeWords'
 import { itemHi, nameHi, phraseHi, raisedHi, unitHi } from './hindi'
 
 /** A word of English that nobody who only reads Hindi would know. What is printed on the thing itself stays. */

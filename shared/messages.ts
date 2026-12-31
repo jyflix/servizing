@@ -2,6 +2,7 @@ import { clip } from './format'
 import { rupees } from './money'
 import { BACK_REASONS } from './upkeep'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
+import { placeHi } from './placeWords'
 
 /** Every message the app sends on its own, in both languages, in one place. */
 export interface Message {
@@ -20,11 +21,11 @@ export const messages = {
     return p.kind === 'child_exit'
       ? {
           en: { title: `${p.name} wants to go out alone`, body: `${p.gate}. Allow it?` },
-          hi: { title: `${p.name} अकेले बाहर जाना चाहता है`, body: `${p.gate}. जाने दें?` },
+          hi: { title: `${p.name} को अकेले बाहर जाना है`, body: `${placeHi(p.gate)}. जाने दें?` },
         }
       : {
           en: { title: `${who} is at the gate`, body: `For ${p.unit}, ${p.gate}. Let them in?` },
-          hi: { title: `गेट पर ${visitHi[p.kind]}: ${who}`, body: `${p.unit}, ${p.gate}. अंदर आने दें?` },
+          hi: { title: `गेट पर ${visitHi[p.kind]}: ${who}`, body: `${p.unit}, ${placeHi(p.gate)}. अंदर आने दें?` },
         }
   },
   visit_inside: (p: { name: string; unit: string }): Both => ({

@@ -1,7 +1,7 @@
 import { Users } from '@phosphor-icons/react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
+import { placeHi } from '@shared/placeWords'
 import { Plan } from '@/art/Plans'
-import { placeHi } from '@/features/gate/placeWords'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'

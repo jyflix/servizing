@@ -5,10 +5,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { fmtTime, HOUR, MINUTE } from '@shared/time'
+import { placeHi } from '@shared/placeWords'
 import { GateScene } from '@/art/GateScene'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { placeHi } from '@/features/gate/placeWords'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { DutyFirst } from '@/features/team/DutyFirst'
 import { useAct, useApi, type Out } from '@/lib/api'
@@ -94,6 +94,7 @@ function PostHeader({ board }: { board?: Board }) {
           <span className="flex items-center gap-1.5 t-label text-white/80"><MapPin size={16} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{society.name}</span></span>
           <span className="mt-0.5 block text-[clamp(1.25rem,6.2vw,1.5rem)] font-[780] leading-tight [font-stretch:110%]">{t(gate, placeHi(gate))}</span>
         </button>
+        <h1 className="sr-only">{t(gate, placeHi(gate))}</h1>
         <div className="flex shrink-0 items-center gap-1 [&_button]:shrink-0 [&_button]:text-white [&_button:hover]:bg-white/15">
           <p className="mr-1 whitespace-nowrap text-right leading-none"><span className="text-[clamp(1.375rem,7vw,1.75rem)] font-[780] t-num">{h}</span> <span className="t-label">{ap}</span></p>
           <TopActions />

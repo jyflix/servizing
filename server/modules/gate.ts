@@ -278,7 +278,7 @@ export const gateRouter = router({
 
   letIn: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, 'let_in', { enteredAt: ctx.platform.now(), guardId: ctx.me.userId })
-    if (v.kind !== 'child_exit') await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', transient: true, ttlSeconds: 900 })
+    if (v.kind !== 'child_exit') await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: `/resident/gate?visit=${v.id}`, transient: true, ttlSeconds: 900 })
     return atTheGate(ctx, v)
   }),
   checkOut: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => atTheGate(ctx, await move(ctx, input.visitId, 'check_out', { leftAt: ctx.platform.now(), leftVia: 'guard' }))),
@@ -337,7 +337,7 @@ export const gateRouter = router({
       })
       const v = await findVisit(ctx, visitId)
       tellGate(ctx, v)
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: '/resident/gate', ttlSeconds: 900 })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: `/resident/gate?visit=${v.id}`, ttlSeconds: 900 })
       return atTheGate(ctx, v)
     }),
 

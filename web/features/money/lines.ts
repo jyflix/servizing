@@ -1,5 +1,5 @@
 import { CATEGORIES } from '@shared/catalog'
-import { placeHi } from '@/features/gate/placeWords'
+import { placeHi } from '@shared/placeWords'
 import { itemHi, unitHi } from '@/features/upkeep/hindi'
 
 /**

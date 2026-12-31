@@ -50,7 +50,7 @@ export function ChartCard({ title, sub, table, children, className, legend }: { 
     <section className={cx('card flex min-w-0 flex-col p-5', className)}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="t-heading">{title}</h3>
+          <h2 className="t-heading">{title}</h2>
           {sub && <p className="mt-0.5 t-small text-ink-2">{sub}</p>}
         </div>
         {table && <IconButton icon={asTable ? ChartBar : TableIcon} label={asTable ? t('Show the chart', 'चार्ट दिखाएं') : t('Show as a table', 'तालिका में दिखाएं')} size={36} onClick={() => setAsTable(!asTable)} className="-mr-2 -mt-1.5 text-ink-3" />}
@@ -152,7 +152,7 @@ export function Columns({ data, names, height = 190, format = String, target, co
   return (
     <div ref={ref} className="relative" onMouseLeave={() => setTip(null)}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={`${names.join(', ')}: ${from === till ? (from ?? '') : t(`${from} to ${till}`, `${from} से ${till}`)}`}>
+        <svg width={width} height={height} role="group" aria-label={`${names.join(', ')}: ${from === till ? (from ?? '') : t(`${from} to ${till}`, `${from} से ${till}`)}`}>
           {marks.map((m) => (
             <g key={m}>
               <line x1={gutter} x2={width} y1={y(m)} y2={y(m)} stroke="var(--line)" />
@@ -165,7 +165,7 @@ export function Columns({ data, names, height = 190, format = String, target, co
             const cx0 = gutter + band * (i + 0.5)
             let base = 0
             return (
-              <g key={i} opacity={d.faint ? 0.45 : 1} tabIndex={0} aria-label={`${d.full ?? d.label}: ${d.values.map((v, k) => `${names[k]} ${format(v)}`).join(', ')}`} onMouseEnter={() => show(d, i)} onFocus={() => show(d, i)} onBlur={() => setTip(null)} onClick={() => show(d, i)} className="outline-none [&:hover_.mark]:brightness-110 [&:focus-visible_.mark]:brightness-125">
+              <g key={i} opacity={d.faint ? 0.45 : 1} tabIndex={0} role="img" aria-label={`${d.full ?? d.label}: ${d.values.map((v, k) => `${names[k]} ${format(v)}`).join(', ')}`} onMouseEnter={() => show(d, i)} onFocus={() => show(d, i)} onBlur={() => setTip(null)} onClick={() => show(d, i)} className="outline-none [&:hover_.mark]:brightness-110 [&:focus-visible_.mark]:brightness-125">
                 <rect x={cx0 - band / 2} y={0} width={band} height={height - axis} fill="transparent" />
                 {d.values.map((v, k) => {
                   if (v <= 0) return null

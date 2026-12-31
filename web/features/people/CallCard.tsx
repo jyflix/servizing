@@ -10,6 +10,7 @@ import { useMe } from '@/app/me'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { toPayBy, type Part } from '@/features/money/toPay'
 import { categoryIcon, statusWords } from '@/features/tickets/face'
+import { TimeLeft } from '@/features/tickets/TimeLeft'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
@@ -19,7 +20,6 @@ import { ButtonLink, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Lamp } from '@/ui/Lamp'
-import { SlaClock } from '@/ui/Time'
 import { Row } from '@/ui/Surface'
 import { FlatActions } from './FlatActions'
 import type { Flat } from './FlatPage'
@@ -153,7 +153,7 @@ function Open({ flat }: { flat: Flat }) {
           {list.map((x) => {
             const s = statusWords[x.status]
             const I = categoryIcon(x.category)
-            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} className="!px-5" lead={<I size={24} weight="duotone" className="text-ink-2" aria-hidden />} title={x.title} sub={<span className="flex items-center gap-1.5"><Lamp tone={s.tone} live={s.live} />{s.en}{x.assignee && `, ${x.assignee.name}`}</span>} end={<SlaClock ticket={x} />} />
+            return <Row key={x.id} to={`${base}/complaints/${x.id}`} chevron={false} className="!px-5" lead={<I size={24} weight="duotone" className="text-ink-2" aria-hidden />} title={x.title} sub={<span className="flex items-center gap-1.5"><Lamp tone={s.tone} live={s.live} />{s.en}{x.assignee && `, ${x.assignee.name}`}</span>} end={<TimeLeft ticket={x} />} />
           })}
         </ul>
       ) : <p className="px-5 pb-5 text-ink-2">Nothing is open.</p>}

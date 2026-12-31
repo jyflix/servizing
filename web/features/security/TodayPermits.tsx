@@ -103,7 +103,7 @@ function PermitCard({ permit: p, today, checkedAt, onCheck, onFinish }: { permit
       <div className="flex items-start gap-3.5">
         <Plate label={p.unit} size="l" />
         <div className="min-w-0 flex-1 pt-0.5">
-          <h3 className="text-xl font-[740] leading-tight">{pick(PERMIT_KINDS[p.kind])}</h3>
+          <h2 className="text-xl font-[740] leading-tight">{pick(PERMIT_KINDS[p.kind])}</h2>
           <p className="mt-1 t-label text-ink-2">{p.days > 1 ? t(`Day ${nth} of ${p.days}, until ${dated(fmtDate(p.toDay), t)}`, `दिन ${nth}/${p.days}, ${dated(fmtDate(p.toDay), t)} तक`) : t('Today only', 'सिर्फ़ आज')}</p>
         </div>
         <Icon size={32} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />

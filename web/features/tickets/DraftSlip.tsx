@@ -1,11 +1,11 @@
 import { MapPin } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { placeHi } from '@shared/placeWords'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Plate } from '@/ui/Plate'
 import { CategoryIcon } from './face'
-import { placeHi } from '@/features/gate/placeWords'
 import type { Promise_ } from './promise'
 import type { Problem } from './raise'
 import { Paper } from './Slip'
@@ -46,7 +46,7 @@ export function DraftSlip({ spot, problem, promise }: { spot: Spot | null; probl
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="t-small text-[#6b5a22]">{t('Complaint number', 'शिकायत नंबर')}</p>
-          <p className="mt-2.5 flex gap-1.5" aria-label={t('Given when you send it', 'भेजने पर मिलेगा')}>{[0, 1, 2].map((i) => <span key={i} className="h-7 w-4 rounded-[4px] bg-[#c9b46a]/35" />)}</p>
+          <p className="mt-2.5 flex gap-1.5" role="img" aria-label={t('Given when you send it', 'भेजने पर मिलेगा')}>{[0, 1, 2].map((i) => <span key={i} className="h-7 w-4 rounded-[4px] bg-[#c9b46a]/35" />)}</p>
         </div>
         <AnimatePresence mode="popLayout" initial={false}>
           {spot && (

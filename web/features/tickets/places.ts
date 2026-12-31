@@ -1,6 +1,6 @@
 import { Bank, Barbell, Barricade, Basketball, Bed, Books, Buildings, Car, Confetti, CookingPot, Drop, Elevator, FilmSlate, FlowerLotus, Garage, Park, PingPong, Racquet, Steps, SwimmingPool, TennisBall, Tree, type Icon } from '@phosphor-icons/react'
 import { CATEGORIES, type Category } from '@shared/catalog'
-import { placeHi } from '@/features/gate/placeWords'
+import { placeHi } from '@shared/placeWords'
 
 export interface Place {
   /** As it is written on the complaint, in the words the whole office uses. */

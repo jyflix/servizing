@@ -38,7 +38,7 @@ export function MyWork() {
               <Section title={t('Thank-you cards', 'धन्यवाद कार्ड')} count={cards.data?.items.length || undefined}>
                 <Await query={cards} isEmpty={(d) => !d.items.length} skeleton={<Skeleton className="h-64 w-72" />} empty={<div className="card"><Empty compact icon={HandHeart} title={t('Your first card will hang here', 'आपका पहला कार्ड यहां लगेगा')}>{t('Residents can send one when a job is closed.', 'काम बंद होने पर निवासी कार्ड भेज सकते हैं।')}</Empty></div>}>
                   {(d) => (
-                    <ul className={wide ? 'grid grid-cols-2 gap-4' : 'scroll-x -mx-4 flex snap-x snap-mandatory gap-3.5 px-4 pb-5'}>
+                    <ul tabIndex={wide ? undefined : 0} aria-label={t('Thank-you cards', 'धन्यवाद कार्ड')} className={wide ? 'grid grid-cols-2 gap-4' : 'scroll-x -mx-4 flex snap-x snap-mandatory gap-3.5 px-4 pb-5'}>
                       {d.items.slice(0, 24).map((c) => <li key={c.id} className={cx('flex', !wide && 'w-[17.5rem] shrink-0 snap-center')}><ThankCard card={c} className="w-full" /></li>)}
                     </ul>
                   )}

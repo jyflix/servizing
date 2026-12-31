@@ -195,7 +195,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
   }, [pathname])
   let last: string | undefined
   return (
-    <motion.aside layoutScroll className="tabbar fixed left-0 top-[var(--strip,0px)] z-10 flex h-[calc(100dvh-var(--strip,0px))] w-[15.5rem] flex-col border-r border-line bg-card">
+    <motion.header layoutScroll className="tabbar fixed left-0 top-[var(--strip,0px)] z-10 flex h-[calc(100dvh-var(--strip,0px))] w-[15.5rem] flex-col border-r border-line bg-card">
       <div className="px-5 pb-4 pt-5">
         <Wordmark size={21} />
         <SocietyLine className="mt-4" />
@@ -224,7 +224,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
         <AccountButton full />
         <InboxButton unread={me.unread} />
       </div>
-    </motion.aside>
+    </motion.header>
   )
 }
 

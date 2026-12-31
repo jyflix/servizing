@@ -11,8 +11,8 @@ import { Await, Empty, SkeletonRows } from '@/ui/Feedback'
 import { Status } from '@/ui/Lamp'
 import { Page } from '@/ui/Page'
 import { PlaceForm } from './PlaceForm'
-import { inWords } from './placeWords'
 import { priceWords, useHere, type Place } from './words'
+import { inWords } from './placeWords'
 
 const english = (en: string) => en
 

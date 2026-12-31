@@ -18,8 +18,8 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
         <header className="sticky top-[var(--strip,0px)] z-20 flex min-h-16 items-center gap-2 bg-paper px-4 pt-[var(--safe-top)] md:px-6">
           {back !== undefined && <BackButton to={back} />}
           <div className="@container min-w-0 flex-1 py-2.5">
-            {/* Beside three or four buttons on a small phone a long word gets smaller rather than broken in two. */}
-            {title && <h1 className="t-title [overflow-wrap:anywhere] !text-[min(1.625rem,17cqi)]">{title}</h1>}
+            {/* Beside three or four buttons on a small phone a long word gets smaller rather than broken in two. A short one has room. */}
+            {title && <h1 className="t-title [overflow-wrap:anywhere]" style={{ fontSize: `min(1.625rem, ${Math.round(170 / longest(title))}cqi)` }}>{title}</h1>}
             {sub && <p className="mt-0.5 t-label text-ink-2">{sub}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -30,6 +30,9 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
   )
   return <div className={cx('mx-auto w-full min-w-0', wide ? 'max-w-[92rem]' : 'max-w-2xl', className)}>{typeof wide === 'number' ? <div style={{ maxWidth: `${wide}rem` }}>{page}</div> : page}</div>
 }
+
+/** Letters in its longest word. What is not plain text is taken for a long one. */
+const longest = (title: ReactNode): number => (typeof title === 'string' ? Math.max(1, ...title.split(/\s+/).map((w) => w.length)) : 10)
 
 export function BackButton({ to, className }: { to: string; className?: string }) {
   const back = useBack(to)

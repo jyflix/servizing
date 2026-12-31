@@ -277,7 +277,7 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
             <div><h1 className="t-display">{t('Your flat', 'आपका फ्लैट')}</h1><p className="mt-2 text-ink-2">{t(`In ${society.name}. The office checks each request, usually the same day.`, `${society.name} में। ऑफिस हर अनुरोध देखता है, अक्सर उसी दिन।`)}</p></div>
             <Field label={t('Flat number', 'फ्लैट नंबर')} hint={example ? t(`For example ${example}`, `जैसे ${example}`) : undefined}><Input icon={House} autoCapitalize="characters" autoFocus {...f.bind('unitLabel')} /></Field>
             <Field label={t('Your name', 'आपका नाम')}><Input autoComplete="name" {...f.bind('name')} /></Field>
-            <Choice label={t('You are', 'आप हैं')} value={f.v.relation} onChange={(v) => f.set('relation', v)} columns={3} options={[{ value: 'owner', label: t('Owner', 'मालिक') }, { value: 'tenant', label: t('Tenant', 'किराएदार') }, { value: 'family', label: t('Family', 'परिवार') }]} />
+            <Choice label={t('You are', 'आप हैं')} value={f.v.relation} onChange={(v) => f.set('relation', v)} columns={3} options={[{ value: 'owner', label: t('Owner', 'मालिक') }, { value: 'tenant', label: t('Tenant', 'किरायेदार') }, { value: 'family', label: t('Family', 'परिवार') }]} />
             {join.error && <p role="alert" className="text-stop-text t-label">{join.error}</p>}
             <Button type="submit" size="l" full icon={UserPlus} busy={join.busy} disabled={!f.v.unitLabel || f.v.name.trim().length < 2}>{t('Ask to join', 'जुड़ने का अनुरोध भेजें')}</Button>
             <Button tone="ghost" full onClick={() => setSociety(null)}>{t('Choose another society', 'दूसरी सोसाइटी चुनें')}</Button>

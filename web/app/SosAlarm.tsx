@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router'
 import { clock, sosFace } from '@/features/care/words'
+import { floorWords } from '@/features/people/words'
 import { SOS_OUTCOMES } from '@shared/visits'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -81,7 +82,7 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
           <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className="grid size-28 place-items-center rounded-[34%] bg-white text-[#a92414]"><face.icon size={66} weight="fill" aria-hidden /></motion.span>
           <p className="mt-6 text-[clamp(2.4rem,11vw,3.75rem)] font-[830] leading-[1.02] [font-stretch:110%]">{t(face.en, face.hi)}</p>
           <div className="mt-5">{a.unitId ? <Plate label={a.unit} size="xl" /> : <span className="text-2xl font-[720]">{a.unit}</span>}</div>
-          <p className="mt-5 text-xl font-[640]">{a.name}{a.tower && a.floor !== null && `, ${t(`tower ${a.tower}, floor ${a.floor}`, `टावर ${a.tower}, मंज़िल ${a.floor}`)}`}</p>
+          <p className="mt-5 text-xl font-[640]">{a.name}{a.tower && a.floor !== null && `, ${`${t(`tower ${a.tower}`, `टावर ${a.tower}`)}, ${floorWords(a.floor, t).toLowerCase()}`}`}</p>
           {a.note && <p className="mt-2 text-lg opacity-90">{a.note}</p>}
           <p className="mt-3 text-2xl font-[760] t-num">{clock(now - a.createdAt.getTime())}</p>
         </div>
@@ -89,7 +90,7 @@ function Alarm({ alert: a, responds, onQuiet }: { alert: Alert; responds: boolea
           {responds && (
             <button type="button" disabled={go.busy} onClick={() => void go.run({ alertId: a.id })} className="flex min-h-[5rem] w-full items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[770] text-[#a92414] active:scale-[0.985]">
               <PersonSimpleRun size={34} weight="bold" aria-hidden />
-              {t('I am going', 'मैं जा रहा हूं')}
+              {t('I am going', 'मैं रास्ते में हूं')}
             </button>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -121,7 +122,7 @@ function Strip({ alert: a, responds }: { alert: Alert; responds: boolean }) {
         <span className="block truncate font-[700]">{a.drill && `${t('Drill', 'अभ्यास')}: `}{seen ? t(`${a.ackBy?.split(' ')[0]} is on it`, `${a.ackBy?.split(' ')[0]} देख रहे हैं`) : t('SOS, nobody has answered', 'SOS, किसी ने जवाब नहीं दिया')}</span>
         <span className="t-small opacity-85 t-num">{clock(now - a.createdAt.getTime())}, {a.name}</span>
       </p>
-      {responds && (seen ? <Button size="s" tone="line" className="!text-ink" onClick={() => setOpen(true)}>{t('It is over', 'खत्म हुआ')}</Button> : <Button size="s" tone="line" className="!text-ink" busy={ack.busy} onClick={() => void ack.run({ alertId: a.id })}>{t('I am going', 'मैं जा रहा हूं')}</Button>)}
+      {responds && (seen ? <Button size="s" tone="line" className="!text-ink" onClick={() => setOpen(true)}>{t('It is over', 'खत्म हुआ')}</Button> : <Button size="s" tone="line" className="!text-ink" busy={ack.busy} onClick={() => void ack.run({ alertId: a.id })}>{t('I am going', 'मैं रास्ते में हूं')}</Button>)}
       <Sheet open={open} onClose={() => setOpen(false)} title={t('How did it end?', 'क्या हुआ?')} width={440}>
         <div className="space-y-4 pb-2">
           <Chips label={t('Outcome', 'नतीजा')} value={said} onChange={setSaid} options={outcomes.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />

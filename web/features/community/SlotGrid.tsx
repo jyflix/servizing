@@ -58,7 +58,7 @@ export function SlotGrid({ day: d, picked, onPick, most, forOthers }: { day: Day
       {gone.length > 0 && <p className="px-0.5 text-ink-3 t-label">{t(`${gone.map((g, i) => (i ? g.en.toLowerCase() : g.en)).join(' and ')} ${gone.length > 1 ? 'are' : 'is'} over for today.`, `आज ${gone.map((g) => g.hi).join(' और ')} का समय निकल गया।`)}</p>}
       {groups.map((g) => (
         <section key={g.id} aria-label={t(g.en, g.hi)}>
-          <h3 className="mb-2 px-0.5 text-ink-2 t-label">{t(g.en, g.hi)}</h3>
+          <h2 className="mb-2 px-0.5 text-ink-2 t-label">{t(g.en, g.hi)}</h2>
           <div className={cx('grid gap-2', long ? 'grid-cols-1 @min-[30rem]:grid-cols-2' : 'grid-cols-4 @min-[30rem]:grid-cols-5 @min-[40rem]:grid-cols-7')}>
             {g.slots.map((s) => <Tile key={startOf(s)} slot={s} on={picked.includes(startOf(s))} long={long} lone={d.amenity.capacity === 1} forOthers={forOthers} held={Boolean(d.why)} onTap={() => tap(s, g.id)} />)}
           </div>

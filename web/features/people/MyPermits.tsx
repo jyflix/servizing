@@ -55,7 +55,11 @@ export function MyPermits() {
   const pointed = useRef<HTMLLIElement>(null)
   const there = live.some((p) => p.id === at)
   useEffect(() => {
-    if (there) pointed.current?.scrollIntoView({ block: 'center', behavior: made ? 'smooth' : 'auto' })
+    if (!there) return
+    if (!made) return pointed.current?.scrollIntoView({ block: 'center' })
+    // Only once the panel has gone: closing it gives the focus back to the button below, and that stops a page on its way.
+    const timer = setTimeout(() => pointed.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+    return () => clearTimeout(timer)
   }, [at, there, made])
   return (
     <Page title={t('Moving and works', 'शिफ्टिंग और काम')} back="/resident/home" className="min-[900px]:max-w-5xl">

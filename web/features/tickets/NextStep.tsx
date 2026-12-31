@@ -2,6 +2,7 @@ import { CheckCircle, Hourglass, Nut, Pause, ThumbsUp, X } from '@phosphor-icons
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import type { HoldReason } from '@shared/catalog'
+import { placeHi } from '@shared/placeWords'
 import { cx } from '@/lib/cx'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
@@ -11,7 +12,6 @@ import { Slide } from '@/ui/Moments'
 import { useStep } from './acts'
 import { Finish } from './Finish'
 import { DeclineSheet, HoldSheet } from './HoldSheet'
-import { placeHi } from '@/features/gate/placeWords'
 import { holdWords, onWhen, type Detail } from './words'
 
 type Words = ReturnType<typeof useWords>

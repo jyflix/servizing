@@ -60,7 +60,7 @@ Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `livel
 - **Meaning first.** Something moves because it changed place, state or owner. Decoration does not move.
 - **Often used means barely animated.** Guard and crew screens: state changes only. Tables, filters and keyboard actions: none.
 - **Rare moments may be rich:** a gate opening, a bill paid, a complaint closed, the first look at the façade.
-- Lists: `AnimatePresence initial={false} mode="popLayout"` with `layout` on rows, so arrivals push in and finished items slide away.
+- Lists: `AnimatePresence initial={false} mode="popLayout"` with `layout` on rows, so arrivals push in and finished items slide away. `initial={false}` also silences what appears later inside a row: a stamp or a tick that has to land there goes into `<Seen>` (`web/ui/Moments.tsx`).
 - Pages: use `<Row to>`, `<ButtonLink>` or `useGo()`; they set the direction and the browser animates the change. `useMorph(to)` on something in a list and on the header of its page makes one travel into the other; use `useMorphRow(to)` for a whole row, which brings its own paper so that it does not blur into the rows it crosses.
 - Numbers that change while you watch use `<Ticker>`.
 - Only `transform` and `opacity`. No animated blur, shadow, height of long lists, or infinite loops except `Lamp live` and the scenes.
@@ -75,10 +75,17 @@ Springs live in `web/motion/tokens.ts`: `press`, `quick`, `base`, `calm`, `livel
 - `Field` wrapping `Input`, `Textarea`, `Select`, `PhoneInput`, `MoneyInput` (paise). `Choice`, `Chips`, `Switch`, `Stepper`, `CheckRow`, `SearchInput`, `useFields`.
 - `Await` around every query: it gives the skeleton, the error with a retry, and the empty state. A query without it is a bug.
 - `Segmented`, `Menu`, `Table` (sortable; becomes cards on a phone), `Avatar`, `Tag`.
-- `Ring`, `Countdown`, `SlaClock`. `Ticker`, `Stamp`, `Tick`, `Slide` (slide to confirm). `Keypad`, `CodeWindows`, `CodeInput`.
+- `Ring`, `Countdown`. `Ticker`, `Stamp`, `Tick`, `Slide` (slide to confirm). `Keypad`, `CodeInput`, and `CodeWindows`, which says in `wrong` why a code was refused, where the digits were.
+- `FlatChoice`: door plates to choose from, wherever somebody belongs to several flats.
 - `Photo`, `PhotoPicker`, `BeforeAfter`, `Qr`, `Scan`.
 - `Stat`, `ChartCard`, `Columns`, `Lines`, `Bars`, `Split`, `Spark`, `Meter`.
 - Icons: `@phosphor-icons/react`, `duotone` in tiles and empty states, `bold` in buttons, `fill` when selected.
+
+Pieces that several areas share and that say the same thing the same way everywhere:
+
+- `TimeLeft` and `PromiseClock` (`web/features/tickets/`): the time left on a complaint.
+- `placeHi` (`shared/placeWords.ts`), `itemHi` and `unitHi` (`shared/storeWords.ts`), `lineName` (`web/features/money/lines.ts`): names the office or the server writes in English, for those who read Hindi.
+- `DutyFirst` (`web/features/team/`): the reminder that a shift has begun and its duty has not.
 
 If something is missing, build it from these. Do not add dependencies.
 

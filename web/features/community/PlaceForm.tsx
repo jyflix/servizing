@@ -8,9 +8,9 @@ import { useWide } from '@/lib/hooks'
 import { Button, IconButton } from '@/ui/Button'
 import { Chips, Choice, Field, Input, MoneyInput, Select, Stepper, Switch } from '@/ui/Form'
 import { ActionBar } from '@/ui/Page'
-import { inWords, wrongWith } from './placeWords'
 import { useDraft } from '@/lib/draft'
 import { lengthWords, placeKinds, type Place } from './words'
+import { inWords, wrongWith } from './placeWords'
 
 type Kind = Place['kind']
 type Values = Pick<Place, 'name' | 'kind' | 'place' | 'capacity' | 'shared' | 'slotMinutes' | 'opensAt' | 'closesAt' | 'pricePaise' | 'weeklyLimit' | 'advanceDays' | 'needsApproval' | 'rules'>

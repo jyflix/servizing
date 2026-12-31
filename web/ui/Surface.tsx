@@ -49,9 +49,11 @@ export interface RowProps {
   className?: string
   style?: CSSProperties
   tone?: 'plain' | 'attention'
+  /** `div` inside an item of its own, such as a `motion.li` that slides away. */
+  as?: 'li' | 'div'
 }
 
-export function Row({ lead, title, sub, end, to, onClick, chevron = Boolean(to), className, style, tone }: RowProps) {
+export function Row({ lead, title, sub, end, to, onClick, chevron = Boolean(to), className, style, tone, as: As = 'li' }: RowProps) {
   const inner = (
     <>
       {lead !== undefined && <span className="flex shrink-0 items-center justify-center">{lead}</span>}
@@ -66,7 +68,7 @@ export function Row({ lead, title, sub, end, to, onClick, chevron = Boolean(to),
   const base = cx('flex w-full items-center gap-3 px-4 py-3 text-left min-h-[3.75rem]', tone === 'attention' && 'bg-bay-soft', className)
   const tap = 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
   return (
-    <li style={style} className="min-w-0">
+    <As style={style} className="min-w-0">
       {to ? (
         <Link to={to} viewTransition onClick={() => goto('push')} className={cx(base, tap)}>
           {inner}
@@ -78,7 +80,7 @@ export function Row({ lead, title, sub, end, to, onClick, chevron = Boolean(to),
       ) : (
         <div className={base}>{inner}</div>
       )}
-    </li>
+    </As>
   )
 }
 

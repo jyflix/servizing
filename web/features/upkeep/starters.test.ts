@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { placeHi } from '@shared/placeWords'
 import { dialFor } from './dial'
-import { placeHi } from '@/features/gate/placeWords'
 import { nameHi, phraseHi, problemHi } from './hindi'
 import { forTowers, STARTERS } from './starters'
 

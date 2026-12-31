@@ -6,6 +6,7 @@ import { CATEGORIES } from '@shared/catalog'
 import { plural } from '@shared/money'
 import { dateHi, fmtDate, istDay, istMonth } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
+import { placeHi } from '@shared/placeWords'
 import { useAsLeft } from '@/app/asLeft'
 import { useMe } from '@/app/me'
 import { useAct, useApi, useApiClient, type In } from '@/lib/api'
@@ -24,7 +25,6 @@ import { Sheet } from '@/ui/Sheet'
 import { Table, type Column, type Order } from '@/ui/Table'
 import { CategoryIcon, priorityWords, statusWords } from './face'
 import { LANES } from './board'
-import { placeHi } from '@/features/gate/placeWords'
 import { TimeLeft } from './TimeLeft'
 import { jobTitle } from './jobWords'
 import { firstOf, type Item } from './words'
@@ -139,7 +139,7 @@ function Problem({ ticket: x }: { ticket: Item }) {
   const { main, more } = jobTitle(x, t)
   const urgent = isOpen(x.status) && (x.priority === 'emergency' || x.priority === 'high')
   return (
-    <span className="flex min-w-0 items-start gap-2.5 min-[900px]:min-w-36">
+    <span className="flex min-w-0 items-start gap-2.5 min-[900px]:min-w-32">
       <CategoryIcon id={x.category} size={20} className="mt-px shrink-0 text-ink-2" />
       <span className="min-w-0">
         <span className="font-[620] [overflow-wrap:anywhere]">{main}</span>
