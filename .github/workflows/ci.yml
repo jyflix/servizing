@@ -1,8 +1,8 @@
 name: CI
 
+# Every push, and pull requests from forks. A branch of this repository has been checked by its push already.
 on:
   push:
-    branches: [main]
   pull_request:
 
 concurrency:
@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     name: Types, lint and tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -34,11 +35,17 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - name: Migrations and the list of calls match the code
+        run: |
+          npm run db:generate
+          node scripts/api-types.mjs
+          git status --porcelain | tee /dev/stderr | (! grep -q .)
       - run: npm test
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
   e2e:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     name: Build and walk through every role
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -58,3 +65,41 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  docker:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Docker, as the README says
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cp .env.example .env
+          printf 'APP_URL=http://localhost:8787\nDB_PASSWORD=only-for-this-check\n' >> .env
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - name: It answers, and waits for its first head office account
+        run: |
+          curl -fsS http://localhost:8787/api/health
+          curl -fsS http://localhost:8787/api/trpc/auth.status | tee /dev/stderr | grep -q '"setupNeeded":true'
+          docker compose logs app | grep -i 'setup key'
+      - name: It keeps its data over a restart
+        run: |
+          docker compose restart app
+          for i in $(seq 1 60); do curl -fsS http://localhost:8787/api/health && exit 0; sleep 1; done; exit 1
+      - name: A backup can be put back
+        run: |
+          docker compose exec -T db pg_dump -U society -Fc society > society.dump
+          docker compose stop app
+          docker compose exec -T db pg_restore -U society -d society --clean --if-exists < society.dump
+          docker compose start app
+          for i in $(seq 1 60); do curl -fsS http://localhost:8787/api/health && exit 0; sleep 1; done; exit 1
+      - name: With https in front, and the app itself out of reach from outside
+        run: |
+          printf 'APP_URL=https://localhost\nCOMPOSE_PROFILES=https\n' >> .env
+          docker compose up -d --wait --wait-timeout 120
+          for i in $(seq 1 30); do curl -fsSk https://localhost/api/health && break; sleep 1; done
+          curl -fsSk https://localhost/api/trpc/auth.status | grep -q '"setupNeeded":true'
+          curl -fsS -o /dev/null -w '%{redirect_url}\n' http://localhost/ | grep -q '^https://localhost/'
+          docker compose port app 8787 | grep -q '^127.0.0.1:'
+      - if: failure()
+        run: docker compose logs --no-color
