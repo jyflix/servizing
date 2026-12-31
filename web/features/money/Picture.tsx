@@ -4,6 +4,7 @@ import { cx } from '@/lib/cx'
 import { useFileUrl } from '@/lib/files'
 import { useWords } from '@/lib/i18n'
 import { Skeleton } from '@/ui/Feedback'
+import { OpenFile } from '@/ui/Pdf'
 import { Photo } from '@/ui/Photo'
 
 /**
@@ -29,11 +30,11 @@ export function Picture({ id, alt, most, className }: { id: string; alt: string;
   if (!url || shape === null) return <Skeleton className={cx('aspect-[3/4] w-full !rounded-2xl', className)} />
   if (shape === 'file')
     return (
-      <a href={url} target="_blank" rel="noreferrer" className={cx('flex min-h-16 items-center gap-3 rounded-2xl bg-slab p-4 font-[640] text-enamel-text hover:bg-slab-2', className)}>
+      <OpenFile url={url} className={cx('flex min-h-16 items-center gap-3 rounded-2xl bg-slab p-4 font-[640] text-enamel-text hover:bg-slab-2', className)}>
         <FilePdf size={30} weight="duotone" className="shrink-0" aria-hidden />
         <span className="min-w-0 flex-1">{alt}</span>
         <ArrowSquareOut size={18} weight="bold" className="shrink-0" aria-label={t('opens in a new tab', 'नए टैब में खुलेगा')} />
-      </a>
+      </OpenFile>
     )
   return (
     <span className={cx('block w-full [&>button]:size-full', className)} style={{ aspectRatio: shape, maxWidth: `${most * shape}rem` }}>

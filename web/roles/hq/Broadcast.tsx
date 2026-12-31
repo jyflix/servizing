@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { count, plural } from '@shared/money'
-import { dayPart, istDay } from '@shared/time'
+import { dayPart, istDay, present } from '@shared/time'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { lights } from '@/art/light'
@@ -95,7 +95,7 @@ function Desk({ p }: { p: Portfolio }) {
     if (!out) return
     // The server answers with one notice for everybody, or with a copy for each society in the order of their names.
     const order = [...chosen].sort((a, b) => a.name.localeCompare(b.name))
-    setSent({ title: m.title.trim(), at: new Date(), by: me.user.name, to: where, reach: out.reach, copies: order.map((s, i) => ({ societyId: s.id, noticeId: out.noticeIds.length === 1 ? out.noticeIds[0]! : out.noticeIds[i]! })) })
+    setSent({ title: m.title.trim(), at: new Date(present()), by: me.user.name, to: where, reach: out.reach, copies: order.map((s, i) => ({ societyId: s.id, noticeId: out.noticeIds.length === 1 ? out.noticeIds[0]! : out.noticeIds[i]! })) })
     setTried(false)
     setM(empty(everyId))
     window.scrollTo({ top: 0, behavior: 'smooth' })

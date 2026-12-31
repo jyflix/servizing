@@ -87,7 +87,7 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
   const notice = useMemo(
     (): Notice => ({
       id: 'draft', kind: d.kind, title: d.title, body: d.body, audience: d.audience, towerId: tower?.id ?? null, tower: tower?.name ?? null, pinned: d.pinned, needsAck: d.needsAck, startsAt, venue: dated ? d.venue : '', asksRsvp: dated && d.rsvp,
-      expiresAt: null, createdAt: new Date(), by: me.user.name, file: d.file, readAt: null, ackAt: null, myAnswer: null, to, fromHeadOffice: false, myPeople: null, expired: false, canAnswer: dated && d.rsvp,
+      expiresAt: null, createdAt: new Date(present()), by: me.user.name, file: d.file, readAt: null, ackAt: null, myAnswer: null, to, fromHeadOffice: false, myPeople: null, expired: false, canAnswer: dated && d.rsvp,
     }),
     [d, tower, startsAt, dated, to, me.user.name],
   )

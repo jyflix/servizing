@@ -11,6 +11,7 @@ import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Skeleton } from '@/ui/Feedback'
+import { OpenFile } from '@/ui/Pdf'
 import { Chips, Field, Textarea } from '@/ui/Form'
 import { Status } from '@/ui/Lamp'
 import { Slide, Stamp } from '@/ui/Moments'
@@ -190,8 +191,8 @@ function BillPicture({ expense: e }: { expense: Expense }) {
   if (!url || !kind) return <Skeleton className="aspect-[4/3] w-full !rounded-2xl" />
   if (kind !== 'file') return <span className="block [&>button]:size-full" style={{ aspectRatio: kind.shape }}><Photo id={e.billFileId} alt={t(`Bill for ${e.title}`, `${e.title} का बिल`)} className="size-full" /></span>
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="flex min-h-16 items-center gap-3.5 rounded-2xl bg-slab p-4 font-[640] text-enamel-text active:scale-[0.99]">
+    <OpenFile url={url} className="flex min-h-16 items-center gap-3.5 rounded-2xl bg-slab p-4 font-[640] text-enamel-text active:scale-[0.99]">
       <FilePdf size={30} weight="duotone" className="shrink-0" aria-hidden />{t('Open the bill', 'बिल खोलें')}
-    </a>
+    </OpenFile>
   )
 }

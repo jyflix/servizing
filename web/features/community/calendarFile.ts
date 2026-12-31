@@ -1,5 +1,5 @@
 import { brand } from '@shared/brand'
-import { HOUR } from '@shared/time'
+import { HOUR, present } from '@shared/time'
 import { download } from '@/lib/download'
 
 const utc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
@@ -11,7 +11,7 @@ const fold = (s: string) => s.replace(/(.{18})(?=.)/gu, '$1\r\n ')
 export function saveToCalendar(e: { id: string; title: string; startsAt: Date; endsAt?: Date; place?: string; detail?: string }): void {
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${brand.name}//EN`, 'BEGIN:VEVENT',
-    `UID:${e.id}@${brand.name.toLowerCase()}`, `DTSTAMP:${utc(new Date())}`, `DTSTART:${utc(e.startsAt)}`, `DTEND:${utc(e.endsAt ?? new Date(e.startsAt.getTime() + 2 * HOUR))}`,
+    `UID:${e.id}@${brand.name.toLowerCase()}`, `DTSTAMP:${utc(new Date(present()))}`, `DTSTART:${utc(e.startsAt)}`, `DTEND:${utc(e.endsAt ?? new Date(e.startsAt.getTime() + 2 * HOUR))}`,
     `SUMMARY:${safe(e.title)}`, e.place && `LOCATION:${safe(e.place)}`, e.detail && `DESCRIPTION:${safe(e.detail)}`,
     'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${safe(e.title)}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR',
   ]

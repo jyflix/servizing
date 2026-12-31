@@ -65,6 +65,8 @@ function ChangeForm({ person: p, staff, onDone }: { person: Person; staff: Staff
     done: (r) => (r.jobsReturned ? t(`Saved. ${plural(r.jobsReturned, 'job')} went back to be assigned.`, `सेव हो गया। ${r.jobsReturned} काम वापस गए।`) : t('Saved', 'सेव हो गया')),
   })
   const isMe = p.userId === me.user.id
+  // A number that was wrong may have been somebody else's all along, so whoever came in with it is out.
+  const newNumber = !isMe && f.v.phone.replace(/\D/g, '').slice(-10) !== p.phone
   const newRole = hat.role !== p.role
   const loses = newRole && !can(hat.role, 'ticket.work') && p.openJobs > 0
   const same = !newRole && hat.title === p.title && hat.shift === p.shift && hat.post === p.post && hat.skills.join() === p.skills.join() && f.v.name.trim() === p.name && f.v.phone.replace(/\D/g, '') === p.phone
@@ -74,7 +76,7 @@ function ChangeForm({ person: p, staff, onDone }: { person: Person; staff: Staff
       <HatFields value={hat} onChange={setHat} staff={staff} fixedRole={isMe} />
       {isMe && <p className="-mt-3 t-small text-ink-3">{t('Your own role can only be changed by another admin or head office.', 'आपकी भूमिका कोई और एडमिन या मुख्यालय ही बदल सकता है।')}</p>}
       <Field label={t('Full name', 'पूरा नाम')}><Input {...f.bind('name')} autoComplete="off" /></Field>
-      <Field label={t('Mobile number', 'मोबाइल नंबर')} hint={t('They sign in with this number.', 'वे इसी नंबर से साइन इन करेंगे।')}><PhoneInput {...f.bind('phone')} autoComplete="off" /></Field>
+      <Field label={t('Mobile number', 'मोबाइल नंबर')} hint={newNumber ? t('Saving signs them out. They sign in again with the new number, or a new joining link.', 'सेव करते ही वे साइन आउट हो जाएंगे। फिर नए नंबर या नए जॉइनिंग लिंक से साइन इन करेंगे।') : t('They sign in with this number.', 'वे इसी नंबर से साइन इन करेंगे।')}><PhoneInput {...f.bind('phone')} autoComplete="off" /></Field>
       {loses && <p className="rounded-control bg-bay-soft p-3.5 text-bay-text t-label" role="status">{t(`As ${roleInfo[hat.role].label.toLowerCase()} they do not take jobs. ${plural(p.openJobs, 'open job')} will go back to be assigned to someone else.`, `इस भूमिका में वे काम नहीं लेते। ${p.openJobs} बाकी काम किसी और को दिए जाएंगे।`)}</p>}
       <SheetFoot>
         <Button type="submit" size="l" full busy={save.busy} disabled={same || noSkill}>{noSkill ? t('Choose at least one skill', 'कम से कम एक हुनर चुनें') : newRole ? t(`Change to ${roleInfo[hat.role].label.toLowerCase()}`, `${roleInfo[hat.role][lang === 'hi' ? 'labelHi' : 'label']} बनाएं`) : t('Save', 'सेव करें')}</Button>
