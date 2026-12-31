@@ -140,7 +140,13 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
       setTimeout(() => going.current.delete(tap), rest)
     }
   }
-  return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, reset: m.reset, last: m.data }
+  return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, wrong: m.error ? whatIsWrong(m.error) : null, reset: m.reset, last: m.data }
+}
+
+/** Where in a form an answer belongs: the field the server could not accept, and the kind of refusal. */
+function whatIsWrong(e: unknown): { field: string | null; code: string | null } {
+  const data = e instanceof TRPCClientError ? (e.data as { field?: string | null; code?: string } | null) : null
+  return { field: data?.field ?? null, code: data?.code ?? null }
 }
 
 /**

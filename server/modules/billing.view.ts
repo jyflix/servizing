@@ -1,9 +1,9 @@
 import { alias } from 'drizzle-orm/pg-core'
 import { and, asc, desc, eq, exists, gte, inArray, lt, ne, or, sql } from 'drizzle-orm'
-import { paymentLabels, upiLink } from '@shared/billing'
+import { paymentLabels, upiLink, type InvoiceLine } from '@shared/billing'
 import { rupeesInWords, type Paise } from '@shared/money'
 import type { Permission } from '@shared/roles'
-import { istDay } from '@shared/time'
+import { fmtDate, istDay } from '@shared/time'
 import type { Society } from '../core/context'
 import { notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -59,12 +59,16 @@ const billsSince = (db: Db, since: Date | null) =>
         exists(db.select({ id: allocations.id }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), paidSince(since)))),
       )
     : undefined
-/** A one-off amount from the time of the household before. The flat still owes it, so the sum stays; what they did is not told. */
-const fromBefore = (c: { createdAt: Date }) => ({ label: 'From before you moved in', source: 'other' as const, sourceId: null, basis: chargeBasis({ source: 'other', createdAt: c.createdAt }) })
-/** Those lines of a bill, by their key, as this household may read them. */
-export async function linesFromBefore(db: Db, invoiceId: string, since: Date | null) {
-  const old = since ? await db.select({ id: charges.id, createdAt: charges.createdAt }).from(charges).where(and(eq(charges.invoiceId, invoiceId), lt(charges.createdAt, since))) : []
-  return new Map(old.map((c) => [c.id, fromBefore(c)]))
+/** What the flat still has to pay from the time of the household before, as one sum. What they did is not told. */
+const fromBefore = (old: readonly { amountPaise: Paise; createdAt: Date }[]) => ({
+  label: 'From before you moved in', amountPaise: sumOf(old, (c) => c.amountPaise), basis: `Added on ${[...new Set(old.map((c) => fmtDate(c.createdAt)))].join(', ')}`,
+})
+/** The lines of a bill as this household may read them. */
+export async function linesFor(db: Db, invoiceId: string, lines: InvoiceLine[], since: Date | null): Promise<InvoiceLine[]> {
+  if (!since) return lines
+  const old = await db.select({ id: charges.id, createdAt: charges.createdAt }).from(charges).where(and(eq(charges.invoiceId, invoiceId), lt(charges.createdAt, since)))
+  const theirs = lines.flatMap((l) => old.filter((c) => c.id === l.key).map((c) => ({ ...l, createdAt: c.createdAt })))
+  return theirs.length ? [...lines.filter((l) => !theirs.some((t) => t.key === l.key)), { key: 'before', taxable: theirs.every((t) => t.taxable), ...fromBefore(theirs) }] : lines
 }
 
 export async function findPayment(ctx: InSociety, id: string): Promise<PaymentRow> {
@@ -125,6 +129,7 @@ export async function accountOf(ctx: InSociety, unitId: string) {
   const settled = await selectPayments(db).where(and(eq(payments.unitId, unitId), ne(payments.status, 'submitted'), paidSince(since))).orderBy(desc(payments.paidOn), desc(payments.createdAt)).limit(HISTORY + 1)
   const claims = await selectPayments(db).where(and(eq(payments.unitId, unitId), eq(payments.status, 'submitted'))).orderBy(asc(payments.paidOn), asc(payments.createdAt))
   const waiting = await waitingCharges(db, society.id, [unitId])
+  const old = waiting.filter((c) => since && c.createdAt < since)
   const advance = await advances(db, society.id, [unitId])
 
   const owing = unpaid.map((b) => asShown(b, today, pct))
@@ -155,7 +160,7 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     morePayments: settled.length > HISTORY,
     claims: claims.filter((c) => !isPaidBefore(since, c)).map(asPayment),
     /** One-off amounts that will be on the next bill. */
-    nextBill: waiting.map((c) => ({ ...c, basis: chargeBasis(c), ...(since && c.createdAt < since ? fromBefore(c) : {}) })),
+    nextBill: [...(old.length ? [{ ...old[0]!, source: 'other' as const, sourceId: null, ...fromBefore(old) }] : []), ...waiting.filter((c) => !old.includes(c)).map((c) => ({ ...c, basis: chargeBasis(c) }))],
     upi: payBy(society, toPayPaise, flat.unit, unpaid.map((b) => b.number)),
     /** For a transfer from the bank. The name has to be there, or people cannot tell whom they pay. */
     bank: society.settings.billing.bank && society.settings.billing.payee ? { ...society.settings.billing.bank, payee: society.settings.billing.payee } : null,

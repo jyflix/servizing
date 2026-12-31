@@ -82,7 +82,7 @@ function Open({ book }: { book: Book }) {
 
 /** What stands out today, or that nothing does. */
 function Headline({ book }: { book: Book }) {
-  const { t } = useUpkeepWords()
+  const { t, date } = useUpkeepWords()
   const meter = useMeter()
   const kinds = inUse(book)
   const missing = kinds.filter((k) => !k.loggedToday)
@@ -96,6 +96,9 @@ function Headline({ book }: { book: Book }) {
     : odd.length === 1 ? (worthAsking(only!.kind, only!.latest!.value, usualOf(only!)) === 'high' ? t(`${meter.name(only!.kind)}: more than usual`, `${meter.name(only!.kind)}: आम से ज़्यादा`) : t(`${meter.name(only!.kind)}: less than usual`, `${meter.name(only!.kind)}: आम से कम`))
     : odd.length ? t(`${odd.length} figures are unusual today`, `आज ${odd.length} आंकड़े आम से अलग हैं`)
     : t('A usual day', 'आम दिन जैसा')
+  // Litres that the hours do not explain are asked about for two weeks, whatever else the day was like.
+  const line = (kind: Reading['kind']) => byDay(book.kinds.find((k) => k.kind === kind) ?? { points: [] }, book.days)
+  const leak = perHour(line('diesel_l'), line('dg_hours')).odd.findLast((i) => i >= book.days.length - 14)
   const more = blank ? t('Write down today’s meters. After a week or so it shows what is usual here.', 'आज के मीटर लिखें। करीब एक हफ़्ते बाद आम स्तर दिखने लगेगा।')
     : missing.length ? missing.length < 4 ? missing.map((k) => meter.name(k.kind)).join(', ') : ''
     : odd.length ? odd.map((k) => `${meter.name(k.kind)} ${figure(k.latest!.value)} ${meter.unit(k.kind)}`).join(', ')
@@ -104,6 +107,7 @@ function Headline({ book }: { book: Book }) {
     <div>
       <h2 className="t-display text-[clamp(1.75rem,1.2rem+2vw,2.5rem)]">{say}</h2>
       {more && <p className="mt-2 text-lg text-ink-2">{more}</p>}
+      {leak !== undefined && <p className="mt-1.5 text-lg font-[620] text-stop-text">{t(`More diesel went on ${date(book.days[leak]!)} than the generator’s hours explain`, `${date(book.days[leak]!)} को जनरेटर जितना चला, उससे ज़्यादा डीज़ल गया`)}</p>}
     </div>
   )
 }

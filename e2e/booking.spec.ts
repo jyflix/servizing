@@ -1,12 +1,11 @@
 import { expect, test } from './people'
+import { hallIsFree } from './scene'
 
 test('the hall is asked for, confirmed by the office and put on the next bill, and comes off it when it is cancelled', async ({ as }) => {
   const resident = await as('resident')
   const helpdesk = await as('helpdesk')
   const [phone, desk] = [resident.page, helpdesk.page]
-  // A flat may have the hall once a week, so whatever an earlier try has left behind goes first.
-  const { upcoming } = await resident.read<{ upcoming: { id: string; amenity: string }[] }>('amenities.mine')
-  for (const b of upcoming) if (b.amenity === 'Party hall') await resident.call('amenities.cancel', { bookingId: b.id })
+  await hallIsFree(resident)
   await helpdesk.open('/desk/bookings')
   await resident.open('/resident/society/bookings')
 

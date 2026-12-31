@@ -1,10 +1,10 @@
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId, secretToken } from '@shared/ids'
 import type { SocietySettings } from '@shared/settings'
 import { addDays, atTime, DAY, HOUR, istDay, MINUTE } from '@shared/time'
 import { runDueJobs, type Job } from '../core/jobs'
-import { migrate, schema } from '../db/client'
+import { migrate, rows, schema } from '../db/client'
 import { openDatabase, type Database } from '../host/database'
 import { freshPostgres, TEST_DATABASE_URL } from '../host/testdb'
 import { allJobs } from '../jobs'
@@ -83,6 +83,11 @@ describe.skipIf(!TEST_DATABASE_URL)('at the same moment, on a real Postgres', ()
     }
     return bills
   }
+
+  it('has told every connection not to compile what it is asked', async () => {
+    const said = await Promise.all(Array.from({ length: 6 }, () => rows<{ jit: string }>(w.db, sql`select current_setting('jit') as jit, pg_sleep(0.05)`)))
+    expect(said.flat().map((r) => r.jit)).toEqual(Array(6).fill('off'))
+  })
 
   it('bills go out once, all at one rate', async () => {
     await together([vikram!, second!, farah!, vikram!].map((p) => p.api.billing.issue({ month: '2026-12' })))

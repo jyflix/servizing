@@ -191,6 +191,22 @@ describe('what just happened', () => {
   })
 })
 
+describe('leave', () => {
+  it('is known to the helpdesk, and the reason for it is not, before it is agreed or after', async () => {
+    const { technician, admin, supervisor, helpdesk } = h.staff
+    const seen = async (p: Person) => JSON.stringify([await p.api.team.staff(), await p.api.team.person({ id: technician.membershipId })])
+    await trial(async () => {
+      const { id } = await technician.api.team.askLeave({ fromDay: h.today, toDay: h.today, reason: 'A Kidneystone since last night' })
+      expect(await seen(helpdesk)).not.toContain('Kidneystone')
+      await admin.api.team.decideLeave({ leaveId: id, approve: true })
+      // It is written down as the note for each day of the leave.
+      expect(await seen(helpdesk)).not.toContain('Kidneystone')
+      expect((await helpdesk.api.team.staff()).items.find((p) => p.userId === technician.userId)!.today).toMatchObject({ status: 'leave', note: '' })
+      for (const who of [admin, supervisor]) expect(await seen(who)).toContain('A Kidneystone since last night')
+    })
+  })
+})
+
 describe('pictures and papers', () => {
   it('open for those who may see what they belong to, and for nobody else', async () => {
     const app = createApp(h.w.services)

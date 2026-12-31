@@ -124,7 +124,7 @@ function allWaiting(who: string): Waiting[] {
   waitingNow = { who, list }
   return list
 }
-export function useWaiting(): Waiting[] {
+function useWaiting(): Waiting[] {
   const who = useMe().user.id
   return useSyncExternalStore(subscribe, () => allWaiting(who))
 }

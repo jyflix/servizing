@@ -232,19 +232,23 @@ export function JoinLink() {
 /** First start of a new installation. */
 export function Setup() {
   const api = useApi()
+  const { t } = useWords()
   const f = useFields({ setupKey: '', orgName: '', name: '', phone: '', pin: '' })
   const setup = useAct(api.auth.setup.mutationOptions(), { quiet: true, onDone: (r) => enter(r.token) })
+  // What the server says goes under the line it is about. What is about none of them stands beside the button.
+  const at = setup.wrong?.field ?? (setup.wrong?.code === 'FORBIDDEN' ? 'setupKey' : 'pin')
+  const error = (field: string) => (at === field ? setup.error : null)
   return (
     <Door tree="jacaranda" towers={[14, 16, 12, 15]}>
-      <h1 className="t-display">Set up your company</h1>
-      <p className="mt-2 text-ink-2">This creates the head office. You add societies next.</p>
+      <h1 className="t-display">{t('Set up your company', 'अपनी कंपनी जोड़ें')}</h1>
+      <p className="mt-2 text-ink-2">{t('This creates the head office. You add societies next.', 'इससे मुख्यालय बनता है। इसके बाद आप सोसाइटियां जोड़ेंगे।')}</p>
       <form className="mt-7 space-y-4" onSubmit={(e) => { e.preventDefault(); void setup.run(f.v) }}>
-        <Field label="Setup key" hint="Printed in the server log when it first started."><Input icon={Key} autoComplete="off" {...f.bind('setupKey')} /></Field>
-        <Field label="Company name"><Input icon={Buildings} autoComplete="organization" {...f.bind('orgName')} /></Field>
-        <Field label="Your name"><Input autoComplete="name" {...f.bind('name')} /></Field>
-        <Field label="Your mobile number"><PhoneInput {...f.bind('phone')} /></Field>
-        <Field label="Choose a 4-digit PIN" hint="So you can sign in before SMS is set up." error={setup.error}><Input type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" {...f.bind('pin')} /></Field>
-        <Button type="submit" size="l" full busy={setup.busy} after={ArrowRight}>Create head office</Button>
+        <Field label={t('Setup key', 'सेटअप की')} hint={t('Printed in the server log when it first started.', 'सर्वर पहली बार चालू होने पर उसके लॉग में छपी है।')} error={error('setupKey')}><Input icon={Key} autoComplete="off" autoCapitalize="none" spellCheck={false} {...f.bind('setupKey')} /></Field>
+        <Field label={t('Company name', 'कंपनी का नाम')} error={error('orgName')}><Input icon={Buildings} autoComplete="organization" {...f.bind('orgName')} /></Field>
+        <Field label={t('Your name', 'आपका नाम')} error={error('name')}><Input autoComplete="name" {...f.bind('name')} /></Field>
+        <Field label={t('Your mobile number', 'आपका मोबाइल नंबर')} error={error('phone')}><PhoneInput {...f.bind('phone')} /></Field>
+        <Field label={t('Choose a 4-digit PIN', '4 अंकों का PIN चुनें')} hint={t('So you can sign in before SMS is set up.', 'ताकि SMS चालू होने से पहले भी आप साइन इन कर सकें।')} error={error('pin')}><Input type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" {...f.bind('pin')} /></Field>
+        <Button type="submit" size="l" full busy={setup.busy} after={ArrowRight}>{t('Create head office', 'मुख्यालय बनाएं')}</Button>
       </form>
     </Door>
   )

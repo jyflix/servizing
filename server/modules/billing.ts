@@ -14,7 +14,7 @@ import { allow, conflict, notFound, refuse, router, type InSociety } from '../co
 import { schema, type Db } from '../db/client'
 import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
 import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
-import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, isPaidBefore, letterhead, linesFromBefore, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
+import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, isPaidBefore, letterhead, linesFor, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
 const { allocations, appState, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
 const waiver = alias(users, 'waiver')
@@ -140,9 +140,7 @@ export const billingRouter = router({
     const { gst, lateMonthlyPct } = society.settings.billing
     const { since, ...row } = await findBill(ctx, input.invoiceId)
     const [detail] = await db.select({ lines: invoices.lines, subtotalPaise: invoices.subtotalPaise, gstPaise: invoices.gstPaise }).from(invoices).where(eq(invoices.id, row.id))
-    const { subtotalPaise, gstPaise } = detail!
-    const before = await linesFromBefore(db, row.id, since)
-    const lines = detail!.lines.map((l) => ({ ...l, label: before.get(l.key)?.label ?? l.label, basis: before.get(l.key)?.basis ?? l.basis }))
+    const { lines, subtotalPaise, gstPaise } = detail!
     const applied = await db
       .select({ paymentId: payments.id, receiptNo: payments.receiptNo, paidOn: payments.paidOn, createdAt: payments.createdAt, method: payments.method, reference: payments.reference, amountPaise: allocations.amountPaise })
       .from(allocations)
@@ -175,7 +173,7 @@ export const billingRouter = router({
       ...bill,
       flat,
       billedTo: billed?.name ?? null,
-      lines,
+      lines: await linesFor(db, row.id, lines, since),
       subtotalPaise,
       gstPaise,
       gstBasis: gstPaise ? `${GST_PCT}% of ${rupees(sumOf(lines, (l) => (l.taxable ? l.amountPaise : 0)))}` : gst === 'above_7500' ? 'None: the month is within ₹7,500' : '',

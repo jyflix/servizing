@@ -232,20 +232,20 @@ async function turnout(db: Db, societyId: string, now: Date) {
   const yesterday = addDays(today, -1)
   const [staff, planned, written] = await Promise.all([
     db
-      .selectDistinctOn([memberships.userId], { userId: memberships.userId, shift: memberships.shift })
+      .selectDistinctOn([memberships.userId], { userId: memberships.userId, shift: memberships.shift, since: memberships.createdAt })
       .from(memberships)
       .where(and(eq(memberships.societyId, societyId), eq(memberships.status, 'active'), inArray(memberships.role, [...STAFF_ROLES])))
       .orderBy(memberships.userId, memberships.createdAt),
     db.select({ userId: roster.userId, day: roster.day, shift: roster.shift }).from(roster).where(and(eq(roster.societyId, societyId), inArray(roster.day, [yesterday, today]))),
     db.select({ userId: attendance.userId, day: attendance.day, status: attendance.status, inAt: attendance.inAt, outAt: attendance.outAt }).from(attendance).where(and(eq(attendance.societyId, societyId), inArray(attendance.day, [yesterday, today]))),
   ])
-  const states = staff.map(({ userId, shift }) => {
+  const states = staff.map(({ userId, shift, since }) => {
     const on = (day: string): Duty => {
       const plan = planned.find((r) => r.userId === userId && r.day === day)
       const book = written.find((a) => a.userId === userId && a.day === day)
       return { day, shift: plan?.shift ?? shift, usual: shift, rostered: Boolean(plan), status: book?.status ?? null, inAt: book?.inAt ?? null, outAt: book?.outAt ?? null }
     }
-    return dutyState(currentDuty(now, on(yesterday), on(today)), now)
+    return dutyState(currentDuty(now, on(yesterday), on(today)), now, istDay(since))
   })
   const n = (...of: ReturnType<typeof dutyState>[]) => states.filter((s) => of.includes(s)).length
   return { expected: n('on_duty', 'finished', 'missing', 'absent'), present: n('on_duty', 'finished'), onDuty: n('on_duty'), onLeave: n('leave') }

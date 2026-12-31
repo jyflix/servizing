@@ -149,8 +149,13 @@ describe('the dashboard', () => {
     await plan(evening!, 'B')
     await plan(off!, 'OFF')
     await book(leave!, 'leave')
+    await w.db.update(schema.memberships).set({ createdAt: ago(30 * DAY) }).where(eq(schema.memberships.societyId, soc.id))
+    // Nobody waits for the one who was added this morning, here as on the team page.
+    const fresh = await w.person('guard', soc.id)
+    await w.db.update(schema.memberships).set({ createdAt: ago(HOUR) }).where(eq(schema.memberships.id, fresh.membershipId))
     // The admin keeps office hours too and has not come in. The evening shift is not missing anybody yet.
     expect((await admin.api.society.overview()).staff).toEqual({ expected: 4, present: 2, onDuty: 2, onLeave: 1 })
+    expect((await admin.api.team.attendance({})).totals).toMatchObject({ onDuty: 2, missing: 2, expected: 2 })
     // At one in the morning the people at work are last night's.
     w.clock = new Date('2026-12-30T19:30:00Z')
     await w.db.insert(schema.memberships).values({ id: newId('mem'), userId: evening!.userId, orgId: w.orgId, societyId: soc.id, role: 'supervisor' })

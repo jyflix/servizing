@@ -9,7 +9,7 @@ import { kindIcon, useUpkeepWords, type Licence } from './words'
 
 const ABOUT: [RegExp, AssetKind][] = [[/\blifts?\b/i, 'lift'], [/generator|\bdg\b/i, 'dg'], [/\bfire\b/i, 'fire'], [/sewage|\bstp\b|pollution/i, 'stp'], [/\bpool\b/i, 'pool'], [/transformer|electrical/i, 'transformer'], [/water|borewell/i, 'wtp'], [/solar/i, 'solar']]
 /** The picture on the seal: what the paper is about, as far as its name says. */
-export const sealOf = (title: string): Icon => {
+const sealOf = (title: string): Icon => {
   const about = ABOUT.find(([re]) => re.test(title))
   return about ? kindIcon[about[1]] : /insurance|policy/i.test(title) ? ShieldCheck : /society|registration|occupancy/i.test(title) ? Bank : Seal
 }
@@ -43,7 +43,8 @@ export function Certificate({ licence: l, tilt = 0, large, pinned, onOpen }: { l
         <span className="pointer-events-none absolute inset-[10px] rounded-[1px] border border-[light-dark(#e5dcc0,#45432f)]" aria-hidden />
         <span className="line-clamp-2 min-h-[2.1em] text-ink-2 t-small">{l.authority || t('Licence', 'लाइसेंस')}</span>
         <span className={cx('mt-1.5 line-clamp-3 font-[780] leading-[1.14] [font-stretch:104%] [overflow-wrap:anywhere]', large ? 'text-[1.5rem]' : 'text-[1.0625rem]')}>{l.title}</span>
-        {l.number && <span className="mt-1.5 max-w-full truncate text-ink-3 t-small t-num">{l.number}</span>}
+        {/* The stamp goes where the number stands, and the number is one tap away. */}
+        {l.number && (!over || large) && <span className="mt-1.5 max-w-full truncate text-ink-3 t-small t-num">{l.number}</span>}
         <span className="mt-auto flex w-full items-end justify-between gap-2 pt-4">
           <span className="text-left leading-tight"><span className="block text-ink-3 t-small">{t('Valid till', 'कब तक')}</span><span className={cx('block font-[720]', 'whitespace-nowrap', large ? 'text-lg' : 'text-[0.875rem]')}>{dated(l.expiresOn)}</span></span>
           <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[light-dark(#b23a2a,#8f3a2e)] text-[#ffe9d8] shadow-[0_0_0_3px_light-dark(#d9786a55,#5b2b24)]" aria-hidden>{createElement(sealOf(l.title), { size: 22, weight: 'duotone' })}</span>

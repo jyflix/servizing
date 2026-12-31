@@ -94,13 +94,15 @@ export function minutesLate(d: Duty, at: Date): number {
 /** `expected` is before the shift, `missing` is after it began with nobody there. */
 export type DutyState = 'expected' | 'missing' | 'on_duty' | 'finished' | 'leave' | 'absent' | 'week_off'
 
-export function dutyState(d: Duty, now: Date): DutyState {
+/** `since` is the day they were added. Nobody is missing on it, or before it, unless that day had been planned for them. */
+export function dutyState(d: Duty, now: Date, since?: string): DutyState {
   const { to } = hoursOf(d)
   if (d.status === 'leave' || d.status === 'absent' || d.status === 'week_off') return d.status
   if (d.inAt && !d.outAt) return now.getTime() < to.getTime() + OVERTIME ? 'on_duty' : 'finished'
   // Marked present by a supervisor, so there may be no times to go by.
   if (d.status) return d.outAt || now >= to ? 'finished' : 'on_duty'
   if (d.shift === 'OFF') return 'week_off'
+  if (since && !d.rostered && d.day <= since) return 'expected'
   return minutesLate(d, now) ? 'missing' : 'expected'
 }
 

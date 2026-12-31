@@ -109,7 +109,7 @@ function Why({ icon: I, children, busy, disabled, next, onClick }: { icon: Icon;
 }
 
 /** One, or tap for more, or type it: a box of fifty is not fifty taps. */
-export function HowMany({ value, onChange, max, min = 1, unit }: { value: number; onChange: (n: number) => void; max: number; min?: number; unit: string }) {
+function HowMany({ value, onChange, max, min = 1, unit }: { value: number; onChange: (n: number) => void; max: number; min?: number; unit: string }) {
   const { t } = useUpkeepWords()
   const set = (n: number) => { haptic('tap'); onChange(Math.max(min, Math.min(max, n))) }
   const btn = 'grid size-14 shrink-0 place-items-center rounded-2xl bg-slab transition-transform active:scale-90 disabled:opacity-35'

@@ -19,7 +19,7 @@ const walls = {
   lobby: { wall: 'light-dark(#f4ecdc,#25201a)', low: 'light-dark(#e6d6bd,#332a20)', line: 'light-dark(#b6936a,#5a4530)', floor: 'light-dark(#b9b2a3,#2c2822)', edge: 'light-dark(#968e7d,#17140f)' },
 }
 
-export interface LampState {
+interface LampState {
   /** `off` is a lamp that has not said anything yet. */
   tone: Tone
   /** One flash, as it comes on. */

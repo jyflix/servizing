@@ -177,6 +177,13 @@ describe('a month of bills', () => {
     expect((await vikram.api.billing.preview({ month: '2027-01' })).flats[0]).toMatchObject({ isNew: false, lastPaise: 4689_00, changePaise: -500_00 })
   })
 
+  it('names the flat when what was added to it cannot be right, and bills everybody once it is', async () => {
+    const slips = []
+    for (const label of ['One', 'Two', 'Three']) slips.push((await vikram.api.billing.addCharge({ unitId: flat(0), label, amountPaise: 1_00_00_000_00 })).id)
+    expect(await message(vikram.api.billing.issue({ month: '2026-12' }))).toMatch(/^The bill for A-101 would come to ₹3,[\d,.]+\. Check the one-off amounts for this flat first\.$/)
+    for (const chargeId of slips) await vikram.api.billing.waiveCharge({ chargeId, reason: 'A slip' })
+    expect((await vikram.api.billing.issue({ month: '2026-12' })).created).toBe(6)
+  })
   it('never puts one charge on two bills when a waiver and the bills race', async () => {
     const c = await vikram.api.billing.addCharge({ unitId: flat(0), label: 'Tap washer', amountPaise: 80_00, taxable: false })
     const [, waived] = await Promise.allSettled([issue(), farah.api.billing.waiveCharge({ chargeId: c.id, reason: 'Goodwill' })])

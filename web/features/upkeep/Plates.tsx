@@ -8,7 +8,7 @@ import { Qr } from '@/ui/Qr'
 import { Sheet } from '@/ui/Sheet'
 import { useUpkeepWords } from './words'
 
-export interface Labelled {
+interface Labelled {
   id: string
   name: string
   code: string

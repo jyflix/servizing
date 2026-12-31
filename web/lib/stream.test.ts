@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Stream, type LiveState } from './live'
+import { Stream, type LiveState } from './stream'
 
 /** One line to the server that says only what it is told to. */
 function line() {

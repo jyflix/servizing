@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { buildBill, type BillingRules, type InvoiceLine } from '@shared/billing'
 import { newId } from '@shared/ids'
-import type { Paise } from '@shared/money'
+import { rupees, type Paise } from '@shared/money'
 import { addDays, addMonths, daysInMonth, fmtDate, fmtMonth, istDay } from '@shared/time'
 import type { Society } from '../core/context'
 import { refuse } from '../core/trpc'
@@ -119,6 +119,8 @@ async function planMonth(db: Db, society: Society, month: string, today: string,
 
 const notLive = (society: Society): string | null => (society.status === 'live' ? null : `${society.name} is still being set up. Bills can go out once it is live.`)
 const MOST_FLATS = 2000
+/** Two crore. The database cannot hold much more than that. */
+const LARGEST_BILL = 2_00_00_000_00
 
 /** What pressing "issue" would do. Writes nothing. */
 export async function previewMonth(db: Db, society: Society, month: string, today: string) {
@@ -188,8 +190,10 @@ export async function issueMonth(tx: Db, societyId: string, month: string, now: 
   if (problem) throw refuse(problem)
   await lockFlats(tx, societyId)
   const plan = await planMonth(tx, society, month, today, true)
-  const missing = plan.flats.flatMap(({ unitId, draft }) => {
+  const missing = plan.flats.flatMap(({ unitId, unit, draft }) => {
     if (!draft) return []
+    // One slip of the finger would otherwise stop everybody's bills with an error that names no flat.
+    if (draft.totalPaise > LARGEST_BILL) throw refuse(`The bill for ${unit} would come to ${rupees(draft.totalPaise)}. Check the one-off amounts for this flat first.`)
     const { chargeIds, ...bill } = draft
     return [{ chargeIds, bill: { ...bill, id: newId('inv'), unitId } }]
   })

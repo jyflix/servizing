@@ -10,7 +10,7 @@ import type { InSociety } from '../core/trpc'
 import { limit } from '../core/limit'
 import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, member, notFound, refuse, router } from '../core/trpc'
+import { allow, conflict, forbid, member, notFound, refuse, router } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
 const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits } = schema
@@ -36,6 +36,9 @@ const selectVisits = (db: Db) =>
     .leftJoin(guardUser, eq(guardUser.id, visits.guardId))
 export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
 
+/** That a visit was not theirs is what a flat tells the supervisor. It may be about the very guard who reads this. */
+const asToldTo = <T extends VisitRow>(ctx: InSociety, v: T): T => (ctx.me.role === 'guard' ? { ...v, flaggedAt: null, flagNote: '' } : v)
+
 /**
  * A visit as the gate sees it. The guard types a visitor's number once and never needs to read it back. The flat's own phone is
  * there to be rung while the flat has not answered, and not to be looked up afterwards.
@@ -43,7 +46,7 @@ export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
 function atTheGate(ctx: InSociety, v: VisitRow): VisitRow {
   if (ctx.me.can('people.manage')) return v
   const asking = v.status === 'waiting' || v.status === 'no_reply'
-  return { ...v, phone: v.phone && f.maskPhone(v.phone), homePhone: asking && ctx.me.can('gate.operate') ? v.homePhone : f.maskPhone(v.homePhone) }
+  return { ...asToldTo(ctx, v), phone: v.phone && f.maskPhone(v.phone), homePhone: asking && ctx.me.can('gate.operate') ? v.homePhone : f.maskPhone(v.homePhone) }
 }
 
 /** A ring that has run out reads as "no reply" at once, without waiting for the housekeeping job. */
@@ -144,9 +147,9 @@ const entryInput = z.object({
 })
 
 /** The log is read afterwards, so even a flat that has not answered yet is not there to be rung from it. */
-function inTheLog(ctx: InSociety, v: Awaited<ReturnType<typeof selectVisits>>[number]) {
+function inTheLog(ctx: InSociety, v: VisitRow) {
   const hide = (phone: string) => (ctx.me.can('people.manage') ? phone : f.maskPhone(phone))
-  return { ...settle(v, ctx.platform.now()), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) }
+  return { ...settle(asToldTo(ctx, v), ctx.platform.now()), phone: v.phone && hide(v.phone), homePhone: hide(v.homePhone) }
 }
 
 export const gateRouter = router({
@@ -490,6 +493,7 @@ export const gateRouter = router({
   log: allow('gate.log')
     .input(z.object({ day: f.day.optional(), kind: z.enum(VISIT_KINDS).optional(), search: z.string().trim().max(60).default(''), only: z.enum(['all', 'overrides', 'flagged', 'inside']).default('all'), before: z.date().optional() }))
     .query(async ({ ctx, input }) => {
+      if (input.only === 'flagged' && ctx.me.role === 'guard') throw forbid()
       const q = `%${input.search.replace(/[%_\\]/g, '')}%`
       const items = await selectVisits(ctx.db)
         .where(

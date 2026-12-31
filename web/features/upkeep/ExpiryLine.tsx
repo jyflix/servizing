@@ -8,7 +8,7 @@ export interface Scale {
   days: number
 }
 /** From a little before today, or the oldest one that is over, to a little after the last one shown. More than a year is off the end. */
-export function scaleOf(list: Pick<Licence, 'daysLeft'>[], today: string): Scale {
+function scaleOf(list: Pick<Licence, 'daysLeft'>[], today: string): Scale {
   const back = Math.min(-24, Math.max(-150, Math.min(0, ...list.map((l) => l.daysLeft)) - 14))
   const ahead = Math.min(420, Math.max(120, ...list.map((l) => l.daysLeft + 24)))
   return { from: addDays(today, back), days: ahead - back }

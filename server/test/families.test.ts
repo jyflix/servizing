@@ -210,7 +210,8 @@ describe('whatever day the office writes down', () => {
     const ticket = await owner.api.tickets.raise({ category: 'plumbing', sub: 'leak', unitId: flat.id, detail: `${OWNERS} words` })
     const claim = await owner.api.billing.claim({ unitId: flat.id, amountPaise: 700_00, method: 'upi', reference: `77770000000${n}`, paidOn: istDay(w.clock) })
     await accountant.api.billing.decide({ paymentId: claim.paymentId, decision: 'confirm' })
-    await accountant.api.billing.addCharge({ unitId: flat.id, label: `${OWNERS} fine`, amountPaise: 50_00 })
+    await accountant.api.billing.addCharge({ unitId: flat.id, label: `${OWNERS} key`, amountPaise: 50_00 })
+    await accountant.api.billing.addCharge({ unitId: flat.id, label: `${OWNERS} fine`, amountPaise: 20_00, source: 'fine' })
     await owner.api.care.raiseSos({ kind: 'medical', note: `${OWNERS} fell` })
     w.later(HOUR)
     return { flat, owner, ticket: ticket.id, payment: claim.paymentId, reference: `77770000000${n}` }
@@ -246,15 +247,24 @@ describe('whatever day the office writes down', () => {
 
   it('a tenant sees nothing of the owner who lived there until now', async () => {
     const { helpdesk } = h.staff
-    const { flat, ticket, reference } = await lived()
+    const { flat, owner, ticket, reference } = await lived()
     const phone = newPhone()
     await helpdesk.api.people.addResident({ unitId: flat.id, name: 'Tina Tenant', phone, relation: 'tenant', movedInOn: daysAgo(5) })
     const tina = await signIn(phone)
     const seen = await all(tina, flat.id, ticket)
     expect(seen).not.toContain(OWNERS)
     expect(seen).not.toContain(reference)
-    // What still has to be paid is there, and that it is from before.
-    expect((await tina.billing.myBills({ unitId: flat.id })).nextBill).toMatchObject([{ label: 'From before you moved in', amountPaise: 50_00, source: 'other' }])
+    // What still has to be paid is there as one sum, and that it is from before.
+    const before = { label: 'From before you moved in', amountPaise: 70_00 }
+    expect((await tina.billing.myBills({ unitId: flat.id })).nextBill).toMatchObject([{ ...before, source: 'other', sourceId: null }])
+    await h.staff.accountant.api.billing.issue({ month: istDay(h.w.clock).slice(0, 7) })
+    const [bill] = (await tina.billing.myBills({ unitId: flat.id })).bills
+    const paper = await tina.billing.invoice({ invoiceId: bill!.id })
+    expect(paper.lines.at(-1)).toMatchObject(before)
+    expect(paper.lines.reduce((sum, l) => sum + l.amountPaise, 0) + paper.gstPaise).toBe(paper.totalPaise)
+    expect(JSON.stringify(paper)).not.toContain(OWNERS)
+    // The owner, who will be asked, sees what each of them was for.
+    expect((await owner.api.billing.invoice({ invoiceId: bill!.id })).lines.map((l) => l.label)).toEqual(expect.arrayContaining([`${OWNERS} key`, `${OWNERS} fine`]))
     const rang = listenOn(phone)
     await tina.me.subscribePush({ endpoint: `https://push.example/${phone}`, p256dh: 'k', auth: 'a' })
     h.w.later(2 * DAY)

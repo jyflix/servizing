@@ -5,7 +5,7 @@ import type { Plan, Work } from './words'
  * `late` was done, but after its day. `missed` is a round that nobody did before the next one was due. `overdue` is still waiting.
  * `ahead` is only expected: the work for it is put up a week before.
  */
-export type MarkKind = 'done' | 'late' | 'skipped' | 'missed' | 'overdue' | 'today' | 'due' | 'ahead'
+type MarkKind = 'done' | 'late' | 'skipped' | 'missed' | 'overdue' | 'today' | 'due' | 'ahead'
 export interface Mark {
   kind: MarkKind
   /** The day it was due. */

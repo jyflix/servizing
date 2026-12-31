@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
-import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift, type DutyState } from '@shared/duty'
+import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
 import * as f from '@shared/forms'
 import { newId, secretToken, sha256 } from '@shared/ids'
 import { plural, share } from '@shared/money'
@@ -110,13 +110,8 @@ type Duties = Awaited<ReturnType<typeof dutiesOf>>
 const rightNow = (duties: Duties, userId: string, now: Date): DayRow => currentDuty(now, duties(userId, addDays(istDay(now), -1)), duties(userId, istDay(now)))
 
 /** A day as screens show it. `status` is what counts; `marked` says whether somebody recorded it or it follows from the roster. */
-/** Nobody is missing on the day they were added, or before it, unless that day had been planned for them. */
-const stateOf = (d: DayRow, now: Date, since?: Date): DutyState => {
-  const state = dutyState(d, now)
-  return state === 'missing' && since && !d.rostered && d.day <= istDay(since) ? 'expected' : state
-}
 const showDay = (d: DayRow, now: Date, since?: Date) => ({
-  day: d.day, shift: d.shift, post: d.post, rostered: d.rostered, state: stateOf(d, now, since), status: dayStatus(d, now), marked: d.status !== null, inAt: d.inAt, outAt: d.outAt,
+  day: d.day, shift: d.shift, post: d.post, rostered: d.rostered, state: dutyState(d, now, since && istDay(since)), status: dayStatus(d, now), marked: d.status !== null, inAt: d.inAt, outAt: d.outAt,
   lateBy: d.status === 'late' && d.inAt ? minutesLate(d, d.inAt) : 0,
   minutes: d.inAt && d.outAt ? Math.round((d.outAt.getTime() - d.inAt.getTime()) / MINUTE) : 0,
   metres: d.metres, note: d.note, markedBy: d.markedBy,
@@ -126,6 +121,11 @@ function totalsOf(days: { status: DayStatus | null; minutes: number }[]) {
   const n = (s: DayStatus) => days.filter((d) => d.status === s).length
   return { present: n('present'), late: n('late'), halfDay: n('half_day'), leave: n('leave'), absent: n('absent'), weekOff: n('week_off'), minutes: days.reduce((sum, d) => sum + d.minutes, 0) }
 }
+
+/** An operation or a death in the family is for those who decide on leave, not for everyone who may look up a phone number. */
+const seesWhy = (ctx: InSociety): boolean => ctx.me.can('attendance.manage') || ctx.me.can('staff.manage')
+/** A day in the book for whoever looks on. The note on a day of leave is the reason that was given for it. */
+const withWhy = <D extends { note: string }>(ctx: InSociety, d: D): D => (seesWhy(ctx) ? d : { ...d, note: '' })
 
 const daysOfMonth = (month: string) => Array.from({ length: daysInMonth(month) }, (_, i) => addDays(`${month}-01`, i))
 
@@ -290,7 +290,7 @@ export const teamRouter = router({
     const people = await selectStaff(ctx)
     const duties = await dutiesOf(ctx, once(people), addDays(istDay(now), -1), istDay(now))
     const work = await workOf(ctx, people.map((p) => p.userId))
-    return { items: people.map((p) => ({ ...p, ...work(p.userId), today: p.status === 'active' ? showDay(rightNow(duties, p.userId, now), now, p.since) : null })), more: people.length === MAX_STAFF }
+    return { items: people.map((p) => ({ ...p, ...work(p.userId), today: p.status === 'active' ? withWhy(ctx, showDay(rightNow(duties, p.userId, now), now, p.since)) : null })), more: people.length === MAX_STAFF }
   }),
 
   person: allow('staff.view').input(z.object({ id: f.id })).query(async ({ ctx, input }) => {
@@ -313,9 +313,10 @@ export const teamRouter = router({
       .from(patrols)
       .where(and(eq(patrols.societyId, society.id), eq(patrols.guardId, p.userId), gte(patrols.startedAt, startOfDay(`${istMonth(platform.now())}-01`))))
     const theirLeaves = await selectLeaves(ctx, eq(leaves.userId, p.userId))
-    // An operation or a death in the family is for those who decide on leave, not for everyone who may look up a phone number.
-    const seesWhy = ctx.me.can('attendance.manage') || ctx.me.can('staff.manage')
-    return { ...p, ...work(p.userId), today: p.status === 'active' ? today : null, week, month, jobs, rounds: p.role === 'guard' ? rounds! : null, leaves: theirLeaves.slice(0, 10).map((l) => ({ ...showLeave(l), reason: seesWhy ? l.reason : '' })), kudos: await kudosFor(ctx, p.userId, 10) }
+    return {
+      ...p, ...work(p.userId), today: p.status === 'active' ? withWhy(ctx, today) : null, week: week.map((d) => withWhy(ctx, d)), month: { ...month, days: month.days.map((d) => withWhy(ctx, d)) },
+      jobs, rounds: p.role === 'guard' ? rounds! : null, leaves: theirLeaves.slice(0, 10).map((l) => ({ ...showLeave(l), reason: seesWhy(ctx) ? l.reason : '' })), kudos: await kudosFor(ctx, p.userId, 10),
+    }
   }),
 
   /** Adds someone to the team. A person who already uses the app elsewhere gets the role straight away and no link: see `hasOtherRoles`. */

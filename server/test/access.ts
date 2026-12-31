@@ -103,7 +103,10 @@ export const TABLE: Table = {
   'gate.parcels': { may: 'members', ask: () => ({}) },
   'gate.keepParcel': { may: GATE, ask: (h) => ({ unitId: h.units.home.id, courier: 'Amazon' }) },
   'gate.handOver': { may: GATE, ask: (h) => ({ parcelId: h.ids.parcel, code: PARCEL_CODE, collectedBy: 'Dev' }) },
-  'gate.log': { may: LOG, ask: () => ({}) },
+  'gate.log': {
+    'everyone who came': { may: LOG, ask: () => ({}) },
+    'what flats say was not theirs': { may: 'supervisor helpdesk admin hq', ask: () => ({ only: 'flagged' }) },
+  },
   'gate.visit': { may: LOG, ask: (h) => ({ visitId: h.ids.visit }) },
 
   'helpers.list': { may: 'guard helpdesk admin', ask: () => ({}) },
@@ -433,6 +436,7 @@ export const PRIVATE: { [what: string]: { word: (h: House) => string; may: strin
   'the number the family before left with a complaint': { word: () => '9855500004', may: `technician supervisor ${OFFICE}` },
   'the number of the tenant': { word: (h) => h.people.tenant.phone, may: `tenant landlord guard technician supervisor ${OFFICE}` },
   'the number of a visitor': { word: () => '9855511112', may: `tenant ${OFFICE}` },
+  'that a flat complained about a visit': { word: () => 'named our flat for fun', may: 'tenant supervisor helpdesk admin hq away' },
   'the number of a guest with a pass': { word: () => '9855511113', may: `tenant ${OFFICE}` },
   // Guards ring it while the flat has not answered.
   'the phone in the flat': { word: () => '9855511111', may: `tenant guard supervisor ${OFFICE}` },

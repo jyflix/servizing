@@ -116,6 +116,7 @@ export async function furnish() {
   await tenant.api.gate.setRules({ unitId: home.id, delivery: 'ask', cab: 'ask', homePhone: '9855511111', callFirst: true })
   const visitPhoto = await file(guard, 'visitor')
   const [visit] = await guard.api.gate.askFlat({ unitIds: [home.id], kind: 'guest', name: `${THEIRS} guest`, phone: '9855511112', note: `${THEIRS} note`, photoId: visitPhoto })
+  await tenant.api.gate.flag({ visitId: visit!.id, note: 'The guard named our flat for fun' })
   const pass = await tenant.api.gate.createPass({ unitId: home.id, kind: 'guest', name: `${THEIRS} friend`, phone: '9855511113', validFrom: w.clock, validTo: new Date(w.clock.getTime() + 5 * DAY) })
   const parcelPhoto = await file(guard, 'parcel')
   const parcel = await guard.api.gate.keepParcel({ unitId: home.id, courier: `${THEIRS} courier`, photoId: parcelPhoto })
