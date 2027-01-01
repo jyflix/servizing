@@ -78,6 +78,8 @@ test('a yes can wait, a no that comes after it still reaches the gate, and no ke
   for (const key of ['Enter', ' ', 'Enter']) await guard.page.keyboard.press(key)
   await guard.page.waitForTimeout(1000)
   for (const key of ['Enter', ' ']) await guard.page.keyboard.press(key)
+  // One that was pressed by it would have taken it away by then.
+  await guard.page.waitForTimeout(1000)
   await expect(no).toBeVisible()
   await no.getByRole('button', { name: 'I have sent them back' }).click()
   await expect(no).toBeHidden()

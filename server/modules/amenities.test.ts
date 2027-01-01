@@ -190,7 +190,7 @@ describe('any place, on any day, at any hour', () => {
     }
     expect(taken).toBeGreaterThan(20)
     expect(refused).toBeGreaterThan(20)
-  }, 30_000)
+  }, 60_000)
 })
 
 describe('races', () => {

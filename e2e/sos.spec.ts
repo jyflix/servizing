@@ -61,18 +61,24 @@ test('a hand that was busy with something else answers no alarm, and whoever has
   await helpdesk.open('/desk')
   await helpdesk.page.getByRole('combobox').first().focus()
   await resident.open('/resident/sos')
+  const going = { name: 'I am going' }
+  // Looked for in the page itself, in every picture it draws. From out here it can take longer than the second in which a tap does not count.
+  const landing = guard.page.waitForFunction((name) => {
+    const button = [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent?.includes(name))
+    const box = button?.getBoundingClientRect()
+    return box?.width ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
+  }, going.name)
   await resident.call('care.raiseSos', { kind: 'medical' })
 
-  // She goes on typing, and his thumb is where the next number was. None of that is an answer.
-  const going = { name: 'I am going' }
+  // His thumb was on its way to the next number, and she goes on typing. None of that is an answer.
+  const { x, y } = (await (await landing).jsonValue())!
+  await guard.page.mouse.click(x, y)
   await expect(alarm(helpdesk.page)).toBeVisible()
   await helpdesk.page.keyboard.type('b 904 ')
   await helpdesk.page.keyboard.press('Enter')
-  await expect(alarm(guard.page)).toBeVisible()
-  const box = (await alarm(guard.page).getByRole('button', { ...going, includeHidden: true }).boundingBox())!
-  await guard.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-  await expect(alarm(helpdesk.page)).toBeVisible()
-  await expect(alarm(guard.page)).toBeVisible()
+  // An answer would have gone round by then. It is still the same question.
+  await guard.page.waitForTimeout(1500)
+  for (const { page } of [helpdesk, guard]) await expect(alarm(page).getByRole('button', going)).toBeVisible()
   await expect(resident.page.getByRole('heading', { name: 'Help has been called' })).toBeVisible()
 
   // A wrong tap after that says what it has done, and can be taken back. The one who waits has to know, and everybody else is asked again.
