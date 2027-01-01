@@ -544,5 +544,7 @@ describe('the audit trail', () => {
     expect(rest.items.map((i) => i.summary)).toEqual(['Farah did thing 60'])
     expect((await admin.api.society.audit({ search: 'thing 42' })).items).toHaveLength(1)
     expect((await admin.api.society.audit({ search: '100%' })).items).toHaveLength(0)
+    await add("Meera changed B-904's details", w.clock)
+    for (const search of ['B-904', 'b904', 'B 904']) expect((await admin.api.society.audit({ search })).items, search).toHaveLength(1)
   })
 })

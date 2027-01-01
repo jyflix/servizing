@@ -72,6 +72,16 @@ describe('every society side by side', () => {
     expect(totals).toMatchObject({ nps: 67, npsAnswers: 12, npsQuarter: '2026-Q3' })
   })
 
+  it('gives a builder with one society the same score in the sum as in its row', async () => {
+    const a = await named('AAA', 'Amaltas Park')
+    const answers = { '2026-Q2': [10, 10, 10, 10], '2026-Q3': [0, 0, 10], '2026-Q4': [9, 9] }
+    for (const [quarter, scores] of Object.entries(answers)) for (const score of scores) await w.db.insert(schema.pulses).values({ id: newId('pul'), societyId: a.id, userId: (await w.person('resident', a.id)).userId, quarter, score })
+    const { societies, totals } = await hq.api.org.portfolio()
+    const of = (x: { nps: number | null; npsAnswers: number; npsQuarter: string; before: { nps: number | null } }) => [x.nps, x.npsAnswers, x.npsQuarter, x.before.nps]
+    expect(of(societies[0]!)).toEqual([-33, 3, '2026-Q3', 100])
+    expect(of(totals)).toEqual(of(societies[0]!))
+  })
+
   it('writes what needs attention in full sentences, worst first, with a place to go', async () => {
     const palash = await named('PAL', 'Palash Enclave')
     const neem = await named('NEE', 'Neem Heights')

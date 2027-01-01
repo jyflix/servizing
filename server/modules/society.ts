@@ -5,6 +5,7 @@ import type { BillingRules } from '@shared/billing'
 import { looksLikeAccount, looksLikeIfsc } from '@shared/billing'
 import { CATEGORIES, categoryOf, HOLD_REASONS } from '@shared/catalog'
 import { currentDuty, dutyState, type Duty } from '@shared/duty'
+import { plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
 import { plural, rupees, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
@@ -205,11 +206,14 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
 export const pulseThatCounts = (t: Tally): Tally =>
   t.scores >= PULSE_COUNTS_FROM || !t.scores1 ? t : { ...t, scores: t.scores1, happy: t.happy1, unhappy: t.unhappy1, scores1: t.scores2, happy1: t.happy2, unhappy1: t.unhappy2 }
 
-/** The counts as people read them, with a month earlier beside each. Complaints and gate look back thirty days; bills compare this month with last. */
-export function figures(t: Tally, now: Date) {
+/**
+ * The counts as people read them, with a month earlier beside each. Complaints and gate look back thirty days; bills compare this month
+ * with last. `chosen` is for a sum of what `pulseThatCounts` gave: each society has had its quarter chosen, and the sum has none of its own.
+ */
+export function figures(t: Tally, now: Date, chosen = false) {
   const nps = (happy: number, unhappy: number, scores: number) => (scores ? Math.round(((happy - unhappy) / scores) * 100) : null)
   const quarter = quarterOf(now)
-  const settled = t.scores >= PULSE_COUNTS_FROM || !t.scores1
+  const settled = chosen || t.scores >= PULSE_COUNTS_FROM || !t.scores1
   return {
     open: t.open, late: t.late, dueToday: t.dueToday, unassigned: t.unassigned, emergencies: t.emergencies, lateEmergencies: t.lateEmergencies, lateLastWeek: t.lateWeekAgo,
     fixed: t.fixed, onTimePct: share(t.onTime, t.fixed), firstVisitPct: share(t.firstVisit, t.fixed),
@@ -529,12 +533,13 @@ export const auditInput = z.object({ search: f.line(60).default(''), before: z.d
 /** Who did what, newest first. Head office reads the whole organisation with it, an admin one society. */
 export async function auditTrail(db: Db, scope: SQL | undefined, input: z.output<typeof auditInput>) {
   const q = `%${input.search.replace(/[%_\\]/g, '')}%`
+  const flat = plainLabel(input.search)
   const items = await db
     .select({ id: auditLog.id, at: auditLog.createdAt, who: users.name, role: auditLog.actorRole, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary, societyId: auditLog.societyId, society: societies.name })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.actorId))
     .leftJoin(societies, eq(societies.id, auditLog.societyId))
-    .where(and(scope, input.search ? or(ilike(auditLog.summary, q), ilike(sql`replace(${auditLog.summary}, '-', '')`, q), ilike(users.name, q)) : undefined, input.before ? lt(auditLog.createdAt, input.before) : undefined))
+    .where(and(scope, input.search ? or(ilike(auditLog.summary, q), flat ? ilike(sql`replace(${auditLog.summary}, '-', '')`, `%${flat}%`) : undefined, ilike(users.name, q)) : undefined, input.before ? lt(auditLog.createdAt, input.before) : undefined))
     .orderBy(desc(auditLog.createdAt))
     .limit(60)
   return { items: items.map((i) => ({ ...i, who: i.who ?? 'The app', role: i.role === 'system' ? 'Automatic' : roleInfo[i.role].label })), more: items.length === 60 }

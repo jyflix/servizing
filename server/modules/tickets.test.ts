@@ -7,7 +7,7 @@ import { atTime, DAY, HOUR, MINUTE } from '@shared/time'
 import { schema } from '../db/client'
 import { message } from '../test/harness'
 import { raiseSystemTicket } from './tickets'
-import { act, audits, give, inbox, kinds, meanwhile, meera, onDuty, photo, priya, raise, raiseCommon, raju, ramesh, setUp, soc, start, TOO_LATE, w } from './tickets.testkit'
+import { act, audits, give, inbox, kinds, landlord, meanwhile, meera, onDuty, photo, priya, raise, raiseCommon, raju, ramesh, setUp, soc, start, TOO_LATE, w } from './tickets.testkit'
 
 beforeEach(setUp)
 
@@ -34,17 +34,54 @@ describe('raising', () => {
     const guard = await w.person('guard', soc.id)
     expect(await message(raise({}, guard))).toContain('For a flat, ask the helpdesk')
     expect(await raiseCommon({}, guard)).toMatchObject({ source: 'guard', unit: null, place: 'Tower A lobby' })
-    // Every resident reads what is raised for a place. A flat written there is somebody's home.
-    const helpdesk = await w.person('helpdesk', soc.id)
-    for (const place of ['A-101', 'a101', 'Flat no. 101, Tower A']) {
-      expect(await message(raiseCommon({ place }, helpdesk))).toBe('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.')
-      expect(await message(raiseCommon({ place }, guard))).toBe('That is a flat. For a flat, ask the helpdesk.')
-    }
-    for (const place of ['Gate 2', 'Lift 1, Tower A', 'Basement 1', 'Outside A-101']) expect(await raiseCommon({ place }, guard)).toMatchObject({ place })
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
     expect(await message(raiseCommon({}, newcomer))).toBe('The office has to confirm your flat first.')
     const accounts = await w.person('accountant', soc.id)
     expect(await message(raiseCommon({}, accounts))).toBe('Your role does not allow this.')
+  })
+
+  it('keeps a home that is written as the place from the neighbours, and says what this person can do instead', async () => {
+    const [guard, helpdesk, neighbour] = [await w.person('guard', soc.id), priya, await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id] })]
+    const leak = { category: 'plumbing', sub: 'leak' } as const
+    for (const place of ['A-101', 'a101', 'Flat no. 101, Tower A', 'A-101 bathroom', 'Mrs Rao, A 101', 'फ्लैट ए १०१', '101']) {
+      for (const who of [helpdesk, meera]) expect(await message(raiseCommon({ ...leak, place }, who)), place).toBe('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.')
+      for (const who of [guard, raju]) expect(await message(raiseCommon({ ...leak, place }, who)), place).toBe('That is a flat. For a flat, ask the helpdesk.')
+      expect(await message(raiseCommon({ ...leak, place }, neighbour)), place).toContain("That is somebody else's flat, and every resident can read this.")
+      // Nobody can choose a flat for the lift, the stairs or the water of the whole tower.
+      for (const who of [helpdesk, meera, guard, neighbour]) expect(await message(raiseCommon({ place }, who)), place).toBe('Every resident can read this, so write the place and not the flat, such as "Tower B, floor 9".')
+    }
+    for (const place of ['Gate 2', 'Lift 1, Tower A', 'Basement 1', 'Outside A-101', 'A-101 के बाहर', 'Tower A, floor 1']) expect(await raiseCommon({ place }, guard)).toMatchObject({ place, unit: null })
+  })
+
+  it('never sends an emergency back because of how the place is written', async () => {
+    await onDuty(raju)
+    const guard = await w.person('guard', soc.id)
+    const burst = (place: string, who = guard, over = {}) => raiseCommon({ category: 'plumbing', sub: 'burst', place, ...over }, who)
+    // Whoever cannot choose a flat has still named one: it is theirs, so they are told, and the crew has their number.
+    expect(await burst('a 101')).toMatchObject({ unit: 'A-101', place: '', priority: 'emergency', assignee: { name: 'Raju Kumar' }, source: 'guard', contact: { name: 'Meera Rao', phone: `98xxxxxx${meera.phone.slice(8)}` } })
+    expect(await kinds(meera)).toEqual(['ticket_owner'])
+    expect((await burst('A-101, bathroom', raju)).contact).toEqual({ name: 'Meera Rao', phone: meera.phone })
+    expect(await burst('A-101, bathroom', priya)).toMatchObject({ unit: 'A-101', place: 'A-101, bathroom' })
+    expect(await burst('A-101', meera)).toMatchObject({ unit: 'A-101', raisedByMe: true })
+    // Also when it is the person who says that it cannot wait.
+    expect(await raiseCommon({ category: 'plumbing', sub: 'leak', priority: 'emergency', place: 'A-101' }, priya)).toMatchObject({ unit: 'A-101', priority: 'emergency' })
+    // Where it can be two flats, or the lift, it goes out as it was written.
+    for (const t of [await burst('A-101 and A-102'), await burst('Outside A-101'), await burst('101 के सामने'), await raiseCommon({ sub: 'trapped', place: 'A-101' }, guard)]) expect(t).toMatchObject({ unit: null, priority: 'emergency' })
+    expect(await guard.api.tickets.raise({ category: 'plumbing', sub: 'burst', unitId: soc.units[0]!.id })).toMatchObject({ unit: 'A-101' })
+  })
+
+  it('takes an emergency next door from a neighbour, tells the family there, and shows neither of them the other', async () => {
+    const neighbour = await w.person('resident', soc.id, { name: 'Kavita Jain', unitIds: [soc.units[1]!.id] })
+    const owner = await landlord()
+    const t = await raiseCommon({ category: 'plumbing', sub: 'burst', place: 'A-101' }, neighbour)
+    expect(t).toMatchObject({ unit: null, place: 'A-101', contact: { name: 'Kavita Jain', phone: neighbour.phone }, closeCode: null })
+    expect(await inbox(meera)).toMatchObject([{ kind: 'ticket_new', body: 'Pipe burst or flooding, A-101', link: `/complaints/${t.id}` }])
+    // Somebody lives there, so the owner who does not is left in peace. With nobody in, the owner is who can open the door.
+    expect(await kinds(owner)).toEqual([])
+    await w.db.update(schema.residents).set({ status: 'moved_out' }).where(eq(schema.residents.userId, meera.userId))
+    await raiseCommon({ category: 'plumbing', sub: 'burst', place: 'flat A-101' }, neighbour)
+    expect(await kinds(owner)).toEqual(['ticket_new'])
+    expect(await owner.api.tickets.get({ ticketId: t.id })).toMatchObject({ place: 'A-101', raisedBy: null, contact: null })
   })
 
   it('lets the helpdesk type in a phone call for any flat, and tells that flat', async () => {
@@ -56,6 +93,17 @@ describe('raising', () => {
     await give(t.id)
     expect((await kinds(meera)).at(-1)).toBe('ticket_owner')
     expect(await kinds(priya)).toEqual([])
+  })
+
+  it('always leaves the crew a number to ring: of whoever the desk has chosen, or else of the household', async () => {
+    const add = (name: string, phone: string | null) => w.db.insert(schema.residents).values({ id: newId('res'), societyId: soc.id, unitId: soc.units[0]!.id, name, phone, relation: 'family', createdAt: w.clock })
+    await add('Dilip Rao', null)
+    await add('Asha Rao', '9811100044')
+    const contact = async (name: string) => (await raise({ source: 'phone', contact: { name } }, priya)).contact
+    expect([await contact('Asha Rao'), await contact('Dilip Rao'), await contact('The plumber of the builder')]).toEqual([{ name: 'Asha Rao', phone: '9811100044' }, { name: 'Dilip Rao', phone: meera.phone }, { name: 'The plumber of the builder', phone: meera.phone }])
+    // The phone that stands in the flat is nearer to somebody without one than the mobile of whoever is at work.
+    await w.db.update(schema.units).set({ homePhone: '01412345678' }).where(eq(schema.units.id, soc.units[0]!.id))
+    expect([(await contact('Dilip Rao'))!.phone, (await contact('Asha Rao'))!.phone, (await contact('The plumber of the builder'))!.phone]).toEqual(['01412345678', '9811100044', meera.phone])
   })
 
   it('lets every app work out the promise before anything is sent, also where a society has its own', async () => {

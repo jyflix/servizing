@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { flatFinder } from '@shared/flats'
+import { flatFinder, flatsNamed } from '@shared/flats'
 import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
@@ -53,12 +53,21 @@ export function DeskRaise() {
   const [found] = useAsLeft('raise found', new URLSearchParams(useLocation().search).has('words'))
   const [worse, setWorse] = useAsLeft<Priority | null>('raise worse', null)
   const [draft, setDraft] = useAsLeft<Draft>('raise draft', blankDraft)
-  usePreset(setCaller, setDraft)
+  /** What to look for, where the page already knows something about it. */
+  const [near, setNear] = useState('')
+  usePreset(setCaller, setDraft, setNear)
   const [, setParams] = useSearchParams()
   const choose = (c: Caller | null, who?: { name: string; phone: string | null }) => {
     setCaller(c)
     setDraft((d) => ({ ...d, name: who?.name ?? '', phone: whole(who?.phone) }))
     setParams(c ? (c.unitId ? { unit: c.unitId } : { place: c.place }) : {}, { replace: true, preventScrollReset: true })
+  }
+  /** The caller is in a flat, and what they ring about is not: the lift of their tower. The place is still to be chosen. */
+  const outside = (p: Problem) => {
+    setProblem(p)
+    setWorse(null)
+    setNear(`Tower ${caller!.unit!.slice(0, caller!.unit!.lastIndexOf('-'))}`)
+    choose(null)
   }
   const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
 
@@ -86,17 +95,17 @@ export function DeskRaise() {
     return () => window.removeEventListener('keydown', key)
   }, [])
   const urgent = priority === 'emergency'
-  const button = <Button size="xl" full tone={urgent ? 'stop' : 'enamel'} icon={PaperPlaneRight} busy={raise.busy} disabled={!ready} onClick={send}>{!caller ? t('Choose the flat first', 'पहले फ्लैट चुनें') : !problem ? t('Choose the problem', 'दिक्कत चुनें') : mustSay ? t('Say what it is', 'बताएं क्या है') : urgent ? t('Send help now', 'अभी मदद भेजें') : t('Send the complaint', 'शिकायत भेजें')}</Button>
+  const button = <Button size="xl" full tone={urgent ? 'stop' : 'enamel'} icon={PaperPlaneRight} busy={raise.busy} disabled={!ready} onClick={send}>{!caller ? (problem?.category.where === 'common' ? t('Choose the place first', 'पहले जगह चुनें') : t('Choose the flat first', 'पहले फ्लैट चुनें')) : !problem ? t('Choose the problem', 'दिक्कत चुनें') : mustSay ? t('Say what it is', 'बताएं क्या है') : urgent ? t('Send help now', 'अभी मदद भेजें') : t('Send the complaint', 'शिकायत भेजें')}</Button>
 
   return (
     <Page wide={72} title={t('New complaint', 'नई शिकायत')} back={`${base}/complaints`}>
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-6 min-[1180px]:grid-cols-[minmax(0,1fr)_23rem] min-[1180px]:gap-10' : 'space-y-6'}>
         <div className="min-w-0 space-y-7">
-          <Section title={t('Who is it for?', 'किसके लिए?')} action={!found && <Segmented<Source> className="w-60 max-[420px]:w-48 max-[420px]:[&_svg]:hidden" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
-            {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => choose(null)} /> : <FindCaller onPick={choose} />}
+          <Section title={!caller && problem?.category.where === 'common' ? t('Where is it?', 'कहां है?') : t('Who is it for?', 'किसके लिए?')} action={!found && <Segmented<Source> className="w-60 max-[420px]:w-48 max-[420px]:[&_svg]:hidden" label={t('How it came', 'कैसे आई')} value={source} onChange={setSource} options={[{ value: 'phone', label: <span className="flex items-center gap-1.5"><Phone size={16} weight="bold" aria-hidden />{t('Phone', 'फ़ोन')}</span> }, { value: 'walkin', label: <span className="flex items-center gap-1.5"><Headset size={16} weight="bold" aria-hidden />{t('At the desk', 'डेस्क पर')}</span> }]} />}>
+            {caller ? <Chosen caller={caller} draft={draft} onDraft={setDraft} onClear={() => choose(null)} /> : <FindCaller key={near} start={near} onPick={choose} />}
           </Section>
           {caller && <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="space-y-7">
-            <FindProblem home={Boolean(caller.unitId)} value={problem} onPick={(p) => { setProblem(p); setWorse(null) }} />
+            <FindProblem home={Boolean(caller.unitId)} value={problem} onPick={(p) => { setProblem(p); setWorse(null) }} onOutside={outside} />
             {problem && (
               <div className="space-y-6">
                 <Field label={problem.sub.id === 'other' ? t('What is the problem?', 'क्या दिक्कत है?') : t('What they said', 'उन्होंने क्या बताया')} optional={problem.sub.id !== 'other'} hint={caller.unitId ? undefined : t('A shared area: every resident can read this.', 'साझा जगह की बात है: इसे हर निवासी पढ़ सकता है।')}>
@@ -132,29 +141,39 @@ export function DeskRaise() {
   )
 }
 
-/** A flat's own page links here with the flat already chosen, a round or an incident with the place and what was found there. */
-function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAction<Draft>>) {
+/**
+ * A flat's own page links here with the flat already chosen, a round or an incident with the place and what was found there. Where that
+ * place may be one of several flats, only a person can say which: they are looked up, and none is taken.
+ */
+function usePreset(setCaller: (c: Caller) => void, setDraft: Dispatch<SetStateAction<Draft>>, setNear: (text: string) => void) {
   const api = useApi()
   const [params] = useSearchParams()
   // Only what the page was opened with. Later on the address follows what is chosen here.
   const [{ unitId, place, words }] = useState({ unitId: params.get('unit') ?? params.get('unitId'), place: params.get('place'), words: params.get('words') })
   // Who reports an incident writes "the place or the flat". What is raised for a flat stays between that family and the staff; what is raised for a place, every resident can read.
-  const numbered = !unitId && /\d/.test(place ?? '')
-  const flats = useQuery(api.gate.flats.queryOptions(undefined, { enabled: numbered, staleTime: 5 * 60_000 }))
-  const at = numbered && flats.data ? flatFinder(flats.data.flatMap((tower) => tower.flats))(place!) : []
-  const home = unitId ?? (at.length === 1 ? at[0]!.id : null)
+  const flats = useQuery(api.gate.flats.queryOptions(undefined, { enabled: !unitId && Boolean(place), staleTime: 5 * 60_000 }))
+  const named = !unitId && place && flats.data ? flatsNamed(flats.data.flatMap((tower) => tower.flats))(place) : []
+  const home = unitId ?? (named.length === 1 ? named[0]!.id : null)
+  const several = named.length > 1
   const flat = useQuery(api.people.flat.queryOptions({ unitId: home ?? '' }, { enabled: Boolean(home) }))
   const [used, setUsed] = useState(false)
   useEffect(() => {
     if (used) return
+    /** With a flat chosen, the place as it was written has nowhere else to stand: "B-904 bathroom" says more than the flat. */
+    let lost = ''
     if (flat.data) {
       const main = flat.data.people.find((p) => p.primary && p.livesHere) ?? flat.data.people.find((p) => p.livesHere && !p.child)
       const { id, label, homePhone } = flat.data
       setCaller({ unitId: id, unit: label, place: '' })
       setDraft((d) => (d.name || d.phone ? d : { ...d, name: main?.name ?? '', phone: whole(main?.phone ?? homePhone) }))
-    } else if (place && !home && !(numbered && flats.isPending)) setCaller({ place })
+      if (place && !flatFinder([{ label }])(place).length) lost = place
+    } else if (several) {
+      setNear(place!)
+      lost = place!
+    } else if (place && !home && !flats.isPending) setCaller({ place })
     else return
-    if (words) setDraft((d) => (d.words ? d : { ...d, words: words.slice(0, 1000) }))
+    const said = [lost, words].filter(Boolean).join(': ')
+    if (said) setDraft((d) => (d.words ? d : { ...d, words: said.slice(0, 1000) }))
     setUsed(true)
-  }, [used, place, words, home, numbered, flats.isPending, flat.data, setCaller, setDraft])
+  }, [used, place, words, home, several, flats.isPending, flat.data, setCaller, setDraft, setNear])
 }

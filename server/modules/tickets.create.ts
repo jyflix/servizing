@@ -14,7 +14,7 @@ import { notify, touch } from '../core/notify'
 import { schema, type Db } from '../db/client'
 import { belongs, ownersOf } from './tickets.view'
 
-const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance, roster } = schema
+const { tickets, ticketEvents, ticketPhotos, users, memberships, attendance, roster, residents } = schema
 
 /** Who can be given a job. */
 export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
@@ -100,6 +100,8 @@ export interface NewTicket {
   photoIds?: string[]
   /** The people in the flat did not raise this themselves, so they need to hear about it. */
   tellFlat?: boolean
+  /** A flat this place belongs to, when a neighbour has reported an emergency there. Its people are told, and it stays a complaint about a place. */
+  alsoTell?: string
 }
 
 /** When someone must answer and when it must be fixed. Someone who asks for Saturday is not let down when it is not done by Thursday. */
@@ -154,6 +156,10 @@ async function announce(services: Services, t: NewTicket, made: { id: string; nu
     await notify(services, { ...base, topic: undefined, to: { userIds: [best.userId] }, kind: 'ticket_assigned', params })
     await notify(services, { ...base, to: owners, kind: 'ticket_owner', params: { title: t.title, name: best.name } })
   } else if (t.tellFlat) await notify(services, { ...base, to: { ...owners, except: t.raisedBy }, kind: 'ticket_new', params })
+  if (t.alsoTell) {
+    const [lives] = await services.db.select({ id: residents.id }).from(residents).where(and(eq(residents.unitId, t.alsoTell), eq(residents.status, 'active'), eq(residents.livesHere, true))).limit(1)
+    await notify(services, { ...base, to: { unitIds: [t.alsoTell], livingThere: lives !== undefined, except: t.raisedBy }, kind: 'ticket_new', params })
+  }
 }
 
 /** Marks this complaint stale on every screen that may show it. Shared areas are everyone's business. */

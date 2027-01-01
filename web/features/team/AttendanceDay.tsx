@@ -53,7 +53,12 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
   // Until the morning shift begins, whoever works the night stands in the book of the day before. Not every society has somebody there.
   const early = isToday && istMinutes(now) < minutesOf(SHIFTS.A.from)
   const before = useQuery(api.team.attendance.queryOptions({ day: addDays(book.day, -1) }, { enabled: early }))
-  const night = early && before.data?.view === 'day' && before.data.people.some((r) => r.shift === 'C' || r.state === 'on_duty')
+  const nights = early && before.data?.view === 'day' ? before.data.people.filter((r) => r.shift === 'C' || r.state === 'on_duty') : []
+  const night = nights.length > 0
+  const [on, short] = (['on_duty', 'missing'] as const).map((state) => nights.filter((r) => r.state === state).length) as [number, number]
+  const nightWords = short
+    ? on ? t(`Night shift: ${on} on duty, ${short} not here.`, `रात की शिफ्ट: ${on} ड्यूटी पर, ${short} नहीं आए।`) : t('Nobody has come for the night shift.', 'रात की शिफ्ट में कोई नहीं आया।')
+    : on ? t('The night shift is still on duty.', 'रात की शिफ्ट अभी ड्यूटी पर है।') : ''
   const marks = useMarks(book.day, book.people)
   const [open, setOpen] = useState<OneDay | null>(null)
   const rows = useMemo(() => [...book.people].sort((a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || a.name.localeCompare(b.name)), [book.people])
@@ -112,9 +117,9 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
   return (
     <div className="space-y-6">
       {night && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card bg-slab px-4 py-3 font-[620]">
+        <p className={cx('flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card px-4 py-3 font-[620]', short ? 'bg-bay-soft' : 'bg-slab')}>
           <MoonStars size={24} weight="duotone" className="shrink-0 text-ink-2" aria-hidden />
-          <span className="min-w-0 flex-1 basis-56">{t('The night shift is still on duty. It stands in the book of yesterday.', 'रात की शिफ्ट अभी ड्यूटी पर है। वह कल के पन्ने पर लिखी है।')}</span>
+          <span className="min-w-0 flex-1 basis-56">{nightWords ? `${nightWords} ${t('It stands in the book of yesterday.', 'वह कल के पन्ने पर लिखी है।')}` : t('The night shift stands in the book of yesterday.', 'रात की शिफ्ट कल के पन्ने पर लिखी है।')}</span>
           <Button size="s" tone="line" onClick={() => onDay(addDays(book.day, -1))}>{t('Open yesterday', 'कल का पन्ना खोलें')}</Button>
         </p>
       )}

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { CATEGORIES } from '@shared/catalog'
+import { flatsNamed } from '@shared/flats'
 import { fmtPhone } from '@shared/format'
 import { rupees } from '@shared/money'
 import { OPEN_STATUSES } from '@shared/tickets'
@@ -49,22 +50,24 @@ function useEnter(box: RefObject<HTMLElement | null>, run: () => void) {
 }
 
 /** One box for the flat, the name or the number, whichever the caller says first. Shared places wait below it, one letter each. */
-export function FindCaller({ onPick }: { onPick: (c: Caller, who?: Who) => void }) {
+export function FindCaller({ onPick, start = '' }: { onPick: (c: Caller, who?: Who) => void; start?: string }) {
   const api = useApi()
   const { t } = useWords()
   const society = useSociety()
   const box = useRef<HTMLDivElement>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(start)
   const [towers, setTowers] = useState(false)
   const query = useSettled(text.trim(), 180)
   const q = useQuery(api.people.search.queryOptions({ query }, { enabled: query.length >= 2 }))
   const amenities = useQuery(api.amenities.list.queryOptions(undefined, { staleTime: 5 * 60_000 }))
   const flats = useQuery(api.gate.flats.queryOptions(undefined, { staleTime: 5 * 60_000 }))
   const groups = useMemo(() => placesFor(flats.data?.map((x) => x.name) ?? [], society.gates, amenities.data ?? []), [flats.data, society.gates, amenities.data])
-  const near = query.length >= 2 ? groups.flatMap((g) => g.list.map((p) => p.name)).filter((p) => query.toLowerCase().split(/\s+/).every((w) => p.toLowerCase().includes(w))).slice(0, 5) : []
+  const near = query.length >= 2 ? groups.flatMap((g) => g.list.map((p) => p.name)).filter((p) => query.toLowerCase().split(/\s+/).every((w) => ` ${p.toLowerCase()}`.includes(` ${w}`))).slice(0, 5) : []
   const people = q.data?.people.slice(0, 8) ?? []
-  const units = (q.data?.flats ?? []).slice(0, 8)
-  const main = (u: (typeof units)[number]): Who | undefined => (u.main ? { name: u.main, phone: null } : undefined)
+  // "B-904 bathroom" is no flat's number and still names one.
+  const named = useMemo(() => flatsNamed((flats.data ?? []).flatMap((x) => x.flats.map((u) => ({ unitId: u.id, unit: u.label, label: u.label, tower: x.name, main: u.names[0] ?? null })))), [flats.data])
+  const units = (q.data?.flats.length ? q.data.flats : named(query)).slice(0, 8)
+  const main = (u: { main: string | null }): Who | undefined => (u.main ? { name: u.main, phone: null } : undefined)
   useEnter(box, () => {
     if (units[0]) onPick({ unitId: units[0].unitId, unit: units[0].unit, place: '' }, main(units[0]))
     else if (people[0]) onPick({ unitId: people[0].unitId, unit: people[0].unit, place: '' }, people[0])
@@ -122,7 +125,9 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
   const about = caller.unitId ? { unitId: caller.unitId } : { search: caller.place.slice(0, 60) }
   const open = useQuery(api.tickets.list.queryOptions({ ...about, status: [...OPEN_STATUSES, 'resolved'] }, { enabled: Boolean(caller.unitId || caller.place) }))
   const flat = useQuery(api.people.flat.queryOptions({ unitId: caller.unitId ?? '' }, { enabled: Boolean(caller.unitId) }))
-  const phone = draft.phone || flat.data?.people.find((p) => p.name === draft.name)?.phone || flat.data?.homePhone || ''
+  const people = flat.data?.people.filter((p) => !p.child) ?? []
+  // The same number that the crew will be given for them.
+  const phone = draft.phone || people.find((p) => p.name === draft.name && p.phone)?.phone || flat.data?.homePhone || people.find((p) => p.livesHere && p.primary)?.phone || people.find((p) => p.livesHere)?.phone || ''
   const known = (open.data?.items ?? []).filter((x) => caller.unitId || (!x.unit && x.place.toLowerCase() === caller.place.toLowerCase()))
   const spot = caller.unit ?? caller.place
   const spotHi = caller.unit ?? placeHi(caller.place)
@@ -157,18 +162,21 @@ export function Chosen({ caller, draft, onDraft, onClear }: { caller: Caller; dr
 
 const everything: (Problem & { words: string })[] = CATEGORIES.flatMap((category) => category.subs.map((sub) => ({ category, sub, words: `${sub.en} ${sub.hi} ${category.en} ${category.hi}`.toLowerCase() })))
 
-/** Type "tap" or "fan" and it is there. Or open a kind and look. */
-export function FindProblem({ home, value, onPick }: { home: boolean; value: Problem | null; onPick: (p: Problem | null) => void }) {
+/** Type "tap" or "fan" and it is there. Or open a kind and look. Somebody in a flat may also ring about the lift they can hear. */
+export function FindProblem({ home, value, onPick, onOutside }: { home: boolean; value: Problem | null; onPick: (p: Problem | null) => void; onOutside: (p: Problem) => void }) {
   const { t } = useWords()
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const fits = everything.filter((x) => (home ? x.category.where !== 'common' : x.category.where !== 'home'))
   const typed = text.trim().toLowerCase()
-  const shown = typed ? fits.filter((x) => typed.split(/\s+/).every((w) => x.words.includes(w))).slice(0, 8) : open ? fits.filter((x) => x.category.id === open) : []
+  const said = (x: (typeof everything)[number]) => typed.split(/\s+/).every((w) => x.words.includes(w))
+  const outside = (x: (typeof everything)[number]) => home && x.category.where === 'common'
+  const shown = typed ? [...fits.filter(said).slice(0, 8), ...everything.filter((x) => outside(x) && said(x)).slice(0, 4)] : open ? fits.filter((x) => x.category.id === open) : []
+  const pick = (x: (typeof everything)[number]) => (outside(x) ? onOutside(x) : onPick(x))
   const kinds = [...new Set(fits.map((x) => x.category))]
   useEnter(box, () => {
-    if (typed && shown[0]) onPick(shown[0])
+    if (typed && shown[0]) pick(shown[0])
   })
   return (
     <Section title={t('What is wrong?', 'क्या दिक्कत है?')}>
@@ -190,9 +198,9 @@ export function FindProblem({ home, value, onPick }: { home: boolean; value: Pro
                     key={`${x.category.id}.${x.sub.id}`}
                     lead={<CategoryIcon id={x.category.id} size={26} className={x.sub.priority === 'emergency' ? 'text-stop-text' : 'text-ink-2'} />}
                     title={t(x.sub.en, x.sub.hi)}
-                    sub={typed ? t(x.category.en, x.category.hi) : undefined}
+                    sub={typed ? `${t(x.category.en, x.category.hi)}${outside(x) ? t(', shared area', ', साझा जगह') : ''}` : undefined}
                     end={x.sub.priority === 'emergency' || x.sub.priority === 'high' ? <span className={cx('t-label', x.sub.priority === 'emergency' ? 'text-stop-text' : 'text-bay-text')}>{t(priorityWords[x.sub.priority].en, priorityWords[x.sub.priority].hi)}</span> : home && x.sub.labourPaise ? <span className="text-ink-2 t-label t-num">{rupees(x.sub.labourPaise)}</span> : undefined}
-                    onClick={() => onPick(x)}
+                    onClick={() => pick(x)}
                   />
                 ))}
               </Rows>

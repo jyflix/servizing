@@ -375,7 +375,7 @@ export const orgRouter = router({
     return {
       now,
       month: istMonth(now),
-      totals: { societies: rows.length, live: rows.filter((r) => r.status === 'live').length, flats, occupied, occupiedPct: share(occupied, flats), licencesDue: rows.reduce((sum, r) => sum + r.licencesDue, 0), ...figures(addUp([...tallies.values()].map(pulseThatCounts)), now), npsQuarter: rows.flatMap((r) => (r.npsAnswers ? [r.npsQuarter] : [])).sort()[0] ?? quarterOf(now) },
+      totals: { societies: rows.length, live: rows.filter((r) => r.status === 'live').length, flats, occupied, occupiedPct: share(occupied, flats), licencesDue: rows.reduce((sum, r) => sum + r.licencesDue, 0), ...figures(addUp([...tallies.values()].map(pulseThatCounts)), now, true), npsQuarter: rows.flatMap((r) => (r.npsAnswers ? [r.npsQuarter] : [])).sort()[0] ?? quarterOf(now) },
       societies: rows,
       attention: attention.slice(0, ATTENTION_SIZE).map(({ weight: _weight, ...a }) => a),
       attentionMore: Math.max(0, attention.length - ATTENTION_SIZE),

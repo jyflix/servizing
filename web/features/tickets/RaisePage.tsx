@@ -40,7 +40,8 @@ function Raise() {
   const [now] = useState(clock)
   const { role } = me.active
   const resident = role === 'resident'
-  const homes = resident ? me.homes.filter((h) => h.status === 'active' && h.livesHere) : []
+  // Also the flat somebody owns and does not live in: an empty one has nobody else to speak for it.
+  const homes = resident ? me.homes.filter((h) => h.status === 'active').sort((a, b) => Number(b.livesHere) - Number(a.livesHere)) : []
   const home = homes.find((h) => h.unitId === a.unit)
   const spot: Spot | null = home ? { unit: home.label, place: '' } : a.place ? { place: a.place } : null
   const problem = spot && a.category && a.sub ? { category: a.category, sub: a.sub } : null

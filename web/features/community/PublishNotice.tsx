@@ -55,12 +55,12 @@ export function PublishNotice({ from }: { from: string }) {
   if (!again) return <Composer initial={{ ...blank, ...kept }} onKeep={keep} />
   return (
     <Await query={old}>
-      {(n) => <Composer key={from} initial={reused ?? { ...blank, kind: n.kind, title: n.title, body: n.body, audience: n.audience, towerId: n.towerId ?? '', pinned: n.pinned, needsAck: n.needsAck, dated: Boolean(n.startsAt), venue: n.venue, rsvp: n.asksRsvp }} onKeep={keepReused} />}
+      {(n) => <Composer key={from} other={Boolean(kept.title || kept.body)} initial={reused ?? { ...blank, kind: n.kind, title: n.title, body: n.body, audience: n.audience, towerId: n.towerId ?? '', pinned: n.pinned, needsAck: n.needsAck, dated: Boolean(n.startsAt), venue: n.venue, rsvp: n.asksRsvp }} onKeep={keepReused} />}
     </Await>
   )
 }
 
-function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => void }) {
+function Composer({ initial, onKeep, other }: { initial: Draft; onKeep: (d: Draft) => void; /** Another one is half written, and waits behind the clean page. */ other?: boolean }) {
   const api = useApi()
   const me = useMe()
   const go = useGo()
@@ -178,7 +178,11 @@ function Composer({ initial, onKeep }: { initial: Draft; onKeep: (d: Draft) => v
       </Field>
     </div>
   )
-  const clear = (d.title || d.body) && <Button size="s" tone="ghost" onClick={() => { setD(blank); onKeep(blank); setNew('1') }}>Start with a clean page</Button>
+  const clear = other ? (
+    <Button size="s" tone="ghost" onClick={() => setNew('1')}>Open the one you had started</Button>
+  ) : (
+    (d.title || d.body) && <Button size="s" tone="ghost" onClick={() => { setD(blank); onKeep(blank); setNew('1') }}>Start with a clean page</Button>
+  )
   const send1 = <Button size="l" full icon={missing ? undefined : PaperPlaneTilt} tone={missing ? 'slab' : 'enamel'} disabled={Boolean(missing)} onClick={() => setAsk(true)}>{missing ?? `Publish for ${to.replace(/^./, (c) => c.toLowerCase())}`}</Button>
 
   return (

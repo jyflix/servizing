@@ -1,7 +1,7 @@
 import { CaretRight, Wrench } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { plainLabel } from '@shared/flats'
+import { flatsNamed } from '@shared/flats'
 import { istDay } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
@@ -23,8 +23,12 @@ export function MakeComplaint({ place, words, since, className }: { place: strin
   const me = useMe()
   const base = useBase()
   const { t } = useWords()
-  const q = useQuery(api.tickets.list.queryOptions({ search: place.slice(0, 60), from: istDay(since) }, { enabled: place !== '' && me.can('ticket.viewAll') }))
-  const made = q.data?.items.find((x) => (x.unit ? plainLabel(x.unit) === plainLabel(place) : x.place === place) && x.createdAt >= since)
+  // Whoever makes the complaint is given the flat this place names, and it is found again by that flat.
+  const flats = useQuery(api.gate.flats.queryOptions(undefined, { enabled: place !== '' && me.can('people.view'), staleTime: 5 * 60_000 }))
+  const named = flatsNamed(flats.data?.flatMap((tower) => tower.flats) ?? [])(place)
+  const flat = named.length === 1 ? named[0]! : null
+  const q = useQuery(api.tickets.list.queryOptions({ ...(flat ? { unitId: flat.id } : { search: place.slice(0, 60) }), from: istDay(since) }, { enabled: place !== '' && me.can('ticket.viewAll') && !flats.isLoading }))
+  const made = q.data?.items.find((x) => (flat ? x.unit === flat.label : x.place === place) && x.createdAt >= since)
   const may = me.can('ticket.raiseForOthers')
   if (!may && !made) return null
   return (

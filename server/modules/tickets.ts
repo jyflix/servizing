@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, 
 import { z } from 'zod'
 import { CATEGORIES } from '@shared/catalog'
 import * as f from '@shared/forms'
-import { flatFinder } from '@shared/flats'
+import { flatFinder, flatsNamed } from '@shared/flats'
 import { newId } from '@shared/ids'
 import { share } from '@shared/money'
 import type { Role } from '@shared/roles'
@@ -55,27 +55,28 @@ async function after(ctx: InSociety, ticketId: string, change: Promise<void>) {
   return ticketDetail(ctx, ticketId)
 }
 
-/** Whether this is the way somebody would write one of the flats, and not a place such as "Tower A lobby" or "Gate 2". */
-async function namesOneFlat({ db, society }: InSociety, place: string): Promise<boolean> {
-  if (!/\d/.test(place)) return false
-  return flatFinder(await db.select({ label: units.label }).from(units).where(eq(units.societyId, society.id)))(place).length === 1
-}
+/** The flats whose inside is meant by the place somebody wrote. None for a place such as "Tower A lobby" or "Gate 2". */
+const flatsIn = async ({ db, society }: InSociety, place: string) =>
+  flatsNamed(await db.select({ id: units.id, label: units.label }).from(units).where(eq(units.societyId, society.id)))(place)
 
 /**
  * Who the crew should call: the person raising it, unless it is about a flat somebody else lives in. `named` is whom the desk has chosen
- * there: a supervisor sees only the ends of their number, so it is looked up here.
+ * there: a supervisor sees only the ends of their number, so it is looked up here. Whoever has none is reached on the phone of the flat,
+ * or else through whoever answers for it.
  */
 async function contactFor(ctx: InSociety, unitId: string | null, named = '') {
   const { me, user, db } = ctx
   if (!unitId || me.lives.some((home) => home.unitId === unitId)) return { name: me.name, phone: user.phone }
-  const [home] = await db
+  const people = await db
     .select({ name: residents.name, phone: residents.phone, homePhone: units.homePhone })
     .from(units)
     .leftJoin(residents, and(eq(residents.unitId, units.id), eq(residents.status, 'active'), eq(residents.child, false)))
     .where(eq(units.id, unitId))
-    .orderBy(desc(sql`${residents.name} = ${named}`), desc(residents.livesHere), desc(residents.primary), asc(residents.createdAt))
-    .limit(1)
-  return { name: home?.name ?? '', phone: home?.phone || home?.homePhone || '' }
+    .orderBy(desc(residents.livesHere), desc(residents.primary), asc(residents.createdAt))
+  const [main] = people
+  const chosen = named ? people.filter((p) => p.name === named) : []
+  const homePhone = main?.homePhone || ''
+  return { name: main?.name ?? '', phone: chosen.find((p) => p.phone)?.phone || (chosen.length ? homePhone : '') || main?.phone || homePhone }
 }
 const sourceFor = (role: Role): TicketSource => (role === 'guard' ? 'guard' : role === 'technician' || role === 'supervisor' ? 'inspection' : 'app')
 
@@ -253,17 +254,31 @@ export const ticketsRouter = router({
       const sub = category?.subs.find((x) => x.id === input.sub)
       if (!category || !sub) throw refuse('Choose what the problem is.', 'चुनें कि दिक्कत क्या है।')
       const forOthers = me.can('ticket.raiseForOthers')
-      const [unit] = input.unitId ? await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id))) : []
-      if (input.unitId && (!unit || (me.role === 'resident' && !me.unitIds.includes(unit.id)))) throw notFound('flat')
-      if (unit && !forOthers && me.role !== 'resident') throw forbid('You can report problems in shared areas. For a flat, ask the helpdesk.', 'आप साझा जगहों की दिक्कत बता सकते हैं। फ्लैट के लिए हेल्पडेस्क से कहें।')
-      if (unit && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`, `"${category.hi}" साझा जगह की शिकायत है। फ्लैट न चुनें, जगह बताएं।`)
-      if (!unit && category.where === 'home') throw refuse('Choose the flat.', 'फ्लैट चुनें।')
-      if (!unit && !input.place) throw refuse('Say where it is, such as "Tower A lobby".', 'बताएं कि कहां है, जैसे "टावर A की लॉबी"।')
+      // The catalogue knows what cannot wait. A person may say it is worse, never better.
+      const priority = input.priority && PRIORITIES.indexOf(input.priority) > PRIORITIES.indexOf(sub.priority) ? input.priority : sub.priority
+      const emergency = priority === 'emergency'
+      const [chosen] = input.unitId ? await db.select({ id: units.id, label: units.label }).from(units).where(and(eq(units.id, input.unitId), eq(units.societyId, society.id))) : []
+      if (input.unitId && (!chosen || (me.role === 'resident' && !me.unitIds.includes(chosen.id)))) throw notFound('flat')
+      if (chosen && !forOthers && me.role !== 'resident' && !emergency) throw forbid('You can report problems in shared areas. For a flat, ask the helpdesk.', 'आप साझा जगहों की दिक्कत बता सकते हैं। फ्लैट के लिए हेल्पडेस्क से कहें।')
+      if (chosen && category.where === 'common') throw refuse(`"${category.en}" is about shared areas. Say where it is instead of choosing a flat.`, `"${category.hi}" साझा जगह की शिकायत है। फ्लैट न चुनें, जगह बताएं।`)
+      if (!chosen && category.where === 'home') throw refuse('Choose the flat.', 'फ्लैट चुनें।')
+      if (!chosen && !input.place) throw refuse('Say where it is, such as "Tower A lobby".', 'बताएं कि कहां है, जैसे "टावर A की लॉबी"।')
+      const named = chosen ? [] : await flatsIn(ctx, input.place)
+      const theirs = named.some((u) => forOthers || me.unitIds.includes(u.id))
       // What is raised for a place can be read by every resident. A flat written there instead would open somebody's home to all of them.
-      if (!unit && (await namesOneFlat(ctx, input.place)))
-        throw forOthers || me.role === 'resident'
-          ? refuse('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.', 'यह एक फ्लैट है। इसे फ्लैट के तौर पर चुनें, ताकि सिर्फ़ वहां रहने वाले और स्टाफ़ इसे पढ़ सकें।')
-          : forbid('That is a flat. For a flat, ask the helpdesk.', 'यह एक फ्लैट है। फ्लैट के लिए हेल्पडेस्क से कहें।')
+      if (named.length && !emergency)
+        throw category.where === 'common'
+          ? refuse('Every resident can read this, so write the place and not the flat, such as "Tower B, floor 9".', 'इसे हर निवासी पढ़ सकता है, इसलिए फ्लैट नहीं, जगह लिखें, जैसे "टावर B, मंज़िल 9"।')
+          : theirs
+            ? refuse('That is a flat. Choose it as the flat, so that only the people there and the staff can read this.', 'यह एक फ्लैट है। इसे फ्लैट के तौर पर चुनें, ताकि सिर्फ़ वहां रहने वाले और स्टाफ़ इसे पढ़ सकें।')
+            : me.role === 'resident'
+              ? refuse(`That is somebody else's flat, and every resident can read this. Write a place such as "Tower B, floor 9", or call the office.`, 'यह किसी और का फ्लैट है, और इसे हर निवासी पढ़ सकता है। "टावर B, मंज़िल 9" जैसी जगह लिखें, या ऑफिस को फ़ोन करें।')
+              : forbid('That is a flat. For a flat, ask the helpdesk.', 'यह एक फ्लैट है। फ्लैट के लिए हेल्पडेस्क से कहें।')
+      // An emergency is never sent back. Where it can only be one flat it becomes that flat's, so the family is told and the crew gets its
+      // number. From a neighbour it stays with the place, because they may not look into somebody else's home; the family hears of it too.
+      const home = named.length === 1 && category.where !== 'common' ? named[0]! : null
+      const unit = chosen ?? (theirs || me.role !== 'resident' ? home : null)
+      const justTheFlat = !chosen && unit !== null && flatFinder([unit])(input.place).length > 0
       const now = platform.now()
       const { slot } = input
       if (slot && slot.to <= slot.from) throw refuse('The end of the visit time must be after its start.', 'खत्म होने का समय शुरू होने के बाद का चुनें।')
@@ -271,13 +286,12 @@ export const ticketsRouter = router({
       if (slot && slot.from.getTime() > now.getTime() + 30 * DAY) throw refuse('Choose a visit time in the next 30 days.', 'आने का समय अगले 30 दिनों में से चुनें।')
       const usual = await contactFor(ctx, unit?.id ?? null, input.contact?.name)
       const { id } = await createTicket(ctx, {
-        society, raisedBy: me.userId, role: me.role, unit: unit ?? null, place: input.place, category: category.id, sub: sub.id, title: input.title || sub.en, detail: input.detail, slot,
-        // The catalogue knows what cannot wait. A person may say it is worse, never better.
-        priority: input.priority && PRIORITIES.indexOf(input.priority) > PRIORITIES.indexOf(sub.priority) ? input.priority : sub.priority,
+        society, raisedBy: me.userId, role: me.role, unit, place: justTheFlat ? '' : input.place, category: category.id, sub: sub.id, title: input.title || sub.en, detail: input.detail, slot, priority,
         source: (forOthers && input.source) || sourceFor(me.role),
         contact: { name: input.contact?.name || usual.name, phone: input.contact?.phone || usual.phone },
         photoIds: await ownPhotos(ctx, input.photoIds),
-        tellFlat: unit !== undefined && !me.lives.some((home) => home.unitId === unit.id),
+        tellFlat: unit !== null && !me.lives.some((mine) => mine.unitId === unit.id),
+        alsoTell: unit ? undefined : home?.id,
       })
       return ticketDetail(ctx, id)
     }),

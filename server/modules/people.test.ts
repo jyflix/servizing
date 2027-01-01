@@ -104,7 +104,8 @@ describe('the flats', () => {
   it('finds a flat, a person or a car the way people say it', async () => {
     await desk.api.people.saveVehicle({ unitId: a101, kind: 'car', number: 'HR26CK4821', slot: 'B1-14' })
     const find = (query: string) => desk.api.people.search({ query })
-    for (const typed of ['A-101', 'a101', 'a 101', '101']) expect((await find(typed)).flats[0], typed).toMatchObject({ unit: 'A-101', unitId: a101, main: 'Meera Krishnan' })
+    for (const typed of ['A-101', 'a101', 'a 101', '101', 'flat 101', '101 A', 'फ्लैट ए १०१']) expect((await find(typed)).flats[0], typed).toMatchObject({ unit: 'A-101', unitId: a101, main: 'Meera Krishnan' })
+    for (const elsewhere of ['लिफ्ट 1', 'गेट 1', 'A-101 के बाहर']) expect((await find(elsewhere)).flats, elsewhere).toEqual([])
     expect((await find('krish')).people).toMatchObject([{ name: 'Meera Krishnan', unit: 'A-101', relation: 'owner', phone: meera.phone }])
     expect((await find(meera.phone.slice(4))).people).toHaveLength(1)
     expect((await find('ck 4821')).vehicles).toMatchObject([{ number: 'HR26CK4821', unit: 'A-101', slot: 'B1-14' }])

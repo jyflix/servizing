@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, X } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import { rupees } from '@shared/money'
 import { Plan } from '@/art/Plans'
 import { useAct, useApi } from '@/lib/api'
@@ -51,20 +52,30 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
     next.splice(i + by, 0, r!)
     set({ rules: next })
   }
+  const [busy, setBusy] = useState(false)
+  const latest = useRef({ touched, rule, paid: asked })
+  latest.current = { touched, rule, paid: asked }
   const submit = async () => {
-    if (wrong) return
+    if (wrong || busy) return
+    const sent = latest.current
+    setBusy(true)
     const rules = rule.trim() ? [...v.rules, rule.trim()] : v.rules
     // The order in the list is kept: leaving it out would send this place to the top.
     const out = await save.run({ ...v, rules, id: place?.id, sort: nextSort })
-    if (!out) return
     // It stays as typed until the list has come back, so nothing flickers to the old terms in between.
-    await cache.invalidateQueries({ queryKey: [['amenities']] })
-    clear()
+    if (out) await cache.invalidateQueries({ queryKey: [['amenities']] })
+    setBusy(false)
+    if (!out) return
+    // What has been typed meanwhile was not in it, and is still to be saved.
+    const { current: after } = latest
+    if (place) keep({ touched: Object.fromEntries(Object.entries(after.touched).filter(([k, x]) => x !== sent.touched[k as keyof Values])), rule: after.rule === sent.rule ? '' : after.rule, paid: after.paid === sent.paid ? null : after.paid })
+    else clear()
     onSaved(out.id)
   }
 
   return (
-    <form className="@container min-w-0 space-y-7" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+    // A new one goes out as it stands, and the page then turns to the place itself.
+    <form inert={busy && !place} className="@container min-w-0 space-y-7" onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <div className="card overflow-hidden @min-[38rem]:grid @min-[38rem]:grid-cols-[15rem_minmax(0,1fr)]">
         <Plan kind={v.kind} className="h-36 w-full @min-[38rem]:h-full" />
         <div className="p-5">
@@ -139,7 +150,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
         <ActionBar className="min-[900px]:!sticky min-[900px]:!bottom-0 min-[900px]:!bg-paper min-[900px]:!py-4">
           <div className="flex gap-3">
             <Button tone="slab" onClick={() => { clear(); if (!place) onCancel() }}>{place ? 'Undo' : 'Cancel'}</Button>
-            <Button type="submit" className="flex-1 min-[900px]:max-w-sm" tone={wrong ? 'slab' : 'enamel'} disabled={Boolean(wrong)} busy={save.busy}>{wrong ?? (place ? 'Save the changes' : 'Open it for booking')}</Button>
+            <Button type="submit" className="flex-1 min-[900px]:max-w-sm" tone={wrong ? 'slab' : 'enamel'} disabled={Boolean(wrong)} busy={busy}>{wrong ?? (place ? 'Save the changes' : 'Open it for booking')}</Button>
           </div>
         </ActionBar>
       )}
