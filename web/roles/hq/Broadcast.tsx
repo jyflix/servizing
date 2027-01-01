@@ -6,7 +6,7 @@ import { count, plural } from '@shared/money'
 import { dayPart, istDay, present } from '@shared/time'
 import { useMe, useRoom } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { lights } from '@/art/light'
+import { lights, onSky } from '@/art/light'
 import { sayError, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { upload } from '@/lib/files'
@@ -114,7 +114,7 @@ function Desk({ p }: { p: Portfolio }) {
     <div className="mx-auto w-full max-w-[110rem]">
       <div className="relative">
         <Street many plots={plots} picked={m.to} onPick={(id) => set({ to: m.to.includes(id) ? m.to.filter((x) => x !== id) : [...m.to, id] })} label="Societies to send to" headroom={Math.max(wide ? 144 : 138, tall + 10)}>
-          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
+          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', onSky(light))}>
             <div className="flex items-start gap-3 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5">
               <div className="min-w-0 flex-1">
                 <p className="t-label opacity-85" aria-live="polite">{m.to.length ? `${count(homes)} homes in ${plural(m.to.length, 'society', 'societies')}` : 'Tap a society to switch its lights on'}</p>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
-import { lights, seedOf } from '@/art/light'
+import { lights, onSky, seedOf } from '@/art/light'
 import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useSociety } from '@/app/me'
@@ -96,11 +96,11 @@ function Drawn({ data, waiting, lens, onLens, onAim, small, title, actions, foot
 
   return (
     <section aria-label="The building" className={cx('relative', wide && 'card overflow-hidden')}>
-      <div ref={box} data-picture className="relative overflow-hidden" style={{ background: light.sky[0] }}>
+      <div ref={box} data-picture className={cx('relative overflow-hidden', onSky(light))} style={{ background: light.sky[0] }}>
         {!wide && <div className="h-[var(--safe-top)]" />}
         <div className="relative">
           {width > 0 && (wide ? <WideStreet width={width} above={above} towers={towers} now={now} picture={picture} /> : <TowerSlides width={width} above={above} towers={towers} now={now} picture={picture} />)}
-          <div ref={words} data-picture-words className={cx('pointer-events-none absolute inset-x-0 top-0', wide ? 'px-6 pt-5' : 'px-5 pt-3.5', light.dark ? 'text-white' : 'text-[#14201a]')}>
+          <div ref={words} data-picture-words className={cx('pointer-events-none absolute inset-x-0 top-0', wide ? 'px-6 pt-5' : 'px-5 pt-3.5')}>
             <div className="flex min-h-10 items-center justify-between gap-3">
               <p className="min-w-0 truncate t-label opacity-85">{small}</p>
               <div className={cx('pointer-events-auto flex shrink-0 items-center gap-1', light.dark ? '[&>button:first-child]:text-white [&>button:first-child:hover]:bg-white/15' : '[&>button:first-child]:text-[#14201a]')}>{actions}</div>

@@ -4,7 +4,7 @@ import { TREES, type TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { lights, seedOf } from '@/art/light'
+import { lights, onSky, seedOf } from '@/art/light'
 import { FarCity, Sky, SkyLight, Stars, Tower, Tree, Walker } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
@@ -80,7 +80,7 @@ export function RoundScene({ started, lit, wide, title, children }: { started: b
         </g>
       </svg>
       {light.dark && <div className="absolute inset-0 bg-gradient-to-r from-[rgb(8_14_34/0.5)] to-transparent to-75%" aria-hidden />}
-      <div className={cx('relative px-5 pt-[calc(0.75rem+var(--safe-top))]', light.dark ? 'text-white' : 'text-[#14201a]')}>
+      <div className={cx('relative px-5 pt-[calc(0.75rem+var(--safe-top))]', onSky(light))}>
         <div className={cx('flex min-h-11 items-center justify-between', light.dark ? '[&_button:first-of-type]:text-white [&_button:first-of-type:hover]:bg-white/15' : '[&_button:first-of-type]:text-[#14201a]')}>
           <h1 className="t-heading">{title}</h1>
           <div className="flex items-center gap-1.5"><TopActions /></div>

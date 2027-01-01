@@ -82,6 +82,7 @@ export function NewSociety() {
 
   const site = (
     <Site draft={d} stage={stage} onTower={step === 1 && !made ? (at) => set({ at }) : undefined} className="h-full">
+      {!wide && <div className="absolute left-3 top-[calc(0.5rem+var(--safe-top))] rounded-full bg-card/85"><BackButton to="/hq" className="!ml-0" /></div>}
       <AnimatePresence initial={false}>
         {stage !== 'plot' && (
           <motion.p initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring.calm} className="absolute left-[4.25rem] top-[1.05rem] flex items-baseline gap-2 min-[900px]:left-7 min-[900px]:top-6 min-[900px]:block">
@@ -91,7 +92,7 @@ export function NewSociety() {
         )}
       </AnimatePresence>
       {/* The gate that carries the name does not fit on a phone, so the sky does. */}
-      {!wide && stage === 'plot' && <p className="absolute left-[4.25rem] right-4 top-3.5 truncate text-xl font-[780] [font-stretch:110%]">{d.name.trim() || <span className="opacity-50">New society</span>}</p>}
+      {!wide && stage === 'plot' && <p className="absolute left-[4.25rem] right-4 top-3.5 truncate text-xl font-[780] [font-stretch:110%]">{d.name.trim() || <span className="opacity-75">New society</span>}</p>}
     </Site>
   )
 
@@ -126,10 +127,7 @@ export function NewSociety() {
   if (!wide)
     return (
       <div>
-        <div className="sticky top-[var(--strip,0px)] z-20 h-48">
-          {site}
-          <div className="absolute left-3 top-[calc(0.5rem+var(--safe-top))] rounded-full bg-card/85"><BackButton to="/hq" className="!ml-0" /></div>
-        </div>
+        <div className="sticky top-[var(--strip,0px)] z-20 h-48">{site}</div>
         <div className="px-4 pt-4">{form}</div>
       </div>
     )

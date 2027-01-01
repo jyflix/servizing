@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TREES, type TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
-import { lights, seedOf } from '@/art/light'
+import { lights, onSky, seedOf } from '@/art/light'
 import { FarCity, Sky, SkyLight, Stars, Tower, towerHeight, towerWidth, Tree, windowAt } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { spring } from '@/motion/tokens'
@@ -55,7 +55,7 @@ export function MorningWindows({ towers, tree, at, overdue, label, children, cla
     })
   }, [towers, left, cell, light.dark])
   return (
-    <div ref={box} className={cx('relative overflow-hidden', light.dark ? 'text-white' : 'text-[#14201a]', className)}>
+    <div ref={box} className={cx('relative overflow-hidden', onSky(light), className)}>
       <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 size-full" role="img" aria-label={label}>
         <Sky id={`m${id}`} light={light} width={w} height={h - GROUND + 2} />
         {light.dark && <Stars width={w} height={h - GROUND} />}

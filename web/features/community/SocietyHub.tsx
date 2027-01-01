@@ -7,7 +7,7 @@ import { fmtPhone } from '@shared/format'
 import { count, plural } from '@shared/money'
 import { dayPart, HOUR } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
-import { lights } from '@/art/light'
+import { lights, onSky } from '@/art/light'
 import { SocietyPortrait } from '@/art/Skyline'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
@@ -96,7 +96,7 @@ export function SocietyHub() {
     <div className="mx-auto w-full max-w-6xl">
       {/* The words have a strip of sky to themselves: at some hour of the night the moon would stand right behind the name. */}
       <header className={cx('overflow-hidden', wide && 'mx-6 mt-5 rounded-card')} style={{ background: light.sky[0] }}>
-        <div className={cx('relative z-[1] -mb-2 flex items-start justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white [&_button:first-child:hover]:bg-white/15' : 'text-[#14201a]')}>
+        <div className={cx('relative z-[1] -mb-2 flex items-start justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))]', onSky(light), light.dark && '[&_button:first-child:hover]:bg-white/15')}>
           <div className="min-w-0 pl-1">
             <h1 className="text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%] [overflow-wrap:anywhere]">{society.name}</h1>
             <p className="mt-1 opacity-85 t-label">{society.city}{homes > 0 && t(`. ${count(homes)} homes in ${towers.data!.length} ${towers.data!.length === 1 ? 'tower' : 'towers'}`, `। ${towers.data!.length} टावर, ${count(homes)} घर`)}</p>

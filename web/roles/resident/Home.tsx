@@ -9,7 +9,7 @@ import { isOpen, saysIfFixed } from '@shared/tickets'
 import { placeHi } from '@shared/placeWords'
 import type { VisitKind } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
-import { lights } from '@/art/light'
+import { lights, onSky } from '@/art/light'
 import { useMe, useSociety } from '@/app/me'
 import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
@@ -174,7 +174,7 @@ function Today() {
     <div className="mx-auto w-full max-w-6xl">
       <header className={cx('relative overflow-hidden', wide ? 'mx-6 mt-5 rounded-card' : '')}>
         <HomeScene home={{ ...home, tower: home.tower }} tree={society.tree as TreeId} actors={actors} parcels={parcels.data?.length ?? 0} at={now} className={wide ? 'h-[19rem]' : 'h-[20.5rem] pt-[var(--safe-top)]'} />
-        <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 pt-[calc(1rem+var(--safe-top))]', light.dark ? 'text-white' : 'text-[#14201a]')}>
+        <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 pt-[calc(1rem+var(--safe-top))]', onSky(light))}>
           <div className="min-w-0 pl-1">
             <p className="t-label opacity-85">{hello},</p>
             <h1 className="line-clamp-2 text-[1.75rem] font-[800] leading-[1.05] [font-stretch:114%] [overflow-wrap:anywhere]">{me.user.name.split(' ')[0]}</h1>

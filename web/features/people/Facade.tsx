@@ -152,8 +152,8 @@ export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell,
               <Tree x={left - 14} kind={tree} size={0.62} light={light} seed={seed + 51} />
               <Tree x={right + 14} kind={tree} size={0.7} light={light} seed={seed + 57} />
             </g>
-            {ringed && <Ring at={ringed} cell={cell} />}
-            {shown && shown.flat.id !== ring && <Ring at={shown} cell={cell} soft />}
+            {ringed && <Ring at={ringed} cell={cell} light={light} />}
+            {shown && shown.flat.id !== ring && <Ring at={shown} cell={cell} light={light} soft />}
           </svg>
           {shown && (
             <Tip key={shown.flat.id} flat={shown.flat} say={say(shown.flat)} to={to?.(shown.flat)} x={Math.min(Math.max(shown.x, 96), full - 96)} y={shown.y - cell * 0.62} below={shown.y < 84} drop={cell * 1.2} />
@@ -164,8 +164,9 @@ export function Facade<F extends FacadeFlat>({ towers, paint, say, onPick, cell,
   )
 }
 
-const Ring = ({ at, cell, soft }: { at: { x: number; y: number }; cell: number; soft?: boolean }) => (
-  <rect x={at.x - cell * 0.43} y={at.y - cell * 0.38} width={cell * 0.86} height={cell * 0.78} rx={cell * 0.08} fill="none" stroke="#fff" strokeWidth={soft ? 2 : 2.6} style={{ filter: 'drop-shadow(0 0 3px rgb(10 18 14 / 0.75))' }} pointerEvents="none" />
+/** Around the window that is meant. White on a wall at night, and dark on a white one by day. */
+const Ring = ({ at, cell, light, soft }: { at: { x: number; y: number }; cell: number; light: Light; soft?: boolean }) => (
+  <rect x={at.x - cell * 0.43} y={at.y - cell * 0.38} width={cell * 0.86} height={cell * 0.78} rx={cell * 0.08} fill="none" stroke={light.dark ? '#fff' : '#14201a'} strokeWidth={soft ? 2 : 2.6} style={{ filter: `drop-shadow(0 0 3px ${light.dark ? 'rgb(10 18 14 / 0.75)' : 'rgb(255 255 255 / 0.9)'})` }} pointerEvents="none" />
 )
 
 function Tip({ flat, say, to, x, y, below, drop }: { flat: FacadeFlat; say: string; to?: string; x: number; y: number; below: boolean; drop: number }) {

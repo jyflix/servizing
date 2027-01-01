@@ -29,7 +29,7 @@ export function Menu({ items, label }: { items: MenuItem[]; label?: string }) {
   return (
     <>
       <IconButton icon={DotsThree} label={label ?? t('More actions', 'और विकल्प')} popoverTarget={id} onClick={place} />
-      <div ref={box} id={id} popover="auto" role="menu" className="fixed inset-auto m-0 min-w-56 max-w-[80vw] origin-top-right rounded-2xl border-0 bg-raised p-2 text-ink shadow-lift transition-[opacity,transform,display,overlay] duration-150 transition-discrete starting:scale-95 starting:opacity-0">
+      <div ref={box} id={id} popover="auto" role="menu" className="[--focus:initial] fixed inset-auto m-0 min-w-56 max-w-[80vw] origin-top-right rounded-2xl border-0 bg-raised p-2 text-ink shadow-lift transition-[opacity,transform,display,overlay] duration-150 transition-discrete starting:scale-95 starting:opacity-0">
         {shown.map((i, n) => (
           <button
             key={n}

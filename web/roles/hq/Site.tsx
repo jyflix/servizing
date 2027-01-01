@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TREES, type TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
-import { lights, steady, type Light } from '@/art/light'
+import { lights, onSky, steady, type Light } from '@/art/light'
 import { Cloud, FarCity, Sky, SkyLight, Stars, Tree } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
@@ -83,7 +83,7 @@ export function Site({ draft: d, stage, onTower, children, className }: { draft:
           {stage === 'towers' && !(small && blocks.length > 1) && <Numbers tower={d.towers.find((t) => t.id === active.id)!} block={active} x={left + offset * k} y={base} k={k} W={W} small={small} />}
         </>
       )}
-      <div className={cx('relative', light.dark ? 'text-white' : 'text-[#14201a]')}>{children}</div>
+      <div className={cx('relative', onSky(light))}>{children}</div>
     </div>
   )
 }

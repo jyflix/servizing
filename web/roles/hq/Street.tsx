@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
-import { lights, seedOf, steady, type Light } from '@/art/light'
+import { lights, onSky, seedOf, steady, type Light } from '@/art/light'
 import { Cloud, FarCity, Sky, SkyLight, Stars, Tree } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -127,7 +127,7 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
   }
 
   return (
-    <div ref={frameRef} className={cx('relative overflow-hidden', className)} style={{ height: sky + ROAD + plan.foot, background: light.ground }}>
+    <div ref={frameRef} className={cx('relative overflow-hidden', onSky(light), className)} style={{ height: sky + ROAD + plan.foot, background: light.ground }}>
       {width > 0 && (
         <div ref={road} className="scroll-x absolute inset-0 overflow-y-hidden overscroll-x-contain">
           <div className="relative h-full overflow-clip" style={{ width: plan.total }}>

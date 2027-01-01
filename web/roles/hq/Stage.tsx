@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { dayPart, istMinutes } from '@shared/time'
-import { lights as daylight, seedOf, steady, type Light } from '@/art/light'
+import { lights as daylight, onSky, seedOf, steady, type Light } from '@/art/light'
 import { Cloud, FarCity, Sky, SkyLight, Stars, Tree } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { useNow } from '@/lib/hooks'
@@ -89,7 +89,7 @@ export function Stage({ society: s, lights, from, still = false, onLanded, heigh
           <Grove key={`trees-${s.id}`} rests={rests} go={off === s.id} wait={from ? 0.22 : 0.06} tree={s.tree} light={light} width={width} height={height} left={width - right - w} right={width - right} seed={seedOf(s.id)} />
         </>
       )}
-      <div className={cx('relative h-full', light.dark ? 'text-white' : 'text-[#14201a]')}>{children}</div>
+      <div className={cx('relative h-full', onSky(light))}>{children}</div>
     </div>
   )
 }

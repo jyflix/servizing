@@ -45,6 +45,12 @@ export const lights: Record<DayPart, Light> = {
   },
 }
 
+/**
+ * For whatever stands on the sky: the ink of its words, and the ring around what has the keyboard's focus. Neither can come from the theme. At night a
+ * blue ring would be lost on the sky, and by day the pale one of the dark theme.
+ */
+export const onSky = (light: Light): string => (light.dark ? 'on-fill text-white' : 'text-[#14201a] [--focus:#14201a]')
+
 /** The same "random" every time for the same place, so windows do not flicker when a page redraws. */
 export function steady(seed: number): number {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453

@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { count, percent, plural } from '@shared/money'
 import { dayPart, fmtWhen } from '@shared/time'
-import { lights } from '@/art/light'
+import { lights, onSky } from '@/art/light'
 import { sayError, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -52,7 +52,7 @@ export function SentNow({ sent, societies, onAgain }: { sent: Sent; societies: S
   return (
     <div className="mx-auto w-full max-w-[110rem]">
       <Street plots={plots} picked={[]} onPick={() => {}} label="Who has read it" headroom={Math.max(wide ? 110 : 128, tall + 10)}>
-        <header ref={words} className={cx('absolute inset-x-0 top-0 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5', light.dark ? 'text-white' : 'text-[#14201a]')}>
+        <header ref={words} className={cx('absolute inset-x-0 top-0 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5', onSky(light))}>
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-1.5 t-label font-[660]"><CheckCircle size={20} weight="fill" aria-hidden />Sent to {sent.to}</motion.p>
           <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="mt-1 text-[clamp(1.6rem,1.1rem+1.6vw,2.4rem)] font-[800] leading-[1.04] [font-stretch:115%]">
             On <Ticker value={sent.reach ?? 0} format={whole} /> phones

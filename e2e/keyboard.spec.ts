@@ -146,12 +146,20 @@ test('whoever goes by keyboard can see where they are: on blue, in an alarm, at 
   await walk(resident.page, /^Where the money goes/)
   expect(await ringSeen(resident.page), 'around the only row of a card').toBeGreaterThan(0.9)
 
+  const office = await as('hq', 'phone')
+  await office.open('/hq')
+  const chips = office.page.getByRole('group', { name: 'What the windows show' }).getByRole('button')
+  await expect(chips.last()).not.toBeInViewport({ ratio: 0.9 })
+  await walk(office.page, new RegExp(`^${await chips.last().innerText()}$`))
+  await expect(chips.last()).toBeInViewport({ ratio: 1 })
+  expect(await ringSeen(office.page), 'around the last of a strip').toBeGreaterThan(0.9)
+
+  // By day the crew on duty need more room than this window has, at night they do not. Their last one can be seen either way.
   const { page, open } = await as('supervisor', 'desk')
   await page.setViewportSize({ width: 1100, height: 800 })
   await open('/supervisor')
   const last = page.getByRole('list', { name: 'On duty now' }).getByRole('button').last()
-  await expect(last).not.toBeInViewport({ ratio: 0.9 })
   await walk(page, new RegExp(`^${(await last.innerText()).replace(/\s+/g, ' ')}$`), 'Tab', 90)
   await expect(last).toBeInViewport({ ratio: 1 })
-  expect(await ringSeen(page), 'around the last of a strip').toBeGreaterThan(0.9)
+  expect(await ringSeen(page), 'around the last of the crew').toBeGreaterThan(0.9)
 })

@@ -7,7 +7,7 @@ import type { TreeId } from '@shared/catalog'
 import { count, plural } from '@shared/money'
 import { dayPart } from '@shared/time'
 import { TopActions } from '@/app/Shell'
-import { lights } from '@/art/light'
+import { lights, onSky } from '@/art/light'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useStored, useWide } from '@/lib/hooks'
@@ -100,7 +100,7 @@ function Overlook({ p }: { p: Data }) {
     <div className="mx-auto w-full max-w-[110rem]">
       <div ref={street} className="relative">
         <Street plots={plots} picked={chosen ? [chosen.id] : []} onPick={bring} over={over} onOver={setOver} away={away} focus={p.attention[0]?.societyId} still={still} label={`Societies by ${view.label.toLowerCase()}`} headroom={Math.max(wide ? 144 : 164, tall + 10)}>
-          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', light.dark ? 'text-white' : 'text-[#14201a]')}>
+          <header ref={words} className={cx('pointer-events-none absolute inset-x-0 top-0 [&>*]:pointer-events-auto', onSky(light))}>
             <div className="flex items-start gap-3 px-4 pt-[calc(1rem+var(--safe-top))] md:px-6 md:pt-5">
               <div className="min-w-0 flex-1">
                 <p className="t-label opacity-85">{plural(p.totals.societies, 'society', 'societies')}, {count(p.totals.flats)} flats</p>

@@ -2,7 +2,7 @@ import { MapPin } from '@phosphor-icons/react'
 import { animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { dayPart, HOUR } from '@shared/time'
-import { lights, seedOf, steady, type Light } from '@/art/light'
+import { lights, onSky, seedOf, steady, type Light } from '@/art/light'
 import { Sky, Stars } from '@/art/parts'
 import { cx } from '@/lib/cx'
 import { useCalm } from '@/lib/hooks'
@@ -73,7 +73,7 @@ export function DutySky({ phase, from, to, now, place, seed, ends, top, children
   const fade = { initial: false, animate: { opacity: lit ? 1 : 0 }, transition: climb } as const
 
   return (
-    <div ref={box} className={cx('relative isolate overflow-hidden bg-slab transition-[color] duration-500', className)} style={{ color: ink }}>
+    <div ref={box} className={cx('relative isolate overflow-hidden bg-slab transition-[color] duration-500', lit && onSky(light), className)} style={{ color: ink }}>
       <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 size-full" aria-hidden>
         <motion.g {...fade}>
           <Sky id={`d${id}`} light={light} width={w} height={horizon + 2} />

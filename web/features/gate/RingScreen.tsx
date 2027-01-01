@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useId, useRef, useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { placeHi } from '@shared/placeWords'
+import { dayPart } from '@shared/time'
 import type { GateScene, GateState } from '@/art/GateScene'
+import { lights, onSky } from '@/art/light'
 import { cx } from '@/lib/cx'
 import { fit } from '@/lib/fit'
 import { useTakeover } from '@/lib/hooks'
@@ -92,7 +94,7 @@ export function RingScreen({ visit: v, Scene, ringing, asked, going, ended, afte
               <Scene kind={v.kind} company={v.company} state={state} className="size-full" />
             </motion.div>
           )}
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-[calc(1rem+var(--safe-top))]">
+          <div className={cx('absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-[calc(1rem+var(--safe-top))]', onSky(lights[dayPart()]))}>
             <span inert={!ready} className={cx('transition-opacity duration-300', !ready && 'opacity-60')}>{!ended && <IconButton icon={CaretDown} label={t('Not now', 'अभी नहीं')} tone="card" onClick={onHide} />}</span>
             {ringing && v.askedAt && (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring.lively} className="scheme-dark grid place-items-center rounded-full bg-[rgb(12_19_16/0.82)] p-1.5">
