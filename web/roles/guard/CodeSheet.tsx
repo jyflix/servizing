@@ -23,7 +23,7 @@ import { Scan } from '@/ui/Scan'
 import { Segmented } from '@/ui/Segmented'
 import { Sheet } from '@/ui/Sheet'
 import { Facts, Tile } from '@/ui/Surface'
-import { useGateName } from './Post'
+import { useGateName } from './gateName'
 
 type Found = Out['gate']['checkCode']
 

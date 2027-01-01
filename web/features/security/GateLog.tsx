@@ -3,7 +3,7 @@ import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
-import { kindFace, visitorName, visitWords } from '@/features/gate/words'
+import { kindFace, visitorName, visitWord } from '@/features/gate/words'
 import { useApiClient, usePages, type In, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -113,11 +113,13 @@ function InOut({ visit: v }: { visit: Visit }) {
   const { t, time, length } = useWords()
   const now = useNow(60_000)
   if (!v.enteredAt) {
-    const s = visitWords[v.status]
+    const s = visitWord(v)
     return <Status bare tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
   }
-  if (v.status === 'inside') return <Status bare tone="go">{t(`Inside for ${length(now - v.enteredAt.getTime())}`, `${length(now - v.enteredAt.getTime())} से अंदर`)}</Status>
-  return <span className="t-label text-ink-2 t-num @min-[46rem]:whitespace-nowrap [&>span]:whitespace-nowrap"><span>{time(v.enteredAt)} {t('to', 'से')}</span> <span>{v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : t('not seen leaving', 'जाते नहीं दिखे')}</span></span>
+  const child = v.kind === 'child_exit'
+  const since = length(now - v.enteredAt.getTime())
+  if (v.status === 'inside') return <Status bare tone="go">{child ? t(`Out for ${since}`, `${since} से बाहर`) : t(`Inside for ${since}`, `${since} से अंदर`)}</Status>
+  return <span className="t-label text-ink-2 t-num @min-[46rem]:whitespace-nowrap [&>span]:whitespace-nowrap"><span>{time(v.enteredAt)} {t('to', 'से')}</span> <span>{v.leftAt && v.leftVia !== 'system' ? time(v.leftAt) : child ? t('not seen coming back', 'लौटते नहीं दिखे') : t('not seen leaving', 'जाते नहीं दिखे')}</span></span>
 }
 
 type Words = ReturnType<typeof useWords>
@@ -139,7 +141,7 @@ function Answer({ visit: v }: { visit: Visit }) {
   const { tookMs } = answerOf(v, t)
   const no = v.status === 'denied'
   const after = tookMs === null ? '' : t(`, after ${length(tookMs)}`, `, ${length(tookMs)} में`)
-  const s = visitWords[v.status]
+  const s = visitWord(v)
   const [who, how] = {
     app: [v.decidedBy ?? t('The flat', 'फ्लैट'), `${no ? t('Said no in the app', 'ऐप में मना किया') : t('In the app', 'ऐप में')}${after}`],
     call: [t('The flat', 'फ्लैट'), `${no ? t('Said no on the phone', 'फ़ोन पर मना किया') : t('On the phone', 'फ़ोन पर')}${after}`],

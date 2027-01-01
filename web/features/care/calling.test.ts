@@ -2,11 +2,14 @@ import { TRPCClientError } from '@trpc/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Answer = 'yes' | 'nothing' | 'no'
+/** What this phone keeps, also when the page is closed. */
+let shelf = new Map<string, string>()
 /** A fresh page each time, whose line answers as told: `script` is one word for each try, and after how long. */
 async function start(script: [Answer, number][]) {
   vi.resetModules()
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('navigator', {})
+  vi.stubGlobal('localStorage', { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => void shelf.set(k, v), removeItem: (k: string) => void shelf.delete(k) })
   const c = await import('./calling')
   const tries: string[] = []
   const shown: string[] = []
@@ -19,14 +22,19 @@ async function start(script: [Answer, number][]) {
   }
   /** What the page would show, told by the one thing it can look at. */
   let now: ReturnType<typeof c.useCall> = null
-  const press = () => c.callForHelp('medical', { raise, arrived: (a) => void shown.push(a.id) })
+  const open = () => c.openLine({ raise, arrived: (a) => void shown.push(a.id) })
+  const close = open()
+  const press = (who = 'meera') => c.callForHelp('medical', who)
   const look = () => (now = c.calling()) && (now.failed ? `nobody told${now.failed.why && `: ${now.failed.why}`}` : 'sending')
-  return { press, look, stop: c.stopCalling, tries, shown }
+  return { press, look, stop: c.stopCalling, callsOf: c.callsOf, open, close, tries, shown }
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 describe('a call for help', () => {
-  beforeEach(() => void vi.useFakeTimers())
+  beforeEach(() => {
+    vi.useFakeTimers()
+    shelf = new Map()
+  })
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -135,5 +143,95 @@ describe('a call for help', () => {
     press()
     await pass(100)
     expect(look()).toBe('nobody told: Choose a society first.')
+  })
+
+  describe('when the page is loaded again in the middle of it', () => {
+    it('goes on under the same number, and says at once that nobody has been told', async () => {
+      const before = await start([['nothing', 10]])
+      before.press()
+      await pass(3000)
+      const after = await start([['nothing', 10], ['yes', 10]])
+      expect(after.look()).toBe('nobody told')
+      await pass(5100)
+      expect([after.look(), after.tries.length, after.shown.length]).toEqual([null, 2, 1])
+      expect(new Set([...before.tries, ...after.tries]).size).toBe(1)
+      // It is over, so the next page has nothing to go on with.
+      const last = await start([])
+      expect([last.look(), last.tries.length]).toEqual([null, 0])
+    })
+
+    it('does not go on with one that got through, or that was given up', async () => {
+      for (const end of ['through', 'given up']) {
+        const before = await start([[end === 'through' ? 'yes' : 'nothing', 10]])
+        before.press()
+        await pass(100)
+        if (end === 'given up') before.stop()
+        const after = await start([])
+        expect([end, after.look(), after.tries.length]).toEqual([end, null, 0])
+      }
+    })
+
+    it('does not send one that is half an hour old, but tells whoever pressed it, once', async () => {
+      const before = await start([['nothing', 10]])
+      const pressed = Date.now()
+      before.press()
+      await pass(100)
+      before.close()
+      vi.setSystemTime(pressed + 31 * 60_000)
+      const after = await start([])
+      expect([after.look(), after.tries.length]).toEqual([null, 0])
+      expect([after.callsOf('meera'), after.callsOf('meera')]).toEqual([pressed, null])
+      expect((await start([])).callsOf('meera')).toBeNull()
+    })
+
+    it('has nothing to say to somebody else, nor about a call of the day before', async () => {
+      for (const [who, age] of [['dev', 31], ['meera', 13 * 60]] as const) {
+        const before = await start([['nothing', 10]])
+        before.press()
+        await pass(100)
+        vi.setSystemTime(Date.now() + age * 60_000)
+        expect((await start([])).callsOf(who)).toBeNull()
+      }
+    })
+  })
+
+  it('ends when somebody else signs in on this phone, or nobody is signed in any more', async () => {
+    for (const who of ['dev', null]) {
+      const { press, look, callsOf, tries } = await start([['nothing', 10]])
+      press('meera')
+      await pass(100)
+      callsOf('meera')
+      expect(look()).toBe('nobody told')
+      callsOf(who)
+      await pass(60_000)
+      expect([look(), tries.length, (await start([])).look()]).toEqual([null, 1, null])
+    }
+  })
+
+  it('ends here as well when another window of the same person got it through', async () => {
+    const { press, look, tries } = await start([['nothing', 10]])
+    press()
+    await pass(100)
+    const told = (key: string, newValue: string | null) => window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }))
+    told('lang', null)
+    told('sos-call', 'another press')
+    expect(look()).toBe('nobody told')
+    told('sos-call', null)
+    await pass(60_000)
+    expect([look(), tries.length]).toEqual([null, 1])
+  })
+
+  it('takes an open alert for what came of it only when that is no older than the press', async () => {
+    const { heard } = await import('./calling')
+    const server = new Date('2027-01-01T10:00:00Z')
+    const alert = (seconds: number, mine = true) => [{ mine, createdAt: new Date(server.getTime() - seconds * 1000) }]
+    // The clock of this phone is two days behind, and it pressed twenty seconds before it read the list.
+    const at = Date.parse('2026-12-30T08:00:00Z')
+    const read = at + 20_000
+    expect(heard({ at }, alert(19), server, read)).toBe(true)
+    expect(heard({ at }, alert(300), server, read)).toBe(false)
+    expect(heard({ at }, alert(19, false), server, read)).toBe(false)
+    // Read before the press, it cannot know.
+    expect(heard({ at }, alert(0), server, at - 5000)).toBe(false)
   })
 })

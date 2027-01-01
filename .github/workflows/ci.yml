@@ -96,7 +96,9 @@ jobs:
       - name: With https in front, and the app itself out of reach from outside
         run: |
           printf 'APP_URL=https://localhost\nCOMPOSE_PROFILES=https\n' >> .env
-          docker compose up -d --wait --wait-timeout 120
+          # Now and then something on the machine that runs this holds port 443 for a while. It is named here, and given time to go.
+          for i in $(seq 1 24); do sudo ss -Hlntp 'sport = :443' | grep . || break; sleep 5; done
+          docker compose up -d --wait --wait-timeout 120 || { sudo ss -lntp; sleep 15; docker compose up -d --wait --wait-timeout 120; }
           for i in $(seq 1 30); do curl -fsSk https://localhost/api/health && break; sleep 1; done
           curl -fsSk https://localhost/api/trpc/auth.status | grep -q '"setupNeeded":true'
           curl -fsS -o /dev/null -w '%{redirect_url}\n' http://localhost/ | grep -q '^https://localhost/'

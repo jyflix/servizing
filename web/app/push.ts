@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
+import { stopCalling } from '@/features/care/calling'
+import { forgetHelpLines } from '@/features/care/NotSent'
 import { useApi, useAct } from '@/lib/api'
 import { sayHere } from '@/lib/i18n'
 import { session } from '@/lib/session'
@@ -99,6 +101,8 @@ export function useSignOut() {
     feel: 'none',
     onDone: () => {
       session.keep(null)
+      stopCalling()
+      forgetHelpLines()
       window.location.assign('/login')
     },
   })

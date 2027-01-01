@@ -87,6 +87,39 @@ describe('raising an SOS', () => {
     expect(await lastAudit('care.sos')).toBe('Meera pressed SOS again at A-101 (medical)')
   })
 
+  it('is a new emergency once somebody had answered: that alert wakes nobody any more', async () => {
+    await phone(guard)
+    const first = await meera.api.care.raiseSos({ kind: 'medical' })
+    w.later(20_000)
+    await guard.api.care.ackSos({ alertId: first.id })
+    // Another finger on the button, or the same one twice, is still the call that was just answered.
+    w.later(30_000)
+    expect(await meera.api.care.raiseSos({ kind: 'medical' })).toMatchObject({ id: first.id, status: 'acknowledged' })
+    w.pushes.length = 0
+    w.events.length = 0
+    w.later(MINUTE)
+    const second = await meera.api.care.raiseSos({ kind: 'medical' })
+    expect(second).toMatchObject({ status: 'active', ackBy: null })
+    expect(second.id).not.toBe(first.id)
+    await settled()
+    expect(await buzzed()).toEqual(['Suresh'])
+    expect(events('sos').map((e) => e.data!.id)).toEqual([second.id])
+    expect(events('sos_end').map((e) => e.data!.id)).toEqual([first.id])
+    expect((await guard.api.care.active()).alerts.map((a) => [a.id, a.status])).toEqual([[second.id, 'active']])
+    expect((await meera.api.care.mySos()).open.map((a) => a.id)).toEqual([second.id])
+    expect(await lastAudit('care.sos')).toBe('Meera raised an SOS (medical) at A-101')
+  })
+
+  it('is a new emergency once the old one has stopped ringing', async () => {
+    const first = await meera.api.care.raiseSos({ kind: 'medical' })
+    w.later(10 * MINUTE)
+    expect((await meera.api.care.raiseSos({ kind: 'medical' })).id).toBe(first.id)
+    w.later(1000)
+    const second = await meera.api.care.raiseSos({ kind: 'medical' })
+    expect(second.id).not.toBe(first.id)
+    expect((await guard.api.care.sosHistory({})).items.find((a) => a.id === first.id)).toMatchObject({ outcome: 'Closed when a new alert was raised.', respondSeconds: null })
+  })
+
   it('passes on what is new, and never lets a vague tap hide what was already said', async () => {
     const first = await meera.api.care.raiseSos({ kind: 'other' })
     expect(await meera.api.care.raiseSos({ kind: 'fire', note: 'Kitchen' })).toMatchObject({ id: first.id, kind: 'fire', note: 'Kitchen' })

@@ -1,3 +1,5 @@
+import { MINUTE } from './time'
+
 /** The life of one person or vehicle at the gate. */
 export const VISIT_KINDS = ['guest', 'delivery', 'cab', 'service', 'child_exit'] as const
 export type VisitKind = (typeof VISIT_KINDS)[number]
@@ -41,5 +43,9 @@ export const SOS_OUTCOMES: readonly (readonly [en: string, hi: string])[] = [
   ['Fire put out', 'आग बुझाई'],
   ['Pressed by mistake', 'गलती से दबा था'],
 ]
+/** An alert nobody has answered rings again every minute for this long. */
+export const SOS_RINGS_MS = 10 * MINUTE
+/** So long an alert says something about now. What is still open after that has been forgotten. */
+export const SOS_STANDS_MS = 30 * MINUTE
 export const SOS_STATUSES = ['active', 'acknowledged', 'resolved', 'false_alarm'] as const
 export type SosStatus = (typeof SOS_STATUSES)[number]

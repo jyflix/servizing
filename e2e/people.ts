@@ -157,6 +157,10 @@ export async function slide(page: Page, name: string | RegExp): Promise<void> {
 
 const OFFICE: Who[] = ['helpdesk', 'accountant', 'admin', 'hq']
 
+/** Which answers of flats have been read at the gate. It is the same phone in every test, and would show a refusal once more if it had forgotten. */
+const READ_AT_GATE = 'gate-dealt-with'
+let readAtGate: string | null = null
+
 export const test = base.extend<{
   /** Signs in as one of the people of the sample society, on the kind of screen they use. In English, because that is what the tests look for. */
   as: (who: Who, size?: Size, lang?: 'en' | 'hi') => Promise<Person>
@@ -169,6 +173,7 @@ export const test = base.extend<{
     const people: Person[] = []
     await use(people)
     const trouble = people.flatMap((p) => p.trouble.map((t) => `${p.who}: ${t}`))
+    for (const p of people) if (p.who === 'guard') readAtGate = await p.page.evaluate((key) => localStorage.getItem(key), READ_AT_GATE).catch(() => readAtGate)
     for (const p of people) await p.context.close()
     expect(trouble, 'errors in the browser').toEqual([])
   },
@@ -176,6 +181,7 @@ export const test = base.extend<{
     await use(async (who, size = OFFICE.includes(who) ? 'desk' : 'phone', lang = 'en') => {
       const person = await arrive(browser, baseURL!, who, size)
       everyone.push(person)
+      if (who === 'guard' && readAtGate) await person.context.addInitScript(([key, read]) => localStorage.getItem(key) ?? localStorage.setItem(key, read), [READ_AT_GATE, readAtGate] as const)
       await person.call('auth.demoLogin', { persona: who })
       await person.call('me.update', { lang })
       return person

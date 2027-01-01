@@ -6,7 +6,7 @@ import { istDay } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { decidedLine, kindFace, passUntil, visitorName, visitWords } from '@/features/gate/words'
+import { decidedLine, kindFace, passUntil, visitorName, visitWord } from '@/features/gate/words'
 import { useAct, useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
@@ -139,7 +139,7 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
                 {items
                   .filter((v) => istDay(v.createdAt) === d)
                   .map((v) => {
-                    const s = visitWords[v.status]
+                    const s = visitWord(v)
                     const face = kindFace[v.kind]
                     return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={<>{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</>} sub={<><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v.id)} />
                   })}
@@ -170,7 +170,8 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
   const flag = useAct(api.gate.flag.mutationOptions(), { touch: ['gate'], done: t('Thank you. The supervisor will look into it.', 'धन्यवाद। सुपरवाइज़र इसे देखेंगे।'), onDone: () => { setAsk(false); onClose() } })
   const v = kept
   if (!v) return null
-  const s = visitWords[v.status]
+  const s = visitWord(v)
+  const child = v.kind === 'child_exit'
   return (
     <>
       <Sheet open={Boolean(visit) && !ask} onClose={onClose} title={visitorName(v)} sub={t(kindFace[v.kind].en, kindFace[v.kind].hi)}>
@@ -179,9 +180,9 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
           {v.photoId && <Photo id={v.photoId} alt={t('Photo taken at the gate', 'गेट पर ली गई फ़ोटो')} className="aspect-[4/3] w-full" />}
           <Facts
             items={[
-              [t('Came', 'आए'), `${day(v.createdAt)}, ${time(v.createdAt)}`],
-              [t('Went in', 'अंदर गए'), v.enteredAt && time(v.enteredAt)],
-              [t('Left', 'गए'), v.leftAt && (v.leftVia === 'system' ? t('Not recorded', 'दर्ज नहीं') : time(v.leftAt))],
+              [child ? t('At the gate', 'गेट पर') : t('Came', 'आए'), `${day(v.createdAt)}, ${time(v.createdAt)}`],
+              [child ? t('Went out', 'बाहर गए') : t('Went in', 'अंदर गए'), v.enteredAt && time(v.enteredAt)],
+              [child ? t('Came back', 'वापस आए') : t('Left', 'गए'), v.leftAt && (v.leftVia === 'system' ? t('Not recorded', 'दर्ज नहीं') : time(v.leftAt))],
               [t('Answer', 'जवाब'), saysWho(v, t)],
               [t('Vehicle', 'गाड़ी'), v.vehicleNo && fmtVehicle(v.vehicleNo)],
               [t('People', 'लोग'), v.people > 1 ? v.people : null],

@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
+import { plural } from '@shared/money'
 import { addDays, fmtDate, MINUTE } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useMe, useSociety } from '@/app/me'
@@ -14,7 +15,7 @@ import { now } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { useStored, useWide } from '@/lib/hooks'
 import { dateHi, useWords } from '@/lib/i18n'
-import { goto, useGo } from '@/lib/nav'
+import { goto } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
 import { Plate } from '@/ui/Plate'
@@ -113,12 +114,10 @@ export function ToCall({ person: p, day, early, held, onHow, onUndo }: { person:
 function NoAnswer({ open, onClose, person: p, family, onSeen }: { open: boolean; onClose: () => void; person: Person; family: { id: string; name: string; phone: string | null; livesHere: boolean }[]; onSeen: () => void }) {
   const api = useApi()
   const me = useMe()
-  const base = useBase()
-  const go = useGo()
   const society = useSociety()
   const { t } = useWords()
   const [sure, setSure] = useState(false)
-  const help = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', onDone: () => go(`${base}/sos`) })
+  const help = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`${plural(r.told, 'person', 'people')} alerted`, `${r.told} लोगों को खबर दी गई`), onDone: () => { setSure(false); onClose() } })
   return (
     <>
       <Sheet open={open && !sure} onClose={onClose} title={t(`No answer from ${p.unit}`, `${p.unit} से जवाब नहीं`)} sub={p.name}>

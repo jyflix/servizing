@@ -14,7 +14,7 @@ import { first } from './words'
 
 const DAYS = 7
 /** What the guard tapped, in Hindi, for a supervisor who reads Hindi. */
-const REASONS: Record<string, string> = { 'Resident spoke on the intercom': 'निवासी ने इंटरकॉम पर बताया', 'Resident is with the visitor': 'निवासी मेहमान के साथ हैं', 'Known relative or neighbour': 'जान-पहचान का है', 'Emergency service': 'इमरजेंसी सेवा' }
+const REASONS: Record<string, string> = { 'Resident spoke on the intercom': 'निवासी ने इंटरकॉम पर बताया', 'Resident is with the visitor': 'निवासी मेहमान के साथ हैं', 'Known relative or neighbour': 'जान-पहचान का है', 'Emergency service': 'इमरजेंसी सेवा', 'A grown-up of the family is with them': 'परिवार का कोई बड़ा साथ है' }
 export const reasonOf = (v: Pick<Visit, 'overrideReason'>, t: (en: string, hi: string) => string): string => t(v.overrideReason, REASONS[v.overrideReason] ?? v.overrideReason)
 
 /** Cases this phone has opened. A reading mark for one person, like a message that is no longer bold: nobody else sees it. */

@@ -15,6 +15,7 @@ import { useModal, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useLive } from '@/lib/live'
 import { sound } from '@/lib/sound'
+import { useHeld } from '@/lib/urgent'
 import { spring } from '@/motion/tokens'
 import { Button, IconButton } from '@/ui/Button'
 import { Photo } from '@/ui/Photo'
@@ -45,7 +46,10 @@ export function RingProvider({ children }: { children: ReactNode }) {
   const mine = useMe().user.name
   const someoneElse = (name: string | null) => (name && name !== mine ? name.split(' ')[0]! : null)
   const told = useRef(new Set<string>())
-  const shown = ended?.visit ?? list.find((v) => !hidden.includes(v.id) && (v.status === 'waiting' || told.current.has(`${v.id}:${v.rings}`))) ?? null
+  // An SOS at home comes first. The ring stands behind it, and comes up when that has been answered.
+  const alarm = useHeld('alarm')
+  const calling = useHeld('calling')
+  const shown = alarm || calling ? null : ended?.visit ?? list.find((v) => !hidden.includes(v.id) && (v.status === 'waiting' || told.current.has(`${v.id}:${v.rings}`))) ?? null
 
   // Ring again after "No answer" brings it back even if it was put away.
   useLive('ring', (e) => {
@@ -127,7 +131,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   const state: GateState = ended?.state ?? (ringing ? 'waiting' : 'quiet')
   const said = ended
     ? ended.state === 'refused'
-      ? ended.by ? t(`${ended.by} said no`, `${ended.by} ने मना किया`) : t('Not allowed in', 'अंदर नहीं आने दिया')
+      ? ended.by ? t(`${ended.by} said no`, `${ended.by} ने मना किया`) : child ? t('Not allowed out', 'बाहर नहीं जाने दिया') : t('Not allowed in', 'अंदर नहीं आने दिया')
       : ended.state === 'kept'
         ? ended.by ? t(`${ended.by} asked the guard to keep it`, `${ended.by} ने गेट पर रखने को कहा`) : t('The guard keeps it for you', 'गार्ड इसे आपके लिए रख लेगा')
       : ended.by ? (child ? t(`${ended.by} said yes`, `${ended.by} ने जाने दिया`) : t(`${ended.by} let them in`, `${ended.by} ने आने दिया`)) : child ? t('Allowed out', 'जाने दिया') : t('The barrier is up', 'बैरियर खुल गया')

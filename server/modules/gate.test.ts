@@ -78,6 +78,33 @@ describe('asking a flat', () => {
     expect((await admin.api.gate.log({ only: 'overrides' })).items[0]).toMatchObject({ overrideReason: 'Known relative, phone switched off', decidedBy: 'Suresh' })
   })
 
+  it('takes a no after a yes, as long as they are not through', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    const v = await ask()
+    await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
+    expect(await dev.api.gate.decide({ visitId: v.id, answer: 'deny' })).toMatchObject({ status: 'denied', decidedBy: 'Dev' })
+    expect((await guard.api.gate.board()).waiting).toMatchObject([{ id: v.id, status: 'denied', decidedBy: 'Dev' }])
+    expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('This visit has already moved on.')
+    const other = await ask()
+    await meera.api.gate.decide({ visitId: other.id, answer: 'approve' })
+    await guard.api.gate.letIn({ visitId: other.id })
+    expect(await message(dev.api.gate.decide({ visitId: other.id, answer: 'deny' }))).toBe('Meera has already answered this.')
+  })
+
+  it('does not count a child who went out among those who are inside', async () => {
+    const admin = await w.person('admin', soc.id)
+    const inside = async () => (await admin.api.gate.log({ only: 'inside' })).items.map((v) => v.name)
+    for (const over of [{ kind: 'child_exit', name: 'Tara' }, { kind: 'guest', name: 'Rohit' }] as const) {
+      const v = await ask(over)
+      await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
+      await guard.api.gate.letIn({ visitId: v.id })
+    }
+    expect(await inside()).toEqual(['Rohit'])
+    // The gate still has to see them come back.
+    const tara = (await guard.api.gate.board()).inside.find((v) => v.kind === 'child_exit')!
+    expect((await guard.api.gate.checkOut({ visitId: tara.id })).status).toBe('left')
+  })
+
   it('keeps deliveries at the gate only for deliveries', async () => {
     const v = await ask()
     expect(await message(meera.api.gate.decide({ visitId: v.id, answer: 'leave_at_gate' }))).toBe('Only deliveries can be left at the gate.')

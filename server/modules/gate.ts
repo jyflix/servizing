@@ -1,5 +1,5 @@
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import * as f from '@shared/forms'
 import { newId, numericCode } from '@shared/ids'
@@ -278,7 +278,7 @@ export const gateRouter = router({
   /** Letting someone in without the flat's word. Allowed, but never quietly. */
   override: allow('gate.operate').input(z.object({ visitId: f.id, reason: f.need('the reason', 'कारण लिखें।', 160) })).mutation(async ({ ctx, input }) => {
     const v = await move(ctx, input.visitId, 'approve', { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'override', overrideReason: input.reason, ringUntil: null })
-    await audit(ctx.db, ctx.me, 'gate.override', 'visit', v.id, `${ctx.me.name} let ${v.name} in to ${v.unit} without an answer: ${input.reason}`)
+    await audit(ctx.db, ctx.me, 'gate.override', 'visit', v.id, `${ctx.me.name} let ${v.name} ${v.kind === 'child_exit' ? 'out of' : 'in to'} ${v.unit} without an answer: ${input.reason}`)
     return atTheGate(ctx, v)
   }),
 
@@ -529,7 +529,7 @@ export const gateRouter = router({
             input.day ? and(gte(visits.createdAt, startOfDay(input.day)), lt(visits.createdAt, new Date(startOfDay(input.day).getTime() + DAY))) : undefined,
             input.kind ? eq(visits.kind, input.kind) : undefined,
             input.search ? or(ilike(visits.name, q), flatLike(input.search), ilike(visits.company, q), ilike(visits.vehicleNo, q.replace(/\s/g, ''))) : undefined,
-            input.only === 'overrides' ? eq(visits.decidedVia, 'override') : input.only === 'flagged' ? isNotNull(visits.flaggedAt) : input.only === 'inside' ? eq(visits.status, 'inside') : undefined,
+            input.only === 'overrides' ? eq(visits.decidedVia, 'override') : input.only === 'flagged' ? isNotNull(visits.flaggedAt) : input.only === 'inside' ? and(eq(visits.status, 'inside'), ne(visits.kind, 'child_exit')) : undefined,
             input.before ? lt(visits.createdAt, input.before) : undefined,
           ),
         )

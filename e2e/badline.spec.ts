@@ -8,7 +8,7 @@ test('a flat is rung once, though the guard has to tap again', async ({ as }) =>
   const guard = await as('guard')
   const resident = await as('resident')
   // A ring that nobody has answered can still be answered for a while, and would show next.
-  for (const v of await resident.read<{ id: string }[]>('gate.ringing')) await resident.call('gate.decide', { visitId: v.id, answer: 'deny' })
+  for (const v of await resident.read<{ id: string }[]>('gate.ringing')) await guard.call('gate.cancel', { visitId: v.id })
   await resident.open('/resident')
   await guard.open('/guard')
   const before = (await guard.read<{ waiting: unknown[] }>('gate.board')).waiting.length
@@ -49,6 +49,36 @@ test('an answer fills the screen of the guard, also when it is there before the 
   await expect(verdict).toContainText('BigBasket')
   await verdict.getByRole('button', { name: 'I have sent them back' }).click()
   await expect(verdict).toBeHidden()
+})
+
+test('the barrier opens at once on a dead line, and the next refusal is not kept waiting behind it', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  await ringFlat(guard.page, 'B-904', 'Amazon')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await ring.getByRole('button', { name: 'Let in' }).click()
+  const yes = guard.page.getByRole('dialog', { name: 'Let in' })
+  await expect(yes).toContainText('Amazon')
+  let arrive = () => {}
+  const back = new Promise<void>((resolve) => (arrive = resolve))
+  await guard.page.route(/gate\.letIn/, async (route) => {
+    await back
+    await route.continue()
+  })
+  await yes.getByRole('button', { name: 'Open the gate' }).click()
+  await expect(yes).toBeHidden()
+  await ringFlat(guard.page, 'B-904', 'Flipkart')
+  await ring.getByRole('button', { name: 'No', exact: true }).click()
+  const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  await expect(no).toContainText('Flipkart')
+  await no.getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(no).toBeHidden()
+  arrive()
+  await expect(guard.page.getByRole('article').filter({ hasText: 'Amazon' })).toBeHidden()
+  await guard.open('/guard/inside')
+  await expect(guard.page.locator('main')).toContainText('Amazon')
 })
 
 test('a notice goes out once, though the admin has to send it again', async ({ as }) => {

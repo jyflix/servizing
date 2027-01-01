@@ -12,7 +12,7 @@ export const kindFace: Record<VisitKind, { icon: Icon; en: string; hi: string }>
 }
 export const passFace = { ...kindFace, party: { icon: Package, en: 'Party', hi: 'पार्टी' } }
 
-export const visitWords: Record<VisitStatus, { tone: Tone; live?: boolean; en: string; hi: string }> = {
+const visitWords: Record<VisitStatus, { tone: Tone; live?: boolean; en: string; hi: string }> = {
   waiting: { tone: 'bay', live: true, en: 'Ringing the flat', hi: 'घंटी बज रही है' },
   approved: { tone: 'go', live: true, en: 'Allowed in', hi: 'इजाज़त मिल गई' },
   denied: { tone: 'stop', en: 'Not allowed', hi: 'मना किया' },
@@ -22,6 +22,16 @@ export const visitWords: Record<VisitStatus, { tone: Tone; live?: boolean; en: s
   left: { tone: 'off', en: 'Left', hi: 'चले गए' },
   cancelled: { tone: 'off', en: 'Went away', hi: 'वापस गए' },
 }
+
+/** A child who goes out alone passes the gate the other way: once let through they are out, and when they leave the list they are back. */
+const childWords: Partial<typeof visitWords> = {
+  approved: { tone: 'go', live: true, en: 'May go out', hi: 'जाने की इजाज़त' },
+  inside: { tone: 'go', en: 'Out', hi: 'बाहर' },
+  left: { tone: 'off', en: 'Back', hi: 'वापस आ गए' },
+  cancelled: { tone: 'off', en: 'Did not go', hi: 'नहीं गए' },
+}
+/** Where a visit stands, in words. */
+export const visitWord = (v: { kind: VisitKind; status: VisitStatus }) => (v.kind === 'child_exit' && childWords[v.status]) || visitWords[v.status]
 
 /** `Until tomorrow, 4:50 am`. A pass that runs to the end of a day only names the day. */
 export function passUntil(at: Date, { t, day, time }: { t: (en: string, hi: string) => string; day: (at: Date) => string; time: (at: Date) => string }): string {
@@ -34,7 +44,7 @@ export function passUntil(at: Date, { t, day, time }: { t: (en: string, hi: stri
 export const visitorName = (v: { name: string; company: string }): string => (v.company && v.company !== v.name ? `${v.company}, ${v.name}` : v.name)
 
 /** Who let them in, for the history: "Meera, in the app". */
-export function decidedLine(v: { decidedBy: string | null; decidedVia: string | null; status: VisitStatus }, t: (en: string, hi: string) => string): string | null {
+export function decidedLine(v: { kind: VisitKind; decidedBy: string | null; decidedVia: string | null; status: VisitStatus }, t: (en: string, hi: string) => string): string | null {
   if (!v.decidedVia) return null
   const no = v.status === 'denied'
   const who = v.decidedBy ?? ''
@@ -42,6 +52,6 @@ export function decidedLine(v: { decidedBy: string | null; decidedVia: string | 
   if (v.status === 'leave_at_gate' && v.decidedVia === 'call') return t('Asked over the phone', 'फ़ोन पर कहा')
   if (v.decidedVia === 'app') return no ? t(`Refused by ${who}`, `${who} ने मना किया`) : t(`Allowed by ${who}`, `${who} ने इजाज़त दी`)
   if (v.decidedVia === 'call') return no ? t('Refused over the phone', 'फ़ोन पर मना किया') : t('Allowed over the phone', 'फ़ोन पर इजाज़त दी')
-  if (v.decidedVia === 'override') return t(`Let in by the guard, ${who}`, `गार्ड ${who} ने आने दिया`)
+  if (v.decidedVia === 'override') return v.kind === 'child_exit' ? t(`Let out by the guard, ${who}`, `गार्ड ${who} ने जाने दिया`) : t(`Let in by the guard, ${who}`, `गार्ड ${who} ने आने दिया`)
   return who ? t(`Pass from ${who}`, `${who} का पास`) : t('Standing rule', 'स्थायी नियम')
 }

@@ -44,7 +44,8 @@ test('the guard rings a flat and the flat answers, both with the keyboard alone'
   await expect(ring).toBeVisible()
   await choose(resident.page, /^Let in$/)
   const verdict = g.getByRole('dialog', { name: 'Let in' })
-  await expect(verdict).toBeVisible()
+  // No key answers it that was meant for the page below. After a moment to read it, it is the next stop.
+  await expect(verdict.getByRole('button', { name: 'Open the gate' })).toBeEnabled()
   await choose(g, /^Open the gate$/)
   await expect(verdict).toBeHidden()
   await expect(ring).toBeHidden()

@@ -52,7 +52,8 @@ test('an SOS sounds on every phone on duty, the first to answer is named, and it
 test('an SOS whose answer gets lost is one alarm, stays taken back, and the next one is heard again', async ({ as }) => {
   const resident = await as('resident')
   const guard = await as('guard')
-  await guard.open('/guard')
+  // No page is so much about SOS that one could stay silent on it.
+  await guard.open('/guard/sos')
   await resident.open('/resident/sos')
   const lost = await resident.loseAnswer('care.raiseSos')
   await press(resident.page)
@@ -107,5 +108,31 @@ test('an SOS without a signal says that nobody knows, on every page, and goes ou
   await expect(button(resident.page)).toBeVisible()
   await resident.page.waitForTimeout(6500)
   await expect(button(resident.page)).toBeVisible()
+  expect((await guard.read<{ alerts: unknown[] }>('care.active')).alerts).toHaveLength(0)
+})
+
+test('an SOS outlives the page: loaded again without a signal it says so, has the numbers, and still goes out', async ({ as }) => {
+  const resident = await as('resident')
+  const guard = await as('guard')
+  await guard.open('/guard')
+  await resident.open('/resident/sos')
+  // From the second visit on, the app opens without a signal.
+  await resident.page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await resident.open('/resident/sos')
+  await resident.signal(false)
+  await press(resident.page)
+  const nobody = resident.page.getByRole('heading', { name: 'Nobody has been told yet' })
+  await expect(nobody).toBeVisible({ timeout: 14_000 })
+  await resident.page.reload()
+  await expect(nobody).toBeVisible()
+  await expect(resident.page.getByRole('link', { name: /Main gate/ })).toHaveAttribute('href', /^tel:/)
+  await expect(alarm(guard.page)).toBeHidden()
+  await resident.signal(true)
+  await expect(alarm(guard.page)).toContainText('B-904', { timeout: 14_000 })
+  await expect(resident.page.getByRole('heading', { name: 'Help has been called' })).toBeVisible({ timeout: 14_000 })
+  // It stands big on this page, so it is not said a second time above it.
+  await expect(resident.page.getByText('SOS, nobody has answered')).toBeHidden()
+  await resident.page.getByRole('button', { name: /It was a mistake/ }).click()
+  await expect(alarm(guard.page)).toBeHidden()
   expect((await guard.read<{ alerts: unknown[] }>('care.active')).alerts).toHaveLength(0)
 })

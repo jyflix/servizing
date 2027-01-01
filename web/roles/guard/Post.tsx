@@ -12,7 +12,7 @@ import { DutyFirst } from '@/features/team/DutyFirst'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useNow, useStored, useWide } from '@/lib/hooks'
+import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { goto, useGo } from '@/lib/nav'
 import { sound } from '@/lib/sound'
@@ -27,6 +27,7 @@ import { Sheet } from '@/ui/Sheet'
 import { Row, Rows, Section } from '@/ui/Surface'
 import { Countdown } from '@/ui/Time'
 import { CodeSheet } from './CodeSheet'
+import { useGateName } from './gateName'
 import { KeepParcel } from './KeepParcel'
 import { pad } from './kinds'
 import { NEWS_MS, useDismissed, type Waiting } from './Verdicts'
@@ -67,12 +68,6 @@ export function Post() {
   )
 }
 
-export const useGateName = () => {
-  const society = useSociety()
-  const [stored, set] = useStored('my-gate', society.gates[0] ?? 'Main gate')
-  return [society.gates.includes(stored) ? stored : (society.gates[0] ?? 'Main gate'), set] as const
-}
-
 /** By itself, so that the page around it is not drawn anew every second of the day. */
 function Clock() {
   const [h, ap] = fmtTime(useNow(1000)).split(' ')
@@ -102,7 +97,7 @@ function PostHeader({ board }: { board?: Board }) {
       </div>
       <div className="grid grid-cols-3 gap-2.5 px-5 pb-6 pt-4">
         <Count n={waiting} label={t('Waiting', 'इंतज़ार में')} hot={waiting > 0} />
-        <Count n={board?.inside.length ?? 0} label={t('Inside', 'अंदर')} warn={board?.inside.filter((v) => v.overstay).length} onClick={() => go('/guard/inside', 'tab')} />
+        <Count n={board?.inside.filter((v) => v.kind !== 'child_exit').length ?? 0} label={t('Inside', 'अंदर')} warn={board?.inside.filter((v) => v.overstay).length} onClick={() => go('/guard/inside', 'tab')} />
         <Count n={board?.parcelsHeld ?? 0} label={t('Parcels', 'पार्सल')} onClick={() => go('/guard/parcels', 'tab')} />
       </div>
       <div className="stripes h-2.5" />
@@ -189,9 +184,12 @@ function Queue({ board }: { board: Board }) {
 function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => void }) {
   const api = useApi()
   const { t } = useWords()
+  const { gates } = useSociety()
+  const [gate] = useGateName()
   const now = useNow(1000)
   const [why, setWhy] = useState(false)
   const [parcel, setParcel] = useState(false)
+  const child = v.kind === 'child_exit'
   const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes' })
   const again = useAct(api.gate.ringAgain.mutationOptions(), { touch: ['gate'] })
   const cancel = useAct(api.gate.cancel.mutationOptions(), { touch: ['gate'] })
@@ -205,9 +203,11 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
     <article className={cx('overflow-hidden rounded-card bg-card', status === 'approved' ? 'shadow-[inset_0_0_0_3px_var(--go)]' : status === 'denied' ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : status === 'leave_at_gate' ? 'shadow-[inset_0_0_0_3px_var(--enamel)]' : 'shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
       <div className="flex items-center gap-3.5 p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <Plate label={v.unit} size="m" />
             <span className="flex items-center gap-1 t-small text-ink-2"><face.icon size={17} weight="duotone" aria-hidden />{t(face.en, face.hi)}</span>
+            {/* Nobody looks for them at this barrier. */}
+            {v.gate !== gate && gates.includes(v.gate) && <span className="flex items-center gap-1 t-small font-[640] text-bay-text"><MapPin size={15} weight="fill" className="shrink-0" aria-hidden />{t(v.gate, placeHi(v.gate))}</span>}
           </div>
           <p className="mt-2 text-xl font-[720] leading-tight [overflow-wrap:anywhere]">{visitorName(v)}</p>
           <p className="mt-1 flex items-center gap-1.5 t-label text-ink-2" aria-live="polite">
@@ -220,16 +220,16 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
         </div>
         {ringing && v.askedAt && <Countdown until={v.ringUntil!} from={v.askedAt} size={62} stroke={6} />}
       </div>
-      <div className="grid gap-2.5 px-4 pb-4 [grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr))] empty:hidden">
-        {status === 'approved' && <Button tone="go" size="l" icon={SignIn} busy={letIn.busy} onClick={() => void letIn.run({ visitId: v.id })}>{v.kind === 'child_exit' ? t('Let out', 'बाहर जाने दें') : t('Let in', 'अंदर आने दें')}</Button>}
-        {status === 'denied' && <Button tone="stop" size="l" icon={HandPalm} onClick={onDismiss}>{t('Sent back', 'वापस भेज दिया')}</Button>}
+      <div className={cx('gap-2.5 px-4 pb-4 empty:hidden', status === 'approved' ? 'flex flex-wrap [&>*]:flex-[1_0_auto]' : 'grid [grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr))]')}>
+        {status === 'approved' && <Button tone="go" size="l" icon={SignIn} busy={letIn.busy} onClick={() => void letIn.run({ visitId: v.id })}>{child ? t('Let out', 'बाहर जाने दें') : t('Let in', 'अंदर आने दें')}</Button>}
+        {status === 'denied' && <Button tone="stop" size="l" icon={HandPalm} onClick={onDismiss}>{child ? t('Kept in', 'अंदर रोक लिया') : t('Sent back', 'वापस भेज दिया')}</Button>}
         {status === 'leave_at_gate' && <Button size="l" onClick={() => setParcel(true)}>{t('Keep the parcel', 'पार्सल रखें')}</Button>}
         {phones && (
           <a href={`tel:${v.homePhone}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-enamel px-3 font-[640] text-white enamelled active:translate-y-px"><PhoneCall size={20} weight="bold" aria-hidden />{t('Call', 'फ़ोन करें')}</a>
         )}
         {status === 'no_reply' && <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id })}>{t('Ring again', 'फिर घंटी')}</Button>}
         {(status === 'no_reply' || phones) && <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>}
-        {status === 'no_reply' && <Button tone="slab" icon={X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{t('Gone', 'चले गए')}</Button>}
+        {(status === 'no_reply' || status === 'approved') && <Button tone="slab" size={status === 'approved' ? 'l' : undefined} icon={status === 'approved' ? undefined : X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{child ? t('Not going', 'नहीं जा रहा') : t('Gone', 'चले गए')}</Button>}
       </div>
       <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} onKeep={() => setParcel(true)} />
       <KeepParcel open={parcel} onClose={() => setParcel(false)} visitId={v.id} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
@@ -237,18 +237,17 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
   )
 }
 
-const reasons: [string, string][] = [
-  ['Resident spoke on the intercom', 'निवासी ने इंटरकॉम पर बताया'],
-  ['Resident is with the visitor', 'निवासी मेहमान के साथ हैं'],
-  ['Known relative or neighbour', 'जान-पहचान का है'],
-  ['Emergency service', 'इमरजेंसी सेवा'],
-]
+const INTERCOM: [string, string] = ['Resident spoke on the intercom', 'निवासी ने इंटरकॉम पर बताया']
+const reasons: [string, string][] = [INTERCOM, ['Resident is with the visitor', 'निवासी मेहमान के साथ हैं'], ['Known relative or neighbour', 'जान-पहचान का है'], ['Emergency service', 'इमरजेंसी सेवा']]
+const childReasons: [string, string][] = [INTERCOM, ['A grown-up of the family is with them', 'परिवार का कोई बड़ा साथ है']]
 
 /** The app got no answer but a person did. Record what was said, or let them in with a reason that a supervisor reads. */
 function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClose: () => void; visit: Waiting; onKeep: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const [why, setWhy] = useState('')
+  const child = visit.kind === 'child_exit'
+  const usual = child ? childReasons : reasons
   const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
   const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The supervisor will see this.', 'लिख लिया। सुपरवाइज़र देखेंगे।'), onDone: onClose })
   return (
@@ -259,11 +258,11 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
         {visit.kind === 'delivery' && <Button tone="line" size="l" icon={Package} busy={call.busy} className="col-span-2" onClick={() => void call.run({ visitId: visit.id, answer: 'leave_at_gate' })}>{t('Keep it at the gate', 'गेट पर रख लें')}</Button>}
       </div>
       <div className="mt-7">
-        <Field label={t('Nobody answered, but let them in because', 'जवाब नहीं मिला, फिर भी आने दें क्योंकि')}>
-          <Chips label={t('Reason', 'कारण')} value={why} onChange={setWhy} options={reasons.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
+        <Field label={child ? t('Nobody answered, but let them out because', 'जवाब नहीं मिला, फिर भी जाने दें क्योंकि') : t('Nobody answered, but let them in because', 'जवाब नहीं मिला, फिर भी आने दें क्योंकि')}>
+          <Chips label={t('Reason', 'कारण')} value={why} onChange={setWhy} options={usual.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
         </Field>
-        <Input className="mt-3" value={reasons.some(([en]) => en === why) ? '' : why} onChange={(e) => setWhy(e.target.value)} placeholder={t('Or write why', 'या कारण लिखें')} aria-label={t('Reason', 'कारण')} />
-        <Button tone="bay" size="l" full className="mt-4" disabled={why.trim().length < 3} busy={override.busy} onClick={() => void override.run({ visitId: visit.id, reason: why })}>{t('Let in and note it', 'आने दें और लिख लें')}</Button>
+        <Input className="mt-3" value={usual.some(([en]) => en === why) ? '' : why} onChange={(e) => setWhy(e.target.value)} placeholder={t('Or write why', 'या कारण लिखें')} aria-label={t('Reason', 'कारण')} />
+        <Button tone="bay" size="l" full className="mt-4" disabled={why.trim().length < 3} busy={override.busy} onClick={() => void override.run({ visitId: visit.id, reason: why })}>{child ? t('Let out and note it', 'जाने दें और लिख लें') : t('Let in and note it', 'आने दें और लिख लें')}</Button>
       </div>
     </Sheet>
   )

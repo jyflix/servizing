@@ -100,7 +100,7 @@ function Today() {
   const toConfirm = mine.filter((x) => x.status === 'resolved' && saysIfFixed(x, me.homes, me.child))
   const moving = mine.filter((x) => x.status === 'on_the_way' || x.status === 'in_progress')
   const others = mine.filter((x) => isOpen(x.status) && !moving.includes(x))
-  const inside = history.data?.items.filter((v) => v.status === 'inside' && istDay(v.createdAt) === istDay(now)) ?? []
+  const inside = history.data?.items.filter((v) => v.status === 'inside' && v.kind !== 'child_exit' && istDay(v.createdAt) === istDay(now)) ?? []
   const coming = history.data?.items.filter((v) => v.status === 'approved') ?? []
   const watched = grown ? [] : (history.data?.items.filter((v) => v.status === 'waiting') ?? [])
   const urgent = notices.data?.items.filter((n) => (n.needsAck ? !n.ackAt : n.kind === 'urgent' && !n.readAt)) ?? []
@@ -116,7 +116,7 @@ function Today() {
     ...[...ringing, ...watched].map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
     ...coming.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'coming' })),
     ...moving.map((x): Actor => ({ id: x.id, kind: 'crew', state: x.status === 'on_the_way' ? 'coming' : 'here' })),
-    ...inside.slice(0, 1).map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'here' })),
+    ...inside.slice(0, 1).map((v): Actor => ({ id: v.id, kind: v.kind as Exclude<typeof v.kind, 'child_exit'>, state: 'here' })),
   ].slice(0, 4)
 
   const alerts = useAlertsCard()

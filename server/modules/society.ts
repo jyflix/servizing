@@ -383,11 +383,13 @@ interface VisitLine {
 }
 function visitSays(v: VisitLine): [text: string, tone: Tone] {
   const who = v.company && v.company !== v.name ? `${v.name} from ${v.company}` : v.name
-  if (v.enteredAt && v.kind === 'child_exit') return [`${who} went out from ${v.unit}`, 'plain']
+  const child = v.kind === 'child_exit'
+  if (v.enteredAt && child && v.via === 'override') return [`${v.by ?? 'The guard'} let ${who} out of ${v.unit} without an answer: ${v.reason}`, 'bad']
+  if (v.enteredAt && child) return [`${who} went out from ${v.unit}`, 'plain']
   if (v.enteredAt && v.via === 'override') return [`${v.by ?? 'The guard'} let ${who} in to ${v.unit} without an answer: ${v.reason}`, 'bad']
   if (v.enteredAt) return [`${who} came in for ${v.unit}${v.passId ? ' with a pass' : ''}`, 'plain']
   if (v.status === 'no_reply') return [`Nobody at ${v.unit} has answered for ${who}`, 'bad']
-  if (v.status === 'denied') return [`${v.unit} turned ${who} away`, 'plain']
+  if (v.status === 'denied') return [child ? `${v.unit} did not let ${who} go out` : `${v.unit} turned ${who} away`, 'plain']
   if (v.status === 'leave_at_gate') return [`${who} is leaving a delivery for ${v.unit} at the gate`, 'plain']
   if (v.status === 'approved') return [`${v.unit} said yes to ${who}`, 'plain']
   return [`${who} is at ${v.gate} for ${v.unit}`, 'plain']

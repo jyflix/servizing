@@ -7,7 +7,7 @@ import type { Role } from '@shared/roles'
 import { inHindi, say, type Pair } from '@shared/say'
 import { lastDays } from '@shared/sla'
 import { addDays, atTime, endOfDay, HOUR, istDay, MINUTE, startOfDay } from '@shared/time'
-import { SOS_KINDS, SOS_OUTCOMES, type SosKind, type SosStatus } from '@shared/visits'
+import { SOS_KINDS, SOS_OUTCOMES, SOS_RINGS_MS, SOS_STANDS_MS, type SosKind, type SosStatus } from '@shared/visits'
 import { audit } from '../core/audit'
 import type { Services } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
@@ -25,12 +25,8 @@ const OPEN: SosStatus[] = ['active', 'acknowledged']
 const RESPONDERS: Role[] = ['guard', 'supervisor', 'helpdesk', 'admin']
 /** A mistake can be taken back for this long. After that somebody comes to look, in case the caller was made to cancel. */
 const CANCEL_MS = MINUTE
-/** A call for help this long after the last one is a new emergency, even if nobody closed the old alert. */
-const OVER_MS = 30 * MINUTE
 /** Alerts taken back within an hour by somebody the office has not confirmed, before the next one waits a minute to ring. */
 const TAKEN_BACK = 3
-/** An alert nobody has answered rings again every minute for this long. */
-const RING_MS = 10 * MINUTE
 /** An alert nobody closed is closed after this long, and the record says so. */
 const FORGOTTEN_MS = 6 * HOUR
 /** When residents on the morning list should have tapped by. */
@@ -174,8 +170,9 @@ async function whereTo(ctx: InSociety, asked?: string): Promise<string | null> {
 }
 
 /**
- * Puts the person's one alert on record and says whether it should ring. Pressing again while it is out returns the same
- * alert with whatever is new in it, and rings everyone again once a minute has passed.
+ * Puts the person's one alert on record and says whether it should ring. While everybody is still being called, pressing again returns
+ * the same alert with whatever is new in it, and rings everyone again once a minute has passed. Once somebody has answered, or it has
+ * stopped ringing, a press is a new emergency: help may have been and gone, and an alert that somebody is on wakes nobody.
  */
 async function openAlert(ctx: InSociety, input: { kind: SosKind; unitId?: string; note: string; drill: boolean }): Promise<{ id: string; ring: 'first' | 'again' | null; closed?: string }> {
   const { db, society, me, platform } = ctx
@@ -192,9 +189,9 @@ async function openAlert(ctx: InSociety, input: { kind: SosKind; unitId?: string
       .where(and(eq(sosAlerts.societyId, society.id), eq(sosAlerts.userId, me.userId), inArray(sosAlerts.status, OPEN), sameCall))
       .limit(1)
     const age = open ? now.getTime() - open.createdAt.getTime() : 0
-    // Neither a drill nor an old alert somebody forgot to close may swallow a real call for help.
-    if (open && age <= OVER_MS && (input.drill || !open.drill)) {
-      if (input.drill !== open.drill) return { id: open.id, ring: null }
+    // Practice never takes the place of the real thing.
+    if (open && input.drill && !open.drill && age <= SOS_STANDS_MS) return { id: open.id, ring: null }
+    if (open && open.drill === input.drill && age <= (open.status === 'active' ? SOS_RINGS_MS : MINUTE)) {
       const next = { kind: input.kind === 'other' ? open.kind : input.kind, note: input.note || open.note, unitId: input.unitId ? unitId : open.unitId }
       const changed = next.kind !== open.kind || next.note !== open.note || next.unitId !== open.unitId
       if (changed) await tx.update(sosAlerts).set(next).where(eq(sosAlerts.id, open.id))
@@ -264,7 +261,7 @@ async function checkInState(ctx: InSociety) {
 const checkedIn = (ctx: InSociety, userId: string | null) => touch(ctx, ctx.society.orgId, ctx.society.id, ['care', 'society'], { roles: ['helpdesk', 'admin', 'hq'], userIds: userId ? [userId] : [] })
 
 export const careRouter = router({
-  /** Asks for help now. Pressing again returns the alert that is already out, and rings everyone again if a minute has passed. */
+  /** Asks for help now. Pressing again returns the alert that is still ringing (`again`: everyone has been rung once more), or a new one if somebody had answered. */
   raiseSos: allow('sos.raise')
     .input(z.object({ kind: z.enum(SOS_KINDS), unitId: f.id.optional(), note: f.line(200).default(''), drill: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => {
@@ -272,12 +269,12 @@ export const careRouter = router({
       if (closed) await tell(ctx, 'sos_end', await findSos(ctx, closed))
       const a = await findSos(ctx, id)
       const everyone = async () => (await findRecipients(ctx.db, a.orgId, a.societyId, { ...household(a), roles: RESPONDERS, except: a.userId })).length
-      if (!ring) return { ...view(ctx, a), told: await everyone() }
+      if (!ring) return { ...view(ctx, a), told: await everyone(), again: false }
       const quietly = await criesWolf(ctx)
       if (quietly) await tell(ctx, 'sos', a)
       const told = quietly ? await everyone() : await alarm(ctx, a, ring === 'again')
       await audit(ctx.db, ctx.me, 'care.sos', 'sos', a.id, ring === 'again' ? `${ctx.me.name} pressed SOS again at ${a.unit} (${a.kind})` : `${ctx.me.name} raised ${called(a)} at ${a.unit}`)
-      return { ...view(ctx, a), told }
+      return { ...view(ctx, a), told, again: ring === 'again' }
     }),
 
   /** Alerts that concern me: my own and my household's, with who is coming, and the last one for a few minutes after it ends. */
@@ -480,7 +477,7 @@ export const careJobs: Job[] = [
       const now = s.platform.now()
       for (const a of await selectSos(s.db).where(inArray(sosAlerts.status, OPEN))) {
         const age = now.getTime() - a.createdAt.getTime()
-        if (a.status === 'active' && age >= MINUTE && age <= RING_MS) await alarm(s, a, true)
+        if (a.status === 'active' && age >= MINUTE && age <= SOS_RINGS_MS) await alarm(s, a, true)
         if (age <= FORGOTTEN_MS) continue
         const [closed] = await s.db
           .update(sosAlerts)

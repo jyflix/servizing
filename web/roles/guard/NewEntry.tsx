@@ -17,7 +17,7 @@ import { ActionBar, BackButton } from '@/ui/Page'
 import { PhotoPicker } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
 import { padOf } from './kinds'
-import { useGateName } from './Post'
+import { useGateName } from './gateName'
 
 /** Three taps for a delivery: the tile, the company, the flat. Everything else can be skipped. */
 export function NewEntry() {

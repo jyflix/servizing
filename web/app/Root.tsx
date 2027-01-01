@@ -1,9 +1,13 @@
-import { ArrowClockwise, Compass, WarningOctagon } from '@phosphor-icons/react'
+import { ArrowClockwise, Compass, PhoneCall, WarningOctagon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
 import { roleInfo } from '@shared/roles'
+import { stopCalling, useCall } from '@/features/care/calling'
+import { useCallLine } from '@/features/care/line'
+import { keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
+import { numberHi } from '@/features/care/words'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { roam } from '@/lib/keys'
@@ -49,6 +53,8 @@ function Gatekeeper() {
   const me = useMeQuery()
   const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: 5 * 60_000 }))
   const signedOut = me.isError && isSignedOut(me.error)
+  useCallLine(me.data?.user.id, signedOut)
+  useKeptHelpLines(me.data)
   useTheme(me.data?.active?.role === 'guard')
   useEffect(() => {
     document.documentElement.dataset.large = me.data?.user.largeText ? '1' : ''
@@ -132,10 +138,27 @@ function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; 
     const timer = busy ? undefined : setTimeout(retry, 6000)
     return () => clearTimeout(timer)
   }, [busy, retry])
+  // Somebody pressed SOS, and then the page was loaded again without a signal.
+  const call = useCall()
+  const [lines] = useState(keptHelpLines)
+  if (call)
+    return (
+      <main className="scheme-dark flex min-h-dvh flex-col bg-[#7c1509] pt-[calc(2rem+var(--safe-top))] text-white">
+        <NotSent why={call.failed?.why ?? ''} lines={lines} onStop={() => stopCalling()} />
+      </main>
+    )
   return (
     <Splash>
       <p className="max-w-[34ch] font-[600]" role="alert">{said}</p>
       <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
+      {lines.length > 0 && (
+        <div className="w-full max-w-sm">
+          <p className="mb-2.5 t-label text-ink-2">{t('Need help now? Phone them.', 'अभी मदद चाहिए? फ़ोन करें।')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {lines.map((n) => <a key={n.label + n.phone} href={`tel:${n.phone}`} className="flex min-h-14 items-center gap-2.5 rounded-control bg-slab px-3 text-left font-[640] leading-tight active:scale-[0.985]"><PhoneCall size={20} weight="fill" className="shrink-0 text-stop-text" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{t(n.label, numberHi(n.label))}{n.phone.length <= 5 && <span className="block t-small text-ink-2 t-num">{n.phone}</span>}</span></a>)}
+          </div>
+        </div>
+      )}
     </Splash>
   )
 }

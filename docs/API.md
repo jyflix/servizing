@@ -1040,7 +1040,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **care.raiseSos** !
 - in: `{ kind: "fire" | "lift" | "medical" | "other" | "security", unitId?: string, note?: string, drill?: boolean }`
-- out: `{ id: string, kind: "fire" | "lift" | "medical" | "other" | "security", drill: boolean, note: string, status: "acknowledged" | "active" | "false_alarm" | "resolved", createdAt: Date, unit: string, unconfirmed: boolean, unitId: string | null, tower: string | null, floor: number | null, name: string, userId: string, raisedBy: string, ackById: string | null, ackBy: string | null, ackAt: Date | null, endedBy: string | null, endedAt: Date | null, phone: string, homePhone: string | null, ackPhone: string | null, mine: boolean, cancelUntil: Date | null, outcome: string, respondSeconds: number | null, endSeconds: number | null, told: number }`
+- out: `{ id: string, kind: "fire" | "lift" | "medical" | "other" | "security", drill: boolean, note: string, status: "acknowledged" | "active" | "false_alarm" | "resolved", createdAt: Date, unit: string, unconfirmed: boolean, unitId: string | null, tower: string | null, floor: number | null, name: string, userId: string, raisedBy: string, ackById: string | null, ackBy: string | null, ackAt: Date | null, endedBy: string | null, endedAt: Date | null, phone: string, homePhone: string | null, ackPhone: string | null, mine: boolean, cancelUntil: Date | null, outcome: string, respondSeconds: number | null, endSeconds: number | null, told: number, again: boolean }`
 
 **care.mySos**
 - in: `void`

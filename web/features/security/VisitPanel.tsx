@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { fmtPhone, fmtVehicle } from '@shared/format'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { decidedLine, kindFace, visitorName, visitWords } from '@/features/gate/words'
+import { decidedLine, kindFace, visitorName, visitWord } from '@/features/gate/words'
 import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -20,7 +20,7 @@ import { reasonOf } from './NoAnswer'
 
 /** Who answered and how, and how long the flat took when it was rung. */
 export function answerOf(v: Visit, t: (en: string, hi: string) => string): { text: string; tookMs: number | null } {
-  const s = visitWords[v.status]
+  const s = visitWord(v)
   const rung = (v.decidedVia === 'app' || v.decidedVia === 'call') && v.askedAt && v.decidedAt
   return { text: decidedLine(v, t) ?? t(s.en, s.hi), tookMs: rung ? v.decidedAt!.getTime() - v.askedAt!.getTime() : null }
 }
@@ -51,16 +51,21 @@ function Body({ visit: v, onLookUp }: { visit: Visit; onLookUp: (words: string) 
   const me = useMe()
   const base = useBase()
   const { t, day, time, length } = useWords()
-  const s = visitWords[v.status]
+  const s = visitWord(v)
   const a = answerOf(v, t)
   // Supervisors look after the gate and the crew. Flats belong to the office.
   const opensFlats = me.can('people.manage')
+  const child = v.kind === 'child_exit'
   const steps: [Date, ReactNode][] = []
   if (v.askedAt) steps.push([v.askedAt, v.rings > 1 ? t(`Came to ${v.gate}. The flat was rung ${v.rings === 2 ? 'twice' : `${v.rings} times`}`, `${v.gate} पर आए। फ्लैट को ${v.rings} बार घंटी दी`) : v.rings ? t(`Came to ${v.gate}. The flat was rung`, `${v.gate} पर आए। फ्लैट को घंटी दी`) : t(`Came to ${v.gate}`, `${v.gate} पर आए`)])
   if (v.seenAt && v.seenBy) steps.push([v.seenAt, t(`${v.seenBy} saw it on the phone`, `${v.seenBy} ने फ़ोन पर देखा`)])
   if (v.decidedAt) steps.push([v.decidedAt, <>{a.text}{a.tookMs !== null && <span className="text-ink-2">{t(`, after ${length(a.tookMs)}`, `, ${length(a.tookMs)} में`)}</span>}</>])
-  if (v.enteredAt) steps.push([v.enteredAt, v.kind === 'child_exit' ? t('Went out', 'बाहर गए') : t('Went in', 'अंदर गए')])
-  if (v.leftAt) steps.push([v.leftAt, v.leftVia === 'system' ? t('Not seen leaving', 'जाते नहीं दिखे') : <>{t('Left', 'चले गए')}{v.enteredAt && <span className="text-ink-2">{t(`, after ${length(v.leftAt.getTime() - v.enteredAt.getTime())} inside`, `, ${length(v.leftAt.getTime() - v.enteredAt.getTime())} अंदर रहे`)}</span>}</>])
+  if (v.enteredAt) steps.push([v.enteredAt, child ? t('Went out', 'बाहर गए') : t('Went in', 'अंदर गए')])
+  if (v.leftAt) {
+    const stayed = v.enteredAt && length(v.leftAt.getTime() - v.enteredAt.getTime())
+    const [missed, went, stay] = child ? [t('Not seen coming back', 'लौटते नहीं दिखे'), t('Came back', 'वापस आए'), t(`, after ${stayed}`, `, ${stayed} बाद`)] : [t('Not seen leaving', 'जाते नहीं दिखे'), t('Left', 'चले गए'), t(`, after ${stayed} inside`, `, ${stayed} अंदर रहे`)]
+    steps.push([v.leftAt, v.leftVia === 'system' ? missed : <>{went}{stayed && <span className="text-ink-2">{stay}</span>}</>])
+  }
   return (
     <div className="space-y-5 pb-4">
       <div className="flex items-center justify-between gap-3">
@@ -73,7 +78,7 @@ function Body({ visit: v, onLookUp }: { visit: Visit; onLookUp: (words: string) 
         </Notice>
       )}
       {v.decidedVia === 'override' && (
-        <Notice tone="bay" icon={<WarningCircle size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={t(`${v.decidedBy} let them in without an answer`, `${v.decidedBy} ने बिना जवाब आने दिया`)} when={v.decidedAt ? `${day(v.decidedAt)}, ${time(v.decidedAt)}` : ''}>
+        <Notice tone="bay" icon={<WarningCircle size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={child ? t(`${v.decidedBy} let them out without an answer`, `${v.decidedBy} ने बिना जवाब जाने दिया`) : t(`${v.decidedBy} let them in without an answer`, `${v.decidedBy} ने बिना जवाब आने दिया`)} when={v.decidedAt ? `${day(v.decidedAt)}, ${time(v.decidedAt)}` : ''}>
           {reasonOf(v, t)}
         </Notice>
       )}
