@@ -91,6 +91,35 @@ describe('a call for help', () => {
     expect([look(), tries.length, shown.length]).toEqual([null, 1, 1])
   })
 
+  it('does not bring back an alert that has been on the screen, and may be over by now, when a slower try of it is answered', async () => {
+    const { press, tries, shown } = await start([['yes', 20_000], ['yes', 100]])
+    press()
+    await pass(11_200)
+    expect([tries.length, shown.length]).toEqual([2, 1])
+    // Here it is taken back. Nine seconds later the first try is answered as well.
+    await pass(20_000)
+    expect(shown).toHaveLength(1)
+  })
+
+  it('is not ended by a slow answer to an older one, whether that was seen at the gate or given up', async () => {
+    // The answer to the first press arrives while the second is still trying, or after it has got through.
+    for (const late of [5000, 14_000]) {
+      for (const seen of [true, false]) {
+        const { press, look, stop, tries, shown } = await start([['yes', late], ['nothing', 10], ['nothing', 10], ['yes', 10]])
+        press()
+        await pass(2000)
+        stop(seen)
+        press()
+        await pass(4000)
+        // The alert of the first has been dealt with since, so this person's call is the one that counts.
+        expect([late, seen, look(), shown.length]).toEqual([late, seen, 'nobody told', 0])
+        await pass(20_000)
+        expect([look(), tries.length, tries[1]]).toEqual([null, 4, tries[3]])
+        expect(shown).toEqual([`for ${tries[3]}`])
+      }
+    }
+  })
+
   it('is a new one with the next press', async () => {
     const { press, tries, stop } = await start([['nothing', 10], ['yes', 10]])
     press()

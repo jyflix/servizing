@@ -28,6 +28,29 @@ test('a flat is rung once, though the guard has to tap again', async ({ as }) =>
   expect((await guard.read<{ waiting: unknown[] }>('gate.board')).waiting).toHaveLength(before)
 })
 
+test('an answer fills the screen of the guard, also when it is there before the question', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  // So slow a line that what goes on at the gate arrives only after the flat has answered.
+  let arrive = () => {}
+  const answered = new Promise<void>((resolve) => (arrive = resolve))
+  await guard.page.route(/gate\.board/, async (route) => {
+    await answered
+    await route.continue()
+  })
+  await ringFlat(guard.page, 'B-904', 'BigBasket')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await ring.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(ring).toBeHidden()
+  arrive()
+  const verdict = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  await expect(verdict).toContainText('BigBasket')
+  await verdict.getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(verdict).toBeHidden()
+})
+
 test('a notice goes out once, though the admin has to send it again', async ({ as }) => {
   const admin = await as('admin')
   const title = `Lawn closed ${fresh()}`

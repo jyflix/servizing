@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { newId, secretToken, sha256 } from '@shared/ids'
-import { DAY, HOUR, istDay } from '@shared/time'
+import { addDays, atTime, DAY, HOUR, istDay } from '@shared/time'
 import { createApp } from '../app'
 import { resetLimits } from '../core/limit'
 import { schema } from '../db/client'
@@ -380,6 +380,10 @@ describe('a child with a phone of its own', () => {
       expect(await message(ask())).toBe('A grown-up in the flat has to do this.')
     expect((await child.amenities.slots({ amenityId: h.ids.court, day: istDay(new Date(h.ids.slot.getTime() + 2 * DAY)) })).why).toBe('A grown-up at home books this.')
     expect((await child.tickets.get({ ticketId: theirs })).can).toEqual([])
+    // What is booked for the flat is seen, without the button that would be refused.
+    await neighbour.api.amenities.book({ amenityId: h.ids.court, unitId, startsAt: atTime(addDays(istDay(h.w.clock), 2), '07:00') })
+    expect((await neighbour.api.amenities.mine()).upcoming.at(-1)).toMatchObject({ canCancel: true })
+    expect((await child.amenities.mine()).upcoming.at(-1)).toMatchObject({ canCancel: false })
     const own = await fixed(child)
     expect((await child.tickets.mine({ page: 0 })).items.map((x) => [x.id, x.raisedByMe])).toEqual(expect.arrayContaining([[own, true], [theirs, false]]))
     expect(await child.tickets.act({ ticketId: own, action: 'close' })).toMatchObject({ status: 'closed' })

@@ -44,7 +44,7 @@ export function SosAlarm() {
   const mine = useQuery(api.care.mySos.queryOptions(undefined, { enabled: call !== null, staleTime: 0, refetchInterval: 5_000 }))
   const known = call !== null && Boolean(mine.data?.open.some((a) => a.mine))
   useEffect(() => {
-    if (known) stopCalling()
+    if (known) stopCalling(true)
   }, [known])
   const stuck = !here && call?.failed
   const loud = here ? undefined : alerts.find((a) => a.status === 'active' && !quiet.includes(a.id))

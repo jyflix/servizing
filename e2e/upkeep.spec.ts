@@ -30,7 +30,7 @@ test('a check that finds a weak pump raises a complaint, and the supervisor has 
 
   await phone.getByRole('link', { name: `${pump.name} ${title}` }).click()
   // The list has a Start button of its own, for the first check on it.
-  await phone.waitForURL(/\/crew\/upkeep\/[^/]+$/)
+  await expect(phone.getByRole('heading', { level: 1, name: title })).toBeVisible()
   await phone.getByRole('button', { name: 'Start', exact: true }).click()
   for (const key of ['1', 'Point', '2']) await phone.getByRole('button', { name: key, exact: true }).click()
   await expect(phone.getByText('Too low. It should be 2 to 4 bar')).toBeVisible()
@@ -67,7 +67,7 @@ test('what a plumber could not do stays with the supervisor, also when his phone
   const first = await checkFor(crew, supervisor)
   await crew.open('/crew/upkeep')
   await phone.getByRole('link', { name: first.title }).click()
-  await phone.waitForURL(/\/crew\/upkeep\/[^/]+$/)
+  await expect(phone.getByRole('heading', { level: 1, name: first.title })).toBeVisible()
   await phone.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(phone.getByRole('heading', { name: 'The seal is whole' })).toBeVisible()
   await giveUp()
@@ -80,7 +80,7 @@ test('what a plumber could not do stays with the supervisor, also when his phone
   const second = await checkFor(crew, supervisor)
   await crew.open('/crew/upkeep')
   await phone.getByRole('link', { name: second.title }).click()
-  await phone.waitForURL(new RegExp(second.id))
+  await expect(phone.getByRole('heading', { level: 1, name: second.title })).toBeVisible()
   await expect(phone.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
   await crew.signal(false)
   await phone.getByRole('button', { name: 'Start', exact: true }).click()

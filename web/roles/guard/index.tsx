@@ -9,6 +9,7 @@ import { SosRecord } from '@/features/care/SosRecord'
 import { Inside } from './Inside'
 import { NewEntry } from './NewEntry'
 import { Post } from './Post'
+import { Verdicts } from './Verdicts'
 
 const NoticePage = page(() => import('@/features/community/NoticePage'), 'NoticePage')
 const Notices = page(() => import('@/features/community/Notices'), 'Notices')
@@ -61,6 +62,7 @@ export default function Guard() {
           <Route path="*" element={<NotFound home="/guard" />} />
         </Routes>
       </Shell>
+      <Verdicts />
     </BaseProvider>
   )
 }

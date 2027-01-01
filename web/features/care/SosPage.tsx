@@ -67,7 +67,7 @@ export function SosPage({ back }: { back: string }) {
         {sent ? (
           <Sent key="sent" alert={sent} />
         ) : call?.failed ? (
-          <NotSent key="stuck" why={call.failed.why} onStop={stopCalling} />
+          <NotSent key="stuck" why={call.failed.why} onStop={() => stopCalling()} />
         ) : call || counting ? (
           <Counting key="count" calling={call !== null} onCancel={() => setCounting(false)} onSend={send} />
         ) : (
@@ -240,10 +240,10 @@ function Numbers({ large }: { large?: boolean }) {
   return (
     <div className="grid w-full max-w-md gap-2" style={{ gridTemplateColumns: `repeat(${large ? Math.min(2, list.length) : Math.min(4, list.length)}, minmax(0, 1fr))` }}>
       {list.map((n) => (
-        <a key={n.label} href={`tel:${n.phone}`} className={large ? 'flex min-h-20 items-center gap-3 rounded-2xl bg-white px-4 text-left text-[#a92414] active:scale-[0.98]' : 'flex flex-col items-center rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35'}>
+        <a key={n.label} href={`tel:${n.phone}`} className={large ? 'flex min-h-20 items-center gap-2.5 rounded-2xl bg-white px-3 text-left text-[#a92414] active:scale-[0.98]' : 'flex flex-col items-center rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35'}>
           <PhoneCall size={large ? 28 : 20} weight="fill" className="shrink-0" aria-hidden />
           <span className={cx('min-w-0 leading-tight', !large && 'mt-1 flex flex-1 flex-col justify-between')}>
-            <span className={cx('block [overflow-wrap:anywhere]', large ? 'text-lg font-[720]' : 't-small [font-stretch:92%]')}>{t(n.label, numberHi(n.label))}</span>
+            <span className={cx('block [overflow-wrap:anywhere]', large ? 'text-lg font-[720] [font-stretch:92%]' : 't-small [font-stretch:92%]')}>{t(n.label, numberHi(n.label))}</span>
             <span className={cx('block text-[0.9375rem] font-[720] t-num', large && 'text-[#14201a]')}>{n.phone.length > 5 ? t('Call', 'फ़ोन') : n.phone}</span>
           </span>
         </a>

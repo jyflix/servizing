@@ -26,19 +26,29 @@ test('a delivery rings the flat, the resident says yes, and the barrier opens', 
   await expect(resident.page.locator('main')).toContainText('Swiggy')
 })
 
-test('a refusal cannot be missed at the gate', async ({ as }) => {
+test('a refusal cannot be missed at the gate, whatever page is open by then', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')
   await resident.open('/resident')
   await guard.open('/guard')
   await ringFlat(guard.page, FLAT, 'Blinkit')
+  // Meanwhile the guard looks for somebody's parcel.
+  await guard.page.getByRole('link', { name: 'Parcels' }).click()
+  await expect(guard.page.getByRole('heading', { level: 1, name: 'Parcels' })).toBeVisible()
   await resident.page.getByRole('dialog', { name: 'Someone is at the gate' }).getByRole('button', { name: 'No', exact: true }).click()
   const verdict = guard.page.getByRole('dialog', { name: 'Do not let in' })
   await expect(verdict).toBeVisible()
-  await guard.page.keyboard.press('Escape')
-  await expect(verdict).toBeVisible()
+  // The Back gesture of a phone asks the same as Escape. A browser lets a page say no to it only so many times.
+  for (let i = 0; i < 4; i++) {
+    await guard.page.keyboard.press('Escape')
+    await expect(verdict).toBeVisible()
+  }
   await verdict.getByRole('button', { name: 'I have sent them back' }).click()
   await expect(verdict).toBeHidden()
+  // Nor does it stand in the list any more.
+  await guard.page.getByRole('link', { name: 'Gate' }).click()
+  await expect(guard.page.getByRole('button', { name: 'Delivery', exact: true })).toBeVisible()
+  await expect(guard.page.getByText('Blinkit')).toBeHidden()
 })
 
 test('a guest with a pass walks in with six digits, and the pass is then used up', async ({ as }) => {

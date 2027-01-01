@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { useApi, useAct } from '@/lib/api'
+import { sayHere } from '@/lib/i18n'
 import { session } from '@/lib/session'
 import { toast } from '@/lib/toast'
 
@@ -58,7 +59,7 @@ export function usePush(pushKey: string | null | undefined) {
       told = true
       await save.run(facts(sub))
     } catch {
-      toast('This browser would not turn alerts on. Check its notification settings.', { tone: 'bad' })
+      toast(sayHere('This browser would not turn alerts on. Check its notification settings.', 'यह ब्राउज़र अलर्ट चालू नहीं कर पाया। इसकी नोटिफ़िकेशन सेटिंग देखें।'), { tone: 'bad' })
     }
     void look()
   }

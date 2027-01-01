@@ -27,6 +27,8 @@ interface How {
 let call: (Call & { tap: string }) | null = null
 let how: How | null = null
 let next: ReturnType<typeof setTimeout> | undefined
+/** The last press, until its alert has been on this screen. Any other answer comes late, and by then the alert it speaks of may be over. */
+let unseen: string | null = null
 const listeners = new Set<() => void>()
 function set(to: typeof call): void {
   call = to
@@ -42,13 +44,15 @@ const again = () => attempt()
  */
 export function callForHelp(kind: SosKind, by: How): void {
   how = by
+  unseen = newTap()
   window.addEventListener('online', again)
-  set({ kind, tap: newTap(), failed: null, sending: false })
+  set({ kind, tap: unseen, failed: null, sending: false })
   attempt()
 }
 
-/** Help is not wanted any more, or it is known by another way that the call has got through. */
-export function stopCalling(): void {
+/** Help is not wanted any more, or (`known`) it has been seen by another way that the call has got through. */
+export function stopCalling(known = false): void {
+  if (known) unseen = null
   window.removeEventListener('online', again)
   set(null)
 }
@@ -72,6 +76,9 @@ function attempt(): void {
     async (alert) => {
       clearTimeout(late)
       open = false
+      // An alert that is still open, the page hears of from the server in any case. One that is over must not end a newer call.
+      if (unseen !== tap) return
+      unseen = null
       if (call?.tap === tap) haptic('yes')
       // Also when it is no longer wanted: people are on their way, and only an alert that is shown can be taken back.
       await arrived(alert)

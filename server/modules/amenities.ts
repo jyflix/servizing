@@ -167,7 +167,7 @@ function show(ctx: InSociety, { userId, deciderId, phone, ...b }: BookingRow) {
     byOffice,
     /** The family's number, for the office to call. */
     phone: ctx.me.can('booking.manage') && !byOffice ? phone : null,
-    canCancel: (b.status === 'confirmed' || b.status === 'pending') && b.startsAt > now,
+    canCancel: !ctx.me.child && (b.status === 'confirmed' || b.status === 'pending') && b.startsAt > now,
   }
 }
 

@@ -19,7 +19,7 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
 import { Section } from '@/ui/Surface'
-import { useOutbox, type Waiting } from './answers'
+import { useAnswers, useOutbox, type Waiting } from './answers'
 import { EnterReadings, inUse } from './EnterReadings'
 import { PilotLamp } from './fittings'
 import { BackLine } from './HandedBack'
@@ -155,9 +155,12 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
   const to = `${base}/upkeep/${x.id}`
   const morph = useMorph(to)
   const begun = x.status === 'in_progress' && x.mine
+  const { answers, set } = useAnswers(x.id)
   const start = () => {
     haptic('light')
     sound.unlock()
+    // It is back on the list since this person handed it back, and they begin it again by hand.
+    if (answers.returned) set({ returned: undefined })
     go(`${to}?start=1`)
   }
   return (
