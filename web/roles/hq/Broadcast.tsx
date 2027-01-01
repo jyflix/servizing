@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TreeId } from '@shared/catalog'
 import { count, plural } from '@shared/money'
 import { dayPart, istDay, present } from '@shared/time'
-import { useMe } from '@/app/me'
+import { useMe, useRoom } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { lights } from '@/art/light'
 import { sayError, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { upload } from '@/lib/files'
-import { useMedia, useNow, useStored } from '@/lib/hooks'
+import { useNow, useStored } from '@/lib/hooks'
 import { toast } from '@/lib/toast'
 import { Button, ButtonLink, IconButton } from '@/ui/Button'
 import { Await, Empty, Skeleton } from '@/ui/Feedback'
@@ -47,7 +47,7 @@ function Desk({ p }: { p: Portfolio }) {
   const api = useApi()
   const me = useMe()
   // Two phones beside the form need a wide desk.
-  const wide = useMedia('(min-width: 1180px)')
+  const wide = useRoom(1180)
   const now = useNow(60_000)
   const light = lights[dayPart(now)]
   const [words, tall] = useTall<HTMLElement>()

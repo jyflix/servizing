@@ -1,7 +1,7 @@
 import { ArrowClockwise, Compass, WarningOctagon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
 import { can, roleInfo } from '@shared/roles'
 import { stopCalling, useCall } from '@/features/care/calling'
@@ -63,7 +63,8 @@ function Gatekeeper() {
   useCallLine(me.data?.user.id, signedOut)
   useKeptHelpLines(me.data)
   useTheme(me.data?.active?.role === 'guard')
-  useEffect(() => {
+  // Before the pages below look at how much room there is for something.
+  useLayoutEffect(() => {
     document.documentElement.dataset.large = me.data?.user.largeText ? '1' : ''
   }, [me.data?.user.largeText])
   const at = me.data?.active && roleInfo[me.data.active.role].home

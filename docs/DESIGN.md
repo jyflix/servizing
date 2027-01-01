@@ -55,6 +55,7 @@ Sentence case everywhere. No capitals for emphasis, no letter-spaced labels.
 - The main action is reachable by thumb: `ActionBar` at the bottom, or a full-width button near the top. One primary (`enamel`) button per view.
 - Touch targets are at least 44 px; 56 px and more for guards and crew.
 - `useWide()` (900 px) switches structure in code; Tailwind `min-[900px]:` does it in classes. The menu takes 248 px of that, so on a tablet two columns follow the room they have and not the window: `@container` around them and `@min-[50rem]:` on them.
+- Larger text, chosen in the profile, makes one rem 18% bigger, so write sizes in rem. From 900 to 1060 px it grows only as far as the menu leaves room (`app.css`). Look at a new page that way too.
 - A phone on its side has `sideways:` in classes and `useSideways()` in code. What came of a tap has to be in view there too.
 - Detail beside a list on wide screens: `Sheet kind="side"`. On phones the same sheet rises from the bottom.
 

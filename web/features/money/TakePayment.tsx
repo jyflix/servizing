@@ -6,12 +6,12 @@ import { allocate, type PaymentMethod } from '@shared/billing'
 import { plural, rupees, rupeesInWords, type Paise } from '@shared/money'
 import { addDays, fmtDate, fmtTime, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
-import { useMe } from '@/app/me'
+import { useMe, useRoom } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { FlatPicker } from '@/features/gate/FlatPicker'
 import { useAct, useApi, useApiClient, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useMedia, useWide } from '@/lib/hooks'
+import { useWide } from '@/lib/hooks'
 import { useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -141,7 +141,7 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   const today = istDay()
   const wide = useWide()
   // Five ways side by side need a wide desk; on a small laptop or a tablet the words would run into each other.
-  const roomy = useMedia('(min-width: 1180px)')
+  const roomy = useRoom(1180)
   const due = a.toPayPaise || a.outstandingPaise
   const [amount, setAmount] = useState<Paise | null>(due || null)
   const [method, setMethod] = useState<PaymentMethod>('cash')

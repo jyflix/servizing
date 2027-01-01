@@ -5,10 +5,10 @@ import { plural } from '@shared/money'
 import { fmtDate } from '@shared/time'
 import { TopActions } from '@/app/Shell'
 import { useAsLeft } from '@/app/asLeft'
-import { useMe } from '@/app/me'
+import { useMe, useRoom } from '@/app/me'
 import { useApi, useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useMedia, useStored, useWide } from '@/lib/hooks'
+import { useStored, useWide } from '@/lib/hooks'
 import { useSearchBox } from '@/lib/nav'
 import { Button, IconButton } from '@/ui/Button'
 import { CallButton } from '@/ui/Call'
@@ -143,7 +143,7 @@ function Desk({ items, view, ...rest }: ListProps & { view: 'board' | 'table' })
   const sorted = useMemo(() => [...items].sort(byUrgency), [items])
   const waiting = sorted.filter((h) => stuckFor(h) !== null)
   // Four columns that can be read need this much. In a narrower window the same stages stand under one another, as on a phone.
-  const roomy = useMedia('(min-width: 1180px)')
+  const roomy = useRoom(1180)
   if (view === 'board' && !roomy) return <Phone items={items} society={rest.society} onOpen={rest.onOpen} />
   return (
     <div className="space-y-7">

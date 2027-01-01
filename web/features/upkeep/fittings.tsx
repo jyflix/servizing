@@ -37,11 +37,15 @@ const plate = {
   m: 'text-[1.0625rem] px-[1.05em] py-[0.28em] rounded-[5px] [--rivet:4px] [--in:4px]',
   l: 'text-[1.5rem] px-[1em] py-[0.36em] rounded-[7px] [--rivet:6px] [--in:6px]',
 }
-/** The metal plate riveted to a machine, with the code that is on its label. */
-export function RatingPlate({ code, size = 's', className }: { code: string; size?: keyof typeof plate; className?: string }) {
+const letters = { s: '0.8125rem', m: '1.0625rem', l: '1.5rem' }
+/**
+ * The metal plate riveted to a machine, with the code that is on its label. For one that hangs in a picture `fit` says how much of its width
+ * the plate may take, in per cent. A long code gets smaller letters for that, because half a code is none.
+ */
+export function RatingPlate({ code, size = 's', fit, className }: { code: string; size?: keyof typeof plate; fit?: number; className?: string }) {
   const rivet = 'absolute size-[var(--rivet)] rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8b9690_60%,#5c6862)]'
   return (
-    <span className={cx('relative inline-block max-w-full shrink-0 truncate whitespace-nowrap text-center align-middle font-[720] leading-[1.35] tracking-[0.02em] text-[#1d2521] [font-stretch:84%] t-num', plate[size], className)} style={{ background: 'linear-gradient(172deg,#f3f5f3,#cdd5d0 46%,#e4e9e5 70%,#c2cbc6)', boxShadow: 'inset 0 0 0 1px #97a39c, 0 1px 1.5px rgb(0 0 0 / 0.28)' }}>
+    <span className={cx('relative inline-block max-w-full shrink-0 truncate whitespace-nowrap text-center align-middle font-[720] leading-[1.35] tracking-[0.02em] text-[#1d2521] [font-stretch:84%] t-num', plate[size], className)} style={{ ...(fit && { maxWidth: `${fit}cqw`, fontSize: `min(${letters[size]}, ${(fit / (code.length * 0.54 + 2.1)).toFixed(2)}cqw)` }), background: 'linear-gradient(172deg,#f3f5f3,#cdd5d0 46%,#e4e9e5 70%,#c2cbc6)', boxShadow: 'inset 0 0 0 1px #97a39c, 0 1px 1.5px rgb(0 0 0 / 0.28)' }}>
       {size === 's' ? (
         <>
           <span className={cx(rivet, 'left-[var(--in)] top-1/2 -translate-y-1/2')} aria-hidden />

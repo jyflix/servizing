@@ -160,7 +160,7 @@ const RosterCell = memo(function RosterCell({ at, name, usualPost, shift, post, 
         style={onLeave ? { background: 'repeating-linear-gradient(-45deg, var(--slab) 0 6px, transparent 6px 12px)', color: 'var(--ink-2)' } : patchStyle(shift, !rostered)}
       >
         {onLeave ? <AirplaneTakeoff size={18} weight="fill" className="shrink-0" aria-hidden /> : <f.icon size={18} weight="fill" className="shrink-0" aria-hidden />}
-        <span className="min-w-0 max-[1180px]:hidden"><span className="block truncate leading-tight">{onLeave ? t('Leave', 'छुट्टी') : pick(f)}</span>{elsewhere && !onLeave && <span className="block truncate text-[0.6875rem] font-[560] leading-tight">{post}</span>}</span>
+        <span className="min-w-0 @max-[57rem]:hidden"><span className="block truncate leading-tight">{onLeave ? t('Leave', 'छुट्टी') : pick(f)}</span>{elsewhere && !onLeave && <span className="block truncate text-[0.6875rem] font-[560] leading-tight">{post}</span>}</span>
         {painted && <span aria-hidden className="absolute right-1 top-1 size-2.5 rounded-full bg-ink shadow-[0_0_0_2px_var(--card)]" />}
         {flag && <span aria-hidden className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_3px_var(--bay)]" />}
       </button>
@@ -178,7 +178,7 @@ function Cover({ week, d, gate }: { week: Week; d: RosterDraft; gate: string }) 
       {week.days.map((x, i) => {
         const { at } = gateCover(week.people, d.draft, i, gate)
         return (
-          <span key={x.day} role="gridcell" aria-label={`${date(x.day)}: ${(['A', 'B', 'C'] as const).map((s) => `${pick(shiftFace[s])} ${at[s]}`).join(', ')}`} className={cx('flex min-w-0 items-center justify-center gap-0.5 px-1 py-2 min-[1180px]:gap-1', x.past && 'opacity-45')}>
+          <span key={x.day} role="gridcell" aria-label={`${date(x.day)}: ${(['A', 'B', 'C'] as const).map((s) => `${pick(shiftFace[s])} ${at[s]}`).join(', ')}`} className={cx('flex min-w-0 items-center justify-center gap-0.5 px-1 py-2 @min-[57rem]:gap-1', x.past && 'opacity-45')}>
             {(['A', 'B', 'C'] as const).map((s) => (
               <span key={s} aria-hidden title={pick(shiftFace[s])} className={cx('grid h-6 min-w-0 max-w-8 flex-1 place-items-center rounded-lg text-[0.75rem] font-[720] t-num', !at[s] && 'text-stop-text shadow-[inset_0_0_0_2px_var(--stop)]')} style={at[s] ? patchStyle(s) : undefined}>{at[s]}</span>
             ))}

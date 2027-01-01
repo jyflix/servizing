@@ -33,16 +33,16 @@ export function Palette({ brush, onBrush, compact }: { brush: Brush; onBrush: (b
             aria-keyshortcuts={f.key}
             tabIndex={tabStop(on, i, true)}
             onClick={() => { haptic('tap'); onBrush({ ...brush, shift: s }) }}
-            className={cx('relative flex min-w-0 items-center rounded-2xl text-left leading-tight outline-offset-2 transition-transform duration-100 active:scale-95', compact ? 'h-14 flex-col justify-center gap-0.5 px-0.5 text-center' : 'h-14 gap-2.5 px-3 max-[1180px]:flex-col max-[1180px]:justify-center max-[1180px]:gap-0.5 max-[1180px]:px-1 max-[1180px]:text-center', on ? 'outline-[3px] outline-ink focus-visible:outline-offset-5 focus-visible:outline-enamel-text' : '')}
+            className={cx('relative flex min-w-0 items-center rounded-2xl text-left leading-tight outline-offset-2 transition-transform duration-100 active:scale-95', compact ? 'h-14 flex-col justify-center gap-0.5 px-0.5 text-center' : 'h-14 gap-2.5 px-3 @max-[57rem]:flex-col @max-[57rem]:justify-center @max-[57rem]:gap-0.5 @max-[57rem]:px-1 @max-[57rem]:text-center', on ? 'outline-[3px] outline-ink focus-visible:outline-offset-5 focus-visible:outline-enamel-text' : '')}
             style={patchStyle(s)}
           >
             <f.icon size={compact ? 20 : 22} weight="fill" className="shrink-0" aria-hidden />
             <span className="min-w-0 max-w-full">
-              <span className={cx('block truncate font-[680]', compact ? 'text-[length:min(0.8125rem,3.4375vw)]' : 'max-[1180px]:text-[0.875rem]')}>{pick(f)}</span>
-              {!compact && <span className="block truncate t-small max-[1180px]:hidden">{s === 'OFF' ? t('No work', 'काम नहीं') : hoursShort(s, lang)}</span>}
+              <span className={cx('block truncate font-[680]', compact ? 'text-[length:min(0.8125rem,3.4375vw)]' : '@max-[57rem]:text-[0.875rem]')}>{pick(f)}</span>
+              {!compact && <span className="block truncate t-small @max-[57rem]:hidden">{s === 'OFF' ? t('No work', 'काम नहीं') : hoursShort(s, lang)}</span>}
               {compact && s !== 'OFF' && <span className="sr-only">{startsAt(s)}</span>}
             </span>
-            {!compact && <kbd aria-hidden className="absolute right-2 top-1.5 font-sans text-[0.6875rem] font-[700] opacity-55 max-[1180px]:hidden">{f.key}</kbd>}
+            {!compact && <kbd aria-hidden className="absolute right-2 top-1.5 font-sans text-[0.6875rem] font-[700] opacity-55 @max-[57rem]:hidden">{f.key}</kbd>}
           </button>
         )
       })}

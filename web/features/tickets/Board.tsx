@@ -5,11 +5,11 @@ import { useSearchParams } from 'react-router'
 import { isOpen } from '@shared/tickets'
 import { useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
-import { useMe } from '@/app/me'
+import { useMe, useRoom } from '@/app/me'
 import { page } from '@/app/page'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi } from '@/lib/api'
-import { useMedia, useNow, useWide } from '@/lib/hooks'
+import { useNow, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { toast } from '@/lib/toast'
@@ -42,7 +42,7 @@ export function Board() {
   const go = useGo()
   const wide = useWide()
   /** Room for the heading, four columns to look at and a complaint beside them. */
-  const roomy = useMedia('(min-width: 1360px)')
+  const roomy = useRoom(1360)
   const { t } = useWords()
   const now = useNow(60_000)
   const queryClient = useQueryClient()

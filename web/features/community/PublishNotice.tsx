@@ -5,9 +5,9 @@ import { useMemo, useRef, useState } from 'react'
 import { plural } from '@shared/money'
 import { addDays, atTime, endOfDay, fmtWhen, istDay, present } from '@shared/time'
 import { useAsLeft } from '@/app/asLeft'
-import { useMe, useSociety } from '@/app/me'
+import { useMe, useRoom, useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
-import { useMedia, useStored } from '@/lib/hooks'
+import { useStored } from '@/lib/hooks'
 import { useGo, useParam } from '@/lib/nav'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -66,7 +66,7 @@ function Composer({ initial, onKeep, other }: { initial: Draft; onKeep: (d: Draf
   const go = useGo()
   const here = useHere()
   // The phone beside it keeps its width, so the form needs a wide desk. With less, the phone waits behind its button.
-  const wide = useMedia('(min-width: 1180px)')
+  const wide = useRoom(1180)
   const { id: societyId } = useSociety()
   const [, setNew] = useParam('new')
   const [d, setD] = useState(initial)

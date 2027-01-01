@@ -8,12 +8,12 @@ import { dateHi, fmtDate, istDay, istMonth } from '@shared/time'
 import { isOpen, OPEN_STATUSES, PRIORITIES, TICKET_STATUSES, type Priority, type TicketStatus } from '@shared/tickets'
 import { placeHi } from '@shared/placeWords'
 import { useAsLeft } from '@/app/asLeft'
-import { useMe } from '@/app/me'
+import { useMe, useRoom } from '@/app/me'
 import { useAct, useApi, useApiClient, type In } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { download } from '@/lib/download'
-import { useMedia, useSettled, useWide } from '@/lib/hooks'
+import { useSettled, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
@@ -95,8 +95,8 @@ export function BoardList({ open, onOpen }: { open: string | null; onOpen: (x: I
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
   const total = q.data?.pages[0]?.total ?? 0
   // Between one screen and two, the open complaint takes the room of the columns it answers itself.
-  const between = useMedia('(min-width: 1360px) and (max-width: 1699px)')
-  const tight = open !== null && between
+  const [one, two] = [useRoom(1360), useRoom(1700)]
+  const tight = open !== null && one && !two
   const columns = useMemo(() => columnsFor(t).filter((c) => !tight || (c.key !== 'who' && c.key !== 'raised')), [t, tight])
   return (
     <div className="space-y-4">

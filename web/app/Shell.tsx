@@ -204,7 +204,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
     const { top, bottom } = box.getBoundingClientRect()
     if (on.top < top) box.scrollTop += on.top - top - 48
     else if (on.bottom > bottom) box.scrollTop += on.bottom - bottom + 48
-  }, [pathname])
+  }, [pathname, me.user.largeText])
   let last: string | undefined
   return (
     <motion.header layoutScroll className="tabbar fixed left-0 top-[var(--strip,0px)] z-10 flex h-[calc(100dvh-var(--strip,0px))] w-[15.5rem] flex-col border-r border-line bg-card">

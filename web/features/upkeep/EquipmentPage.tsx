@@ -1,6 +1,6 @@
 import { Archive, ArrowCounterClockwise, ArrowRight, CalendarPlus, CaretRight, PencilSimple, Printer, Warning } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { addDays, istDay } from '@shared/time'
 import { useBase } from '@/app/base'
@@ -70,14 +70,22 @@ function Stand({ machine: m, here }: { machine: Pick<Machine, 'kind' | 'status' 
   )
 }
 
+/** The machine and what was done to it beside one another, where there is room for both: on a small desk with large letters there is not. */
+function Halves({ children, busy }: { children: ReactNode; busy?: boolean }) {
+  return (
+    <div className="@container" aria-busy={busy}>
+      <div className="grid grid-cols-1 gap-6 min-[900px]:@min-[34rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] min-[900px]:@min-[34rem]:items-start min-[900px]:@min-[34rem]:gap-8">{children}</div>
+    </div>
+  )
+}
+
 /** What the list already knew, while everything that was ever done to it is on its way. */
 function Coming({ machine, here }: { machine: Machine; here: string }) {
-  const wide = useWide()
   return (
-    <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] items-start gap-8' : 'space-y-6')} aria-busy="true">
-      <div className="space-y-3"><Stand machine={machine} here={here} /><Skeleton className="h-24 rounded-card" /></div>
-      <div className="space-y-4 pt-10"><Skeleton className="h-40 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>
-    </div>
+    <Halves busy>
+      <div className="min-w-0 space-y-3"><Stand machine={machine} here={here} /><Skeleton className="h-24 rounded-card" /></div>
+      <div className="min-w-0 space-y-4 pt-10"><Skeleton className="h-40 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>
+    </Halves>
   )
 }
 
@@ -113,18 +121,20 @@ function OneMachine({ machine: m, here }: { machine: Detail; here: string }) {
     </>
   )
   return (
-    <div className={cx(wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] items-start gap-8' : 'space-y-6')}>
-      <div className="space-y-6">
-        {head}
-        {next}
-        {wide && <Papers machine={m} />}
-      </div>
-      <div className="space-y-6">
-        {past}
-        {!wide && <Papers machine={m} />}
-      </div>
+    <>
+      <Halves>
+        <div className="min-w-0 space-y-6">
+          {head}
+          {next}
+          {wide && <Papers machine={m} />}
+        </div>
+        <div className="min-w-0 space-y-6">
+          {past}
+          {!wide && <Papers machine={m} />}
+        </div>
+      </Halves>
       {runs && <PlanSheet ask={plan} onClose={() => setPlan(null)} />}
-    </div>
+    </>
   )
 }
 

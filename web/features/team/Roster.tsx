@@ -134,11 +134,11 @@ function Board() {
               {!wide && <Segmented label={t('Show', 'दिखाएं')} value={by} onChange={setBy} options={[{ value: 'day', label: t('By day', 'दिन से') }, { value: 'person', label: t('By person', 'व्यक्ति से') }]} />}
             </div>
             {wide ? (
-              <div className="relative">
+              <div className="@container relative">
                 {!over && (
                   <div className="sticky top-[calc(var(--strip,0px)+4rem)] z-20 -mx-2 flex items-center gap-4 bg-paper px-2 pb-3 pt-1">
                     <Palette brush={brush} onBrush={setBrush} />
-                    <PostPick brush={brush} onBrush={setBrush} posts={posts} className="w-[12.5rem] shrink-0 max-[1180px]:w-[9.5rem]" />
+                    <PostPick brush={brush} onBrush={setBrush} posts={posts} className="w-[12.5rem] shrink-0 @max-[57rem]:w-[9.5rem]" />
                   </div>
                 )}
                 {grid(w)}

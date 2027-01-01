@@ -88,7 +88,7 @@ export function Room({ kind, lamp, code, height = 190, children, className }: { 
               <PilotLamp tone={lamp.tone} flash={lamp.flash} size={lamp.large ? 78 : 44} />
             </span>
           )}
-          {code && <RatingPlate code={code} size={code.length > 9 ? 's' : 'm'} className="mt-3 [@container(max-height:8.25rem)]:hidden" />}
+          {code && <RatingPlate code={code} size={code.length > 9 ? 's' : 'm'} fit={42} className="mt-3 [@container(max-height:8.25rem)]:hidden" />}
           {children}
         </div>
       )}

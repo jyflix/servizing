@@ -3,6 +3,7 @@ import { createContext, use, type ReactNode } from 'react'
 import { oneRoleOnly } from '@shared/joining'
 import { can, type Permission } from '@shared/roles'
 import { isSignedOut, useApi, type Out } from '@/lib/api'
+import { useMedia } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 
 export type MeData = Out['me']['get']
@@ -29,6 +30,12 @@ export function useSociety(): Society {
   const me = use(MeContext)
   if (!me?.society) throw new Error('No society is open here')
   return me.society
+}
+
+/** Whether the window has the room that something needs with letters of the usual size. With larger ones, which a person can choose, it needs more. */
+export function useRoom(px: number): boolean {
+  const { largeText } = useMe().user
+  return useMedia(`(min-width: ${Math.round(largeText ? px * 1.18 : px)}px)`)
 }
 
 /** Whether a number alone lets somebody in. Without a text service it does not: they need a joining link, and later their PIN. */

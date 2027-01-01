@@ -193,6 +193,12 @@
   html[data-large='1'] {
     font-size: 118%;
   }
+  /* Beside the menu of a small desk they grow as far as there is room: the menu and the page need 53 rem next to one another, and 3.5 for the edges. */
+  @media (min-width: 900px) {
+    html[data-large='1'] {
+      font-size: clamp(106%, calc((100vw - 3.5rem) / 53), 118%);
+    }
+  }
   :lang(hi) {
     line-height: 1.6;
   }
@@ -528,7 +534,8 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Not a very short one: that would hold back every size for a frame, and what measures the page just then would be wrong. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

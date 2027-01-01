@@ -244,45 +244,48 @@ function PasteHere({ flats, onText }: { flats: FlatLine[]; onText: (text: string
   }
   const blank = () => download(`residents-${society.code.toLowerCase()}.csv`, toCsv([['Flat', 'Name', 'Mobile', 'Owner, tenant or family'], ...flats.filter((f) => f.occupancy === 'vacant').map((f) => [f.label, '', '', ''])]))
   return (
-    <div className="grid items-start gap-6 min-[1000px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <div
-        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); void open(e.dataTransfer.files[0]) }}
-        className={over ? 'relative overflow-hidden rounded-card bg-enamel-soft shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'card relative overflow-hidden'}
-      >
-        <div className="overflow-hidden" aria-hidden>
-          <table className="w-full min-w-[34rem] border-collapse text-left t-label">
-            <thead><tr className="bg-slab/60 text-ink-3">{['', 'A', 'B', 'C', 'D'].map((c) => <th key={c} className="border-b border-r border-line px-3 py-1.5 text-center font-[560] last:border-r-0">{c}</th>)}</tr></thead>
-            <tbody className="text-ink-3">
-              {[['Flat', 'Name', 'Mobile', 'Owner, tenant or family'], ...example, ...Array.from({ length: 6 }, () => ['', '', '', ''])].map((r, i) => <tr key={i} className={i === 0 ? 'font-[680]' : 'opacity-70'}><td className="w-10 border-b border-r border-line bg-slab/60 px-2 py-2 text-center t-small">{i + 1}</td>{r.map((c, j) => <td key={j} className="h-9 border-b border-r border-line px-3 py-2 last:border-r-0">{c}</td>)}</tr>)}
-            </tbody>
-          </table>
+    <div className="@container">
+      {/* The example says what goes into which column, so beside something else it needs room for all four. */}
+      <div className="grid grid-cols-1 items-start gap-6 @min-[57rem]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); void open(e.dataTransfer.files[0]) }}
+          className={over ? 'relative overflow-hidden rounded-card bg-enamel-soft shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'card relative overflow-hidden'}
+        >
+          <div className="overflow-hidden" aria-hidden>
+            <table className="w-full min-w-[34rem] border-collapse text-left t-label">
+              <thead><tr className="bg-slab/60 text-ink-3">{['', 'A', 'B', 'C', 'D'].map((c) => <th key={c} className="border-b border-r border-line px-3 py-1.5 text-center font-[560] last:border-r-0">{c}</th>)}</tr></thead>
+              <tbody className="text-ink-3">
+                {[['Flat', 'Name', 'Mobile', 'Owner, tenant or family'], ...example, ...Array.from({ length: 6 }, () => ['', '', '', ''])].map((r, i) => <tr key={i} className={i === 0 ? 'font-[680]' : 'opacity-70'}><td className="w-10 border-b border-r border-line bg-slab/60 px-2 py-2 text-center t-small">{i + 1}</td>{r.map((c, j) => <td key={j} className="h-9 border-b border-r border-line px-3 py-2 last:border-r-0">{c}</td>)}</tr>)}
+              </tbody>
+            </table>
+          </div>
+          <label className="absolute inset-0 grid place-items-center bg-gradient-to-t from-card from-35% via-card/85 to-card/20">
+            <span className="sr-only">Paste the cells here</span>
+            <textarea className="absolute inset-0 size-full cursor-text resize-none bg-transparent p-4 text-transparent caret-enamel-text outline-none rounded-card focus-visible:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" autoFocus={wide} value="" onChange={(e) => e.target.value.trim() && onText(e.target.value)} onPaste={(e) => { e.preventDefault(); const text = e.clipboardData.getData('text/plain'); if (text.trim()) onText(text) }} spellCheck={false} />
+            <span className="pointer-events-none relative mt-28 flex flex-col items-center gap-2 px-6 text-center">
+              <ClipboardText size={44} weight="duotone" className="text-enamel-text" aria-hidden />
+              <span className="t-title">Paste the cells here</span>
+              <span className="max-w-[38ch] text-ink-2">Copy them in Excel or Google Sheets, then {wide ? `press ${/Mac/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl'} V` : 'press and hold here and choose Paste'}. Headings and extra columns are fine.</span>
+            </span>
+          </label>
         </div>
-        <label className="absolute inset-0 grid place-items-center bg-gradient-to-t from-card from-35% via-card/85 to-card/20">
-          <span className="sr-only">Paste the cells here</span>
-          <textarea className="absolute inset-0 size-full cursor-text resize-none bg-transparent p-4 text-transparent caret-enamel-text outline-none rounded-card focus-visible:shadow-[inset_0_0_0_2.5px_var(--enamel-text)]" autoFocus={wide} value="" onChange={(e) => e.target.value.trim() && onText(e.target.value)} onPaste={(e) => { e.preventDefault(); const text = e.clipboardData.getData('text/plain'); if (text.trim()) onText(text) }} spellCheck={false} />
-          <span className="pointer-events-none relative mt-28 flex flex-col items-center gap-2 px-6 text-center">
-            <ClipboardText size={44} weight="duotone" className="text-enamel-text" aria-hidden />
-            <span className="t-title">Paste the cells here</span>
-            <span className="max-w-[38ch] text-ink-2">Copy them in Excel or Google Sheets, then {wide ? `press ${/Mac/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl'} V` : 'press and hold here and choose Paste'}. Headings and extra columns are fine.</span>
-          </span>
-        </label>
-      </div>
-      <div className="space-y-5">
-        <div className="space-y-2.5">
-          <Button tone="slab" size="l" full icon={FileCsv} onClick={() => input.current?.click()}>Pick a CSV file</Button>
-          <Button tone="ghost" full icon={DownloadSimple} onClick={blank}>Get an empty sheet with the vacant flats</Button>
-          <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} />
+        <div className="space-y-5">
+          <div className="space-y-2.5">
+            <Button tone="slab" size="l" full icon={FileCsv} onClick={() => input.current?.click()}>Pick a CSV file</Button>
+            <Button tone="ghost" full icon={DownloadSimple} onClick={blank}>Get an empty sheet with the vacant flats</Button>
+            <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} />
+          </div>
+          <section>
+            <h2 className="mb-2 t-heading">What happens</h2>
+            <ol className="list-decimal space-y-2 pl-5 t-label text-ink-2 marker:font-[700] marker:text-ink-3">
+              <li>You see every row first, and can put mistakes right on the spot.</li>
+              <li>{codes ? 'People with a mobile number can sign in with it at once.' : 'People with a mobile number can use the app once you have sent them a joining link from their flat’s page.'} The others are listed as part of the household.</li>
+              <li>A row is added whole or not at all, and you get the rest back with the reason. Importing the same sheet again adds nobody twice.</li>
+            </ol>
+          </section>
         </div>
-        <section>
-          <h2 className="mb-2 t-heading">What happens</h2>
-          <ol className="list-decimal space-y-2 pl-5 t-label text-ink-2 marker:font-[700] marker:text-ink-3">
-            <li>You see every row first, and can put mistakes right on the spot.</li>
-            <li>{codes ? 'People with a mobile number can sign in with it at once.' : 'People with a mobile number can use the app once you have sent them a joining link from their flat’s page.'} The others are listed as part of the household.</li>
-            <li>A row is added whole or not at all, and you get the rest back with the reason. Importing the same sheet again adds nobody twice.</li>
-          </ol>
-        </section>
       </div>
     </div>
   )
