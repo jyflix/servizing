@@ -2,6 +2,7 @@ import { Check, MapPin, PhoneCall, PhoneSlash, ShieldCheck, Siren, X } from '@ph
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { plural } from '@shared/money'
 import { placeHi } from '@shared/placeWords'
 import { MINUTE } from '@shared/time'
 import { SOS_KINDS, SOS_RINGS_MS, sosGoesOn, type SosKind } from '@shared/visits'
@@ -118,7 +119,7 @@ export function SosPage({ back }: { back: string }) {
         ) : call?.failed ? (
           <NotSent key="stuck" why={call.failed.why} lines={fitting((find(call) ?? spot).lines, call.kind)} onStop={() => stopCalling()} />
         ) : call || ready ? (
-          <Counting key="count" press={ready} byKey={byKey.current} onKind={(kind) => ready && setReady(correct(ready, { kind }))} onCancel={drop} onSend={send}>
+          <Counting key="count" press={ready} kind={(ready ?? call)!.kind} byKey={byKey.current} onKind={(kind) => ready && setReady(correct(ready, { kind }))} onCancel={drop} onSend={send}>
             {where(spot, (s) => ready && setReady(correct(ready, { role: s.role, unitId: s.unitId })))}
           </Counting>
         ) : (
@@ -230,8 +231,8 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
 
 const secondsLeft = (press: Press) => Math.min(UNDO_MS / 1000, Math.max(0, Math.ceil((press.at + UNDO_MS - Date.now()) / 1000)))
 
-/** `press` is gone once the seconds are over and it is on its way. */
-function Counting({ press, byKey, onKind, onCancel, onSend, children }: { press: Press | null; byKey: boolean; onKind: (kind: SosKind) => void; onCancel: () => void; onSend: (press: Press) => void; children: ReactNode }) {
+/** `press` is gone once the seconds are over and it is on its way. What has been picked goes with it, and still stands there. */
+function Counting({ press, kind, byKey, onKind, onCancel, onSend, children }: { press: Press | null; kind: SosKind; byKey: boolean; onKind: (kind: SosKind) => void; onCancel: () => void; onSend: (press: Press) => void; children: ReactNode }) {
   const { t } = useWords()
   const [left, setLeft] = useState(press ? secondsLeft(press) : 0)
   const at = press?.at
@@ -262,7 +263,6 @@ function Counting({ press, byKey, onKind, onCancel, onSend, children }: { press:
     window.addEventListener('keyup', focus, { once: true })
     return () => window.removeEventListener('keyup', focus)
   }, []) // eslint-disable-line react/exhaustive-deps
-  const kind = press?.kind ?? 'other'
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="flex flex-1 flex-col items-center justify-between gap-3 px-6 pb-5 pt-2 text-center">
       <p className="sr-only" role="status">{left > 0 ? t('Everyone is alerted in five seconds, unless you cancel', 'पांच सेकंड में सबको खबर जाएगी, चाहें तो रद्द करें') : t('Sending', 'भेज रहे हैं')}</p>
@@ -271,14 +271,15 @@ function Counting({ press, byKey, onKind, onCancel, onSend, children }: { press:
         <motion.p key={left} initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring.lively} className="text-[min(9rem,15dvh)] font-[840] leading-[0.95] t-num">{left}</motion.p>
       </div>
       {children}
-      <div className="w-full max-w-md">
-        <p className="mb-2.5 t-label text-white/80">{t('What is wrong? You can skip this.', 'क्या हुआ है? चाहें तो छोड़ दें।')}</p>
+      <div className="@container w-full max-w-md">
+        <p className={cx('mb-2.5 t-label text-white/80', !press && 'invisible')}>{t('What is wrong? You can skip this.', 'क्या हुआ है? चाहें तो छोड़ दें।')}</p>
         <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label={t('What is wrong?', 'क्या हुआ है?')}>
           {SOS_KINDS.filter((k) => k !== 'other').map((k) => {
             const f = sosFace[k]
             const on = kind === k
             return (
-              <button key={k} type="button" role="radio" aria-checked={on} onClick={() => { haptic('tap'); onKind(on ? 'other' : k) }} className={cx('flex min-h-[min(4.5rem,9dvh)] items-center gap-3 rounded-2xl px-4 text-left text-lg font-[660] leading-tight transition-transform active:scale-[0.97]', on ? 'bg-white text-[#a92414]' : 'bg-white/15')}>
+              // On a small phone with large letters there is no room for a word beside its picture, so it stands below.
+              <button key={k} type="button" role="radio" aria-checked={on} disabled={!press} onClick={() => { haptic('tap'); onKind(on ? 'other' : k) }} className={cx('flex min-h-[min(4.5rem,9dvh)] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-1.5 text-center text-lg font-[660] leading-tight transition-transform active:scale-[0.97] @min-[16.5rem]:flex-row @min-[16.5rem]:justify-start @min-[16.5rem]:gap-2 @min-[16.5rem]:px-3 @min-[16.5rem]:text-left @min-[19rem]:gap-3 @min-[19rem]:px-4', on ? 'bg-white text-[#a92414]' : 'bg-white/15', !press && !on && 'opacity-50')}>
                 <f.icon size={30} weight="fill" className="shrink-0" aria-hidden />
                 {t(f.en, f.hi)}
               </button>
@@ -302,6 +303,7 @@ function Counting({ press, byKey, onKind, onCancel, onSend, children }: { press:
 const stageOf = (a: Alert, now: number) => {
   if (a.status === 'acknowledged') return 'coming'
   if (a.told === 0) return 'nobody'
+  if (a.onlyFamily) return 'family'
   const waited = now - a.createdAt.getTime()
   return waited < MINUTE ? 'called' : waited < SOS_RINGS_MS ? 'waiting' : 'silent'
 }
@@ -323,14 +325,15 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
   const takeBack = a.cancelUntil && a.cancelUntil.getTime() > now
   const words: Record<typeof stage, [title: string, line: string]> = {
     coming: [t(`${who} is coming`, `${who} आ रहे हैं`), t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।')],
-    called: [t('Help has been called', 'मदद बुला ली गई है'), t('Everyone on duty is being alerted. Waiting for the first person to answer.', 'ड्यूटी पर सभी को खबर दी जा रही है। पहले जवाब का इंतज़ार है।')],
+    called: [t('Help has been called', 'मदद बुला ली गई है'), t(`${plural(a.told ?? 0, 'person is', 'people are')} being alerted. Waiting for the first to answer.`, `${a.told} लोगों को खबर दी जा रही है। पहले जवाब का इंतज़ार है।`)],
     waiting: [t('Nobody has answered yet', 'अभी किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones ring again every minute.', 'उनके फ़ोन हर मिनट फिर बजते हैं।') : t('Their phones ring again every minute. Phone one of these as well.', 'उनके फ़ोन हर मिनट फिर बजते हैं। आप भी इनमें से किसी को फ़ोन करें।')],
     silent: [t('Nobody has answered', 'किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones have stopped ringing.', 'उनके फ़ोन बजने बंद हो गए हैं।') : t('Their phones have stopped ringing. Phone one of these now, or alert everyone again.', 'उनके फ़ोन बजने बंद हो गए हैं। इनमें से किसी को अभी फ़ोन करें, या सबको फिर से खबर दें।')],
     nobody: [t('Nobody could be told', 'किसी को खबर नहीं जा सकी'), t('Nobody here answers alerts in the app yet. Phone one of these now.', 'यहां अभी कोई ऐप पर अलर्ट नहीं देखता। इनमें से किसी को अभी फ़ोन करें।')],
+    family: [t('Only your family has been told', 'सिर्फ़ आपके परिवार को खबर गई'), t('Nobody else here answers alerts in the app yet. Phone one of these now.', 'यहां और कोई अभी ऐप पर अलर्ट नहीं देखता। इनमें से किसी को अभी फ़ोन करें।')],
   }
   const [title, line] = words[stage]
-  const alone = !a.drill && (stage === 'waiting' || stage === 'silent' || stage === 'nobody')
-  const Mark = stage === 'coming' ? Check : stage === 'silent' || stage === 'nobody' ? PhoneSlash : face.icon
+  const alone = !a.drill && stage !== 'coming' && stage !== 'called'
+  const Mark = stage === 'coming' ? Check : stage === 'called' || stage === 'waiting' ? face.icon : PhoneSlash
   return (
     <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-5 text-center">
       {/* Beside the way back, not below it: on a short phone the numbers and the button have to be in sight. */}

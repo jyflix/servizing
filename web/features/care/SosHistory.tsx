@@ -59,7 +59,7 @@ export function SosHistory() {
             <div className="grid items-start gap-6 min-[1100px]:grid-cols-[19rem_minmax(0,1fr)]">
               {sums && <Speed sums={sums} />}
               <div className="min-w-0 space-y-6">
-                {open.length > 0 && <Section title={t('Right now', 'अभी')}><ul className="card ruled overflow-clip shadow-[inset_0_0_0_2.5px_var(--stop)]">{open.map((a) => <OpenAlert key={a.id} alert={a} />)}</ul></Section>}
+                {open.length > 0 && <Section title={t('Right now', 'अभी')}><ul className="@container card ruled overflow-clip shadow-[inset_0_0_0_2.5px_var(--stop)]">{open.map((a) => <OpenAlert key={a.id} alert={a} />)}</ul></Section>}
                 <div className="space-y-4">
                   <Chips<Only> label={t('Show', 'दिखाएं')} value={only} onChange={(v) => ask(v === 'all' ? null : v)} options={[{ value: 'all', label: t('All', 'सभी') }, { value: 'real', label: t('Real', 'असली'), count: sums?.real.total }, { value: 'drills', label: t('Drills', 'अभ्यास'), count: sums?.drills.total }]} />
                   {over.length ? <Past list={over} /> : <Empty compact icon={Lifebuoy} title={only === 'drills' ? t('No drill has been run yet', 'अभी कोई अभ्यास नहीं हुआ') : t('Nothing here yet', 'अभी यहां कुछ नहीं')} />}
@@ -85,7 +85,7 @@ function Speed({ sums }: { sums: History }) {
   const said = [
     `${t(plural(real.total, 'real alert'), `${real.total} असली अलर्ट`)}${real.falseAlarms ? t(`, ${real.falseAlarms} pressed by mistake`, `, ${real.falseAlarms} गलती से`) : ''}.`,
     real.slowestSeconds !== null && real.total > 1 && t(`The slowest took ${wait(real.slowestSeconds)}.`, `सबसे देर ${wait(real.slowestSeconds)}।`),
-    real.neverAnswered ? t(`${real.neverAnswered} went unanswered.`, `${real.neverAnswered} का जवाब नहीं मिला।`) : t('None went unanswered.', 'सबका जवाब मिला।'),
+    !real.neverAnswered && t('None went unanswered.', 'सबका जवाब मिला।'),
   ].filter(Boolean).join(' ')
   const lines: [ReactNode, ReactNode][] = [
     [t('Real alerts', 'असली अलर्ट'), real.total],
@@ -100,7 +100,7 @@ function Speed({ sums }: { sums: History }) {
         <p className="t-title">{t('No real alert has been answered yet', 'अभी किसी असली अलर्ट का जवाब नहीं')}</p>
       ) : (
         <>
-          <p className="text-ink-2">{t('Half of all real alerts were answered within', 'आधे असली अलर्ट का जवाब मिला')}</p>
+          <p className="text-ink-2">{real.neverAnswered ? t('Half of those that were answered took no longer than', 'जिनका जवाब मिला, उनमें से आधों का इतने समय में') : t('Half of all real alerts were answered within', 'आधे असली अलर्ट का जवाब मिला')}</p>
           <p className="mt-1 t-display !text-[clamp(2.75rem,2rem+3vw,3.75rem)]">{wait(m)}</p>
         </>
       )}
@@ -109,7 +109,7 @@ function Speed({ sums }: { sums: History }) {
           {lines.filter(([, v]) => v !== null).map(([k, v], i) => <div key={i} className="flex items-baseline justify-between gap-4 border-b border-line py-2.5"><dt className="text-ink-2">{k}</dt><dd className="m-0 text-right font-[660] t-num">{v}</dd></div>)}
         </dl>
       ) : (
-        <p className="mt-3 text-ink-2">{said}</p>
+        <p className="mt-3 text-ink-2">{said} {real.neverAnswered > 0 && <span className="font-[680] text-stop-text">{t(`${real.neverAnswered} went unanswered.`, `${real.neverAnswered} का जवाब नहीं मिला।`)}</span>}</p>
       )}
     </section>
   )
@@ -122,7 +122,8 @@ function OpenAlert({ alert: a }: { alert: Alert }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
       <Tile icon={face.icon} tone="stop" size={48} />
-      <div className="min-w-0 flex-1">
+      {/* On a phone what and where have a line to themselves, and how long and who follow below. */}
+      <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] @min-[40rem]:basis-0">
         <p className="flex flex-wrap items-center gap-2 font-[700]">{t(face.en, face.hi)}{a.unitId ? <Plate label={a.unit} size="s" /> : <span className="font-[560] text-ink-2">{t(a.unit, placeHi(a.unit))}</span>}{a.drill && <Tag>{t('Drill', 'अभ्यास')}</Tag>}</p>
         <p className="mt-1 t-label text-ink-2">{a.name}{a.ackBy ? t(`. ${a.ackBy} is on it`, `। ${a.ackBy} देख रहे हैं`) : ''}</p>
       </div>

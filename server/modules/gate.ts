@@ -409,7 +409,7 @@ export const gateRouter = router({
     if (!ctx.me.lives.length || !ctx.me.can('gate.approve')) return []
     const now = ctx.platform.now()
     const list = await selectVisits(ctx.db)
-      .where(and(inArray(visits.unitId, myUnits(ctx)), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
+      .where(and(sinceIMovedIn(ctx, visits.unitId, visits.createdAt), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
       .orderBy(asc(visits.askedAt))
     return list.map((v) => settle(named(ctx, v), now))
   }),
@@ -566,9 +566,12 @@ export const gateRouter = router({
 
   // ── The log ────────────────────────────────────────────────────────
   log: allow('gate.log')
-    .input(z.object({ day: f.day.optional(), kind: z.enum(VISIT_KINDS).optional(), search: z.string().trim().max(60).default(''), only: z.enum(['all', 'overrides', 'flagged', 'inside']).default('all'), before: z.date().optional() }))
+    .input(z.object({ day: f.day.optional(), kind: z.enum(VISIT_KINDS).optional(), search: z.string().trim().max(60).default(''), only: z.enum(['all', 'overrides', 'flagged', 'unclear', 'inside']).default('all'), before: z.date().optional() }))
     .query(async ({ ctx, input }) => {
-      if (input.only === 'flagged' && ctx.me.role === 'guard') throw notAllowed()
+      if ((input.only === 'flagged' || input.only === 'unclear') && ctx.me.role === 'guard') throw notAllowed()
+      const unasked = ne(visits.overrideReason, '')
+      const notTheirs = isNotNull(visits.flaggedAt)
+      const which = { all: undefined, overrides: unasked, flagged: notTheirs, unclear: or(unasked, notTheirs), inside: and(eq(visits.status, 'inside'), ne(visits.kind, 'child_exit')) }[input.only]
       const q = `%${input.search.replace(/[%_\\]/g, '')}%`
       const items = await selectVisits(ctx.db)
         .where(
@@ -577,7 +580,7 @@ export const gateRouter = router({
             input.day ? and(gte(visits.createdAt, startOfDay(input.day)), lt(visits.createdAt, new Date(startOfDay(input.day).getTime() + DAY))) : undefined,
             input.kind ? eq(visits.kind, input.kind) : undefined,
             input.search ? or(ilike(visits.name, q), flatLike(input.search), ilike(visits.company, q), ilike(visits.vehicleNo, q.replace(/\s/g, ''))) : undefined,
-            input.only === 'overrides' ? ne(visits.overrideReason, '') : input.only === 'flagged' ? isNotNull(visits.flaggedAt) : input.only === 'inside' ? and(eq(visits.status, 'inside'), ne(visits.kind, 'child_exit')) : undefined,
+            which,
             input.before ? lt(visits.createdAt, input.before) : undefined,
           ),
         )

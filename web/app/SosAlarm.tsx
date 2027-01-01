@@ -84,7 +84,10 @@ export function SosAlarm() {
   useEffect(() => {
     document.documentElement.style.setProperty('--strip', height ? `${height + (here ? 0 : 0.5)}rem` : '0px')
   }, [height, here])
-  const line = (a: Alert) => <Strip key={a.id} alert={a} responds={seats.has(a.societyId)} to={a.own && !here ? page : undefined} />
+  const line = (a: Alert) => {
+    const to = a.own ? page : `${page}/${a.id}`
+    return <Strip key={a.id} alert={a} responds={seats.has(a.societyId)} to={pathname === to || (a.own && here) ? undefined : to} />
+  }
   return createPortal(
     <>
       <AnimatePresence>{loud && <Alarm key={loud.id} alert={loud} next={ringing.slice(1)} responds={seats.has(loud.societyId)} onQuiet={(goes) => hush(loud, goes || !seats.has(loud.societyId))} />}</AnimatePresence>
@@ -139,13 +142,14 @@ function Alarm({ alert: a, next, responds, onQuiet }: { alert: Alert; /** They r
   }, [])
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onQuiet(false) }} aria-label="SOS" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="on-fill flex h-full flex-col overflow-y-auto bg-[#a92414] text-white">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="on-fill flex h-full flex-col bg-[#a92414] text-white sideways:flex-row">
         {!still && <motion.div className="pointer-events-none fixed inset-0 bg-[#d3301d]" animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} aria-hidden />}
-        <div className="relative flex flex-1 flex-col items-center justify-center px-6 py-4 text-center">
+        {/* What it says may be longer than the phone is high, or the phone lie on its side. The buttons never leave the screen for that. */}
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-3 text-center">
           <div className="flex flex-col items-center" role="alert">
             {a.drill && <p className="mb-5 rounded-full bg-white px-5 py-1.5 text-lg font-[760] text-[#a92414]">{t('DRILL, not real', 'अभ्यास, असली नहीं')}</p>}
-            <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className="grid size-[min(7rem,15dvh)] place-items-center rounded-[34%] bg-white text-[#a92414] [&>svg]:size-[58%]"><face.icon weight="fill" aria-hidden /></motion.span>
-            <p className="mt-[min(1.5rem,2.5dvh)] text-[clamp(2.4rem,11vw,3.75rem)] font-[830] leading-[1.02] [font-stretch:110%]">{t(face.en, face.hi)}</p>
+            <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className="grid size-[min(7rem,12.5dvh)] place-items-center rounded-[34%] bg-white text-[#a92414] [&>svg]:size-[58%]"><face.icon weight="fill" aria-hidden /></motion.span>
+            <p className="mt-[min(1.5rem,2.5dvh)] text-[clamp(2.4rem,11vw,3.75rem)] font-[830] leading-[1.02] [font-stretch:110%] sideways:text-[clamp(2rem,11dvh,3rem)]">{t(face.en, face.hi)}</p>
             <div className="mt-[min(1.25rem,2dvh)]">{a.unitId ? <Plate label={a.unit} size="xl" /> : <span className="text-2xl font-[720]">{place(a)}</span>}</div>
             {elsewhere(a) && <p className="mt-3 text-xl font-[720]">{elsewhere(a)}</p>}
             {/* Raised by staff for a flat, it has the flat in the place of a name, and that stands above already. */}
@@ -159,7 +163,7 @@ function Alarm({ alert: a, next, responds, onQuiet }: { alert: Alert; /** They r
             </p>
           )}
         </div>
-        <div className="relative mx-auto w-full max-w-md space-y-3 px-6 pb-[calc(1.5rem+var(--safe-bottom))]">
+        <div className="relative mx-auto w-full max-w-md shrink-0 space-y-3 px-6 pb-[calc(1.5rem+var(--safe-bottom))] pt-1 sideways:mx-0 sideways:w-[22rem] sideways:self-center sideways:pb-0 sideways:pl-2">
           {responds && (
             <button type="button" disabled={go.busy} onClick={() => void go.run({ alertId: a.id })} className="flex min-h-[5rem] w-full items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[770] text-[#a92414] active:scale-[0.985]">
               <PersonSimpleRun size={34} weight="bold" aria-hidden />
@@ -215,7 +219,10 @@ function More({ hidden, open, onOpen }: { hidden: Alert[]; open: boolean; onOpen
   )
 }
 
-/** One's own leads back to the page that has the numbers (`to`). Saying that one goes would only tell everybody else to stay. */
+/**
+ * It leads back (`to`): one's own to the page that has the numbers, any other to where exactly it is and whom to phone. Saying that one
+ * goes to one's own would only tell everybody else to stay.
+ */
 function Strip({ alert: a, responds, to }: { alert: Alert; responds: boolean; to: string | undefined }) {
   const api = useApi()
   const { t } = useWords()

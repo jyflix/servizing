@@ -1,6 +1,7 @@
 import { ArrowLeft } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { cx } from '@/lib/cx'
+import { fit } from '@/lib/fit'
 import { useWords } from '@/lib/i18n'
 import { useBack } from '@/lib/nav'
 import { IconButton } from './Button'
@@ -19,7 +20,7 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
           {back !== undefined && <BackButton to={back} />}
           <div className="@container min-w-0 flex-1 py-2.5">
             {/* Beside three or four buttons on a small phone a long word gets smaller rather than broken in two. A short one has room. */}
-            {title && <h1 className="t-title [overflow-wrap:anywhere]" style={{ fontSize: `min(1.625rem, ${Math.floor(155 / longest(title))}cqi)` }}>{title}</h1>}
+            {title && <h1 className="t-title [overflow-wrap:anywhere]" style={fit(typeof title === 'string' ? title : 'Complaints', 1.625)}>{title}</h1>}
             {sub && <p className="mt-0.5 t-label text-ink-2">{sub}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -30,9 +31,6 @@ export function Page({ title, sub, back, actions, children, wide, bare, classNam
   )
   return <div className={cx('mx-auto w-full min-w-0', wide ? 'max-w-[92rem]' : 'max-w-2xl', className)}>{typeof wide === 'number' ? <div style={{ maxWidth: `${wide}rem` }}>{page}</div> : page}</div>
 }
-
-/** Letters in its longest word. What is not plain text is taken for a long one. */
-const longest = (title: ReactNode): number => (typeof title === 'string' ? Math.max(1, ...title.split(/\s+/).map((w) => w.length)) : 10)
 
 export function BackButton({ to, className }: { to: string; className?: string }) {
   const back = useBack(to)

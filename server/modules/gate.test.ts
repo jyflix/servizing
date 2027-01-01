@@ -179,6 +179,20 @@ describe('asking a flat', () => {
     w.later(31 * MINUTE)
     expect((await guard.api.gate.board()).inside[0]!.overstay).toBe(true)
   })
+  it('lists what somebody should look at: let through without an answer, or not theirs, says the flat', async () => {
+    const boss = await w.person('supervisor', soc.id)
+    const names = async (only: 'overrides' | 'flagged' | 'unclear') => (await boss.api.gate.log({ only })).items.map((v) => v.name)
+    const [unasked, refused, both, fine] = [await ask({ name: 'Unasked' }), await ask({ name: 'Refused' }), await ask({ name: 'Both' }), await ask({ name: 'Fine' })]
+    for (const v of [unasked, both]) await guard.api.gate.override({ visitId: v!.id, reason: 'Known relative' })
+    await meera.api.gate.decide({ visitId: refused!.id, answer: 'deny' })
+    await meera.api.gate.decide({ visitId: fine!.id, answer: 'approve' })
+    for (const v of [refused, both]) await meera.api.gate.flag({ visitId: v!.id, note: 'Not ours' })
+    expect((await names('overrides')).sort()).toEqual(['Both', 'Unasked'])
+    expect((await names('flagged')).sort()).toEqual(['Both', 'Refused'])
+    expect((await names('unclear')).sort()).toEqual(['Both', 'Refused', 'Unasked'])
+    // What a flat says of a visit is not for the one who stood at the gate.
+    for (const only of ['flagged', 'unclear'] as const) expect(await message(guard.api.gate.log({ only }))).toBe('Your role does not allow this.')
+  })
   it('keeps what both say when two at home report a visit, and forgets the visitor in either of them later', async () => {
     const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id] })
     const boss = await w.person('supervisor', soc.id)

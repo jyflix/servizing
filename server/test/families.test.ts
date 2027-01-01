@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { newId, secretToken, sha256 } from '@shared/ids'
-import { addDays, atTime, DAY, HOUR, istDay } from '@shared/time'
+import { addDays, atTime, DAY, HOUR, istDay, MINUTE } from '@shared/time'
 import { createApp } from '../app'
 import { resetLimits } from '../core/limit'
 import { schema } from '../db/client'
@@ -286,6 +286,52 @@ describe('whatever day the office writes down', () => {
     // The day itself stays as the office wrote it.
     expect((await helpdesk.api.people.flat({ unitId: flat.id })).people.map((p) => p.movedInOn)).toEqual([daysAgo(300), daysAgo(15)])
   })
+  it('whoever is added before their day answers for the flat from then on, and keeps what they did until it came', async () => {
+    const { helpdesk, guard } = h.staff
+    const { flat, owner, ticket, reference } = await lived()
+    const before = await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: `${OWNERS} aunt` })
+    await helpdesk.api.people.moveOut({ unitId: flat.id, residentIds: [await rowOf(owner, flat.id)] })
+    h.w.later(MINUTE)
+    const [hers, his] = [newPhone(), newPhone()]
+    await helpdesk.api.people.addResident({ unitId: flat.id, name: 'Lata Later', phone: hers, relation: 'tenant', movedInOn: daysAgo(-15) })
+    const lata = await signIn(hers)
+    // Somebody who came for those who have left still stands there, and is not theirs to let in.
+    expect(await lata.gate.ringing()).toEqual([])
+    expect(await message(lata.gate.decide({ visitId: before[0]!.id, answer: 'approve' }))).toBe('We could not find that visit.')
+
+    h.w.later(DAY)
+    const [painter] = await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: 'The painter' })
+    expect((await lata.gate.ringing()).map((v) => v.name)).toEqual(['The painter'])
+    expect((await lata.gate.decide({ visitId: painter!.id, answer: 'approve' })).status).toBe('approved')
+    await lata.gate.createPass({ unitId: flat.id, kind: 'guest', name: 'Our movers', validFrom: h.w.clock, validTo: new Date(h.w.clock.getTime() + 20 * DAY) })
+    await guard.api.gate.keepParcel({ unitId: flat.id, courier: 'Curtains' })
+    const theirs = async (api: Api) => [(await api.gate.history({})).items.map((v) => v.name), (await api.gate.passes()).map((p) => p.name), (await api.gate.parcels({ status: 'all' })).map((p) => p.courier)]
+    const seen = [['The painter'], ['Our movers'], ['Curtains']]
+    expect(await theirs(lata)).toEqual(seen)
+    // The day itself changes nothing, and whoever joins them later has as much of it as they have.
+    h.w.later(16 * DAY)
+    await lata.people.addFamily({ unitId: flat.id, name: 'Ravi Later', phone: his })
+    for (const api of [lata, await signIn(his)]) {
+      expect(await theirs(api)).toEqual(seen)
+      expect(await all(api, flat.id, ticket)).not.toMatch(new RegExp(`${OWNERS}|${reference}`))
+    }
+  })
+  it('an owner who comes back some days from now sees nothing of the tenants who have been there', async () => {
+    const { helpdesk, guard } = h.staff
+    const { flat, owner } = await lived()
+    const phone = newPhone()
+    const { id } = await helpdesk.api.people.addResident({ unitId: flat.id, name: 'Tina Tenant', phone, relation: 'tenant' })
+    h.w.later(DAY)
+    await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: 'Friend of Tina' })
+    h.w.later(DAY)
+    await helpdesk.api.people.moveOut({ unitId: flat.id, residentIds: [id] })
+    h.w.later(HOUR)
+    await helpdesk.api.people.updateResident({ residentId: await rowOf(owner, flat.id), livesHere: true, movedInOn: daysAgo(-5) })
+    for (const days of [0, 6]) {
+      h.w.later(days * DAY)
+      expect((await owner.api.gate.history({})).items).toEqual([])
+    }
+  })
   it('an owner who moves in with the tenants does not see who came to them before', async () => {
     const { helpdesk, guard } = h.staff
     const { flat, owner } = await lived()
@@ -293,11 +339,14 @@ describe('whatever day the office writes down', () => {
     await helpdesk.api.people.addResident({ unitId: flat.id, name: 'Tina Tenant', phone, relation: 'tenant' })
     await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: 'Friend of Tina' })
     h.w.later(3 * DAY)
+    // Not even those of the same morning.
+    await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: 'Milkman of Tina' })
+    h.w.later(MINUTE)
     await helpdesk.api.people.updateResident({ residentId: await rowOf(owner, flat.id), livesHere: true, movedInOn: daysAgo(100) })
     expect((await owner.api.gate.history({})).items).toEqual([])
     await guard.api.gate.askFlat({ unitIds: [flat.id], kind: 'guest', name: 'Friend of both' })
     expect((await owner.api.gate.history({})).items.map((v) => v.name)).toEqual(['Friend of both'])
-    expect((await (await signIn(phone)).gate.history({})).items.map((v) => v.name)).toEqual(['Friend of both', 'Friend of Tina'])
+    expect((await (await signIn(phone)).gate.history({})).items.map((v) => v.name)).toEqual(['Friend of both', 'Milkman of Tina', 'Friend of Tina'])
   })
   it('somebody who buys the flat and lives elsewhere sees nothing of those before either', async () => {
     const { helpdesk, admin } = h.staff

@@ -1,5 +1,5 @@
 import { createContext, use, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { dateHi, fmtAgo, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
+import { dateHi, fmtAgo, fmtDate, fmtDayName, fmtDuration, fmtTime, HOUR, MINUTE } from '@shared/time'
 import { now } from './clock'
 
 export { dateHi }
@@ -12,7 +12,10 @@ interface Words {
   /** For catalogue entries that already carry both. */
   pick: (entry: { en: string; hi: string }) => string
   time: (at: Date | number) => string
+  /** `Today`, or `Thu, 24 Dec` */
   day: (at: Date | number | string) => string
+  /** `24 Dec`, also when that is today. */
+  date: (at: Date | number | string, opts?: Parameters<typeof fmtDate>[1]) => string
   ago: (at: Date | number, now?: number) => string
   length: (ms: number) => string
 }
@@ -21,13 +24,14 @@ const lengthHi = (ms: number) => fmtDuration(ms).replace(/sec/, 'सेकंड
 
 const make = (lang: Lang): Words =>
   lang === 'en'
-    ? { lang, t: (en) => en, pick: (e) => e.en, time: fmtTime, day: (a) => fmtDayName(a), ago: (a, n) => fmtAgo(a, n), length: fmtDuration }
+    ? { lang, t: (en) => en, pick: (e) => e.en, time: fmtTime, day: (a) => fmtDayName(a), date: fmtDate, ago: (a, n) => fmtAgo(a, n), length: fmtDuration }
     : {
         lang,
         t: (_en, hi) => hi,
         pick: (e) => e.hi,
         time: fmtTime,
         day: (a) => dateHi(fmtDayName(a)),
+        date: (a, opts) => dateHi(fmtDate(a, opts)),
         ago: (a, n = now()) => {
           const ms = n - new Date(a).getTime()
           if (ms < 45_000) return 'अभी'

@@ -137,7 +137,7 @@ function Today() {
       <NowCard key={p.id} icon={Package} tone="bay" title={t(`${p.courier} parcel at the gate`, `गेट पर ${p.courier} का पार्सल`)} sub={t('Show this code to collect it', 'लेने के लिए यह कोड दिखाएं')} to="/resident/gate?tab=parcels" end={<span className="text-2xl font-[780] [font-stretch:92%] t-num">{p.code}</span>} />
     )),
     first && <BillCard key="bill" bill={bills.data!} first={first} more={later.length > 0} many={flats.length > 1} grown={grown} />,
-    settling && <NowCard key="settling" icon={UsersThree} tone="enamel" title={t(`Who else lives in ${settling.label}?`, `${settling.label} में और कौन रहता है?`)} sub={t('Add your family and vehicles, and the gate knows them', 'परिवार और गाड़ियां जोड़ें, गेट उन्हें पहचानेगा')} to="/resident/home" />,
+    settling && <NowCard key="settling" icon={UsersThree} tone="enamel" title={<>{t('Who else lives in ', '')}<span className="whitespace-nowrap">{settling.label}</span>{t('?', ' में और कौन रहता है?')}</>} sub={t('Add your family and vehicles, and the gate knows them', 'परिवार और गाड़ियां जोड़ें, गेट उन्हें पहचानेगा')} to="/resident/home" />,
     lives && grown && alerts.show && <AlertsCard key="alerts" alerts={alerts} />,
     ...others.slice(0, 2).map((x) => <NowCard key={x.id} icon={categoryIcon(x.category)} title={titleOf(x, t)} sub={saysNow(x, t)} end={<TimeLeft ticket={x} />} to={`/resident/complaints/${x.id}`} />),
     pulse.data?.due && !ringing.length && <NowCard key="pulse" icon={Star} title={t('How is life here?', 'यहां रहना कैसा लग रहा है?')} sub={t('One question, once every three months', 'तीन महीने में एक सवाल')} to="/resident/society/pulse" />,

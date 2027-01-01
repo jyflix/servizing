@@ -265,7 +265,7 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
     if (!(await call.run({ visitId: visit.id, answer: 'deny' }))) read(typed, false)
   }
   return (
-    <Sheet open={open} onClose={onClose} title={t(`What did ${visit.unit} say?`, `${visit.unit} ने क्या कहा?`)}>
+    <Sheet open={open} onClose={onClose} title={<>{t('What did ', '')}<span className="whitespace-nowrap">{visit.unit}</span>{t(' say?', ' ने क्या कहा?')}</>}>
       <div className="grid grid-cols-2 gap-3">
         <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void no()}>{t('No', 'नहीं')}</Button>
         <Button tone="go" size="xl" icon={Check} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'approve' })}>{t('Yes', 'हां')}</Button>

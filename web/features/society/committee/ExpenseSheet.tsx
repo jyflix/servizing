@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { rupees } from '@shared/money'
-import { fmtDate } from '@shared/time'
 import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useFileUrl } from '@/lib/files'
@@ -26,7 +25,7 @@ import { kindOfSpending, spendingStates, type Expense } from './words'
  * and not for as long as the list has it: when somebody else is quicker, whoever is reading should see who decided.
  */
 export function ExpenseSheet({ id, expense, onClose }: { id: string | null; expense: Expense | null; onClose: () => void }) {
-  const { t, pick } = useWords()
+  const { t, pick, date } = useWords()
   // Held while the sheet slides away, so its words do not vanish first.
   const [kept, setKept] = useState(expense)
   if (expense && expense !== kept) setKept(expense)
@@ -71,9 +70,9 @@ export function ExpenseSheet({ id, expense, onClose }: { id: string | null; expe
           <Facts
             items={[
               [t('Asked by', 'किसने मांगा'), e.by],
-              [t('For the day', 'किस दिन का'), fmtDate(e.on, { weekday: true })],
+              [t('For the day', 'किस दिन का'), date(e.on, { weekday: true })],
               [t('Note', 'नोट'), e.note],
-              [t('Decided by', 'किसने तय किया'), e.decidedBy && `${e.decidedBy}${e.decidedAt ? `, ${fmtDate(e.decidedAt)}` : ''}`],
+              [t('Decided by', 'किसने तय किया'), e.decidedBy && `${e.decidedBy}${e.decidedAt ? `, ${date(e.decidedAt)}` : ''}`],
             ]}
           />
           {e.ownApproval && <p className="flex gap-2.5 rounded-control bg-bay-soft p-3.5 text-bay-text t-label"><WarningCircle size={20} weight="fill" className="shrink-0" aria-hidden />{t(`${e.by} asked for this and approved it too. That is allowed, and it is shown here so that somebody else looks at it.`, `${e.by} ने ही मांगा और मंज़ूर भी किया। इसकी इजाज़त है, और यहां इसलिए दिखाया है कि कोई और भी देख ले।`)}</p>}

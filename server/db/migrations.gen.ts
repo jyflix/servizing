@@ -350,4 +350,8 @@ export const migrations: { id: string; statements: string[] }[] = [
     "-- Until now this was worked out each time somebody looked at an alert, from the post and the flats of that day. For the old ones that is the best there is.\nUPDATE \"sos_alerts\" a SET \"place\" = coalesce((SELECT u.\"label\" FROM \"units\" u WHERE u.\"id\" = a.\"unit_id\"), (SELECT m.\"post\" FROM \"memberships\" m WHERE m.\"user_id\" = a.\"user_id\" AND m.\"society_id\" = a.\"society_id\" AND m.\"role\" <> 'resident' AND m.\"post\" <> '' LIMIT 1), '');",
     "UPDATE \"sos_alerts\" a SET \"place\" = u.\"label\", \"unconfirmed\" = true FROM \"residents\" r JOIN \"units\" u ON u.\"id\" = r.\"unit_id\" WHERE a.\"place\" = '' AND r.\"user_id\" = a.\"user_id\" AND r.\"society_id\" = a.\"society_id\" AND r.\"status\" = 'pending';"
   ] },
+  { id: "0015_before_the_first_day", statements: [
+    "ALTER TABLE \"residents\" ADD COLUMN \"lives_since\" timestamp with time zone;",
+    "-- An owner who had come back to a flat they had let keeps the day of their return. Those whose day is still to come are here since they were added.\nUPDATE \"residents\" SET \"lives_since\" = (\"moved_in_on\" || 'T00:00:00+05:30')::timestamptz WHERE \"lives_here\" AND \"moved_in_on\" <= to_char(now() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AND (\"moved_in_on\" || 'T00:00:00+05:30')::timestamptz > \"created_at\";"
+  ] },
 ]

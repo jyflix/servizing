@@ -84,6 +84,8 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>): void {
     const d = ref.current!
     const from = document.activeElement
     d.showModal()
+    // Words too long for the screen can be scrolled, and then the browser hands the focus to them instead of to the first button.
+    if (document.activeElement !== d && !document.activeElement?.matches('a, button, input, select, textarea, [tabindex]')) d.querySelector<HTMLElement>('button, a[href]')?.focus()
     return () => {
       d.close()
       // With nowhere to go back to, the focus is still inside the closed panel at this moment.

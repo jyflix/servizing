@@ -116,15 +116,16 @@ async function answeringAs(ctx: SignedIn, id: string) {
 }
 
 const r = alias(residents, 'r')
-/** Who has been put in a flat before the day on which they move in is told of its emergencies from then on, so this goes by whichever was first. */
-const toldSince = sql`least(${movedInAt}, r.created_at)`.mapWith(residents.createdAt)
-/** Every flat of this person's in these societies, and the ones they still wait for. */
-const homesOf = (db: Db, userId: string, societyIds: string[]) =>
+/**
+ * Every flat of this person's, and the ones they still wait for. Their emergencies reach them on every phone they are signed in on, also
+ * where a joining link has let them in for another role: it is the family that calls.
+ */
+const homesOf = (db: Db, userId: string) =>
   db
-    .select({ unitId: r.unitId, societyId: r.societyId, label: units.label, status: r.status, livesHere: r.livesHere, since: toldSince, let: isLet(r.unitId) })
+    .select({ unitId: r.unitId, societyId: r.societyId, label: units.label, status: r.status, livesHere: r.livesHere, since: movedInAt, let: isLet(r.unitId) })
     .from(r)
     .innerJoin(units, eq(units.id, r.unitId))
-    .where(and(eq(r.userId, userId), inArray(r.societyId, societyIds.length ? societyIds : ['-']), inArray(r.status, ['active', 'pending'])))
+    .where(and(eq(r.userId, userId), inArray(r.status, ['active', 'pending'])))
     .orderBy(asc(r.createdAt), asc(r.id))
 type Home = Awaited<ReturnType<typeof homesOf>>[number]
 /** Whether this home's emergencies are told to them: the same people that `household` finds. */
@@ -162,8 +163,12 @@ const view = (ctx: SignedIn, { orgId: _orgId, forSelf: own, endedById, rings: _r
 
 /** Whoever pressed, and the people of the flat, also a daughter who lives elsewhere. An owner who has let it is not woken by the tenant's alert. */
 const household = (a: SosRow): Audience => ({ userIds: [a.userId], unitIds: a.unitId ? [a.unitId] : [], household: true })
-/** Everybody else who hears of it. */
-const everyone = async (db: Db, a: SosRow) => (await findRecipients(db, a.orgId, a.societyId, { ...household(a), roles: RESPONDERS, except: a.userId })).length
+/** How many others hear of it, and whether that is only the family: nobody may wait for help from a society that has no staff in the app yet. */
+async function heardBy(db: Db, a: SosRow) {
+  const heads = async (to: Audience) => (await findRecipients(db, a.orgId, a.societyId, { ...to, except: a.userId })).length
+  const [told, answering] = await Promise.all([heads({ ...household(a), roles: RESPONDERS }), heads({ roles: RESPONDERS })])
+  return { told, onlyFamily: told > 0 && !answering }
+}
 
 /**
  * Live state for every responder's screen, for the person who pressed and for the family, whatever role and society their app is on. Nobody
@@ -181,10 +186,10 @@ async function tell(s: Services, type: 'sos' | 'sos_end' | 'refresh', a: SosRow)
   touch(s, a.orgId, a.societyId, ['care', 'society', 'org'], { roles: ['hq'] })
 }
 
-/** Screens first, then phones. It carries no topic, so nobody can have muted it. Returns how many people were told. */
-async function alarm(s: Services, a: SosRow, again: boolean): Promise<number> {
+/** Screens first, then phones. It carries no topic, so nobody can have muted it. */
+async function alarm(s: Services, a: SosRow, again: boolean): Promise<void> {
   await tell(s, 'sos', a)
-  return notify(s, {
+  await notify(s, {
     orgId: a.orgId, societyId: a.societyId, to: { ...household(a), roles: RESPONDERS, except: a.userId }, kind: 'sos', params: a, link: `/sos/${a.id}`,
     urgent: true, ttlSeconds: 3600, tag: `sos-${a.id}`, transient: again, data: { id: a.id, kind: a.kind, unit: a.unit, name: a.name, drill: a.drill },
   })
@@ -426,12 +431,11 @@ export const careRouter = router({
         // Where a new one rings at once for the same place there is nothing to add. To another one people were on their way for nothing.
         await (before.outcome === ENDS.elsewhere ? over(ctx, before, ctx.user.id) : tell(ctx, 'sos_end', before))
       }
-      const said = (told: number) => ({ ...view(ctx, a, ctx.me.role), told, again: ring === 'again' })
-      if (!ring) return said(await everyone(ctx.db, a))
-      if (quietly) await tell(ctx, 'sos', a)
-      const told = quietly ? await everyone(ctx.db, a) : await alarm(ctx, a, ring === 'again')
+      const said = async () => ({ ...view(ctx, a, ctx.me.role), ...(await heardBy(ctx.db, a)), again: ring === 'again' })
+      if (!ring) return said()
+      await (quietly ? tell(ctx, 'sos', a) : alarm(ctx, a, ring === 'again'))
       await audit(ctx.db, ctx.me, 'care.sos', 'sos', a.id, ring === 'again' ? `${ctx.me.name} pressed SOS again at ${a.unit} (${a.kind})` : `${ctx.me.name} raised ${called(a)} at ${a.unit}`)
-      return said(told)
+      return said()
     }),
 
   /**
@@ -441,10 +445,9 @@ export const careRouter = router({
   mySos: signedIn.query(async ({ ctx }) => {
     const { db, user, platform } = ctx
     const now = platform.now()
-    const roles = await rolesOf(ctx)
-    const at = [...new Set([...roles, ...(ctx.society ? [{ societyId: ctx.society.id }] : [])].flatMap((m) => m.societyId ?? []))]
+    const [roles, homes] = [await rolesOf(ctx), await homesOf(db, user.id)]
+    const at = [...new Set([...roles, ...homes.filter(concerns), ...(ctx.society ? [{ societyId: ctx.society.id }] : [])].flatMap((m) => m.societyId ?? []))]
     if (!at.length) throw nowhere(ctx)
-    const homes = await homesOf(db, user.id, at)
     const list = await selectSos(db)
       .where(
         and(
@@ -462,8 +465,7 @@ export const careRouter = router({
     const [last] = list.filter((a) => a.endedAt && !OPEN.includes(a.status)).sort((a, b) => own(b) - own(a) || b.endedAt!.getTime() - a.endedAt!.getTime())
     return {
       now,
-      // Nobody may wait for people who do not exist: a society that has no staff in the app yet tells nobody.
-      open: await Promise.all(open.map(async (a) => ({ ...view(ctx, a, seats.get(a.societyId) ?? null), told: a.userId === user.id && a.status === 'active' ? await everyone(db, a) : null }))),
+      open: await Promise.all(open.map(async (a) => ({ ...view(ctx, a, seats.get(a.societyId) ?? null), ...(a.userId === user.id && a.status === 'active' ? await heardBy(db, a) : { told: null, onlyFamily: false }) }))),
       ended: last ? view(ctx, last, seats.get(last.societyId) ?? null) : null,
       places: await placesFor(ctx, roles, homes),
     }
@@ -475,7 +477,7 @@ export const careRouter = router({
     const roles = await rolesOf(ctx)
     const seat = seatsIn(ctx, roles).get(a.societyId) ?? null
     const own = a.userId === ctx.user.id && roles.some((m) => m.societyId === a.societyId)
-    const home = async () => a.unitId !== null && (await homesOf(ctx.db, ctx.user.id, roles.some((m) => m.societyId === a.societyId) ? [a.societyId] : [])).some((h) => h.unitId === a.unitId && concerns(h) && h.since <= a.createdAt)
+    const home = async () => a.unitId !== null && (await homesOf(ctx.db, ctx.user.id)).some((h) => h.unitId === a.unitId && concerns(h) && h.since <= a.createdAt)
     if (!seat && !own && !(await home())) throw notFound('alert')
     return view(ctx, a, seat)
   }),

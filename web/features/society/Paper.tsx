@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { categoryOf } from '@shared/catalog'
 import { count } from '@shared/money'
 import { placeHi } from '@shared/placeWords'
-import { fmtDate, fmtTime, present } from '@shared/time'
+import { fmtTime, present } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useWords } from '@/lib/i18n'
 import { Bars, Columns, Lines, series, Split } from '@/ui/charts'
@@ -49,7 +49,7 @@ export function Paper({ desk, gate, period }: { desk: { now: DeskReport; before?
 
 function Sheet({ title, finding, figures, period, children }: { title: string; finding: Finding; figures: Figure[]; period: Period; children: ReactNode }) {
   const society = useSociety()
-  const { t, lang } = useWords()
+  const { t, lang, date } = useWords()
   const now = new Date(present())
   return (
     <section className="sheet">
@@ -60,7 +60,7 @@ function Sheet({ title, finding, figures, period, children }: { title: string; f
         </div>
         <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
           <p style={{ fontWeight: 660 }}>{periodName(period, lang)}</p>
-          <p style={{ fontSize: '8.5pt', color: '#47564d' }}>{t(`Printed ${fmtDate(now, { year: true })}, ${fmtTime(now)}`, `${fmtDate(now, { year: true })}, ${fmtTime(now)} को छपा`)}</p>
+          <p style={{ fontSize: '8.5pt', color: '#47564d' }}>{t(`Printed ${date(now, { year: true })}, ${fmtTime(now)}`, `${date(now, { year: true })}, ${fmtTime(now)} को छपा`)}</p>
         </div>
       </header>
       <p style={{ fontWeight: 760, fontSize: '16pt', lineHeight: 1.18, margin: '6mm 0 1.6mm', textWrap: 'balance', maxWidth: '150mm' }}>{finding.say}</p>

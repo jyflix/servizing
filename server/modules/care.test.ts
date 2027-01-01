@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultSettings, MUTABLE_TOPICS, type SocietySettings } from '@shared/settings'
 import { DAY, HOUR, MINUTE } from '@shared/time'
@@ -295,11 +295,17 @@ describe('an SOS and somebody with several roles', () => {
   it('does not open other roles to somebody who came with a joining link', async () => {
     const anil = await w.person('supervisor', other.id, { name: 'Anil' })
     await w.hat(anil, 'supervisor', soc.id)
-    await w.db.update(schema.sessions).set({ viaLink: true }).where(eq(schema.sessions.userId, anil.userId))
+    const helper = await w.person('technician', other.id, { name: 'Helper' })
+    await w.hat(helper, 'resident', soc.id, { unitIds: [soc.units[0]!.id], relation: 'family' })
+    await w.db.update(schema.sessions).set({ viaLink: true }).where(inArray(schema.sessions.userId, [anil.userId, helper.userId]))
     const alert = await meera.api.care.raiseSos({ kind: 'medical' })
     expect((await anil.api.care.active()).alerts).toHaveLength(0)
     expect(await message(anil.api.care.alert({ alertId: alert.id }))).toBe('We could not find that alert.')
     expect(await message(anil.api.care.ackSos({ alertId: alert.id }))).toBe('We could not find that alert.')
+    // His own family is another matter. Whatever he came in with, their emergency reaches him, to hear of and not to close.
+    expect((await helper.api.care.mySos()).open.map((a) => a.id)).toEqual([alert.id])
+    expect((await helper.api.care.alert({ alertId: alert.id })).phone).toBe(meera.phone)
+    expect(await message(helper.api.care.ackSos({ alertId: alert.id }))).toBe('Your role does not allow this.')
   })
 
   it('goes to the place the page named, whatever the app has been put on since', async () => {
@@ -525,6 +531,18 @@ describe('when nobody is there', () => {
     expect((await alone.api.care.mySos()).open[0]!.told).toBe(0)
     await w.person('guard', empty.id)
     expect((await alone.api.care.mySos()).open[0]!.told).toBe(1)
+  })
+
+  it('says when that was only the family: they may be far away, and nobody here is on the way', async () => {
+    const empty = await w.society('NEE')
+    const unitIds = [empty.units[0]!.id]
+    const mother = await w.person('resident', empty.id, { unitIds })
+    await w.person('resident', empty.id, { unitIds, relation: 'family' })
+    expect(await mother.api.care.raiseSos({ kind: 'medical' })).toMatchObject({ told: 1, onlyFamily: true })
+    expect((await mother.api.care.mySos()).open[0]).toMatchObject({ told: 1, onlyFamily: true })
+    await w.person('helpdesk', empty.id)
+    expect((await mother.api.care.mySos()).open[0]).toMatchObject({ told: 2, onlyFamily: false })
+    expect(await meera.api.care.raiseSos({ kind: 'medical' })).toMatchObject({ onlyFamily: false })
   })
 
   it('tells the one who pressed who closed it, and whether that was themselves', async () => {

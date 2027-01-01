@@ -1,6 +1,6 @@
 import { Check, MagnifyingGlass, Minus, Plus, X, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { createContext, use, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, use, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -158,11 +158,22 @@ export function Choice<T extends string>({ value, onChange, options, columns = 2
   )
 }
 
-/** A row of chips. One at a time, or several with `many`. */
+/** A row of chips. One at a time, or several when `value` is a list. With `scroll` it stays one row, and keeps the chosen one in view. */
 export function Chips<T extends string>({ value, onChange, options, label, scroll, className }: { value: T | null | readonly T[]; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; count?: number; icon?: Icon }[]; label: string; scroll?: boolean; className?: string }) {
   const isOn = (v: T) => (Array.isArray(value) ? (value as readonly T[]).includes(v) : value === v)
+  const row = useRef<HTMLDivElement>(null)
+  const chosen = scroll && !Array.isArray(value) ? value : null
+  // A link may lead straight to the last of a row that is longer than the phone is wide, and then nothing would seem to be chosen.
+  useEffect(() => {
+    const box = row.current
+    const on = chosen === null ? null : box?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!box || !on) return
+    const [from, to] = [on.offsetLeft - 16, on.offsetLeft + on.offsetWidth + 16 - box.clientWidth]
+    if (from < box.scrollLeft) box.scrollTo({ left: from })
+    else if (to > box.scrollLeft) box.scrollTo({ left: Math.min(from, to) })
+  }, [chosen])
   return (
-    <div role="group" aria-label={label} className={cx('flex gap-2', scroll ? 'scroll-x -mx-4 -mt-[3px] px-4 py-[5px]' : 'flex-wrap', className)}>
+    <div ref={row} role="group" aria-label={label} className={cx('flex gap-2', scroll ? 'scroll-x relative -mx-4 -mt-[3px] px-4 py-[5px]' : 'flex-wrap', className)}>
       {options.map((o) => {
         const on = isOn(o.value)
         return (

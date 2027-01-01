@@ -5,6 +5,7 @@ import { fmtPhone } from '@shared/format'
 import { helpLines, type HelpLine } from '@shared/settings'
 import type { MeData } from '@/app/me'
 import { cx } from '@/lib/cx'
+import { fit } from '@/lib/fit'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { session } from '@/lib/session'
@@ -100,16 +101,19 @@ export function Numbers({ lines, large }: { lines: HelpLine[]; large?: boolean }
   const wide = useWide()
   const shown = large ? lines : lines.slice(0, 4)
   return (
-    <div className="grid w-full max-w-md gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(large ? 2 : 4, Math.max(1, shown.length))}, minmax(0, 1fr))` }}>
-      {shown.map((n) => (
-        <a key={n.label + n.phone} href={`tel:${n.phone}`} className={large ? 'flex min-h-[3.875rem] items-center gap-2 rounded-2xl bg-white py-1.5 pl-2.5 pr-1.5 text-left text-[#a92414] active:scale-[0.98]' : 'flex flex-col items-center rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35'}>
-          <PhoneCall size={large ? 24 : 20} weight="fill" className="shrink-0" aria-hidden />
-          <span className={cx('min-w-0 leading-tight', !large && 'mt-1 flex flex-1 flex-col justify-between')}>
-            <span className={cx('block [overflow-wrap:anywhere]', large ? 'text-lg font-[720] [font-stretch:92%]' : 't-small [font-stretch:92%]')}>{t(n.label, numberHi(n.label))}</span>
-            <span className={cx('block font-[720] t-num', large ? 'text-[0.9375rem] text-[#14201a] [font-stretch:90%] min-[380px]:whitespace-nowrap' : wide ? 'text-sm' : 'text-[0.9375rem]')}>{large || wide || n.phone.length <= 5 ? fmtPhone(n.phone) : t('Call', 'फ़ोन')}</span>
-          </span>
-        </a>
-      ))}
+    <div className="@container w-full max-w-md">
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(large ? 2 : 4, Math.max(1, shown.length))}, minmax(0, 1fr))` }}>
+        {shown.map((n) => (
+          <a key={n.label + n.phone} href={`tel:${n.phone}`} className={large ? 'flex min-h-[3.875rem] items-center gap-2 rounded-2xl bg-white py-1.5 pl-2.5 pr-1.5 text-left text-[#a92414] active:scale-[0.98]' : 'flex flex-col items-center rounded-2xl bg-black/20 px-1 py-3 text-center active:bg-black/35'}>
+            {/* On a small phone with large letters the words and the number need its place. */}
+            <PhoneCall size={large ? 24 : 20} weight="fill" className={cx('shrink-0', large && 'hidden @min-[18rem]:block')} aria-hidden />
+            <span className={cx('@container min-w-0 leading-tight', large ? 'flex-1' : 'mt-1 flex w-full flex-1 flex-col justify-between')}>
+              <span className={cx('block [font-stretch:92%] [overflow-wrap:anywhere]', large ? 'font-[720]' : 'font-[500]')} style={fit(t(n.label, numberHi(n.label)), large ? 1.125 : 0.8125, 1.8)}>{t(n.label, numberHi(n.label))}</span>
+              <span className={cx('block font-[720] t-num', large ? 'whitespace-nowrap text-[0.9375rem] text-[#14201a] [font-stretch:90%]' : wide ? 'text-sm' : 'text-[0.9375rem]')}>{large || wide || n.phone.length <= 5 ? fmtPhone(n.phone) : t('Call', 'फ़ोन')}</span>
+            </span>
+          </a>
+        ))}
+      </div>
     </div>
   )
 }

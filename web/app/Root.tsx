@@ -8,6 +8,7 @@ import { stopCalling, useCall } from '@/features/care/calling'
 import { useCallLine } from '@/features/care/line'
 import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
 import { SosPage } from '@/features/care/SosPage'
+import { SosRecord } from '@/features/care/SosRecord'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { inSight, roam } from '@/lib/keys'
@@ -98,13 +99,14 @@ function Gatekeeper() {
   const m = me.data
   const lang = door.tapped ? door.lang : m.user.lang
   if (!m.active || !m.user.name) return <LangProvider lang={lang}><FindFlat name={m.user.name} phone={m.user.phone} /></LangProvider>
-  // Until the office agrees they may call for help and see to their own account, and nothing else.
+  // Until the office agrees they may call for help, see what became of it and see to their own account, and nothing else.
+  const alert = /^(?:\/resident)?\/sos(?:\/([\w-]*))?$/.exec(pathname)
   if (m.waiting)
     return (
       <MeProvider me={m}>
         <LangProvider lang={lang}>
           <LiveProvider who={m.active.id}>
-            {/^(\/resident)?\/sos$/.test(pathname) ? <SosPage back="/" /> : <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} />}
+            <div className="pt-[var(--strip,0px)]">{!alert ? <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /> : alert[1] ? <SosRecord back="/" id={alert[1]} /> : <SosPage back="/" />}</div>
             <SosAlarm />
           </LiveProvider>
         </LangProvider>

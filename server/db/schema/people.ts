@@ -132,6 +132,8 @@ export const residents = pgTable(
     status: text({ enum: ['active', 'pending', 'moved_out'] }).notNull().default('active'),
     movedInOn: day(),
     movedOutOn: day(),
+    /** When the gate began to ring them, if that was later than being added: an owner has come back to a flat they had let. */
+    livesSince: at(),
     createdAt: createdAt(),
   },
   (t) => [

@@ -676,10 +676,14 @@ export const peopleRouter = router({
         const after = {
           name: input.name ?? before.name, phone: input.phone === undefined ? before.phone : input.phone || null, relation, child: input.child ?? before.child, senior: input.senior ?? before.senior,
           inDirectory: input.inDirectory ?? before.inDirectory, livesHere: input.livesHere ?? (relation === 'tenant' || before.livesHere), movedInOn: input.movedInOn ?? before.movedInOn, primary: input.primary ?? before.primary,
+          livesSince: before.livesSince,
         }
         checkRole({ ...after, primary: input.primary ?? false })
-        // Somebody who comes back lives here from today, unless the office gives another day. Among tenants it is today whatever is given.
-        if (after.livesHere && !before.livesHere && (after.movedInOn === before.movedInOn || roll.some((r) => livesThere(r) && r.relation === 'tenant'))) after.movedInOn = istDay(ctx.platform.now())
+        if (after.livesHere && !before.livesHere) {
+          after.livesSince = ctx.platform.now()
+          // Somebody who comes back lives here from today, unless the office gives another day. Among tenants it is today whatever is given.
+          if (after.movedInOn === before.movedInOn || roll.some((r) => livesThere(r) && r.relation === 'tenant')) after.movedInOn = istDay(after.livesSince)
+        }
 
         let userId = before.userId
         if (after.phone !== before.phone) {

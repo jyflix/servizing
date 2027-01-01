@@ -1,4 +1,5 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
+import { useRef } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
@@ -24,7 +25,7 @@ import { answerOf, VisitPanel } from './VisitPanel'
 
 export type Visit = Out['gate']['log']['items'][number]
 type Only = NonNullable<In['gate']['log']['only']>
-const VIEWS = ['inside', 'overrides', 'flagged'] as const
+const VIEWS = ['inside', 'overrides', 'flagged', 'unclear'] as const
 const KINDS: VisitKind[] = ['delivery', 'guest', 'cab', 'service', 'child_exit']
 
 /** Everyone who came and went. First, apart from the rest, those the guard let through without a word from the flat. */
@@ -47,6 +48,13 @@ export function GateLog() {
     setOn(null)
     setOnly(null)
   }
+  // The list begins below the edge of most screens, and without this the button would seem to have done nothing.
+  const log = useRef<HTMLDivElement>(null)
+  const showBelow = (which: 'overrides' | 'flagged' | 'unclear') => {
+    clear()
+    setOnly(which)
+    log.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
   const lookUp = (words: string) => {
     clear()
     setVisit(null)
@@ -57,8 +65,8 @@ export function GateLog() {
     <Page wide title={t('Gate log', 'गेट रजिस्टर')} actions={<TopActions />}>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 min-[1320px]:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0 max-[1319px]:contents min-[1320px]:space-y-6">
-          <NoAnswer picked={visit} onOpen={setVisit} onAll={() => setOnly('overrides')} />
-          <div className="max-[1319px]:order-3">
+          <NoAnswer picked={visit} onOpen={setVisit} onAll={showBelow} />
+          <div ref={log} className="max-[1319px]:order-3">
             <Section title={t('Everyone who came', 'जो भी आए')}>
               <div className="mb-3 flex gap-2.5">
                 <SearchInput className="min-w-0 flex-1 min-[900px]:max-w-md" value={text} onChange={setText} placeholder={t('Flat, name, company or vehicle', 'फ्लैट, नाम, कंपनी या गाड़ी')} />
@@ -72,11 +80,13 @@ export function GateLog() {
                 onChange={(v) => setOnly(v === 'all' ? null : v)}
                 options={[
                   { value: 'all', label: t('Everyone', 'सभी') },
-                  { value: 'inside', label: t('Inside now', 'अभी अंदर') },
-                  ...KINDS.map((k) => ({ value: k as string, label: pick(kindFace[k]), icon: kindFace[k].icon })),
-                  // These two are reached from the part above, or from head office's list. Then they show what is being looked at.
+                  // These are reached from the part above, or from head office's list. Then they say what is being looked at, and at the
+                  // end of the row a phone would not show them.
                   ...(only === 'overrides' ? [{ value: 'overrides', label: t('Let through without an answer', 'बिना जवाब के जाने दिए') }] : []),
                   ...(only === 'flagged' ? [{ value: 'flagged', label: t('Not theirs', 'उनके नहीं थे') }] : []),
+                  ...(only === 'unclear' ? [{ value: 'unclear', label: t('Worth a look', 'इन्हें देख लें') }] : []),
+                  { value: 'inside', label: t('Inside now', 'अभी अंदर') },
+                  ...KINDS.map((k) => ({ value: k as string, label: pick(kindFace[k]), icon: kindFace[k].icon })),
                 ]}
               />
               <Await

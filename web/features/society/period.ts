@@ -1,5 +1,5 @@
 import { weekOf } from '@shared/duty'
-import { addDays, addMonths, daysBetween, daysInMonth, fmtDate, fmtMonth, istWeekday, startOfDay } from '@shared/time'
+import { addDays, addMonths, dateHi, daysBetween, daysInMonth, fmtDate, fmtMonth, istWeekday, startOfDay } from '@shared/time'
 import type { Lang } from '@/lib/i18n'
 
 export type By = 'week' | 'month' | 'quarter' | 'dates'
@@ -49,18 +49,19 @@ export function badDates(from: string, to: string, today: string, lang: Lang): s
 /** Any day in the period before or after this one. */
 export const step = (p: Period, by: 1 | -1): string => (p.by === 'week' ? addDays(p.from, 7 * by) : p.by === 'month' ? `${addMonths(p.from.slice(0, 7), by)}-01` : `${addMonths(p.from.slice(0, 7), 3 * by)}-01`)
 
-const MONTHS_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर']
+const inLang = (text: string, lang: Lang) => (lang === 'hi' ? dateHi(text) : text)
 export const monthWord = (month: string, lang: Lang, year = true): string => {
-  const name = lang === 'hi' ? MONTHS_HI[Number(month.slice(5)) - 1]! : fmtMonth(month).split(' ')[0]!
+  const name = inLang(fmtMonth(month).split(' ')[0]!, lang)
   return year ? `${name} ${month.slice(0, 4)}` : name
 }
 
 /** `1 to 14 Dec 2026`, `28 Dec 2026 to 3 Jan 2027` */
 export function daysWord(from: string, to: string, lang: Lang, year = true): string {
   const till = lang === 'hi' ? 'से' : 'to'
-  if (from === to) return fmtDate(from, { year })
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))} ${till} ${fmtDate(to, { year })}`
-  return `${fmtDate(from, { year: year && from.slice(0, 4) !== to.slice(0, 4) })} ${till} ${fmtDate(to, { year })}`
+  const last = inLang(fmtDate(to, { year }), lang)
+  if (from === to) return last
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))} ${till} ${last}`
+  return `${inLang(fmtDate(from, { year: year && from.slice(0, 4) !== to.slice(0, 4) }), lang)} ${till} ${last}`
 }
 
 /** What the period is called: `December 2026`, `October to December 2026`, `21 to 27 Dec 2026`. */
@@ -81,9 +82,8 @@ export function beforeName(p: Period, lang: Lang): string {
   return hi ? `उससे पहले के ${n} दिनों` : `the ${n} days before`
 }
 
-const WEEKDAYS_HI: Record<string, string> = { Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि', Sun: 'रवि' }
 /** `Thu, 31 Dec` */
-const dayWord = (day: string, lang: Lang) => fmtDate(day, { weekday: true, year: false }).replace(/^\w{3}/, (w) => (lang === 'hi' ? WEEKDAYS_HI[w]! : w))
+const dayWord = (day: string, lang: Lang) => inLang(fmtDate(day, { weekday: true, year: false }), lang)
 
 export interface Bucket {
   label: string
@@ -97,7 +97,7 @@ export function buckets(from: string, to: string, lang: Lang): Bucket[] {
   if (n <= 45) return all.map((d) => ({ label: n <= 7 ? dayWord(d, lang).split(',')[0]! : String(Number(d.slice(8))), full: dayWord(d, lang), days: [d] }))
   const out: Bucket[] = []
   for (const d of all) {
-    if (!out.length || istWeekday(startOfDay(d)) === 1) out.push({ label: fmtDate(d, { year: false }), full: '', days: [] })
+    if (!out.length || istWeekday(startOfDay(d)) === 1) out.push({ label: inLang(fmtDate(d, { year: false }), lang), full: '', days: [] })
     out[out.length - 1]!.days.push(d)
   }
   return out.map((b) => ({ ...b, full: daysWord(b.days[0]!, b.days[b.days.length - 1]!, lang, false) }))

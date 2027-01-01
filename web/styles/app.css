@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @source '../../shared';
+/* A phone on its side: wide enough for two columns, and far too low for one. */
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 32rem));
 
 /*
  * One type family. Anek was drawn in India with matching Latin and Devanagari, and its width axis is our voice:

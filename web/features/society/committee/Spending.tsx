@@ -3,7 +3,6 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, type ReactNode } from 'react'
 import { count, rupees } from '@shared/money'
-import { fmtDate } from '@shared/time'
 import { useBase } from '@/app/base'
 import { useApiClient } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -25,13 +24,13 @@ const order: Status[] = ['pending', 'approved', 'paid', 'rejected']
 
 /** One request in a list: what for and how much, and anything about it that somebody should look at. */
 export function ExpenseLine({ expense: e, onOpen, showState }: { expense: Expense; onOpen: () => void; showState?: boolean }) {
-  const { t, pick } = useWords()
+  const { t, pick, date } = useWords()
   const s = spendingStates[e.status]
   return (
     <button type="button" onClick={onOpen} className="flex w-full items-start gap-4 px-4 py-3.5 text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab">
       <span className="min-w-0 flex-1">
         <span className="block font-[620] leading-snug [overflow-wrap:anywhere]">{e.title}</span>
-        <span className="mt-0.5 block t-small text-ink-2">{[pick(kindOfSpending(e.category)), e.vendor, e.status === 'pending' ? t(`asked by ${e.by}`, `${e.by} ने मांगा`) : fmtDate(e.on)].filter(Boolean).join(', ')}</span>
+        <span className="mt-0.5 block t-small text-ink-2">{[pick(kindOfSpending(e.category)), e.vendor, e.status === 'pending' ? t(`asked by ${e.by}`, `${e.by} ने मांगा`) : date(e.on)].filter(Boolean).join(', ')}</span>
         {showState && <span className="mt-1 flex items-center gap-1.5 t-small text-ink-2"><Lamp tone={s.tone} />{pick(s)}{e.decidedBy && e.status !== 'pending' ? t(`, by ${e.decidedBy}`, `, ${e.decidedBy}`) : ''}</span>}
         {e.ownApproval && <span className="mt-1 block t-small font-[620] text-bay-text">{t('Asked for and approved by the same person', 'मांगने और मंज़ूर करने वाला एक ही है')}</span>}
       </span>

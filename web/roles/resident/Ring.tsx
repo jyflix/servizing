@@ -10,6 +10,7 @@ import { useMe, useSociety } from '@/app/me'
 import { kindFace, visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { fit } from '@/lib/fit'
 import { haptic } from '@/lib/haptics'
 import { useModal, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -126,6 +127,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   const decide = useAct(api.gate.decide.mutationOptions(), { feel: 'yes', onDone: (r) => onAnswered(sceneOf(r.status)) })
   const child = v.kind === 'child_exit'
   const face = kindFace[v.kind]
+  const asked = child ? t(`${v.name} wants to go out alone`, `${v.name} को अकेले बाहर जाना है`) : visitorName(v)
 
   useModal(ref)
   useEffect(() => {
@@ -161,9 +163,10 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
         transition={spring.calm}
         tabIndex={-1}
         autoFocus
-        className="relative mx-auto flex outline-none h-full w-full flex-col overflow-hidden bg-paper text-ink min-[600px]:mt-[max(2rem,calc(50dvh-24rem))] min-[600px]:h-[min(46rem,92dvh)] min-[600px]:w-[25.5rem] min-[600px]:rounded-[2.25rem] min-[600px]:shadow-sheet"
+        className="relative mx-auto flex outline-none h-full w-full flex-col overflow-hidden bg-paper text-ink min-[600px]:mt-[max(2rem,calc(50dvh-24rem))] min-[600px]:h-[min(46rem,92dvh)] min-[600px]:w-[25.5rem] min-[600px]:rounded-[2.25rem] min-[600px]:shadow-sheet sideways:m-0 sideways:h-full sideways:w-full sideways:flex-row sideways:rounded-none"
       >
-        <div className="relative min-h-0 flex-[1.15]">
+        {/* The way out and the time that is left stand in the picture, so some of it always stays. What is asked can be scrolled when it is long. */}
+        <div className="relative min-h-[7.5rem] flex-[1.15] sideways:min-h-0">
           <GateScene kind={v.kind} company={v.company} state={state} className="absolute inset-0 size-full" />
           <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-[calc(1rem+var(--safe-top))]">
             {!ended ? <IconButton icon={CaretDown} label={t('Not now', 'अभी नहीं')} tone="card" onClick={onHide} /> : <span />}
@@ -180,7 +183,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
           )}
         </div>
 
-        <div className="relative -mt-6 rounded-t-sheet bg-paper px-6 pb-[calc(1.5rem+var(--safe-bottom))] pt-6">
+        <div className="relative -mt-6 min-h-0 overflow-y-auto overscroll-contain rounded-t-sheet bg-paper px-6 pb-[calc(1.5rem+var(--safe-bottom))] pt-6 sideways:mt-0 sideways:flex sideways:w-[min(26rem,54vw)] sideways:shrink-0 sideways:flex-col sideways:justify-center-safe sideways:rounded-none sideways:py-4">
           <AnimatePresence mode="wait" initial={false}>
             {said ? (
               <motion.div key="said" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.lively} className="grid min-h-60 content-center justify-items-center gap-4 text-center" role="status">
@@ -189,7 +192,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
               </motion.div>
             ) : (
               <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-                <div id={asks}>
+                <div id={asks} className="@container">
                 <div className="flex items-center gap-2.5">
                   <Plate label={v.unit} />
                   <span className="flex items-center gap-1.5 t-label text-ink-2">
@@ -197,7 +200,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
                     {t(face.en, face.hi)}, {t(v.gate, placeHi(v.gate))}
                   </span>
                 </div>
-                <h1 className="mt-3 t-display text-[2.125rem]">{child ? t(`${v.name} wants to go out alone`, `${v.name} को अकेले बाहर जाना है`) : visitorName(v)}</h1>
+                <h1 className="mt-3 t-display [overflow-wrap:anywhere]" style={fit(asked, 2.125)}>{asked}</h1>
                 <p className="mt-2 min-h-6 text-ink-2">
                   {[v.people > 1 && t(`${v.people} people`, `${v.people} लोग`), v.vehicleNo && fmtVehicle(v.vehicleNo), v.note].filter(Boolean).join(' · ') || (ringing ? t('Waiting at the barrier', 'बैरियर पर इंतज़ार') : t('The ring has stopped, but you can still answer.', 'घंटी रुक गई, पर आप अब भी जवाब दे सकते हैं।'))}
                 </p>

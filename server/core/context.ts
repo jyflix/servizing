@@ -76,13 +76,12 @@ export function readToken(headers: Headers): string | null {
 }
 
 const r = alias(schema.residents, 'r')
-const dayStarts = sql`(r.moved_in_on || 'T00:00:00+05:30')::timestamptz`
 /**
- * From when on a resident is tied to a flat, going by the day the office wrote down. The household before may have left that
- * very morning. So on that day it starts when the first of the new one was added, and if nobody was until later, when the day
- * is over.
+ * From when on a resident is tied to a flat: since the first of their household was added, because the gate has rung them from then
+ * on, also when their day is still to come. Somebody who was added late has been here since the day the office wrote down. The household
+ * before may have left that very morning, so of that day nothing is theirs.
  */
-const joinedAt = sql`coalesce(greatest(${dayStarts}, least(${dayStarts} + interval '1 day', (select min(h.created_at) from residents h where h.unit_id = r.unit_id and h.moved_in_on = r.moved_in_on and h.lives_here and h.status <> 'pending'))), r.created_at)`.mapWith(schema.residents.createdAt)
+const joinedAt = sql`coalesce(least((r.moved_in_on || 'T00:00:00+05:30')::timestamptz + interval '1 day', (select min(coalesce(h.lives_since, h.created_at)) from residents h where h.unit_id = r.unit_id and h.moved_in_on = r.moved_in_on and h.lives_here and h.status <> 'pending')), r.lives_since, r.created_at)`.mapWith(schema.residents.createdAt)
 /**
  * From when on what happens at the gate of a flat is a resident's own, in a query that calls their row `r`: never before the
  * last household was gone, whatever day was written down for them.

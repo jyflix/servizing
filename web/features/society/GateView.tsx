@@ -17,7 +17,7 @@ export function useGateFigures(d: GateReport, before: GateReport | undefined): F
   const pct = (x: GateReport) => (x.answers.answeredPct === null ? t('none', 'कोई नहीं') : `${x.answers.answeredPct}%`)
   return [
     { value: count(d.entries), label: t('came in', 'अंदर आए'), was: before && count(before.entries) },
-    { value: pct(d), label: t(`of ${count(d.answers.asked)} calls answered by the flat`, `${count(d.answers.asked)} घंटियों का जवाब फ्लैट ने दिया`), was: before && pct(before) },
+    { value: pct(d), label: t(`of ${count(d.answers.asked)} calls answered by the flat`, `घंटियों का जवाब फ्लैट ने दिया, कुल ${count(d.answers.asked)} में से`), was: before && pct(before) },
     { value: count(d.answers.overrides), label: t('let in without an answer', 'बिना जवाब के आने दिए'), was: before && count(before.answers.overrides), bad: d.answers.overrides > 0 && d.answers.overrides >= d.answers.asked * 0.05 },
     { value: count(d.answers.turnedAway), label: t('turned away', 'वापस भेजे गए'), was: before && count(before.answers.turnedAway) },
   ]

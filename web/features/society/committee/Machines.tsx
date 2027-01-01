@@ -2,7 +2,6 @@ import { Certificate, CheckCircle, Engine } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { count } from '@shared/money'
-import { fmtDate } from '@shared/time'
 import { ASSET_KINDS } from '@shared/upkeep'
 import { useBase } from '@/app/base'
 import { useApi, type Out } from '@/lib/api'
@@ -49,7 +48,7 @@ export function Machines() {
   const api = useApi()
   const base = useBase()
   const w = useWords()
-  const { t, pick } = w
+  const { t, pick, date } = w
   const machines = useQuery(api.assets.list.queryOptions({}))
   const licences = useQuery(api.assets.licences.queryOptions())
   const [all, setAll] = useState(false)
@@ -72,7 +71,7 @@ export function Machines() {
                       <span className="mt-0.5 block t-small text-ink-2">{[pick(ASSET_KINDS[m.kind]), m.place].filter(Boolean).join(', ')}</span>
                     </span>
                     <span className="shrink-0 pt-0.5 text-right t-small text-ink-2">
-                      {m.status === 'running' ? m.nextOn && (m.late ? <span className="font-[620] text-bay-text">{t('Check overdue', 'जांच बाकी')}</span> : t(`Check on ${fmtDate(m.nextOn)}`, `जांच ${fmtDate(m.nextOn)}`)) : <span className={cx('font-[620]', m.status === 'down' ? 'text-stop-text' : 'text-bay-text')}>{pick(s)}</span>}
+                      {m.status === 'running' ? m.nextOn && (m.late ? <span className="font-[620] text-bay-text">{t('Check overdue', 'जांच बाकी')}</span> : t(`Check on ${date(m.nextOn)}`, `जांच ${date(m.nextOn)}`)) : <span className={cx('font-[620]', m.status === 'down' ? 'text-stop-text' : 'text-bay-text')}>{pick(s)}</span>}
                     </span>
                   </li>
                 )
@@ -100,7 +99,7 @@ export function Machines() {
                   <li key={l.id} className="flex items-center gap-3.5 px-4 py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block font-[620] leading-snug">{l.title}</span>
-                      <span className="mt-0.5 block t-small text-ink-2">{[l.authority, t(`valid till ${fmtDate(l.expiresOn, { year: true })}`, `${fmtDate(l.expiresOn, { year: true })} तक`)].filter(Boolean).join(', ')}</span>
+                      <span className="mt-0.5 block t-small text-ink-2">{[l.authority, t(`valid till ${date(l.expiresOn, { year: true })}`, `${date(l.expiresOn, { year: true })} तक`)].filter(Boolean).join(', ')}</span>
                     </span>
                     {l.state !== 'ok' && <Status tone={l.state === 'expired' ? 'stop' : 'bay'}>{l.state === 'expired' ? t('Run out', 'खत्म') : t(`${count(l.daysLeft)} days left`, `${count(l.daysLeft)} दिन बाकी`)}</Status>}
                   </li>
