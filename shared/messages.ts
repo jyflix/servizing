@@ -10,8 +10,11 @@ import { dateHi } from './time'
 export interface Message {
   title: string
   body: string
-  /** For what can be answered right where it lies: the words on each button, those that stand there once it has been pressed, and the line under them. */
-  answers?: { approve: Answer; deny: Answer; sent: string }
+  /**
+   * For what can be answered right where it lies: the words on each button, those that stand there once it has been pressed, and the line
+   * under them. `lost` and `look` are for an answer that came too late or never arrived.
+   */
+  answers?: { approve: Answer; deny: Answer; sent: string; lost: string; look: string }
 }
 interface Answer {
   button: string
@@ -22,6 +25,9 @@ type Both = { en: Message; hi: Message }
 const visitHi: Record<VisitKind, string> = { guest: 'मेहमान', delivery: 'डिलीवरी', cab: 'कैब', service: 'सर्विस', child_exit: 'बच्चा' }
 /** Whoever gave no name is called by what they are, and that is a word of ours: "Guest" is मेहमान. */
 const nameHi = (name: string): string => inHindi(name) ?? name
+/** What stands where the question was, once somebody has answered it there. */
+const answeredEn = (name: string) => ({ sent: 'The guard has your answer.', lost: `${name}: your answer did not go through`, look: 'There was no connection. Open the app to answer.' })
+const answeredHi = (name: string) => ({ sent: 'गार्ड को आपका जवाब मिल गया।', lost: `${nameHi(name)}: आपका जवाब नहीं पहुंचा`, look: 'इंटरनेट नहीं था। ऐप खोलकर जवाब दें।' })
 const sosEn: Record<SosKind, string> = { medical: 'Medical help', fire: 'Fire', security: 'Security', lift: 'Stuck in lift', other: 'Help' }
 const sosHi: Record<SosKind, string> = { medical: 'मेडिकल मदद', fire: 'आग', security: 'सुरक्षा', lift: 'लिफ्ट में फंसे', other: 'मदद' }
 
@@ -31,12 +37,12 @@ export const messages = {
     const from = p.company && p.company !== p.name ? `${p.company}, ` : ''
     return p.kind === 'child_exit'
       ? {
-          en: { title: `${p.name} wants to go out alone`, body: `${p.gate}. Allow it?`, answers: { approve: { button: 'Allow', said: `${p.name} may go out` }, deny: { button: 'No', said: `${p.name} may not go out` }, sent: 'The guard has your answer.' } },
-          hi: { title: `${p.name} को अकेले बाहर जाना है`, body: `${placeHi(p.gate)}. जाने दें?`, answers: { approve: { button: 'जाने दें', said: `${p.name} को बाहर जाने दिया` }, deny: { button: 'नहीं', said: `${p.name} को बाहर नहीं जाने दिया` }, sent: 'गार्ड को आपका जवाब मिल गया।' } },
+          en: { title: `${p.name} wants to go out alone`, body: `${p.gate}. Allow it?`, answers: { approve: { button: 'Allow', said: `${p.name} may go out` }, deny: { button: 'No', said: `${p.name} may not go out` }, ...answeredEn(p.name) } },
+          hi: { title: `${p.name} को अकेले बाहर जाना है`, body: `${placeHi(p.gate)}. जाने दें?`, answers: { approve: { button: 'जाने दें', said: `${p.name} को बाहर जाने दिया` }, deny: { button: 'नहीं', said: `${p.name} को बाहर नहीं जाने दिया` }, ...answeredHi(p.name) } },
         }
       : {
-          en: { title: `${from}${p.name} is at the gate`, body: `For ${p.unit}, ${p.gate}. Let them in?`, answers: { approve: { button: 'Let in', said: `${p.name} may come in` }, deny: { button: 'No', said: `${p.name} may not come in` }, sent: 'The guard has your answer.' } },
-          hi: { title: `गेट पर ${inHindi(p.name) ? '' : `${visitHi[p.kind]}: `}${from}${nameHi(p.name)}`, body: `${p.unit}, ${placeHi(p.gate)}. अंदर आने दें?`, answers: { approve: { button: 'आने दें', said: `${nameHi(p.name)} को आने दिया` }, deny: { button: 'नहीं', said: `${nameHi(p.name)} को अंदर नहीं आने दिया` }, sent: 'गार्ड को आपका जवाब मिल गया।' } },
+          en: { title: `${from}${p.name} is at the gate`, body: `For ${p.unit}, ${p.gate}. Let them in?`, answers: { approve: { button: 'Let in', said: `${p.name} may come in` }, deny: { button: 'No', said: `${p.name} may not come in` }, ...answeredEn(p.name) } },
+          hi: { title: `गेट पर ${inHindi(p.name) ? '' : `${visitHi[p.kind]}: `}${from}${nameHi(p.name)}`, body: `${p.unit}, ${placeHi(p.gate)}. अंदर आने दें?`, answers: { approve: { button: 'आने दें', said: `${nameHi(p.name)} को आने दिया` }, deny: { button: 'नहीं', said: `${nameHi(p.name)} को अंदर नहीं आने दिया` }, ...answeredHi(p.name) } },
         }
   },
   /** With a `guard`, it was that guard who decided, because no answer came from the flat. A child goes the other way. */

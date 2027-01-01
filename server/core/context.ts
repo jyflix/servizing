@@ -146,6 +146,22 @@ export async function createContext(services: Services, req: Request, answer?: H
   return Object.assign(ctx, await wear(db, found.user, member, req.headers.get('x-society')))
 }
 
+/**
+ * Every flat this person lives in, in whichever society. The bell at the gate looks for the person, as an emergency does, and not for
+ * the role their app happens to be on. A joining link is for one role only. `child`: nothing else than a child in that society.
+ */
+export async function everyHome(ctx: Pick<Ctx, 'db' | 'user' | 'member' | 'viaLink'>): Promise<{ unitId: string; societyId: string; since: Date; child: boolean }[]> {
+  if (!ctx.user) return []
+  const { memberships: m } = schema
+  const homes = await ctx.db
+    .select({ unitId: r.unitId, societyId: r.societyId, livesHere: r.livesHere, child: r.child, since: movedInAt })
+    .from(r)
+    .innerJoin(m, and(eq(m.userId, r.userId), eq(m.societyId, r.societyId), eq(m.role, 'resident'), eq(m.status, 'active')))
+    .where(and(eq(r.userId, ctx.user.id), eq(r.status, 'active'), ctx.viaLink ? eq(m.id, ctx.member?.id ?? '-') : undefined))
+    .orderBy(r.createdAt, r.id)
+  return homes.filter((h) => h.livesHere).map(({ unitId, societyId, since }) => ({ unitId, societyId, since, child: homes.every((o) => o.societyId !== societyId || o.child) }))
+}
+
 /** What somebody is in one of their roles. `asked` is the society head office has opened. */
 export async function wear(db: Db, user: User, member: Membership, asked: string | null): Promise<Pick<Ctx, 'member' | 'society' | 'me'>> {
   const societyId = member.role === 'hq' ? asked : member.societyId

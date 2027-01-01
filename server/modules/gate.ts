@@ -7,15 +7,15 @@ import { inEnglish, inHindi, say, type Pair } from '@shared/say'
 import { DAY, istDay, MINUTE, startOfDay } from '@shared/time'
 import { AT_GATE_MS, nextVisitStatus, PASS_KINDS, VISIT_KINDS, type VisitAction, type VisitKind, type VisitStatus } from '@shared/visits'
 import { audit } from '../core/audit'
-import type { InSociety } from '../core/trpc'
+import { everyHome, type Ctx } from '../core/context'
 import { limit } from '../core/limit'
 import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
-import { allow, conflict, member, notAllowed, notFound, refuse, router } from '../core/trpc'
+import { admit, allow, belonging, conflict, inRole, member, notAllowed, notFound, refuse, router, signedIn, type InSociety, type SignedIn } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { flatLike } from '../db/flatLike'
 
-const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits } = schema
+const { visits, passes, parcels, units, towers, residents, users, vehicles, helpers, pushSubscriptions, permits, memberships, societies } = schema
 const seenByUser = alias(users, 'seen_by_user')
 const decidedByUser = alias(users, 'decided_by_user')
 const guardUser = alias(users, 'guard_user')
@@ -37,16 +37,19 @@ const selectVisits = (db: Db) =>
     .leftJoin(decidedByUser, eq(decidedByUser.id, visits.decidedBy))
     .leftJoin(guardUser, eq(guardUser.id, visits.guardId))
 export type VisitRow = Awaited<ReturnType<typeof selectVisits>>[number]
+/** How many have come in with a pass. One tap at the gate may be for a car full of people, so a party is counted in heads. */
+const cameWith = sql<number>`(select coalesce(sum(came.people), 0)::int from visits came where came.pass_id = ${passes.id})`
 
 /** Stands where a name would, when nobody gave one. */
 const NAMELESS: Record<VisitKind, string> = { guest: say('Guest', 'मेहमान'), delivery: say('Delivery', 'डिलीवरी'), cab: say('Cab driver', 'कैब ड्राइवर'), service: say('Service person', 'सर्विस वाले'), child_exit: '' }
 /** What is left of a name once it has been forgotten, see gate.jobs.ts. */
 say('Visitor', 'विज़िटर')
+say('Child', 'बच्चा')
 /** Whoever collects a parcel with its code. Nobody is asked for a name then. */
 say('Household', 'घर के सदस्य')
 /** For whoever reads it. On record, and in the alerts that go to others, it stays as it was written. */
-const toRead = (ctx: InSociety, text: string): string => ctx.t(text, inHindi(text) ?? text)
-const named = <T extends { name: string }>(ctx: InSociety, v: T): T => ({ ...v, name: toRead(ctx, v.name) })
+const toRead = (ctx: Pick<Ctx, 't'>, text: string): string => ctx.t(text, inHindi(text) ?? text)
+const named = <T extends { name: string }>(ctx: Pick<Ctx, 't'>, v: T): T => ({ ...v, name: toRead(ctx, v.name) })
 /** What a page in Hindi was filled with comes back in Hindi. */
 const toKeep = (text: string): string => inEnglish(text) ?? text
 
@@ -88,11 +91,12 @@ function tooLate(v: VisitRow, action: VisitAction, byFlat: boolean) {
   return conflict(...MOVED_ON)
 }
 
+type Change = Partial<typeof visits.$inferInsert>
 /**
- * Moves a visit one step, but only if nobody moved it first. The database decides the race between two family phones
- * and the guard, and everyone's screen is told the same answer.
+ * Moves a visit one step, but only if nobody moved it first, and it was not rung for again either. The database decides the race between
+ * two family phones and the guard, and everyone's screen is told the same answer. Null when somebody else was quicker.
  */
-async function move(ctx: InSociety, id: string, action: VisitAction, set: Partial<typeof visits.$inferInsert>) {
+async function step(ctx: InSociety, id: string, action: VisitAction, set: Change): Promise<VisitRow | null> {
   const before = await findVisit(ctx, id)
   const to = writtenDown(before) ? null : nextVisitStatus(before.status, action)
   if (!to) throw tooLate(before, action, set.decidedVia === 'app')
@@ -102,9 +106,9 @@ async function move(ctx: InSociety, id: string, action: VisitAction, set: Partia
   const [moved] = await ctx.db
     .update(visits)
     .set({ ...set, status: to })
-    .where(and(eq(visits.id, id), inArray(visits.status, stored), before.status === 'leave_at_gate' ? isNull(visits.leftAt) : undefined))
+    .where(and(eq(visits.id, id), inArray(visits.status, stored), eq(visits.rings, before.rings), before.status === 'leave_at_gate' ? isNull(visits.leftAt) : undefined))
     .returning({ id: visits.id })
-  if (!moved) throw conflict('Someone else has just answered this.', 'किसी और ने अभी इसका जवाब दे दिया है।')
+  if (!moved) return null
   const after = await findVisit(ctx, id)
   tellGate(ctx, after)
   // Whoever said yes has put the phone away, and now waits for somebody who is not coming.
@@ -114,6 +118,17 @@ async function move(ctx: InSociety, id: string, action: VisitAction, set: Partia
       params: { name: after.name, kind: after.kind, unit: after.unit, by: after.decidedBy }, link: `/resident/gate?visit=${id}`, ttlSeconds: 3600,
     })
   return after
+}
+
+/** Whoever was beaten to it looks again. Often it can still be done, a "no" after a "yes" say, and otherwise it is known by then why not. */
+const TRIES = 3
+const beaten = () => conflict('Someone else has just answered this.', 'किसी और ने अभी इसका जवाब दे दिया है।')
+async function move(ctx: InSociety, id: string, action: VisitAction, set: Change): Promise<VisitRow> {
+  for (let i = 0; i < TRIES; i++) {
+    const after = await step(ctx, id, action, set)
+    if (after) return after
+  }
+  throw beaten()
 }
 
 /** Live state for the guard's screen and every phone in the flat. */
@@ -164,8 +179,23 @@ async function myVisit(ctx: InSociety, id: string): Promise<VisitRow> {
   if (v.createdAt < home.since) throw notFound('visit')
   return v
 }
-/** Rows of my flats from the day I moved in: never the last household's visitors. */
-const sinceIMovedIn = (ctx: InSociety, unitId: AnyPgColumn, at: AnyPgColumn): SQL | undefined => or(...ctx.me.lives.map((h) => and(eq(unitId, h.unitId), gte(at, h.since))))
+/** Rows of these flats from the day somebody moved in there: never the last household's visitors. */
+const sinceIn = (homes: InSociety['me']['lives'], unitId: AnyPgColumn, at: AnyPgColumn): SQL | undefined => or(...homes.map((h) => and(eq(unitId, h.unitId), gte(at, h.since))))
+const sinceIMovedIn = (ctx: InSociety, unitId: AnyPgColumn, at: AnyPgColumn) => sinceIn(ctx.me.lives, unitId, at)
+
+/**
+ * The bell rings for the person, so their answer counts from wherever their app is: from the office they work in, or from the page of
+ * their other home. Whoever does not live there is told what the role that is on may do.
+ */
+async function atHome(ctx: SignedIn, visitId: string): Promise<InSociety> {
+  const [home] = await ctx.db
+    .select({ role: memberships.id })
+    .from(visits)
+    .innerJoin(memberships, and(eq(memberships.societyId, visits.societyId), eq(memberships.userId, ctx.user.id), eq(memberships.role, 'resident'), eq(memberships.status, 'active')))
+    .where(eq(visits.id, visitId))
+    .limit(1)
+  return admit(await inRole(ctx, home?.role), ['gate.approve'])
+}
 
 const entryInput = z.object({
   unitIds: z.array(f.id).min(1, say('Choose a flat.', 'फ्लैट चुनें।')).max(12, say('Twelve flats at most in one go.', 'एक बार में बारह फ्लैट तक चुन सकते हैं।')),
@@ -211,12 +241,13 @@ export const gateRouter = router({
     const now = platform.now()
     const open = await selectVisits(db)
       .where(and(eq(visits.societyId, society.id), inArray(visits.status, ['waiting', 'no_reply', 'approved', 'denied', 'leave_at_gate']), gte(visits.createdAt, new Date(now.getTime() - AT_GATE_MS)), isNull(visits.enteredAt), isNull(visits.leftAt)))
-      .orderBy(desc(visits.askedAt))
-      .limit(40)
+      // On a busy evening those who are still to be let in come before those who have been sent away.
+      .orderBy(sql`${visits.status} = 'denied'`, desc(visits.askedAt))
+      .limit(200)
     const stillFor = await otherFlats(ctx, open)
     const inside = await selectVisits(db).where(and(eq(visits.societyId, society.id), eq(visits.status, 'inside'))).orderBy(asc(visits.enteredAt)).limit(200)
     const expected = await db
-      .select({ id: passes.id, kind: passes.kind, name: passes.name, company: passes.company, unit: units.label, validFrom: passes.validFrom, validTo: passes.validTo, uses: passes.uses, maxUses: passes.maxUses, vehicleNo: passes.vehicleNo })
+      .select({ id: passes.id, kind: passes.kind, name: passes.name, company: passes.company, unit: units.label, validFrom: passes.validFrom, validTo: passes.validTo, uses: passes.uses, maxUses: passes.maxUses, came: cameWith, vehicleNo: passes.vehicleNo })
       .from(passes)
       .innerJoin(units, eq(units.id, passes.unitId))
       .where(and(eq(passes.societyId, society.id), eq(passes.status, 'active'), lt(passes.validFrom, new Date(startOfDay(istDay(now)).getTime() + DAY)), gte(passes.validTo, now)))
@@ -295,14 +326,21 @@ export const gateRouter = router({
     return created.map((v) => atTheGate(ctx, v))
   }),
 
-  ringAgain: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
-    const now = ctx.platform.now()
-    const seconds = ctx.society.settings.gate.ringSeconds
-    const v = await findVisit(ctx, input.visitId)
-    if (v.rings >= 5) throw refuse('This flat has been rung five times. Please call them.', 'इस फ्लैट की घंटी पांच बार बज चुकी है। कृपया उन्हें फ़ोन करें।')
-    const after = await move(ctx, input.visitId, 'ask_again', { ringUntil: new Date(now.getTime() + seconds * 1000), rings: v.rings + 1, askedAt: now, seenAt: null, seenBy: null, decidedAt: null, decidedBy: null, decidedVia: null })
-    await ringFlat(ctx, after, seconds)
-    return atTheGate(ctx, after)
+  /** `rings` is how often it had rung on the card that was tapped. A second guard at the other gate may have been quicker, or the answer to the first tap was lost. */
+  ringAgain: allow('gate.operate').input(z.object({ visitId: f.id, rings: z.number().int().min(0).max(99).optional() })).mutation(async ({ ctx, input }) => {
+    const { society, platform } = ctx
+    const seconds = society.settings.gate.ringSeconds
+    for (let i = 0; i < TRIES; i++) {
+      const v = await findVisit(ctx, input.visitId)
+      if (v.status === 'waiting' && input.rings !== undefined && v.rings > input.rings) return atTheGate(ctx, v)
+      if (v.status === 'no_reply' && v.rings >= 5) throw refuse('This flat has been rung five times. Please call them.', 'इस फ्लैट की घंटी पांच बार बज चुकी है। कृपया उन्हें फ़ोन करें।')
+      const now = platform.now()
+      const after = await step(ctx, v.id, 'ask_again', { ringUntil: new Date(now.getTime() + seconds * 1000), rings: v.rings + 1, askedAt: now, seenAt: null, seenBy: null })
+      if (!after) continue
+      await ringFlat(ctx, after, seconds)
+      return atTheGate(ctx, after)
+    }
+    throw beaten()
   }),
 
   /** The guard phoned the flat and got an answer. Nobody of the flat is named for it, least of all whoever had said something else in the app. */
@@ -335,35 +373,50 @@ export const gateRouter = router({
   /** The visitor gave up, or it was a mistake, or the rider took along what was to be kept here. */
   cancel: allow('gate.operate').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => atTheGate(ctx, await move(ctx, input.visitId, 'cancel', { ringUntil: null }))),
 
-  /** What a six-digit code opens: a pass, a helper's card or a moving permit. */
+  /**
+   * What a six-digit code opens: a pass, a helper's card or a moving permit. Once a pass or a permit is over its digits are given out
+   * again, so one code may have several of them. What can be used today comes first, then a helper, whose code is for good, then the newest.
+   */
   checkCode: allow('gate.operate').input(z.object({ code: z.string().regex(/^\d{6}$/, say('Codes have six digits.', 'कोड में छह अंक होते हैं।')) })).mutation(async ({ ctx, input }) => {
     const { db, society, platform, t } = ctx
     const now = platform.now()
+    const today = istDay(now)
+    const [helper] = await db.select().from(helpers).where(and(eq(helpers.societyId, society.id), eq(helpers.code, input.code)))
     const [pass] = await db
-      .select({ id: passes.id, kind: passes.kind, name: passes.name, phone: passes.phone, company: passes.company, vehicleNo: passes.vehicleNo, validFrom: passes.validFrom, validTo: passes.validTo, uses: passes.uses, maxUses: passes.maxUses, status: passes.status, note: passes.note, dropAt: passes.dropAt, unitId: passes.unitId, unit: units.label, host: users.name })
+      .select({ id: passes.id, kind: passes.kind, name: passes.name, phone: passes.phone, company: passes.company, vehicleNo: passes.vehicleNo, validFrom: passes.validFrom, validTo: passes.validTo, uses: passes.uses, maxUses: passes.maxUses, came: cameWith, status: passes.status, note: passes.note, dropAt: passes.dropAt, unitId: passes.unitId, unit: units.label, host: users.name, createdAt: passes.createdAt })
       .from(passes)
       .innerJoin(units, eq(units.id, passes.unitId))
       .innerJoin(users, eq(users.id, passes.createdBy))
       .where(and(eq(passes.societyId, society.id), eq(passes.code, input.code)))
       .orderBy(desc(passes.createdAt))
       .limit(1)
-    if (pass) {
-      const problem =
-        pass.status === 'cancelled' ? t('The resident cancelled this pass.', 'निवासी ने यह पास रद्द कर दिया है।') : pass.uses >= pass.maxUses ? t('This pass has already been used.', 'यह पास इस्तेमाल हो चुका है।') : pass.validTo < now ? t('This pass has expired.', 'इस पास का समय निकल गया है।') : pass.validFrom.getTime() - 30 * MINUTE > now.getTime() ? t('This pass is for later.', 'यह पास बाद के लिए है।') : null
-      return { type: 'pass' as const, pass: { ...named(ctx, pass), phone: pass.phone && !ctx.me.can('people.manage') ? f.maskPhone(pass.phone) : pass.phone }, problem }
-    }
-    const [helper] = await db.select().from(helpers).where(and(eq(helpers.societyId, society.id), eq(helpers.code, input.code)))
-    if (helper) return { type: 'helper' as const, helper: { id: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn }, problem: helper.status === 'blocked' ? t(`Not allowed in: ${helper.blockedReason || 'blocked by the office'}`, `अंदर आने की अनुमति नहीं: ${helper.blockedReason || 'ऑफिस ने रोका है'}`) : null }
     const [permit] = await db
-      .select({ id: permits.id, kind: permits.kind, unit: units.label, fromDay: permits.fromDay, toDay: permits.toDay, detail: permits.detail, contractor: permits.contractor, workers: permits.workers, vehicleNo: permits.vehicleNo, status: permits.status })
+      .select({ id: permits.id, kind: permits.kind, unit: units.label, fromDay: permits.fromDay, toDay: permits.toDay, detail: permits.detail, contractor: permits.contractor, workers: permits.workers, vehicleNo: permits.vehicleNo, status: permits.status, createdAt: permits.createdAt })
       .from(permits)
       .innerJoin(units, eq(units.id, permits.unitId))
       .where(and(eq(permits.societyId, society.id), eq(permits.code, input.code)))
-    if (permit) {
-      const today = istDay(now)
-      return { type: 'permit' as const, permit, problem: permit.status !== 'approved' ? t('The office has not approved this.', 'ऑफिस ने इसे मंज़ूर नहीं किया है।') : today < permit.fromDay || today > permit.toDay ? t('This permit is not for today.', 'यह परमिट आज के लिए नहीं है।') : null }
+      .orderBy(desc(permits.createdAt))
+      .limit(1)
+
+    const theirs = helper && {
+      type: 'helper' as const,
+      helper: { id: helper.id, name: helper.name, kind: helper.kind, photoId: helper.photoId, verifiedOn: helper.verifiedOn },
+      problem: helper.status === 'blocked' ? t(`Not allowed in: ${helper.blockedReason || 'blocked by the office'}`, `अंदर आने की अनुमति नहीं: ${helper.blockedReason || 'ऑफिस ने रोका है'}`) : null,
     }
-    throw refuse('No pass has this code. Check the digits, or ring the flat.', 'यह कोड किसी पास का नहीं है। अंक फिर से देखें, या फ्लैट की घंटी बजाएं।')
+    const invited = pass && {
+      type: 'pass' as const,
+      pass: { ...named(ctx, pass), phone: pass.phone && !ctx.me.can('people.manage') ? f.maskPhone(pass.phone) : pass.phone },
+      problem: pass.status === 'cancelled' ? t('The resident cancelled this pass.', 'निवासी ने यह पास रद्द कर दिया है।') : pass.uses >= pass.maxUses ? t('This pass has already been used.', 'यह पास इस्तेमाल हो चुका है।') : pass.validTo < now ? t('This pass has expired.', 'इस पास का समय निकल गया है।') : pass.validFrom.getTime() - 30 * MINUTE > now.getTime() ? t('This pass is for later.', 'यह पास बाद के लिए है।') : null,
+    }
+    const allowed = permit && {
+      type: 'permit' as const,
+      permit,
+      problem: permit.status !== 'approved' ? t('The office has not approved this.', 'ऑफिस ने इसे मंज़ूर नहीं किया है।') : today < permit.fromDay || today > permit.toDay ? t('This permit is not for today.', 'यह परमिट आज के लिए नहीं है।') : null,
+    }
+    const found = [theirs, ...(pass && permit && permit.createdAt > pass.createdAt ? [allowed, invited] : [invited, allowed])].filter((x) => x !== undefined)
+    const best = found.find((x) => !x.problem) ?? found[0]
+    if (!best) throw refuse('No pass has this code. Check the digits, or ring the flat.', 'यह कोड किसी पास का नहीं है। अंक फिर से देखें, या फ्लैट की घंटी बजाएं।')
+    return best
   }),
 
   admitPass: allow('gate.operate')
@@ -379,15 +432,18 @@ export const gateRouter = router({
           .returning()
         if (!pass) throw conflict('This pass can no longer be used.', 'यह पास अब नहीं चलेगा।')
         const id = newId('vis')
+        // What the flat wants kept here never goes in: the rider hands it over, and it waits to be written down.
+        const keep = pass.kind === 'delivery' && pass.dropAt === 'gate'
         await tx.insert(visits).values({
           id, societyId: society.id, unitId: pass.unitId, kind: pass.kind === 'party' ? 'guest' : pass.kind, name: pass.name, phone: pass.phone, company: pass.company, vehicleNo: input.vehicleNo || pass.vehicleNo, people: input.people, photoId: input.photoId ?? null,
-          gate: input.gate, passId: pass.id, status: 'inside', dropAt: pass.dropAt, note: pass.note, guardId: me.userId, decidedAt: now, decidedBy: pass.createdBy, decidedVia: 'pass', enteredAt: now, createdAt: now,
+          gate: input.gate, passId: pass.id, dropAt: pass.dropAt, note: pass.note, guardId: me.userId, decidedAt: now, decidedBy: pass.createdBy, decidedVia: 'pass', createdAt: now,
+          ...(keep ? { status: 'leave_at_gate' as const, askedAt: now } : { status: 'inside' as const, enteredAt: now }),
         })
         return id
       })
       const v = await findVisit(ctx, visitId)
       tellGate(ctx, v)
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: `/resident/gate?visit=${v.id}`, ttlSeconds: 900 })
+      if (v.status === 'inside') await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { unitIds: [v.unitId], livingThere: true }, kind: 'visit_inside', params: { name: v.name, unit: v.unit }, link: `/resident/gate?visit=${v.id}`, ttlSeconds: 900 })
       return atTheGate(ctx, v)
     }),
 
@@ -404,24 +460,35 @@ export const gateRouter = router({
   }),
 
   // ── The flat ───────────────────────────────────────────────────────
-  /** Requests my flats can still answer. Drives the full-screen ring. */
-  ringing: member.query(async ({ ctx }) => {
-    if (!ctx.me.lives.length || !ctx.me.can('gate.approve')) return []
+  /** Requests somebody can still answer, for every flat they live in and whatever their app is on. Drives the full-screen ring. */
+  ringing: signedIn.query(async ({ ctx }) => {
+    const homes = await everyHome(ctx)
+    // Whoever lives nowhere yet hears why it is quiet.
+    if (!homes.length) belonging(ctx)
+    const mine = homes.filter((h) => !h.child)
+    if (!mine.length) return []
     const now = ctx.platform.now()
     const list = await selectVisits(ctx.db)
-      .where(and(sinceIMovedIn(ctx, visits.unitId, visits.createdAt), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
+      .where(and(sinceIn(mine, visits.unitId, visits.createdAt), inArray(visits.status, ['waiting', 'no_reply']), gte(visits.askedAt, new Date(now.getTime() - 15 * MINUTE))))
       .orderBy(asc(visits.askedAt))
-    return list.map((v) => settle(named(ctx, v), now))
+    if (!list.length) return []
+    const places = await ctx.db.select({ id: societies.id, name: societies.name, settings: societies.settings }).from(societies).where(inArray(societies.id, mine.map((h) => h.societyId)))
+    return list.map((v) => {
+      const place = places.find((p) => p.id === mine.find((h) => h.unitId === v.unitId)!.societyId)!
+      return { ...settle(named(ctx, v), now), societyId: place.id, society: place.name, gatePhone: place.settings.gate.phone }
+    })
   }),
   /** Tells the guard the request has reached a phone. */
-  seen: allow('gate.approve').input(z.object({ visitId: f.id })).mutation(async ({ ctx, input }) => {
+  seen: signedIn.input(z.object({ visitId: f.id })).mutation(async ({ ctx: asked, input }) => {
+    const ctx = await atHome(asked, input.visitId)
     const v = await myVisit(ctx, input.visitId)
     if (v.seenAt) return { ok: true }
     await ctx.db.update(visits).set({ seenAt: ctx.platform.now(), seenBy: ctx.me.userId }).where(and(eq(visits.id, v.id), isNull(visits.seenAt)))
     touch(ctx, ctx.society.orgId, ctx.society.id, ['gate'], { roles: ['guard', 'admin'] })
     return { ok: true }
   }),
-  decide: allow('gate.approve').input(z.object({ visitId: f.id, answer: z.enum(['approve', 'deny', 'leave_at_gate']), note: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
+  decide: signedIn.input(z.object({ visitId: f.id, answer: z.enum(['approve', 'deny', 'leave_at_gate']), note: f.line(160).default('') })).mutation(async ({ ctx: asked, input }) => {
+    const ctx = await atHome(asked, input.visitId)
     const v = await myVisit(ctx, input.visitId)
     if (input.answer === 'leave_at_gate' && v.kind !== 'delivery') throw refuse('Only deliveries can be left at the gate.', 'गेट पर सिर्फ़ डिलीवरी रखी जा सकती है।')
     return move(ctx, v.id, input.answer, { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app', ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' } : {}) })
@@ -441,7 +508,7 @@ export const gateRouter = router({
     // Two at home may report it at the same time. Neither takes away what the other has written.
     const note = sql`concat_ws(' / ', nullif(${visits.flagNote}, ''), nullif(${input.note}::text, ''))`
     await ctx.db.update(visits).set({ flaggedAt: v.flaggedAt ?? ctx.platform.now(), flagNote: note }).where(eq(visits.id, v.id))
-    await audit(ctx.db, ctx.me, 'gate.flag', 'visit', v.id, `${v.unit} says the visit by ${v.name} was not theirs${input.note ? `: ${input.note}` : ''}`)
+    await audit(ctx.db, ctx.me, 'gate.flag', 'visit', v.id, `${v.unit} says the ${v.kind === 'child_exit' ? 'child' : 'visit by'} ${v.name} was not theirs${input.note ? `: ${input.note}` : ''}`)
     touch(ctx, ctx.society.orgId, ctx.society.id, ['gate', 'society'], { unitIds: [v.unitId], livingThere: true, roles: ['supervisor', 'admin'] })
     return { ok: true }
   }),

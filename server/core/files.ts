@@ -5,7 +5,7 @@ import { newId } from '@shared/ids'
 import { schema } from '../db/client'
 import { mayOpenPaper } from '../modules/community'
 import { mayRead as mayReadTicket } from '../modules/tickets.view'
-import type { Ctx } from './context'
+import { everyHome, type Ctx } from './context'
 import { notFound, SIGNED_OUT, UNCONFIRMED } from './refuse'
 import type { InSociety } from './trpc'
 
@@ -74,9 +74,18 @@ export async function readFile(ctx: Ctx, id: string): Promise<Response> {
   })
 }
 
+/** Gate pictures are for the people living in the flat, from the day they moved in. */
+const livingThere = (homes: readonly { unitId: string; since: Date }[], unit: AnyPgColumn, at: AnyPgColumn) => (homes.length ? or(...homes.map((h) => and(eq(unit, h.unitId), gte(at, h.since)))) : sql`false`)
+
 /** Staff can open what their job needs. Residents can open what concerns their own flat. A picture goes by the rule of the thing it belongs to. */
 async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boolean> {
   const me = ctx.me!
+  // The bell finds somebody whatever their app is on, and with it comes the face of who is ringing. Only since they live there.
+  if (file.kind === 'visitor') {
+    const homes = await everyHome(ctx)
+    const [mine] = homes.length ? await ctx.db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), livingThere(homes, visits.unitId, visits.createdAt))).limit(1) : []
+    if (mine) return true
+  }
   if (file.orgId !== me.orgId) return false
   // Their own face goes with them from one society to the next. Everything else stays where it was taken.
   if (file.kind === 'avatar' && file.ownerId === me.userId) return true
@@ -87,8 +96,6 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
   if (me.role === 'resident' && !me.unitIds.length) return false
   if (file.kind === 'avatar') return true
   const here = { ...ctx, member, society, me: { ...me, societyId: society.id } } as InSociety
-  /** Gate pictures are for the people living in the flat, from the day they moved in. */
-  const livingThere = (unit: AnyPgColumn, at: AnyPgColumn) => (me.lives.length ? or(...me.lives.map((l) => and(eq(unit, l.unitId), gte(at, l.since)))) : sql`false`)
   switch (file.kind) {
     case 'ticket': {
       const [row] = await db
@@ -99,14 +106,11 @@ async function mayRead(ctx: Ctx, file: typeof files.$inferSelect): Promise<boole
         .limit(1)
       return Boolean(row)
     }
-    case 'visitor': {
-      if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.photoId, file.id), livingThere(visits.unitId, visits.createdAt))).limit(1)
-      return Boolean(row)
-    }
+    case 'visitor':
+      return me.can('gate.log')
     case 'parcel': {
       if (me.can('gate.log')) return true
-      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), livingThere(parcels.unitId, parcels.receivedAt))).limit(1)
+      const [row] = await db.select({ id: parcels.id }).from(parcels).where(and(eq(parcels.photoId, file.id), livingThere(me.lives, parcels.unitId, parcels.receivedAt))).limit(1)
       return Boolean(row)
     }
     case 'helper': {

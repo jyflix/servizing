@@ -73,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 })
 
 /** For a question that came without words for its buttons. The server sends them, in the language of whoever reads it and different for a child. */
-const ANSWERS = { approve: { button: 'Let in', said: 'Let in' }, deny: { button: 'No', said: 'Not allowed in' }, sent: 'The guard has your answer.' }
+const ANSWERS = { approve: { button: 'Let in', said: 'Let in' }, deny: { button: 'No', said: 'Not allowed in' }, sent: 'The guard has your answer.', lost: 'Your answer did not go through', look: 'There was no connection. Open the app to answer.' }
 
 self.addEventListener('push', (event) => {
   const m = event.data?.json() ?? { title: 'Chowk', body: '' }
@@ -89,28 +89,42 @@ self.addEventListener('push', (event) => {
         badge: '/badge.png',
         requireInteraction: gate || m.kind === 'sos',
         vibrate: gate || m.kind === 'sos' ? [300, 120, 300, 120, 300] : undefined,
-        data: { link: m.link || '/', ...m.data, answers: m.answers },
+        data: { link: m.link || '/', ...m.data, answers: m.answers, lang: m.lang },
         actions: gate ? ['approve', 'deny'].map((action) => ({ action, title: (m.answers ?? ANSWERS)[action].button })) : [],
       })
     })(),
   )
 })
 
+/** A phone that has just been woken may need a moment for its line. The number of the tap makes one answer of all the tries. */
+async function answer(visitId, answer, lang) {
+  const tap = crypto.randomUUID().replaceAll('-', '')
+  for (let left = 2; ; left--) {
+    const res = await fetch('/api/trpc/gate.decide', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-lang': lang, 'x-tap': tap },
+      body: JSON.stringify({ json: { visitId, answer } }),
+    }).catch(() => null)
+    if (res || !left) return res
+    await new Promise((done) => setTimeout(done, 1500))
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   const { action, notification } = event
-  const { link, visitId, answers = ANSWERS } = notification.data ?? {}
+  const { link, visitId, answers = ANSWERS, lang = 'en' } = notification.data ?? {}
+  const say = (title, body, more) => self.registration.showNotification(title, { body, tag: notification.tag, icon: '/icon-192.png', badge: '/badge.png', data: { link }, ...more })
   notification.close()
   event.waitUntil(
     (async () => {
       if (visitId && (action === 'approve' || action === 'deny')) {
-        const res = await fetch('/api/trpc/gate.decide', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ json: { visitId, answer: action } }),
-        }).catch(() => null)
-        if (res?.ok) return self.registration.showNotification(answers[action].said, { body: answers.sent, tag: notification.tag, icon: '/icon-192.png', badge: '/badge.png', data: { link }, silent: true })
-        // Someone else answered first, or the sign-in has ended: open the app and show what happened.
+        const res = await answer(visitId, action, lang)
+        if (res?.ok) return say(answers[action].said, answers.sent, { silent: true })
+        // Someone else answered first, the sign-in has ended, or there is no line. It is said here as well as in the app: behind a locked
+        // screen nobody sees that open, and the question is gone as if it had been answered.
+        const why = await res?.json().then((r) => r.error.json.message).catch(() => null)
+        await say(answers.lost ?? ANSWERS.lost, why ?? answers.look ?? ANSWERS.look, { renotify: true })
       }
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const target = new URL(link || '/', location.origin).href

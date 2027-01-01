@@ -139,10 +139,10 @@ export async function notify<K extends MessageKind>(services: Services, input: N
       // Not awaited by the caller's transaction: phones can take seconds to answer.
       void Promise.allSettled(
         subs.map(async (s) => {
-          const words = text[langOf.get(s.userId) ?? 'en']
+          const lang = langOf.get(s.userId) ?? 'en'
           const result = await push(
             s,
-            { ...words, link: input.link, kind: input.kind, tag: input.tag, data: input.data },
+            { ...text[lang], lang, link: input.link, kind: input.kind, tag: input.tag, data: input.data },
             { urgent: input.urgent ?? false, ttlSeconds: input.ttlSeconds ?? 86_400 },
           )
           if (result === 'gone') await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.id, s.id))

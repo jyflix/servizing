@@ -2,6 +2,8 @@ import type { Message } from '@shared/messages'
 
 /** What the host (Node, or a browser running the demo) provides. Nothing outside this file knows which one it is. */
 export interface PushPayload extends Message {
+  /** What it is written in, so that whatever the server says to an answer given right there comes in the same language. */
+  lang?: 'en' | 'hi'
   link: string
   tag?: string
   kind: string

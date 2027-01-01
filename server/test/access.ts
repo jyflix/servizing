@@ -83,7 +83,7 @@ export const TABLE: Table = {
   'gate.board': { may: GATE },
   'gate.flats': { may: PEOPLE_VIEW },
   'gate.askFlat': { may: GATE, ask: (h) => ({ unitIds: [h.units.home.id], kind: 'guest', name: 'Rohit' }) },
-  'gate.ringAgain': { may: GATE, ask: async (h) => { await h.staff.guard.api.gate.recordCall({ visitId: h.ids.visit, answer: 'deny' }); return visit(h) } },
+  'gate.ringAgain': { may: GATE, ask: async (h) => { await h.w.db.update(schema.visits).set({ status: 'no_reply' }).where(eq(schema.visits.id, h.ids.visit)); return visit(h) } },
   'gate.recordCall': { may: GATE, ask: (h) => ({ ...visit(h), answer: 'approve' }) },
   'gate.override': { may: GATE, ask: (h) => ({ ...visit(h), reason: 'An ambulance' }) },
   'gate.letIn': { may: GATE, ask: async (h) => { await approve(h); return visit(h) } },

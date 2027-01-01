@@ -78,18 +78,19 @@ export const gateJobs: Job[] = [
         await s.db.delete(files).where(and(eq(files.societyId, soc.id), eq(files.kind, 'visitor'), lt(files.createdAt, ago(visitorPhotoDays))))
         await s.db.update(visits).set({ photoId: null }).where(and(eq(visits.societyId, soc.id), isNotNull(visits.photoId), lt(visits.createdAt, ago(visitorPhotoDays))))
         const long = ago(visitorLogDays)
-        // First the sentences that name the visitor, because the visits say which name to look for. Who decided, and why, stays on record.
         // A child who went out alone is not a visitor, and goes the other way.
+        const nobody = sql`case when kind = 'child_exit' then 'Child' else 'Visitor' end`
+        // First the sentences that name them, because the visits say which name to look for. Who decided, and why, stays on record.
         await s.db.execute(sql`
-          update audit_log set summary = case when action = 'gate.flag' then regexp_replace(summary, ' the visit by .*$', ' the visit by a visitor was not theirs')
+          update audit_log set summary = case when action = 'gate.flag' then regexp_replace(regexp_replace(summary, ' the visit by .*$', ' the visit by a visitor was not theirs'), ' the child .*$', ' the child was not theirs')
             when v.kind = 'child_exit' then replace(replace(summary, ' let ' || v.name || ' out of ', ' let a child out of '), ' about ' || v.name || ': ', ' about a child: ')
             else replace(replace(summary, ' let ' || v.name || ' in to ', ' let a visitor in to '), ' about ' || v.name || ': ', ' about a visitor: ') end
-          from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and (v.name <> 'Visitor' or v.flag_note <> '')`)
+          from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and (v.name <> ${nobody} or v.flag_note <> '')`)
         // The entry stays for the count; the person in it does not. Somebody the guard wrote down as "Visitor" had a phone as well.
         await s.db
           .update(visits)
-          .set({ name: 'Visitor', phone: null, vehicleNo: '', note: '', flagNote: '' })
-          .where(and(eq(visits.societyId, soc.id), lt(visits.createdAt, long), or(ne(visits.name, 'Visitor'), isNotNull(visits.phone), ne(visits.vehicleNo, ''), ne(visits.note, ''), ne(visits.flagNote, ''))))
+          .set({ name: nobody, phone: null, vehicleNo: '', note: '', flagNote: '' })
+          .where(and(eq(visits.societyId, soc.id), lt(visits.createdAt, long), or(ne(visits.name, nobody), isNotNull(visits.phone), ne(visits.vehicleNo, ''), ne(visits.note, ''), ne(visits.flagNote, ''))))
         await s.db
           .update(passes)
           .set({ name: 'Visitor', phone: null, vehicleNo: '', note: '' })

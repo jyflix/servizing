@@ -184,11 +184,27 @@ describe('live events', () => {
     expect(receives(event, who({ unitIds: ['u1'], societyId: 's2' }))).toBe(false)
     expect(receives(event, who({ unitIds: ['u1'], orgId: 'o2' }))).toBe(false)
   })
+  const atTheGate: LiveEvent = { ...event, to: { unitIds: ['u1'], livingThere: true, roles: ['guard'] } }
   it('leaves an owner who has let the flat out of what happens at its gate', () => {
-    const atTheGate: LiveEvent = { ...event, to: { unitIds: ['u1'], livingThere: true, roles: ['guard'] } }
     expect(receives(atTheGate, who({ unitIds: ['u1'], livesIn: ['u1'] }))).toBe(true)
     expect(receives(atTheGate, who({ unitIds: ['u1'] }))).toBe(false)
     expect(receives(atTheGate, who({ role: 'guard' }))).toBe(true)
+  })
+  it('finds somebody at home whatever their app is on: another society, another builder, another role', () => {
+    const home = { livesIn: ['u1'] }
+    const elsewhere: Partial<Listener>[] = [{ societyId: 's2', unitIds: ['u9'] }, { orgId: 'o2', societyId: 's9', unitIds: ['u9'] }, { role: 'admin' }, { role: 'guard', societyId: 's2' }, { role: 'hq', societyId: null, orgId: 'o2' }]
+    for (const on of elsewhere) {
+      const me = who({ ...on, ...home })
+      expect(receives(atTheGate, me)).toBe(true)
+      // What goes on in the flat besides belongs to the role it is about.
+      expect(receives({ ...event, to: { unitIds: ['u1'] } }, me)).toBe(false)
+    }
+    // A guard elsewhere hears nothing of this gate, only of his own flat.
+    expect(receives(atTheGate, who({ role: 'guard', societyId: 's2', livesIn: ['u2'] }))).toBe(false)
+    // And a message goes to whoever it is for, whichever builder sent it.
+    const message: LiveEvent = { type: 'notify', orgId: 'o1', societyId: null, touch: ['me'], to: { userIds: ['x'] } }
+    expect(receives(message, who({ orgId: 'o2', unitIds: ['u9'] }))).toBe(true)
+    expect(receives(message, who({ orgId: 'o2', unitIds: ['u9'], userId: 'y' }))).toBe(false)
   })
   it('tells somebody the office has not confirmed only what is meant for them by name', () => {
     const newcomer = who({})

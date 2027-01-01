@@ -1,7 +1,7 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import { sql } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
-import { createContext, speaking, type Services } from './core/context'
+import { createContext, everyHome, speaking, type Services } from './core/context'
 import { readFile, saveFile } from './core/files'
 import { limit } from './core/limit'
 import { liveResponse } from './core/live'
@@ -62,8 +62,9 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
   app.get('/api/live', async (c) => {
     const request = c.req.raw
     const listener = async () => {
-      const { me } = await createContext(services, request)
-      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds, livesIn: me.lives.map((h) => h.unitId) }
+      const ctx = await createContext(services, request)
+      const { me } = ctx
+      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds, livesIn: (await everyHome(ctx)).map((h) => h.unitId) }
     }
     const who = await listener()
     return who ? liveResponse(services.bus, who, listener) : c.json({ message: 'Please sign in again.' }, 401)

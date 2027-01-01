@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DAY, HOUR, MINUTE } from '@shared/time'
+import { DAY, HOUR, istDay, MINUTE } from '@shared/time'
+import { schema } from '../db/client'
 import { message, World } from '../test/harness'
 import { allJobs } from '../jobs'
 
@@ -70,6 +72,51 @@ describe('asking a flat', () => {
     expect((await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })).status).toBe('approved')
   })
 
+  it('never rings over a no, however close the two come together', async () => {
+    const v = await ask()
+    w.later(61_000)
+    // The guard's finger is on "Ring again" as the flat says no.
+    await meera.api.gate.decide({ visitId: v.id, answer: 'deny' })
+    for (const rings of [undefined, 1]) expect(await message(guard.api.gate.ringAgain({ visitId: v.id, rings }))).toBe('The flat has said no.')
+    expect((await guard.api.gate.board()).waiting[0]).toMatchObject({ status: 'denied', decidedBy: 'Meera', rings: 1 })
+    // Both at the same moment: whichever comes first, the answer stands.
+    for (const answer of ['deny', 'approve'] as const) {
+      const again = await ask()
+      w.later(61_000)
+      const [, said] = await Promise.allSettled([guard.api.gate.ringAgain({ visitId: again.id, rings: 1 }), meera.api.gate.decide({ visitId: again.id, answer })])
+      expect(said.status).toBe('fulfilled')
+      expect((await guard.api.gate.board()).waiting.find((x) => x.id === again.id)).toMatchObject({ status: answer === 'deny' ? 'denied' : 'approved', decidedBy: 'Meera' })
+    }
+  })
+
+  it('rings once more for two guards who ask at the same moment, or for a tap that is sent twice', async () => {
+    const balram = await w.person('guard', soc.id, { name: 'Balram' })
+    const v = await ask()
+    w.later(61_000)
+    w.events.length = 0
+    const both = await Promise.all([guard, balram].map((g) => g.api.gate.ringAgain({ visitId: v.id, rings: 1 })))
+    expect(both.map((x) => [x.status, x.rings])).toEqual([['waiting', 2], ['waiting', 2]])
+    expect(await guard.api.gate.ringAgain({ visitId: v.id, rings: 1 })).toMatchObject({ status: 'waiting', rings: 2 })
+    expect(w.events.filter((e) => e.type === 'ring').length).toBeGreaterThan(0)
+    // A page from before this was known says nothing about the card, and hears that it rings already.
+    expect(await message(guard.api.gate.ringAgain({ visitId: v.id }))).toBe('This visit has already moved on.')
+    for (const rings of [2, 3, 4]) {
+      w.later(61_000)
+      expect((await guard.api.gate.ringAgain({ visitId: v.id, rings })).rings).toBe(rings + 1)
+    }
+    w.later(61_000)
+    expect(await message(guard.api.gate.ringAgain({ visitId: v.id, rings: 5 }))).toContain('has been rung five times')
+  })
+
+  it('lets a no win against a yes of the same moment', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    for (let i = 0; i < 5; i++) {
+      const v = await ask()
+      await Promise.allSettled([meera.api.gate.decide({ visitId: v.id, answer: 'approve' }), dev.api.gate.decide({ visitId: v.id, answer: 'deny' })])
+      expect((await guard.api.gate.board()).waiting.find((x) => x.id === v.id)).toMatchObject({ status: 'denied', decidedBy: 'Dev' })
+    }
+  })
+
   it('needs a reason to let someone in without an answer, and records it', async () => {
     const v = await ask()
     w.later(61_000)
@@ -98,8 +145,6 @@ describe('asking a flat', () => {
   })
 
   it('keeps an old decision of a guard on the list even where the flat said no afterwards', async () => {
-    const { schema } = await import('../db/client')
-    const { eq } = await import('drizzle-orm')
     const v = await ask()
     await meera.api.gate.decide({ visitId: v.id, answer: 'deny' })
     await w.db.update(schema.visits).set({ overrideReason: 'Known rider' }).where(eq(schema.visits.id, v.id))
@@ -205,16 +250,42 @@ describe('asking a flat', () => {
     expect((await boss.api.gate.log({ only: 'flagged' })).items[0]!.flagNote).toBe('Rohit Sharma is not known to us / He asked for my father')
     w.later(181 * DAY)
     await allJobs.find((j) => j.name === 'privacy.purge')!.run(w.services)
-    const { schema } = await import('../db/client')
-    const { eq } = await import('drizzle-orm')
     const kept = (await w.db.select({ text: schema.auditLog.summary }).from(schema.auditLog).where(eq(schema.auditLog.entityId, v.id))).map((x) => x.text)
     expect(kept.filter((text) => text.includes('was not theirs'))).toEqual(Array(3).fill('A-101 says the visit by a visitor was not theirs'))
     expect(kept.join()).not.toContain('Rohit')
+  })
+  it('speaks of a child as a child, also when a flat reports it and after the name has been forgotten', async () => {
+    const v = await ask({ kind: 'child_exit', name: 'Aarav' })
+    await guard.api.gate.override({ visitId: v.id, reason: 'Goes to school at this hour' })
+    await meera.api.gate.flag({ visitId: v.id, note: 'Aarav is not known to us' })
+    const said = async () => (await w.db.select({ text: schema.auditLog.summary }).from(schema.auditLog).where(eq(schema.auditLog.entityId, v.id))).map((x) => x.text).sort()
+    expect(await said()).toEqual(['A-101 says the child Aarav was not theirs: Aarav is not known to us', 'Suresh let Aarav out of A-101 without an answer: Goes to school at this hour'])
+    w.later(181 * DAY)
+    for (let i = 0; i < 2; i++) await allJobs.find((j) => j.name === 'privacy.purge')!.run(w.services)
+    expect(await said()).toEqual(['A-101 says the child was not theirs', 'Suresh let a child out of A-101 without an answer: Goes to school at this hour'])
+    const boss = await w.person('supervisor', soc.id)
+    const log = async (lang: 'en' | 'hi') => (await (await w.as(boss.token, undefined, lang)).gate.log({ only: 'flagged' })).items.map((x) => [x.name, x.flagNote])
+    expect([await log('en'), await log('hi')]).toEqual([[['Child', '']], [['बच्चा', '']]])
   })
 })
 
 describe('the guard’s list', () => {
   const board = async () => (await guard.api.gate.board()).waiting
+
+  it('keeps everybody who is still to be let in, however many have been sent away since', async () => {
+    const kind = soc.units[1]!.id
+    const first = await ask()
+    await meera.api.gate.decide({ visitId: first.id, answer: 'approve' })
+    for (let i = 0; i < 45; i++) {
+      w.later(1000)
+      const v = await ask({ unitIds: [kind], name: `Hawker ${i}` })
+      await arun.api.gate.decide({ visitId: v.id, answer: 'deny' })
+    }
+    const list = await board()
+    expect(list).toHaveLength(46)
+    expect(list[0]).toMatchObject({ id: first.id, status: 'approved' })
+    expect(list[1]!.name).toBe('Hawker 44')
+  })
 
   it('says who let somebody in by id, because two guards may have one name', async () => {
     const double = await w.person('guard', soc.id, { name: 'Suresh' })
@@ -308,6 +379,61 @@ describe('passes', () => {
     const { id } = await pass({ kind: 'party', name: 'Birthday', maxUses: 3 })
     const tries = await Promise.allSettled(Array.from({ length: 6 }, () => guard.api.gate.admitPass({ passId: id })))
     expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(3)
+  })
+  it('counts the heads of a party, and not the cars they came in', async () => {
+    const { code } = await pass({ kind: 'party', name: 'Birthday', maxUses: 10 })
+    const found = async () => {
+      const x = await guard.api.gate.checkCode({ code })
+      if (x.type !== 'pass') throw new Error('expected a pass')
+      return x.pass
+    }
+    expect(await found()).toMatchObject({ uses: 0, came: 0 })
+    await guard.api.gate.admitPass({ passId: (await found()).id, people: 4 })
+    await guard.api.gate.admitPass({ passId: (await found()).id, people: 3 })
+    expect(await found()).toMatchObject({ uses: 2, came: 7, maxUses: 10 })
+    expect((await guard.api.gate.board()).expected[0]).toMatchObject({ uses: 2, came: 7 })
+  })
+  it('keeps at the gate what the flat wants kept there, until it is written down', async () => {
+    const { id } = await pass({ kind: 'delivery', name: '', company: 'Amazon', dropAt: 'gate' })
+    const v = await guard.api.gate.admitPass({ passId: id })
+    expect(v).toMatchObject({ status: 'leave_at_gate', enteredAt: null, decidedVia: 'pass', dropAt: 'gate' })
+    const board = await guard.api.gate.board()
+    expect([board.waiting.map((x) => x.id), board.inside]).toEqual([[v.id], []])
+    // Nobody is on the way to the flat, so nobody says so.
+    expect((await meera.api.me.notifications({})).items).toEqual([])
+    await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, visitId: v.id, courier: 'Amazon' })
+    expect((await guard.api.gate.board()).waiting).toEqual([])
+    expect((await meera.api.me.notifications({})).items.map((n) => n.title)).toEqual(['Amazon parcel at the gate'])
+    // Any other goes up to the door.
+    const door = await pass({ kind: 'delivery', name: '', company: 'Zepto' })
+    expect((await guard.api.gate.admitPass({ passId: door.id })).status).toBe('inside')
+  })
+  it('finds what a code opens today, though the same digits once opened something else', async () => {
+    const { id, code } = await pass()
+    await guard.api.gate.admitPass({ passId: id })
+    const found = async () => {
+      const x = await guard.api.gate.checkCode({ code })
+      return [x.type, x.problem]
+    }
+    expect(await found()).toEqual(['pass', 'This pass has already been used.'])
+    const today = istDay(w.clock)
+    const permit = async (fromDay: string, toDay: string) => {
+      w.later(1000)
+      const asked = await meera.api.security.askPermit({ unitId: soc.units[0]!.id, kind: 'goods_out', fromDay, toDay, detail: 'Sofa', contractor: 'Movers' })
+      await w.db.update(schema.permits).set({ code, status: 'approved' }).where(eq(schema.permits.id, asked.id))
+    }
+    // Of two that are both of no use now it is the newer one somebody is holding up.
+    await permit('2027-01-04', '2027-01-04')
+    expect(await found()).toEqual(['permit', 'This permit is not for today.'])
+    await permit(today, today)
+    expect(await found()).toEqual(['permit', null])
+    const helper = await guard.api.helpers.save({ name: 'Sunita Bai', kind: 'maid' })
+    await w.db.update(schema.helpers).set({ code }).where(eq(schema.helpers.id, helper.id))
+    expect(await found()).toEqual(['helper', null])
+    await guard.api.helpers.block({ helperId: helper.id, reason: 'Theft' })
+    expect(await found()).toEqual(['permit', null])
+    await w.db.update(schema.permits).set({ status: 'rejected' }).where(eq(schema.permits.societyId, soc.id))
+    expect(await found()).toEqual(['helper', 'Not allowed in: Theft'])
   })
   it('refuses early, expired, cancelled and unknown codes with the reason', async () => {
     const later = await pass({ validFrom: new Date(w.clock.getTime() + 3 * HOUR) })
@@ -407,8 +533,6 @@ describe('who may do what', () => {
     expect(await message(arun.api.gate.rules({ unitId: soc.units[0]!.id }))).toBe('We could not find that flat.')
   })
   it('follows who lives in the flat, not who owns it, and starts the day they moved in', async () => {
-    const { schema } = await import('../db/client')
-    const { eq } = await import('drizzle-orm')
     await ask({ name: 'Old friend' })
     // Meera lets her flat to Kavya, who moves in tomorrow.
     await w.db.update(schema.residents).set({ livesHere: false }).where(eq(schema.residents.userId, meera.userId))
@@ -466,7 +590,6 @@ describe('who may do what', () => {
     await ask()
     expect((await (await w.as(hq.token, soc.id)).gate.log({})).items).toHaveLength(1)
     const rivalOrg = 'org_rival'
-    const { schema } = await import('../db/client')
     await w.db.insert(schema.orgs).values({ id: rivalOrg, name: 'Rival' })
     const rival = await w.person('hq', null, { orgId: rivalOrg })
     expect(await message((await w.as(rival.token, soc.id)).gate.log({}))).toBe('Choose a society first.')

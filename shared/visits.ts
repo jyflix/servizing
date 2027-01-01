@@ -14,7 +14,8 @@ const VISIT_FLOW: Record<VisitAction, { from: readonly VisitStatus[]; to: VisitS
   deny: { from: ['waiting', 'no_reply', 'approved'], to: 'denied' },
   leave_at_gate: { from: ['waiting', 'no_reply', 'approved'], to: 'leave_at_gate' },
   time_out: { from: ['waiting'], to: 'no_reply' },
-  ask_again: { from: ['no_reply', 'denied'], to: 'waiting' },
+  // Never after a "no", however close the two come together: the flat has answered.
+  ask_again: { from: ['no_reply'], to: 'waiting' },
   let_in: { from: ['approved'], to: 'inside' },
   // Straight through: nobody has said yes, and a "no" that comes later must not find them still at the gate on paper.
   override: { from: ['waiting', 'no_reply'], to: 'inside' },

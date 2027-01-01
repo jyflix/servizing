@@ -131,13 +131,15 @@ export async function inRole(ctx: SignedIn, membershipId: string | undefined): P
   return other ? { ...ctx, ...(await wear(ctx.db, ctx.user, other, null)) } : ctx
 }
 
-/** Any member of the society, staff or resident. */
-export const member = signedIn.use(({ ctx, next }) => {
-  const { me, member: m, society } = ctx
-  if (!me || !m || !society) throw nowhere(ctx)
+/** Lets in whoever belongs to the society they act in, whatever they are there. */
+export function belonging(ctx: SignedIn): InSociety {
+  const { me, member, society } = ctx
+  if (!me || !member || !society) throw nowhere(ctx)
   mustBeConfirmed(me)
-  return next({ ctx: { ...ctx, member: m, society, me: { ...me, societyId: society.id } } })
-})
+  return { ...ctx, member, society, me: { ...me, societyId: society.id } }
+}
+/** Any member of the society, staff or resident. */
+export const member = signedIn.use(({ ctx, next }) => next({ ctx: belonging(ctx) }))
 
 export interface InOrg extends SignedIn {
   member: Membership
