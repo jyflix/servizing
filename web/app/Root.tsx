@@ -1,7 +1,7 @@
 import { ArrowClockwise, Compass, WarningOctagon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
 import { roleInfo } from '@shared/roles'
 import { stopCalling, useCall } from '@/features/care/calling'
@@ -9,6 +9,7 @@ import { useCallLine } from '@/features/care/line'
 import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
 import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
+import { Bell } from '@/features/gate/Bell'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { useSlow } from '@/lib/hooks'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
@@ -20,6 +21,7 @@ import { Button } from '@/ui/Button'
 import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
+import { OtherRole, type Meant } from './OtherRole'
 import { PageChanges } from './PageChanges'
 import { ThisPhone } from './push'
 import { OPEN, rememberHome } from './roles'
@@ -66,6 +68,10 @@ function Gatekeeper() {
   useEffect(() => {
     if (at) rememberHome(at)
   }, [at])
+  /** Which role this page was on a moment ago. When it is another by now, somebody has changed it, here or in another tab. */
+  const on = me.data?.active?.id
+  const was = useRef(on)
+  useEffect(() => void (was.current = on), [on])
 
   const door = useDoorLang()
   const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'], byItself: true })
@@ -109,7 +115,9 @@ function Gatekeeper() {
       <MeProvider me={m}>
         <LangProvider lang={lang}>
           <LiveProvider who={m.active.id}>
-            <div className="pt-[var(--strip,0px)]">{!alert ? <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /> : alert[1] ? <SosRecord back="/" id={alert[1]} /> : <SosPage back="/" />}</div>
+            <Bell>
+              <div className="pt-[var(--strip,0px)]">{!alert ? <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} /> : alert[1] ? <SosRecord back="/" id={alert[1]} /> : <SosPage back="/" />}</div>
+            </Bell>
             <SosAlarm />
           </LiveProvider>
         </LangProvider>
@@ -120,12 +128,19 @@ function Gatekeeper() {
   if (pathname === '/') return <Navigate to={home} replace />
   // Links in messages leave the role out ("/people/requests"), because several roles receive them.
   const area = `/${pathname.split('/')[1]}`
-  if (area !== home) return <Navigate to={Object.values(roleInfo).some((r) => r.home === area) ? home : home + pathname + search} replace />
+  if (area !== home) {
+    const theirs = Object.values(roleInfo).some((r) => r.home === area)
+    const meant: Meant | null = theirs && (was.current ?? on) === on ? { meant: pathname + search } : null
+    return <Navigate to={theirs ? home : home + pathname + search} state={meant} replace />
+  }
   return (
     <MeProvider me={m}>
       <LangProvider lang={lang} own>
         <LiveProvider who={m.active.id}>
-          <Outlet />
+          <Bell>
+            <Outlet />
+            <OtherRole />
+          </Bell>
           <SosAlarm />
           <ThisPhone />
         </LiveProvider>

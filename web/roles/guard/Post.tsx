@@ -7,7 +7,7 @@ import { fmtTime } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
 import { useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { kindFace, visitorName } from '@/features/gate/words'
+import { kindFace, passUntil, soFar, visitorName } from '@/features/gate/words'
 import { DutyFirst } from '@/features/team/DutyFirst'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -30,7 +30,8 @@ import { CodeSheet } from './CodeSheet'
 import { useGateName } from './gateName'
 import { KeepParcel } from './KeepParcel'
 import { pad } from './kinds'
-import { answer, Flats, NEWS_MS, useDismissed, type Waiting } from './Verdicts'
+import { answer, inList } from './news'
+import { Flats, useDismissed, type Waiting } from './Verdicts'
 
 type Board = Out['gate']['board']
 
@@ -159,7 +160,7 @@ function Queue({ board }: { board: Board }) {
   const wide = useWide()
   const now = useNow(5000)
   const [done, setDone] = useDismissed()
-  const list = board.waiting.filter((v) => !done.includes(v.id) && !(v.status === 'denied' && v.decidedAt && now - v.decidedAt.getTime() > NEWS_MS))
+  const list = board.waiting.filter((v) => inList(v, { read: (key) => done.includes(key), now: new Date(now) }))
   if (!list.length)
     return wide ? (
       <div className="card">
@@ -203,6 +204,7 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
   const others = status === 'denied' && !child ? v.stillFor.join(', ') : ''
   // Whoever is told to phone the flat has its answer before the ring in the app has run out.
   const phones = Boolean(v.homePhone) && (status === 'no_reply' || longRing || (ringing && v.callFirst))
+  const asked = status === 'waiting' || status === 'no_reply'
   // The flat has answered, and they may still turn round: to fetch something, or with the parcel that was to stay here.
   const endable = status === 'approved' || status === 'leave_at_gate'
   return (
@@ -234,9 +236,10 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
         {phones && (
           <a href={`tel:${v.homePhone}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-enamel px-3 font-[640] text-white enamelled active:translate-y-px"><PhoneCall size={20} weight="bold" aria-hidden />{t('Call', 'फ़ोन करें')}</a>
         )}
-        {status === 'no_reply' && <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id })}>{t('Ring again', 'फिर घंटी')}</Button>}
-        {(status === 'no_reply' || phones) && <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>}
-        {(status === 'no_reply' || endable) && <Button tone="slab" size={endable ? 'l' : undefined} icon={endable ? undefined : X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{child ? t('Not going', 'नहीं जा रहा') : t('Gone', 'चले गए')}</Button>}
+        {status === 'no_reply' && <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id, rings: v.rings })}>{t('Ring again', 'फिर घंटी')}</Button>}
+        {/* Also while it rings: somebody has called down from the balcony, or the visitor does not wait for it. */}
+        {asked && <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>}
+        {(asked || endable) && <Button tone="slab" size={endable ? 'l' : undefined} icon={endable ? undefined : X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{child ? t('Not going', 'नहीं जा रहा') : t('Gone', 'चले गए')}</Button>}
       </div>
       <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} onKeep={() => setParcel(true)} />
       <KeepParcel open={parcel} onClose={() => setParcel(false)} visitId={v.id} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
@@ -258,17 +261,18 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
   const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
   const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The flat and the supervisor will see this.', 'लिख लिया। फ्लैट और सुपरवाइज़र को दिखेगा।'), onDone: onClose })
   const [, read] = useDismissed()
-  // The other phones at the gate show a no that takes back a yes. Whoever types it here has just heard it.
-  const no = async () => {
-    const typed = answer({ id: visit.id, status: 'denied' })
+  // The other phones at the gate show a no that takes back a yes. Whoever types it here has just heard it. And whoever has typed a yes has
+  // told them to go in, and has to hear of a no that comes after that.
+  const said = async (status: 'approved' | 'denied') => {
+    const typed = answer({ id: visit.id, status })
     read(typed)
-    if (!(await call.run({ visitId: visit.id, answer: 'deny' }))) read(typed, false)
+    if (!(await call.run({ visitId: visit.id, answer: status === 'denied' ? 'deny' : 'approve' }))) read(typed, false)
   }
   return (
     <Sheet open={open} onClose={onClose} title={<>{t('What did ', '')}<span className="whitespace-nowrap">{visit.unit}</span>{t(' say?', ' ने क्या कहा?')}</>}>
       <div className="grid grid-cols-2 gap-3">
-        <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void no()}>{t('No', 'नहीं')}</Button>
-        <Button tone="go" size="xl" icon={Check} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'approve' })}>{t('Yes', 'हां')}</Button>
+        <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void said('denied')}>{t('No', 'नहीं')}</Button>
+        <Button tone="go" size="xl" icon={Check} busy={call.busy} onClick={() => void said('approved')}>{t('Yes', 'हां')}</Button>
         {visit.kind === 'delivery' && <Button tone="line" size="l" icon={Package} busy={call.busy} className="col-span-2" onClick={() => void call.run({ visitId: visit.id, answer: 'leave_at_gate' })}>{t('Keep it at the gate', 'गेट पर रख लें')}</Button>}
       </div>
       <div className="mt-7">
@@ -283,7 +287,8 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
 }
 
 function Expected({ list, onCode }: { list: Board['expected']; onCode: () => void }) {
-  const { t, time } = useWords()
+  const words = useWords()
+  const { t } = words
   const [all, setAll] = useState(false)
   const shown = all ? list : list.slice(0, 4)
   return (
@@ -291,7 +296,7 @@ function Expected({ list, onCode }: { list: Board['expected']; onCode: () => voi
       <Rows>
         {shown.map((p) => {
           const face = p.kind === 'party' ? kindFace.guest : kindFace[p.kind]
-          return <Row key={p.id} lead={<face.icon size={26} weight="duotone" className="text-ink-2" aria-hidden />} title={p.name} sub={p.maxUses > 1 ? t(`${p.uses} of ${p.maxUses} have come`, `${p.maxUses} में से ${p.uses} आए`) : t(`Until ${time(p.validTo)}`, `${time(p.validTo)} तक`)} end={<Plate label={p.unit} size="s" />} onClick={onCode} />
+          return <Row key={p.id} lead={<face.icon size={26} weight="duotone" className="text-ink-2" aria-hidden />} title={p.name} sub={(p.kind === 'party' && soFar(p, t)) || passUntil(p.validTo, words)} end={<Plate label={p.unit} size="s" />} onClick={onCode} />
         })}
       </Rows>
     </Section>

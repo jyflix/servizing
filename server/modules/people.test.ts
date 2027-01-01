@@ -346,7 +346,8 @@ describe('moving out', () => {
 
     expect(await flat()).toMatchObject({ occupancy: 'vacant', people: [], vehicles: [], past: [{ name: 'Dev Krishnan', movedOutOn: '2026-12-28' }, { name: 'Meera Krishnan', relation: 'owner' }] })
     expect((await guard.api.gate.checkCode({ code: guest.code })).problem).toBe('The resident cancelled this pass.')
-    expect(await message(meera.api.gate.ringing())).toContain('no longer have access')
+    expect(await meera.api.gate.ringing()).toEqual([])
+    expect(await message(meera.api.gate.history({}))).toContain('no longer have access')
     expect(await meera.api.me.get()).toMatchObject({ user: { name: 'Meera Krishnan' }, active: null, hats: [] })
     expect(w.events.some((e) => e.touch.includes('me') && e.to?.userIds?.includes(meera.userId))).toBe(true)
     expect(await said('people.move_out')).toEqual(['Pooja recorded that Meera Krishnan, Dev Krishnan moved out of A-101 on 28 Dec 2026'])

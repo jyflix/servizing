@@ -1,6 +1,6 @@
 import { Car, HandWaving, Moped, Package, Wrench, Student, type Icon } from '@phosphor-icons/react'
 import { istMinutes } from '@shared/time'
-import type { VisitKind, VisitStatus } from '@shared/visits'
+import type { PassKind, VisitKind, VisitStatus } from '@shared/visits'
 import type { Out } from '@/lib/api'
 import type { Tone } from '@/ui/Lamp'
 
@@ -43,7 +43,7 @@ export function visitWord(v: Pick<Visit, 'kind' | 'status' | 'dropAt' | 'leftAt'
     if (v.dropAt === 'gate') return { tone: 'off', en: 'No parcel written down', hi: 'पार्सल दर्ज नहीं हुआ' }
     return child ? { tone: 'off', en: 'Not seen going out', hi: 'जाते नहीं दिखे' } : { tone: 'off', en: 'Not seen coming in', hi: 'आते नहीं दिखे' }
   }
-  if (unseen && child) return { tone: 'off', en: 'Not seen coming back', hi: 'लौटते नहीं दिखे' }
+  if (unseen && v.status === 'left') return child ? { tone: 'off', en: 'Not seen coming back', hi: 'लौटते नहीं दिखे' } : { tone: 'off', en: 'Not seen leaving', hi: 'जाते नहीं दिखे' }
   // The rider is on the way to the guard with it, or has taken it along again. It is kept once it has been written down.
   if (v.status === 'leave_at_gate' && !v.leftAt) return { tone: 'enamel', en: 'To be kept at the gate', hi: 'गेट पर रखा जाएगा' }
   return (child && childWords[v.status]) || visitWords[v.status]
@@ -56,8 +56,18 @@ export function passUntil(at: Date, { t, day, time }: { t: Say; day: (at: Date) 
   return t(`Until ${when}`, `${when} तक`)
 }
 
+/** What has come of a pass that is for more than one person or day. One tap at the gate may be for a car full of people, so a party is counted in heads. */
+export function soFar(p: { kind: PassKind; uses: number; came: number; maxUses: number }, t: Say): string | null {
+  if (p.maxUses < 2) return null
+  if (p.kind === 'party') return t(`${p.came} of ${p.maxUses} have come`, `${p.maxUses} में से ${p.came} आए`)
+  return p.uses === 0 ? t('Not used yet', 'अभी इस्तेमाल नहीं हुआ') : p.uses === 1 ? t('Used once', 'एक बार इस्तेमाल हुआ') : t(`Used ${p.uses} times`, `${p.uses} बार इस्तेमाल हुआ`)
+}
+
 /** "Swiggy, Rahul" or just a name; never says the same word twice. */
 export const visitorName = (v: { name: string; company: string }): string => (v.company && v.company !== v.name ? `${v.company}, ${v.name}` : v.name)
+
+/** Under a visitor who still waits. Somebody with homes in two societies has to know at which gate. */
+export const toAnswer = (v: { societyId: string; society: string }, here: string | undefined, t: Say): string => `${v.societyId === here ? '' : `${v.society}. `}${t('Tap to answer', 'जवाब देने के लिए दबाएं')}`
 
 /** What the guard tapped, in Hindi, for whoever reads Hindi. */
 const REASONS: Record<string, string> = { 'Resident spoke on the intercom': 'निवासी ने इंटरकॉम पर बताया', 'Resident is with the visitor': 'निवासी मेहमान के साथ हैं', 'Known relative or neighbour': 'जान-पहचान का है', 'Emergency service': 'इमरजेंसी सेवा', 'A grown-up of the family is with them': 'परिवार का कोई बड़ा साथ है' }

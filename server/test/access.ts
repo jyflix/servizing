@@ -92,7 +92,7 @@ export const TABLE: Table = {
   'gate.checkCode': { may: GATE, ask: (h) => ({ code: h.ids.passCode }) },
   'gate.admitPass': { may: GATE, ask: (h) => ({ passId: h.ids.pass }) },
   'gate.findVehicle': { may: PEOPLE_VIEW, ask: () => ({ query: '4821' }) },
-  'gate.ringing': { may: 'members' },
+  'gate.ringing': { may: 'signedIn' },
   'gate.seen': { may: 'tenant', ask: visit },
   'gate.decide': { may: 'tenant', ask: (h) => ({ ...visit(h), answer: 'approve' }) },
   'gate.history': { may: 'members', ask: () => ({}) },

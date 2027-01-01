@@ -61,7 +61,7 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
     if (!HARMLESS.some((h) => h.test(text)) && !(nobody && NOBODY.test(text)) && !(dead && /net::/.test(text))) trouble.push(text)
   }
   page.on('pageerror', (e) => note(`crash: ${e.message}`))
-  page.on('console', (m) => m.type() === 'error' && note(`console: ${m.text()}`))
+  page.on('console', (m) => m.type() === 'error' && note(`console: ${m.text()} ${m.location().url}`))
   page.on('response', (r) => r.status() >= 500 && note(`${r.status()} ${r.url()}`))
   const open = async (path: string) => {
     await page.goto(path)
@@ -134,6 +134,20 @@ export async function addPhoto(page: Page, button: string | RegExp): Promise<voi
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
   await chooser.setFiles(PICTURE)
   await expect(page.getByRole('button', { name: /^(Remove photo|फ़ोटो हटाएं)$/ })).toBeVisible()
+}
+
+/** Counts the sounds of this phone, from the next page it opens. */
+export async function listenIn(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const w = window as Window & { sounds?: number }
+    w.sounds = 0
+    const make = AudioContext.prototype.createOscillator
+    AudioContext.prototype.createOscillator = function () {
+      w.sounds!++
+      return make.call(this)
+    }
+  })
+  return () => page.evaluate(() => (window as Window & { sounds?: number }).sounds ?? 0)
 }
 
 /** Opens the messages and goes where the newest one with this title leads. */

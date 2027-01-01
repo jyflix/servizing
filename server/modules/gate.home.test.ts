@@ -115,10 +115,10 @@ describe('the bell at the gate', () => {
     expect(await rings(kavya)).toEqual(['Priya'])
   })
 
-  it('still says why it is quiet to whoever has no home yet', async () => {
+  it('has nobody at the gate for whoever has no home, or none yet', async () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
-    expect(await message(newcomer.api.gate.ringing())).toBe('The office has to confirm your flat first.')
-    expect(await message((await w.person('hq', null)).api.gate.ringing())).toBe('Choose a society first.')
+    expect(await newcomer.api.gate.ringing()).toEqual([])
+    expect(await (await w.person('hq', null)).api.gate.ringing()).toEqual([])
     expect(await message((await w.as(null)).gate.ringing())).toBe('Please sign in again.')
     // Who waits for a flat here and has one elsewhere hears that one.
     await w.hat(newcomer, 'resident', other.id, { unitIds: [other.units[0]!.id] })

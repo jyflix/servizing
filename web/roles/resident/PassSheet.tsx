@@ -5,7 +5,7 @@ import { CAB_COMPANIES, DELIVERY_COMPANIES, SERVICE_COMPANIES } from '@shared/ca
 import { addDays, atTime, fmtDate, fmtTime, HOUR, istDay, istMinutes, present } from '@shared/time'
 import type { PassKind } from '@shared/visits'
 import { useMe, useSociety } from '@/app/me'
-import { passFace, passUntil } from '@/features/gate/words'
+import { passFace, passUntil, soFar } from '@/features/gate/words'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { dateHi, useWords } from '@/lib/i18n'
@@ -26,7 +26,9 @@ export interface PassInfo {
   validFrom: Date
   validTo: Date
   maxUses: number
+  /** Not there on one that has just been made. */
   uses?: number
+  came?: number
   unit: string
 }
 
@@ -215,7 +217,7 @@ export function PassTicket({ pass, dead }: { pass: PassInfo; dead?: boolean }) {
           <div>
             <p className="t-small text-ink-2">{t('Code for the guard', 'गार्ड के लिए कोड')}</p>
             <p className="mt-1 select-all whitespace-nowrap text-[clamp(1.75rem,9.6vw,2.35rem)] font-[800] leading-none tracking-[0.02em] [font-stretch:90%] t-num">{pass.code.slice(0, 3)} {pass.code.slice(3)}</p>
-            {pass.uses !== undefined && pass.maxUses > 1 && <p className="mt-2 t-small text-ink-3">{t(`Used ${pass.uses} times`, `${pass.uses} बार इस्तेमाल`)}</p>}
+            {pass.uses !== undefined && pass.maxUses > 1 && <p className="mt-2 t-small text-ink-3">{soFar({ ...pass, uses: pass.uses, came: pass.came ?? 0 }, t)}</p>}
           </div>
           <Qr text={pass.code} size={92} label={t('Pass as a QR code', 'पास का QR कोड')} />
         </div>

@@ -1,6 +1,6 @@
 import { CaretRight } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import type { ComponentType } from 'react'
+import { useEffect, type ComponentType } from 'react'
 import { fmtPhone } from '@shared/format'
 import { count, plural, rupees } from '@shared/money'
 import { useBase } from '@/app/base'
@@ -52,6 +52,12 @@ export function Settings() {
   // On a phone a group is a page to come back from. Beside the list it only changes the right half.
   const open = (id: string) => (wide ? swap(id) : go(`${base}/settings?group=${id}`))
   const group = groups.find((g) => g.id === asked) ?? (wide ? groups[0]! : null)
+  // The one that stands open unasked is named in the address as well. Then it stays when a tablet is turned, or a window made narrower,
+  // while somebody fills it in.
+  const unasked = group !== null && group.id !== asked
+  useEffect(() => {
+    if (unasked) swap(group.id)
+  }, [unasked]) // eslint-disable-line react/exhaustive-deps
   const list = (saved: Saved) => (
     <nav aria-label="Settings" className={cx(wide && 'sticky top-[calc(4.5rem+var(--strip,0px))]')}>
       <ul className="card ruled overflow-clip">
@@ -72,25 +78,18 @@ export function Settings() {
       </ul>
     </nav>
   )
-  if (!wide && group)
-    return (
-      <Page title={group.title} back={`${base}/settings`}>
-        <Await query={q} skeleton={<FormSkeleton />}>{(saved) => <group.Body key={group.id} saved={saved} />}</Await>
-      </Page>
-    )
+  // On a phone the group has the page to itself. The form stands in the same place of this tree in both, so that nothing of what has been
+  // typed goes with the list beside it.
+  const alone = !wide && group !== null
   return (
-    <Page wide={76} title="Settings" actions={<TopActions />}>
-      <Await query={q} skeleton={wide ? <div className="grid grid-cols-[19rem_minmax(0,1fr)] gap-6"><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : <Skeleton className="h-[30rem] !rounded-card" />}>
-        {(saved) =>
-          wide ? (
-            <div className="grid grid-cols-[19rem_minmax(0,1fr)] items-start gap-6">
-              {list(saved)}
-              <div className="card p-7">{group && <group.Body key={group.id} saved={saved} />}</div>
-            </div>
-          ) : (
-            list(saved)
-          )
-        }
+    <Page wide={76} title={alone ? group.title : 'Settings'} back={alone ? `${base}/settings` : undefined} actions={alone ? undefined : <TopActions />}>
+      <Await query={q} skeleton={wide ? <div className="grid grid-cols-[19rem_minmax(0,1fr)] gap-6"><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : alone ? <FormSkeleton /> : <Skeleton className="h-[30rem] !rounded-card" />}>
+        {(saved) => (
+          <div className={wide ? 'grid grid-cols-[19rem_minmax(0,1fr)] items-start gap-6' : 'max-w-2xl'}>
+            {!alone && list(saved)}
+            {group && <div className={cx(wide && 'card p-7')}><group.Body key={group.id} saved={saved} /></div>}
+          </div>
+        )}
       </Await>
     </Page>
   )

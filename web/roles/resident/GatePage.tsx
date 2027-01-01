@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
-import { useMe } from '@/app/me'
+import { useMe, useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useRinging } from '@/features/gate/ringing'
-import { decidedLine, kindFace, passUntil, reasonOf, visitorName, visitWord } from '@/features/gate/words'
+import { decidedLine, kindFace, passUntil, reasonOf, toAnswer, visitorName, visitWord } from '@/features/gate/words'
 import { useAct, useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
+import { toast } from '@/lib/toast'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
 import { FlatChoice } from '@/ui/FlatChoice'
@@ -61,6 +62,7 @@ function MyGate() {
   const parcels = useQuery(api.gate.parcels.queryOptions({ status: 'all' }))
   const passes = useQuery(api.gate.passes.queryOptions())
   const { list, ready, open } = useRinging()
+  const society = useSociety()
   const held = parcels.data?.filter((p) => p.status === 'held').length ?? 0
 
   // A tapped notification lands here with the visit in the address: bring its question straight up. Once it has been answered, or
@@ -78,7 +80,7 @@ function MyGate() {
       {list.length > 0 && (
         <Rows>
           {list.map((v) => (
-            <Row key={v.id} tone="attention" lead={<Tile icon={BellRinging} tone="bay" />} title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('Tap to answer', 'जवाब देने के लिए दबाएं')} onClick={() => open(v.id)} chevron />
+            <Row key={v.id} tone="attention" lead={<Tile icon={BellRinging} tone="bay" />} title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={toAnswer(v, society.id, t)} onClick={() => open(v.id)} chevron />
           ))}
         </Rows>
       )}
@@ -124,11 +126,14 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
   const { query: q, items, more, loadMore, loadingMore } = usePages('gate', 'history', {}, (before) => client.gate.history.query({ before }), (v) => v.createdAt)
   const days = [...new Set(items.map((v) => istDay(v.createdAt)))]
   const found = asked ? items.find((v) => v.id === asked) : undefined
+  // From long ago, or at the gate of another home of theirs, and over by now.
+  const lost = Boolean(asked) && !found && q.isSuccess && !q.isFetching
   useEffect(() => {
-    if (!found) return
-    setPicked(found.id)
+    if (found) setPicked(found.id)
+    else if (lost) toast(t('Nobody is waiting for you at the gate now.', 'अभी गेट पर कोई आपका इंतज़ार नहीं कर रहा।'))
+    else return
     onSeen()
-  }, [found]) // eslint-disable-line react/exhaustive-deps
+  }, [found, lost]) // eslint-disable-line react/exhaustive-deps
   return (
     <Await query={q} isEmpty={() => !items.length} empty={<Empty icon={UsersThree} title={t('No visitors yet', 'अभी कोई नहीं आया')}>{t('Everyone who comes to your flat is listed here, with who let them in.', 'आपके फ्लैट में आने वाले सभी यहां दिखेंगे।')}</Empty>}>
       {() => (
@@ -212,10 +217,10 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
               [t('Note', 'नोट'), v.note],
             ]}
           />
-          {v.flaggedAt ? <p className="rounded-control bg-bay-soft p-3.5 text-bay-text t-label">{t('You told us this visit was not yours.', 'आपने बताया कि यह आपका मेहमान नहीं था।')}</p> : grown && <Button tone="slab" full icon={Flag} onClick={() => setAsk(true)}>{t('This was not for us', 'यह हमारे लिए नहीं था')}</Button>}
+          {v.flaggedAt ? <p className="rounded-control bg-bay-soft p-3.5 text-bay-text t-label">{child ? t('You told us this child was not yours.', 'आपने बताया कि यह आपका बच्चा नहीं था।') : t('You told us this visit was not yours.', 'आपने बताया कि यह आपका मेहमान नहीं था।')}</p> : grown && <Button tone="slab" full icon={Flag} onClick={() => setAsk(true)}>{child ? t('This is not our child', 'यह हमारा बच्चा नहीं है') : t('This was not for us', 'यह हमारे लिए नहीं था')}</Button>}
         </div>
       </Sheet>
-      <Confirm open={ask} onClose={() => setAsk(false)} title={t('Not your visitor?', 'आपका मेहमान नहीं?')} body={t('The supervisor will check who came and why your flat was named.', 'सुपरवाइज़र जांच करेंगे।')} yes={t('Report it', 'बताएं')} busy={flag.busy} onYes={() => void flag.run({ visitId: v.id, note })}>
+      <Confirm open={ask} onClose={() => setAsk(false)} title={child ? t('Not your child?', 'आपका बच्चा नहीं?') : t('Not your visitor?', 'आपका मेहमान नहीं?')} body={child ? t('The supervisor will find out who the child is and why your flat was named.', 'सुपरवाइज़र पता करेंगे कि बच्चा किसका है और आपके फ्लैट का नाम क्यों लिया गया।') : t('The supervisor will check who came and why your flat was named.', 'सुपरवाइज़र जांच करेंगे।')} yes={t('Report it', 'बताएं')} busy={flag.busy} onYes={() => void flag.run({ visitId: v.id, note })}>
         <Field label={t('Anything to add', 'कुछ और बताना है')} optional className="mt-4"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </Confirm>
     </>

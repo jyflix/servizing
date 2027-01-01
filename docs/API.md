@@ -172,7 +172,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **gate.passes**
 - in: `void`
-- out: `{ id: string, kind: "cab" | "delivery" | "guest" | "party" | "service", name: string, phone: string | null, company: string, vehicleNo: string, code: string, validFrom: Date, validTo: Date, maxUses: number, uses: number, dropAt: "door" | "gate" | "lobby", note: string, status: "active" | "cancelled" | "used", unit: string, unitId: string, by: string, createdAt: Date, live: boolean }[]`
+- out: `{ id: string, kind: "cab" | "delivery" | "guest" | "party" | "service", name: string, phone: string | null, company: string, vehicleNo: string, code: string, validFrom: Date, validTo: Date, maxUses: number, uses: number, came: number, dropAt: "door" | "gate" | "lobby", note: string, status: "active" | "cancelled" | "used", unit: string, unitId: string, by: string, createdAt: Date, live: boolean }[]`
 
 **gate.createPass** !
 - in: `{ unitId: string, kind: "cab" | "delivery" | "guest" | "party" | "service", name?: string, phone?: string, company?: string, vehicleNo?: string, validFrom: Date, validTo: Date, maxUses?: number, dropAt?: "door" | "gate" | "lobby" | undefined, note?: string }`

@@ -11,7 +11,7 @@ import { everyHome, type Ctx } from '../core/context'
 import { limit } from '../core/limit'
 import { presence } from '../core/live'
 import { notify, touch } from '../core/notify'
-import { admit, allow, belonging, conflict, inRole, member, notAllowed, notFound, refuse, router, signedIn, type InSociety, type SignedIn } from '../core/trpc'
+import { admit, allow, conflict, inRole, member, notAllowed, notFound, refuse, router, signedIn, type InSociety, type SignedIn } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { flatLike } from '../db/flatLike'
 
@@ -462,10 +462,7 @@ export const gateRouter = router({
   // ── The flat ───────────────────────────────────────────────────────
   /** Requests somebody can still answer, for every flat they live in and whatever their app is on. Drives the full-screen ring. */
   ringing: signedIn.query(async ({ ctx }) => {
-    const homes = await everyHome(ctx)
-    // Whoever lives nowhere yet hears why it is quiet.
-    if (!homes.length) belonging(ctx)
-    const mine = homes.filter((h) => !h.child)
+    const mine = (await everyHome(ctx)).filter((h) => !h.child)
     if (!mine.length) return []
     const now = ctx.platform.now()
     const list = await selectVisits(ctx.db)
@@ -517,7 +514,7 @@ export const gateRouter = router({
     if (!ctx.me.lives.length) return []
     const now = ctx.platform.now()
     const list = await ctx.db
-      .select({ id: passes.id, kind: passes.kind, name: passes.name, phone: passes.phone, company: passes.company, vehicleNo: passes.vehicleNo, code: passes.code, validFrom: passes.validFrom, validTo: passes.validTo, maxUses: passes.maxUses, uses: passes.uses, dropAt: passes.dropAt, note: passes.note, status: passes.status, unit: units.label, unitId: units.id, by: users.name, createdAt: passes.createdAt })
+      .select({ id: passes.id, kind: passes.kind, name: passes.name, phone: passes.phone, company: passes.company, vehicleNo: passes.vehicleNo, code: passes.code, validFrom: passes.validFrom, validTo: passes.validTo, maxUses: passes.maxUses, uses: passes.uses, came: cameWith, dropAt: passes.dropAt, note: passes.note, status: passes.status, unit: units.label, unitId: units.id, by: users.name, createdAt: passes.createdAt })
       .from(passes)
       .innerJoin(units, eq(units.id, passes.unitId))
       .innerJoin(users, eq(users.id, passes.createdBy))

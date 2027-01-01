@@ -3,7 +3,7 @@ import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNod
 import type { LiveEvent } from '@shared/live'
 import { useScope } from './api'
 import { useWords } from './i18n'
-import { refresh } from './refresh'
+import { refresh, refreshUrgent } from './refresh'
 import { session } from './session'
 import { canShare, SharedStream } from './sharedStream'
 import { Stream, type Handler, type LiveState } from './stream'
@@ -55,6 +55,13 @@ export function LiveRefresh() {
     before.current = lang
     refresh(queryClient)
   }, [lang, queryClient])
+  const open = live?.state === 'live'
+  const opened = useRef(open)
+  useEffect(() => {
+    if (!open || opened.current) return
+    opened.current = true
+    refreshUrgent(queryClient)
+  }, [open, queryClient])
   useEffect(() => {
     if (!live) return
     const offs = [

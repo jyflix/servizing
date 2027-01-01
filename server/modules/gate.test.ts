@@ -582,7 +582,8 @@ describe('who may do what', () => {
   it('gives a resident who is still waiting for approval nothing to answer', async () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id], status: 'pending' })
     const v = await ask()
-    for (const call of [() => newcomer.api.gate.ringing(), () => newcomer.api.gate.decide({ visitId: v.id, answer: 'approve' })]) expect(await message(call())).toBe('The office has to confirm your flat first.')
+    expect(await newcomer.api.gate.ringing()).toEqual([])
+    expect(await message(newcomer.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('The office has to confirm your flat first.')
   })
   it('lets head office look into one society at a time, and only its own', async () => {
     const hq = await w.person('hq', null)

@@ -13,7 +13,6 @@ import { useRinging } from '@/features/gate/ringing'
 import { useApi } from '@/lib/api'
 import { GatePage } from './GatePage'
 import { Home } from './Home'
-import { RingProvider } from './Ring'
 
 const BookAmenity = page(() => import('@/features/community/BookAmenity'), 'BookAmenity')
 const Bookings = page(() => import('@/features/community/Bookings'), 'Bookings')
@@ -36,14 +35,6 @@ const RaisePage = page(() => import('@/features/tickets/RaisePage'), 'RaisePage'
 const TicketPage = page(() => import('@/features/tickets/TicketPage'), 'TicketPage')
 
 export default function Resident() {
-  return (
-    <RingProvider>
-      <Pages />
-    </RingProvider>
-  )
-}
-
-function Pages() {
   const api = useApi()
   const me = useMe()
   const { list } = useRinging()

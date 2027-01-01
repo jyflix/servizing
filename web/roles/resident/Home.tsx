@@ -15,7 +15,7 @@ import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
 import { toVisits, useSpan, whole } from '@/features/community/words'
 import { useRinging } from '@/features/gate/ringing'
-import { visitorName } from '@/features/gate/words'
+import { toAnswer, visitorName } from '@/features/gate/words'
 import { toPayBy, type Part } from '@/features/money/toPay'
 import { helperWords } from '@/features/people/words'
 import { Asking } from '@/features/tickets/Asking'
@@ -116,7 +116,7 @@ function Today() {
   // Whoever is drawn is on the way to this door. A child who wants to go out alone is not.
   const drawn = (visits: { id: string; kind: VisitKind }[], state: Actor['state']) => visits.flatMap(({ id, kind }): Actor[] => (kind === 'child_exit' ? [] : [{ id, kind, state }]))
   const actors: Actor[] = [
-    ...drawn([...ringing, ...watched], 'waiting'),
+    ...drawn([...ringing.filter((v) => v.societyId === society.id), ...watched], 'waiting'),
     ...drawn(coming, 'coming'),
     ...moving.map((x): Actor => ({ id: x.id, kind: 'crew', state: x.status === 'on_the_way' ? 'coming' : 'here' })),
     ...drawn(inside.slice(0, 1), 'here'),
@@ -127,7 +127,7 @@ function Today() {
   const hello = { morning: t('Good morning', 'सुप्रभात'), afternoon: t('Good afternoon', 'नमस्ते'), evening: t('Good evening', 'शुभ संध्या') }[greeting(now)]
   const loading = tickets.isPending || bills.isPending
   const cards: ReactNode[] = [
-    ...ringing.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('Tap to answer', 'जवाब देने के लिए दबाएं')} onClick={() => openRing(v.id)} />),
+    ...ringing.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={toAnswer(v, society.id, t)} onClick={() => openRing(v.id)} />),
     ...watched.map((v) => <NowCard key={v.id} icon={BellRinging} tone="bay" live title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={t('A grown-up at home has to answer', 'जवाब घर के किसी बड़े को देना है')} to="/resident/gate" />),
     checkIn.data?.on && !checkIn.data.done && <CheckInCard key="well" />,
     ...urgent.map((n) => <NowCard key={n.id} icon={Megaphone} tone="stop" title={n.title} sub={n.needsAck ? t('Please confirm you have read this', 'कृपया पढ़कर पुष्टि करें') : t('Urgent notice', 'ज़रूरी सूचना')} to={`/resident/society/notices/${n.id}`} />),

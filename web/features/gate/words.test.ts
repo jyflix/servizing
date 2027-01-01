@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decidedLine, unaskedBy, visitWord } from './words'
+import { decidedLine, soFar, toAnswer, unaskedBy, visitWord } from './words'
 
 type Standing = Parameters<typeof visitWord>[0]
 const says = (v: Partial<Standing> & Pick<Standing, 'kind' | 'status'>) => visitWord({ dropAt: null, leftAt: null, leftVia: null, ...v }).en
@@ -16,6 +16,8 @@ describe('the words for a visit', () => {
   })
 
   it('say of what the night has closed what nobody saw, and not that somebody went away', () => {
+    expect(says({ kind: 'guest', status: 'left', leftAt: at, leftVia: 'guard' })).toBe('Left')
+    expect(says({ kind: 'guest', status: 'left', leftAt: at, leftVia: 'system' })).toBe('Not seen leaving')
     expect(says({ kind: 'guest', status: 'cancelled' })).toBe('Went away')
     expect(says({ kind: 'guest', status: 'cancelled', leftVia: 'system' })).toBe('Not seen coming in')
     expect(says({ kind: 'child_exit', status: 'cancelled', leftVia: 'system' })).toBe('Not seen going out')
@@ -46,5 +48,22 @@ describe('the words for a visit', () => {
     // An older entry, in which a "no" came after that and took its place.
     expect(unaskedBy({ ...guard, decidedVia: 'app', decidedBy: 'Meera' })).toBe('Ramesh')
     expect(unaskedBy({ ...guard, overrideReason: '', decidedVia: 'app', decidedBy: 'Meera' })).toBeNull()
+  })
+
+  it('count a party in heads, and a pass for many days in visits', () => {
+    const pass = { kind: 'guest', uses: 0, came: 0, maxUses: 60 } as const
+    expect(soFar({ ...pass, maxUses: 1, uses: 1 }, t)).toBeNull()
+    expect(soFar(pass, t)).toBe('Not used yet')
+    expect(soFar({ ...pass, uses: 1, came: 2 }, t)).toBe('Used once')
+    expect(soFar({ ...pass, uses: 3, came: 6 }, t)).toBe('Used 3 times')
+    // Two cars so far.
+    expect(soFar({ kind: 'party', uses: 2, came: 7, maxUses: 10 }, t)).toBe('7 of 10 have come')
+  })
+
+  it('name the society of a ring at another home', () => {
+    const ring = { societyId: 'neem', society: 'Neem Grove' }
+    expect(toAnswer(ring, 'neem', t)).toBe('Tap to answer')
+    expect(toAnswer(ring, 'mango', t)).toBe('Neem Grove. Tap to answer')
+    expect(toAnswer(ring, undefined, t)).toBe('Neem Grove. Tap to answer')
   })
 })

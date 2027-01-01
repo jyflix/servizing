@@ -31,7 +31,7 @@ export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  const cell = cx('grid place-items-center rounded-2xl bg-card text-[1.75rem] font-[640] shadow-[inset_0_0_0_1px_var(--line),inset_0_-3px_0_rgb(0_0_0/0.06)] transition-[transform,background-color] duration-75 active:translate-y-px active:bg-slab t-num', size === 'l' ? 'h-[min(4.5rem,9.6dvh)] text-[2.1rem]' : 'h-[min(4rem,9.6dvh)]')
+  const cell = cx('grid place-items-center rounded-2xl bg-card text-[1.75rem] font-[640] leading-none shadow-[inset_0_0_0_1px_var(--line),inset_0_-3px_0_rgb(0_0_0/0.06)] transition-[transform,background-color] duration-75 active:translate-y-px active:bg-slab t-num', size === 'l' ? 'h-[clamp(2.75rem,9.6dvh,4.5rem)] text-[2.1rem]' : 'h-[clamp(2.75rem,9.6dvh,4rem)]')
   return (
     <div className="grid grid-cols-3 gap-2.5">
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => (

@@ -75,7 +75,7 @@ function Body({ visit: v, onLookUp }: { visit: Visit; onLookUp: (words: string) 
         <Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
       </div>
       {v.flaggedAt && (
-        <Notice tone="stop" icon={<Flag size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={t('The flat says this visitor was not theirs', 'फ्लैट ने कहा यह मेहमान उनका नहीं था')} when={`${day(v.flaggedAt)}, ${time(v.flaggedAt)}`}>
+        <Notice tone="stop" icon={<Flag size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={child ? t('The flat says this child is not theirs', 'फ्लैट ने कहा यह बच्चा उनका नहीं है') : t('The flat says this visitor was not theirs', 'फ्लैट ने कहा यह मेहमान उनका नहीं था')} when={`${day(v.flaggedAt)}, ${time(v.flaggedAt)}`}>
           {v.flagNote}
         </Notice>
       )}
