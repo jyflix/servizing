@@ -190,7 +190,7 @@ function Building({ flats }: { flats: FlatLine[] }) {
         <Chips<Lens> scroll className="min-w-0 max-w-full min-[900px]:mx-0 min-[900px]:px-0" label="Which flats" value={lens} onChange={(l) => setParam(l === 'all' ? null : l)} options={chips} />
       </div>
       {!wide && towers.length > 1 && !found && (
-        <div role="tablist" aria-label="Tower" onKeyDown={arrowKeys} className="scroll-x -mx-4 flex gap-2 px-4">
+        <div role="tablist" aria-label="Tower" onKeyDown={arrowKeys} className="scroll-x -mx-4 -mt-[5px] flex gap-2 px-4 py-[5px]">
           {towers.map((t) => <button key={t.id} type="button" role="tab" aria-selected={t === tower} tabIndex={t === tower ? 0 : -1} onClick={() => setChosen(t.id)} className={cx('h-12 min-w-14 flex-1 rounded-2xl px-3 text-xl font-[780] [font-stretch:92%] active:scale-95', t === tower ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>{t.name}</button>)}
         </div>
       )}

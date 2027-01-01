@@ -113,7 +113,7 @@ export function Slide({ children, done, onDone, tone = 'go', busy, disabled }: {
   const working = state === 'working' || busy
   const assisted = useAssistedClick(() => void finish())
   return (
-    <div ref={track} className={cx('relative h-16 select-none overflow-hidden rounded-[1.25rem] bg-slab', disabled && 'opacity-50')}>
+    <div ref={track} className={cx('ring-around relative h-16 select-none overflow-hidden rounded-[1.25rem] bg-slab', disabled && 'opacity-50')}>
       <motion.div className={cx('absolute inset-y-0 left-0 rounded-[1.25rem]', bg)} style={{ width: fill }} />
       <motion.span style={{ opacity: fadeText }} className="pointer-events-none absolute inset-0 grid place-items-center pl-14 pr-4 text-center text-[1.0625rem] font-[680]">
         {children}

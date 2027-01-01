@@ -108,7 +108,7 @@ function Form({ start, caller: { flat, note }, onCaller, places, onDone }: { sta
           <DayStrip label="Day" days={Array.from({ length: 14 }, (_, i) => addDays(from, i)).filter((x) => x <= lastDay)} value={day} onChange={(x) => { setDay(x); setPicked([]) }} />
         </Field>
         {d ? (
-          <div className={cx('space-y-4 transition-opacity', !settled && 'opacity-50')}>
+          <div inert={!settled} className={cx('space-y-4 transition-opacity', !settled && 'opacity-50')}>
             {d.why && <p className="rounded-2xl bg-bay-soft px-4 py-3.5 text-bay-text" role="status">{d.why}</p>}
             <SlotGrid day={d} picked={picked} onPick={setPicked} most={most} forOthers />
           </div>

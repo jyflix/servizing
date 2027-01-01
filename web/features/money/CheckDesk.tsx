@@ -74,7 +74,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
         <AnimatePresence initial={false}>
           {claims.map((x) => (
             <motion.li key={x.id} exit={{ opacity: 0, x: 40, transition: { duration: 0.14 } }} className="shrink-0 min-[1000px]:border-b min-[1000px]:border-line">
-              <button type="button" aria-current={x.id === c.id} onClick={() => onSelect(x.id)} className={cx('flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75', x.id === c.id ? 'bg-enamel-soft' : 'hover:bg-slab/50')}>
+              <button type="button" aria-current={x.id === c.id} onClick={() => onSelect(x.id)} className={cx('ring-in flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75', x.id === c.id ? 'bg-enamel-soft' : 'hover:bg-slab/50')}>
                 <Plate label={x.unit} size="s" />
                 <span className="min-w-0">
                   <span className="block font-[680] t-num">{rupees(x.amountPaise)}</span>

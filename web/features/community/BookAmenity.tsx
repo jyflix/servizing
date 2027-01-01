@@ -134,7 +134,8 @@ function Booker({ place: a }: { place: Place }) {
       ) : isPaused(d.why) ? (
         <OnHold unit={d.flat?.label ?? ''} />
       ) : (
-        <div className={cx('space-y-4 transition-opacity duration-150', !settled && 'opacity-50')}>
+        // Until the day that was chosen is there, these are the times of the one before. A tap on them would come to nothing.
+        <div inert={!settled} className={cx('space-y-4 transition-opacity duration-150', !settled && 'opacity-50')}>
           {d.why && <p className="rounded-2xl bg-slab px-4 py-3.5 font-[600]" role="status">{reason(d.why, t)}</p>}
           {a.status === 'open' && <SlotGrid day={d} picked={picked} onPick={setPicked} most={most} />}
           {!d.why && d.flat && d.weeklyLimit > 0 && <p className="px-0.5 text-ink-3 t-small">{t(`${d.flat.label} can book here ${d.usedThisWeek ? (most === 1 ? 'once more' : `${most} more times`) : most === 1 ? 'once' : `${most} times`} that week.`, `${d.flat.label} उस हफ़्ते यहां ${d.usedThisWeek ? 'और ' : ''}${most} बार बुक कर सकता है।`)}</p>}

@@ -41,7 +41,7 @@ export function InHand({ job: x }: { job: Job }) {
   const { main, more } = jobTitle(x, t)
   return (
     <article className={cx('overflow-hidden rounded-card bg-card', urgent ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : 'shadow-[inset_0_0_0_3px_var(--ink)]')}>
-      <Link to={to} viewTransition onClick={() => goto('push')} className="block px-5 pt-5 active:bg-slab/60">
+      <Link to={to} viewTransition onClick={() => goto('push')} className="block px-5 pb-3.5 pt-5 active:bg-slab/60">
         <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3.5">
           <Door job={x} />
           <TimeLeft ticket={x} big className="pt-1" />
@@ -57,12 +57,12 @@ export function InHand({ job: x }: { job: Job }) {
         {x.detail && <span className="mt-1.5 line-clamp-2 text-[1.0625rem] leading-snug text-ink-2">{asWritten(x.detail, t)}</span>}
       </Link>
       {x.contact && (
-        <div className="mx-5 mt-3.5 flex items-center gap-3 border-t border-line pt-3">
+        <div className="mx-5 flex items-center gap-3 border-t border-line pt-3">
           <p className="line-clamp-2 min-w-0 flex-1 text-[1.0625rem] font-[640] leading-snug [overflow-wrap:anywhere]">{x.contact.name || t('Someone at the flat', 'फ्लैट में कोई')}</p>
           <CallButton phone={x.contact.phone} name={x.contact.name || t('the flat', 'फ्लैट')} className="!size-14" />
         </div>
       )}
-      <motion.div key={x.status} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className="px-3.5 pb-3.5 pt-4">
+      <motion.div key={x.status} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.base} className={cx('px-3.5 pb-3.5', x.contact ? 'pt-4' : 'pt-0.5')}>
         {x.status === 'on_hold' && <Held job={x} className="mb-3 px-1.5" />}
         {next ? (
           <Slide tone={next.tone} onDone={() => step.run(next.action)} done={t('Done', 'हो गया')}>{next.slide}</Slide>
@@ -94,7 +94,7 @@ export function Arrived({ job: x, onSeen }: { job: Job; onSeen: () => void }) {
   const urgent = x.priority === 'emergency'
   const { main, more } = jobTitle(x, t)
   return (
-    <article className={cx('rounded-card p-4', urgent ? 'bg-stop text-white' : 'bg-enamel text-white')}>
+    <article className={cx('on-fill rounded-card p-4', urgent ? 'bg-stop text-white' : 'bg-enamel text-white')}>
       <button type="button" onClick={() => { onSeen(); go(`${base}/complaints/${x.id}`) }} className="block w-full text-left">
         <span className="flex items-center justify-between gap-3">
           <span className="font-[720]">{urgent ? t('Emergency, now', 'इमरजेंसी, अभी') : t('New job', 'नया काम')}</span>

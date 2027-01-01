@@ -162,7 +162,7 @@ export function Choice<T extends string>({ value, onChange, options, columns = 2
 export function Chips<T extends string>({ value, onChange, options, label, scroll, className }: { value: T | null | readonly T[]; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; count?: number; icon?: Icon }[]; label: string; scroll?: boolean; className?: string }) {
   const isOn = (v: T) => (Array.isArray(value) ? (value as readonly T[]).includes(v) : value === v)
   return (
-    <div role="group" aria-label={label} className={cx('flex gap-2', scroll ? 'scroll-x -mx-4 px-4 py-0.5' : 'flex-wrap', className)}>
+    <div role="group" aria-label={label} className={cx('flex gap-2', scroll ? 'scroll-x -mx-4 -mt-[3px] px-4 py-[5px]' : 'flex-wrap', className)}>
       {options.map((o) => {
         const on = isOn(o.value)
         return (

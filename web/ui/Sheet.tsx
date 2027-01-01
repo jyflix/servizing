@@ -78,7 +78,8 @@ function Body({ onClose, title, label, sub, children, footer, kind = 'sheet', wi
         e.preventDefault()
         if (!firm) onClose()
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-clip border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
+      // Paper again, also when it was opened from something on a strong colour.
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-clip border-0 bg-transparent p-0 text-ink backdrop:bg-transparent [--focus:initial]"
     >
       <motion.div className="absolute inset-0 bg-[rgb(10_18_14/0.5)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade} onClick={firm ? undefined : beside} />
       <div className={cx('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : wide ? 'items-center justify-center p-6' : 'items-end')}>

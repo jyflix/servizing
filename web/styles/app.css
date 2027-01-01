@@ -218,9 +218,16 @@
     font-size: 1rem;
   }
   :focus-visible {
-    outline: 2.5px solid var(--enamel-text);
+    outline: 2.5px solid var(--focus, var(--enamel-text));
     outline-offset: 2px;
     border-radius: 6px;
+  }
+  /* What goes from edge to edge of a card has its ring inside. Around it, the edge of the card would cut the ring off. */
+  tr:focus-visible,
+  :is(.overflow-clip, .overflow-hidden) > :is(a, button):focus-visible,
+  .ruled > * > :is(a, button):first-child:focus-visible {
+    outline-offset: -4px;
+    border-radius: 1rem;
   }
   ::selection {
     background: var(--bay);
@@ -299,6 +306,27 @@
 @utility ruled {
   & > * + * {
     border-top: 1px solid var(--line);
+  }
+}
+/* On a strong colour, a blue ring around what has the focus would not be seen. It is white there. */
+@utility on-fill {
+  --focus: #fff;
+}
+/* The ring inside, for whatever has no room for it around it. */
+@utility ring-in {
+  &:focus-visible {
+    outline-offset: -4px;
+    border-radius: 1rem;
+  }
+}
+/* The ring around the whole, when the one control in it is white on a colour, and blue would be lost on either. */
+@utility ring-around {
+  &:has(:focus-visible) {
+    outline: 2.5px solid var(--focus, var(--enamel-text));
+    outline-offset: 2px;
+  }
+  & :focus-visible {
+    outline: none;
   }
 }
 /* The pressed-metal feel of a lift button: lit from above, resting on its own edge. */

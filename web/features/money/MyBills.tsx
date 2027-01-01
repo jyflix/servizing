@@ -235,7 +235,7 @@ function Flats({ flats, value, onChange }: { flats: MyBillsData['flats']; value:
   const { t } = useWords()
   const row = useChosenInView<HTMLDivElement>(value)
   return (
-    <div ref={row} role="radiogroup" aria-label={t('Which flat', 'कौन सा फ्लैट')} className="scroll-x -mx-4 flex gap-2.5 px-4 py-0.5 md:mx-0 md:px-0">
+    <div ref={row} role="radiogroup" aria-label={t('Which flat', 'कौन सा फ्लैट')} className="scroll-x -mx-4 -mt-[3px] flex gap-2.5 px-4 py-[5px] md:mx-0 md:px-0">
       {flats.map((f) => {
         const on = f.unitId === value
         return (

@@ -71,6 +71,28 @@ if (wanted('gate')) {
   await post.getByRole('button', { name: 'Open the gate' }).click()
   await lay('gate', shots)
 }
+if (wanted('sos')) {
+  const guard = await seat('guard', PHONE)
+  const resident = await seat('resident', PHONE)
+  await guard.open('/guard')
+  const page = await resident.open('/resident/sos')
+  const shots = [await resident.shot()]
+  const box = await page.getByRole('button', { name: 'Press and hold to call for help' }).boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.getByText('Calling for help in').waitFor()
+  await page.mouse.up()
+  await page.getByRole('radio', { name: 'Medical' }).click()
+  const alarm = guard.page.getByRole('dialog', { name: 'SOS' })
+  await alarm.waitFor({ timeout: 15_000 })
+  await guard.page.waitForTimeout(1800)
+  shots.push(await guard.shot())
+  await alarm.getByRole('button', { name: 'I am going' }).click()
+  await page.getByRole('heading', { name: 'is coming' }).waitFor()
+  await page.waitForTimeout(1800)
+  shots.push(await resident.shot())
+  await lay('sos', shots)
+}
 if (wanted('resident')) {
   const r = await seat('resident', PHONE)
   const shots = []

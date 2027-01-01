@@ -111,7 +111,7 @@ function Overlook({ p }: { p: Data }) {
                 <TopActions />
               </div>
             </div>
-            <SkyChips className="mt-3" dark={light.dark} label="What the windows show" value={view.id} onChange={setViewId} options={views.map((v) => ({ value: v.id, label: v.label }))} />
+            <SkyChips className="mt-2" dark={light.dark} label="What the windows show" value={view.id} onChange={setViewId} options={views.map((v) => ({ value: v.id, label: v.label }))} />
           </header>
         </Street>
       </div>

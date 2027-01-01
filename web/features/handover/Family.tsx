@@ -67,7 +67,7 @@ function NextStep({ handover: h }: { handover: Handover }) {
   const late = lateBy(h, step)
   const going = ticking === step.id
   return (
-    <div className="relative z-[1] overflow-hidden">
+    <div className="relative z-[1] -ml-2 overflow-hidden">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.button
           key={step.id}
@@ -82,7 +82,7 @@ function NextStep({ handover: h }: { handover: Handover }) {
             void tick(h, step, true).finally(() => setTicking(null))
           }}
           aria-label={`Tick for ${h.unit}: ${step.label}${late === null ? '' : `, ${lateWords(late)}`}`}
-          className="group/tick flex min-h-11 w-full items-center gap-2.5 rounded-lg text-left"
+          className="group/tick flex min-h-11 w-full items-center gap-2.5 rounded-lg pl-2 text-left"
         >
           <span className={cx('grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-100', going ? 'bg-go text-white' : 'text-transparent shadow-[inset_0_0_0_2px_var(--ink-3)] group-hover/tick:text-ink-3')}>
             <Check size={14} weight="bold" />

@@ -136,7 +136,7 @@ function Alarm({ alert: a, next, responds, onQuiet }: { alert: Alert; /** They r
   }, [])
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onQuiet(false) }} aria-label="SOS" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="flex h-full flex-col overflow-y-auto bg-[#a92414] text-white">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="on-fill flex h-full flex-col overflow-y-auto bg-[#a92414] text-white">
         {!still && <motion.div className="pointer-events-none fixed inset-0 bg-[#d3301d]" animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} aria-hidden />}
         <div className="relative flex flex-1 flex-col items-center justify-center px-6 py-4 text-center">
           <div className="flex flex-col items-center" role="alert">
@@ -186,8 +186,8 @@ const outcomes = SOS_OUTCOMES.slice(0, 4)
 function Unheard({ to }: { to: string }) {
   const { t } = useWords()
   return (
-    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className="bg-[#c22e1d] text-white" role="alert">
-      <Link to={to} className="flex h-[3.75rem] items-center gap-3 px-4">
+    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className="on-fill bg-[#c22e1d] text-white" role="alert">
+      <Link to={to} className="ring-in flex h-[3.75rem] items-center gap-3 px-4">
         <WifiSlash size={26} weight="bold" className="shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate font-[700]">{t('SOS: nobody has been told yet', 'SOS: अभी किसी को खबर नहीं गई')}</span>
@@ -205,7 +205,7 @@ function More({ hidden, open, onOpen }: { hidden: Alert[]; open: boolean; onOpen
   const { place } = usePlace()
   const face = (a: Alert) => t(sosFace[a.kind].en, sosFace[a.kind].hi)
   return (
-    <motion.button type="button" layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} aria-expanded={open} onClick={onOpen} className="flex h-10 w-full items-center gap-2 border-b border-white/15 bg-[#a92414] px-4 text-left text-white">
+    <motion.button type="button" layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} aria-expanded={open} onClick={onOpen} className="on-fill ring-in flex h-10 w-full items-center gap-2 border-b border-white/15 bg-[#a92414] px-4 text-left text-white">
       <span className="min-w-0 flex-1 truncate font-[660]">{open ? t('Show fewer', 'कम दिखाएं') : t(`${hidden.length} more: ${hidden.map((a) => `${place(a)}, ${face(a)}`).join('; ')}`, `${hidden.length} और: ${hidden.map((a) => `${place(a)}, ${face(a)}`).join('; ')}`)}</span>
       <CaretDown size={18} weight="bold" className={cx('shrink-0 transition-transform duration-150', open && 'rotate-180')} aria-hidden />
     </motion.button>
@@ -240,8 +240,8 @@ function Strip({ alert: a, responds, to }: { alert: Alert; responds: boolean; to
     </>
   )
   return (
-    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className={cx('flex h-[3.75rem] items-center gap-3 border-b border-white/15 pr-4 text-white', seen ? 'bg-[#7c1509]' : 'bg-[#c22e1d]')}>
-      {to ? <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4">{words}<CaretRight size={18} weight="bold" className="shrink-0" aria-hidden /></Link> : <p className="flex min-w-0 flex-1 items-center gap-3 pl-4">{words}</p>}
+    <motion.div layout initial={{ y: '-100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }} transition={spring.calm} className={cx('on-fill flex h-[3.75rem] items-center gap-3 border-b border-white/15 pr-4 text-white', seen ? 'bg-[#7c1509]' : 'bg-[#c22e1d]')}>
+      {to ? <Link to={to} className="ring-in flex h-full min-w-0 flex-1 items-center gap-3 pl-4">{words}<CaretRight size={18} weight="bold" className="shrink-0" aria-hidden /></Link> : <p className="flex min-w-0 flex-1 items-center gap-3 pl-4">{words}</p>}
       {responds && (seen ? <Button size="s" tone="line" className="!text-ink" onClick={() => setOpen(true)}>{t('It is over', 'खत्म हुआ')}</Button> : !a.own && <Button size="s" tone="line" className="!text-ink" busy={ack.busy} onClick={() => void ack.run({ alertId: a.id })}>{t('I am going', 'मैं रास्ते में हूं')}</Button>)}
       <Sheet open={open} onClose={() => setOpen(false)} title={t('How did it end?', 'क्या हुआ?')} width={440}>
         <div className="space-y-4 pb-2">

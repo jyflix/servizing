@@ -91,8 +91,8 @@ function Slot({ machine: m, look, by, under, still }: { machine: Machine; look: 
   const face = stateFace[m.status]
   const bad = m.status !== 'running'
   return (
-    <Link to={to} viewTransition onClick={() => goto('push')} className={cx('group flex min-w-0 flex-col outline-offset-[-3px]', under && 'border-t border-line')}>
-      <span className="relative flex h-[10.5rem] items-end justify-center overflow-hidden px-1.5 transition-[filter] duration-100 group-hover:brightness-[1.04]" style={look}>
+    <Link to={to} viewTransition onClick={() => goto('push')} className={cx('group relative flex min-w-0 flex-col outline-offset-[-3px]', under && 'border-t border-line')}>
+      <span className="flex h-[10.5rem] items-end justify-center overflow-hidden px-1.5 transition-[filter] duration-100 group-hover:brightness-[1.04]" style={look}>
         <PilotLamp tone={face.tone} size={bad ? 30 : 22} className={cx('!absolute left-1/2 -translate-x-1/2', bad ? 'top-[2.6rem]' : 'top-[2.75rem]')} />
         <span style={still ? undefined : morph} className="relative mb-[7px] block max-w-full"><MachinePicture kind={m.kind} height={84} className="max-w-full" /></span>
       </span>

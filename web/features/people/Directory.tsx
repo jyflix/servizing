@@ -62,7 +62,7 @@ export function Directory() {
             <div className="space-y-4">
               {towers.length > 1 && towers.length < 7 && <Segmented label={t('Tower', 'टावर')} value={tower} onChange={setChosen} options={towers.map((x) => ({ value: x, label: x }))} />}
               {towers.length >= 7 && (
-                <div className="scroll-x -mx-4 flex gap-2 px-4" role="group" aria-label={t('Tower', 'टावर')}>
+                <div className="scroll-x -mx-4 -mt-[5px] flex gap-2 px-4 py-[5px]" role="group" aria-label={t('Tower', 'टावर')}>
                   {towers.map((x) => <button key={x} type="button" aria-pressed={x === tower} onClick={() => setChosen(x)} className={x === tower ? 'min-h-11 min-w-12 shrink-0 rounded-full bg-ink px-4 t-label text-paper' : 'min-h-11 min-w-12 shrink-0 rounded-full bg-card px-4 t-label shadow-[inset_0_0_0_1.5px_var(--slab-2)]'}>{x}</button>)}
                 </div>
               )}

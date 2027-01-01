@@ -35,6 +35,23 @@ export function roam(e: globalThis.KeyboardEvent): void {
   to.focus()
 }
 
+/** Room for the ring around it. */
+const ROOM = 12
+
+/**
+ * A browser leaves something alone once it can see a corner of it. In a strip that scrolls sideways the last one would have the focus and
+ * hardly be there. Only for those who go by keyboard: under a finger nothing may move.
+ */
+export function inSight({ target: it }: FocusEvent): void {
+  const strip = it instanceof Element && it.matches(':focus-visible') ? it.closest('.scroll-x') : null
+  if (!strip || strip === it) return
+  const around = strip.getBoundingClientRect()
+  const { left, right, width } = (it as Element).getBoundingClientRect()
+  if (width > around.width - 2 * ROOM) return
+  if (left < around.left + ROOM) strip.scrollLeft += left - around.left - ROOM
+  else if (right > around.right - ROOM) strip.scrollLeft += right - around.right + ROOM
+}
+
 /** Only the chosen one is a stop for the Tab key, or the first when nothing is chosen yet. */
 export const tabStop = (on: boolean, index: number, anyOn: boolean): 0 | -1 => (on || (!anyOn && index === 0) ? 0 : -1)
 

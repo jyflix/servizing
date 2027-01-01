@@ -7,7 +7,7 @@ import { haptic } from '@/lib/haptics'
  */
 export function SkyChips<T extends string>({ value, onChange, options, label, dark, className }: { value: T | null; onChange: (v: T) => void; options: readonly { value: T; label: string; count?: number }[]; label: string; dark: boolean; className?: string }) {
   return (
-    <div role="group" aria-label={label} className={cx('scroll-x flex gap-2 px-4 py-0.5 md:px-6', className)}>
+    <div role="group" aria-label={label} className={cx('scroll-x flex gap-2 px-4 py-[5px] md:px-6', className)}>
       {options.map((o) => {
         const on = o.value === value
         return (

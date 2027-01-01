@@ -91,7 +91,7 @@ function EntryForm({ kind }: { kind: VisitKind }) {
             <ActionBar>
               <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} transition={spring.calm}>
                 {many && flats.length > 1 && (
-                  <div className="scroll-x mb-2.5 flex gap-2">
+                  <div className="scroll-x -mx-1.5 -mt-[5px] mb-[5px] flex gap-2 px-1.5 py-[5px]">
                     {flats.map((x) => (
                       <button key={x.id} type="button" onClick={() => pick(x, false)} aria-label={t(`Remove ${x.label}`, `${x.label} हटाएं`)} className="flex shrink-0 items-center gap-1 rounded-lg bg-card py-1 pl-1 pr-2 shadow-lift"><Plate label={x.label} size="s" /><X size={14} weight="bold" /></button>
                     ))}

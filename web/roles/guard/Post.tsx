@@ -83,7 +83,7 @@ function PostHeader({ board }: { board?: Board }) {
   const [choose, setChoose] = useState(false)
   const waiting = board?.waiting.filter((v) => v.status === 'waiting' || v.status === 'no_reply').length ?? 0
   return (
-    <header className="relative bg-[#1d3ba8] pt-[var(--safe-top)] text-white min-[900px]:mx-6 min-[900px]:mt-5 min-[900px]:overflow-hidden min-[900px]:rounded-card">
+    <header className="on-fill relative bg-[#1d3ba8] pt-[var(--safe-top)] text-white min-[900px]:mx-6 min-[900px]:mt-5 min-[900px]:overflow-hidden min-[900px]:rounded-card">
       <div className="flex items-start justify-between px-5 pt-4">
         <button type="button" disabled={society.gates.length < 2} onClick={() => setChoose(true)} className="min-h-11 min-w-0 pr-2 text-left">
           <span className="flex items-center gap-1.5 t-label text-white/80"><MapPin size={16} weight="fill" className="shrink-0" aria-hidden /><span className="truncate">{society.name}</span></span>

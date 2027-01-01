@@ -66,7 +66,7 @@ export function ToDo({ overview: o }: { overview: Out['billing']['overview'] }) 
           <AnimatePresence initial={false} mode="popLayout">
             {list.map((j) => (
               <motion.li key={j.key} exit={{ opacity: 0, x: 40, transition: { duration: 0.14 } }} transition={spring.calm} className="border-b border-line last:border-b-0">
-                <Link to={j.to} viewTransition onClick={() => goto('push')} aria-label={`${plural(j.n, '').trim()} ${j.what}`} className="flex min-h-[4.25rem] items-center gap-4 py-2.5 pl-4 pr-4 hover:bg-slab/50 active:bg-slab">
+                <Link to={j.to} viewTransition onClick={() => goto('push')} aria-label={`${plural(j.n, '').trim()} ${j.what}`} className="ring-in flex min-h-[4.25rem] items-center gap-4 py-2.5 pl-4 pr-4 hover:bg-slab/50 active:bg-slab">
                   <span className="w-[3.5rem] shrink-0 text-right text-[1.75rem] t-figure text-enamel-text t-num">{j.n}</span>
                   <span className="min-w-0 flex-1"><span className="block font-[660] leading-snug">{j.what}</span><span className="mt-0.5 block t-small text-ink-2">{j.sub}</span></span>
                   <CaretRight size={16} weight="bold" className="shrink-0 text-ink-3" aria-hidden />

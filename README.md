@@ -47,6 +47,10 @@ A resident can also be on the committee, which adds oversight of money, complain
 
 ![Four pages of the crew's app in Hindi](docs/pictures/crew.png)
 
+**An SOS**: press and hold, every phone on duty sounds over whatever is open, and the first to answer is named to the person who waits.
+
+![Meera holds the SOS button, the guard's phone shows Medical at B-904, and Meera reads that Suresh is coming](docs/pictures/sos.png)
+
 | Society admin | Supervisor |
 |---|---|
 | ![The building, with a light on in every flat that has an open complaint](docs/pictures/admin.png) | ![The board of complaints, by who has them](docs/pictures/board.png) |
@@ -151,5 +155,7 @@ docs/     what it does (SPEC), how it looks and moves (DESIGN), every call (API)
   the people, societies and builder in the sample data are invented.
 - A web app cannot ring like a phone call when it is closed. It sends an alert, shows the guard whether it was delivered or seen, and tells the
   guard to call the flat when nobody answers.
+- An SOS goes to the guards, the office and the family, and is kept on the phone until it gets through. It calls nobody outside the society: ambulance,
+  police and fire are on the same page, one tap away.
 - Payments are confirmed by your accounts team against the bank statement. There is no payment gateway, so there are no gateway charges.
 - The tax and interest settings are sensible defaults and not advice. Have your accountant check them for each society.

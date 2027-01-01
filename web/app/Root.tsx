@@ -10,7 +10,7 @@ import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/feature
 import { SosPage } from '@/features/care/SosPage'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
-import { roam } from '@/lib/keys'
+import { inSight, roam } from '@/lib/keys'
 import { LiveProvider } from '@/lib/live'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
@@ -28,7 +28,11 @@ import { useTheme } from './theme'
 export function Root() {
   useEffect(() => {
     window.addEventListener('keydown', roam)
-    return () => window.removeEventListener('keydown', roam)
+    window.addEventListener('focusin', inSight)
+    return () => {
+      window.removeEventListener('keydown', roam)
+      window.removeEventListener('focusin', inSight)
+    }
   }, [])
   return (
     <MotionConfig reducedMotion="user" transition={spring.base}>

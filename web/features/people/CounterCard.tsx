@@ -123,7 +123,7 @@ function Stop({ person: p, onClose }: { person: CounterPerson; onClose: () => vo
   useModal(ref)
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} aria-label={t('Do not let in', 'अंदर न आने दें')} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div initial={{ clipPath: 'circle(0% at 50% 40%)' }} animate={{ clipPath: 'circle(142% at 50% 40%)' }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }} className="flex h-full flex-col bg-[#a92414] text-white">
+      <motion.div initial={{ clipPath: 'circle(0% at 50% 40%)' }} animate={{ clipPath: 'circle(142% at 50% 40%)' }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }} className="on-fill flex h-full flex-col bg-[#a92414] text-white">
         <div className="stripes h-7 shrink-0" />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 text-center" role="alert">
           <span className="relative rounded-[2rem] bg-white p-2 shadow-lift">

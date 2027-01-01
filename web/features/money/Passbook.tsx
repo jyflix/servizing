@@ -35,7 +35,7 @@ export function Passbook({ bills, payments, billTo, onPayment, more }: { bills: 
   )
 }
 
-const line = 'grid w-full grid-cols-[4.4rem_minmax(0,1fr)_auto] items-center text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
+const line = 'ring-in grid w-full grid-cols-[4.4rem_minmax(0,1fr)_auto] items-center text-left transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
 
 function Day({ on }: { on: string }) {
   const { date } = useDates()

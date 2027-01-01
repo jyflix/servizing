@@ -86,7 +86,7 @@ export function SocietyHub() {
   )
   const book = (places.data?.length ?? 0) > 0 && (
     <Section title={t('Places to use', 'खेलने और मिलने की जगहें')} action={<More to={`${here}/bookings`}>{t('All bookings', 'सभी बुकिंग')}</More>}>
-      <div ref={strip} onScroll={(e) => (stripAt = e.currentTarget.scrollLeft)} className={wide ? 'grid grid-cols-3 gap-x-4 gap-y-5' : 'scroll-x -mx-4 flex gap-3.5 px-4'}>
+      <div ref={strip} onScroll={(e) => (stripAt = e.currentTarget.scrollLeft)} className={wide ? 'grid grid-cols-3 gap-x-4 gap-y-5' : 'scroll-x -mx-4 -my-[5px] flex gap-3.5 px-4 py-[5px]'}>
         {places.data!.slice(0, wide ? 6 : 8).map((a) => <div key={a.id} className={wide ? undefined : 'w-[9.75rem] shrink-0'}><PlaceCard place={a} compact /></div>)}
       </div>
     </Section>

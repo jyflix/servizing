@@ -169,7 +169,7 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
         <span className="block p-[3px] pb-0">
           <Room kind={x.kind} height={168} className="rounded-t-[1.0625rem]" lamp={{ tone: lampOf(x.assetStatus) }} code={x.assetCode} />
         </span>
-        <span className="block px-5 pt-4">
+        <span className="block px-5 pb-3 pt-4">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0 text-[1.625rem] font-[780] leading-[1.1] [font-stretch:104%] [overflow-wrap:anywhere]">{whereOf(x, words)}</span>
             {x.late && <span className="shrink-0 pt-1 font-[700] text-stop-text">{due(x.daysLeft)}</span>}
@@ -179,7 +179,7 @@ function NextStop({ job: x, more }: { job: Job; more: number }) {
           {more > 0 && <span className="mt-0.5 block text-ink-2">{t(`${more} more at the same place`, `यहीं ${more} और`)}</span>}
         </span>
       </Link>
-      <div className="p-4 pt-4">
+      <div className="p-4 pt-1">
         <Button size="xl" tone="go" full after={ArrowRight} onClick={start}>{begun ? t('Carry on', 'जारी रखें') : t('Start', 'शुरू करें')}</Button>
       </div>
     </motion.article>

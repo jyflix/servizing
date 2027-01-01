@@ -183,7 +183,7 @@ function Verdict({ visit: v, lifted, onAct, onLater }: { visit: Waiting; lifted:
   const [Icon, says] = yes ? ([SignIn, t('Open the gate', 'गेट खोलें')] as const) : keep ? ([Package, t('Keep the parcel', 'पार्सल रखें')] as const) : child ? ([House, t('I have kept them in', 'अंदर ही रोक लिया')] as const) : others ? ([Check, t('I have told them', 'बता दिया')] as const) : ([HandPalm, t('I have sent them back', 'वापस भेज दिया')] as const)
   return (
     <dialog ref={ref} onCancel={(e) => e.preventDefault()} onClose={({ currentTarget: d }) => d.isConnected && !d.open && d.showModal()} aria-label={t(...big)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div initial={{ clipPath: 'circle(0% at 50% 42%)' }} animate={{ clipPath: 'circle(142% at 50% 42%)' }} exit={{ opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.38, ease: [0.2, 0, 0, 1] }} className={cx('flex h-full flex-col text-white', yes ? 'bg-[#12613a]' : keep ? 'bg-[#1d3ba8]' : 'bg-[#a92414]')}>
+      <motion.div initial={{ clipPath: 'circle(0% at 50% 42%)' }} animate={{ clipPath: 'circle(142% at 50% 42%)' }} exit={{ opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.38, ease: [0.2, 0, 0, 1] }} className={cx('on-fill flex h-full flex-col text-white', yes ? 'bg-[#12613a]' : keep ? 'bg-[#1d3ba8]' : 'bg-[#a92414]')}>
         <div className="relative min-h-0 flex-1">
           <GateScene kind={v.kind} company={v.company} state={yes ? (lifted ? 'allowed' : 'waiting') : keep ? 'kept' : 'refused'} className="absolute inset-0 size-full [mask-image:linear-gradient(#000_72%,transparent)]" />
         </div>

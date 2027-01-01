@@ -132,7 +132,7 @@ export function Toaster() {
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.6, bottom: 0.05 }}
             onDragEnd={(_, i) => i.offset.y < -18 && dismiss(x.id)}
-            className={cx('pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl px-4 py-3 font-[600] leading-snug shadow-lift', x.tone === 'bad' ? 'bg-stop text-white' : 'scheme-dark bg-raised text-ink')}
+            className={cx('pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl px-4 py-3 font-[600] leading-snug shadow-lift', x.tone === 'bad' ? 'on-fill bg-stop text-white' : 'scheme-dark bg-raised text-ink')}
           >
             {x.tone === 'good' && <CheckCircle size={22} weight="fill" className="shrink-0 text-go-text" aria-hidden />}
             {x.tone === 'bad' && <WarningCircle size={22} weight="fill" className="shrink-0" aria-hidden />}

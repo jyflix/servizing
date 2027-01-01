@@ -33,7 +33,7 @@ export function Palette({ brush, onBrush, compact }: { brush: Brush; onBrush: (b
             aria-keyshortcuts={f.key}
             tabIndex={tabStop(on, i, true)}
             onClick={() => { haptic('tap'); onBrush({ ...brush, shift: s }) }}
-            className={cx('relative flex min-w-0 items-center rounded-2xl text-left leading-tight outline-offset-2 transition-transform duration-100 active:scale-95', compact ? 'h-14 flex-col justify-center gap-0.5 px-0.5 text-center' : 'h-14 gap-2.5 px-3 max-[1180px]:flex-col max-[1180px]:justify-center max-[1180px]:gap-0.5 max-[1180px]:px-1 max-[1180px]:text-center', on ? 'outline-[3px] outline-ink' : '')}
+            className={cx('relative flex min-w-0 items-center rounded-2xl text-left leading-tight outline-offset-2 transition-transform duration-100 active:scale-95', compact ? 'h-14 flex-col justify-center gap-0.5 px-0.5 text-center' : 'h-14 gap-2.5 px-3 max-[1180px]:flex-col max-[1180px]:justify-center max-[1180px]:gap-0.5 max-[1180px]:px-1 max-[1180px]:text-center', on ? 'outline-[3px] outline-ink focus-visible:outline-offset-5 focus-visible:outline-enamel-text' : '')}
             style={patchStyle(s)}
           >
             <f.icon size={compact ? 20 : 22} weight="fill" className="shrink-0" aria-hidden />

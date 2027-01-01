@@ -20,6 +20,41 @@ async function choose(page: Page, name: RegExp, key = 'Enter'): Promise<void> {
   await page.keyboard.press(key)
 }
 
+/**
+ * How much of the ring around what has the focus can be made out: for each pixel of the way around it, how many stand out against what is there
+ * without the focus. The ring is two pixels thick. Measured in two pictures, because a ring that the edge of a card cuts off, or that is
+ * blue on blue, is there for every other way of asking.
+ */
+async function ringSeen(page: Page): Promise<number> {
+  const at = await page.evaluateHandle(() => document.activeElement as HTMLElement)
+  const box = await at.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect)
+  const { width, height } = page.viewportSize()!
+  const [x, y] = [Math.max(0, box.x - 8), Math.max(0, box.y - 8)]
+  const clip = { x, y, width: Math.min(width, box.x + box.width + 8) - x, height: Math.min(height, box.y + box.height + 8) - y }
+  const look = async () => (await page.screenshot({ clip })).toString('base64')
+  const here = await look()
+  await at.evaluate((e) => e.blur())
+  const nowhere = await look()
+  await at.evaluate((e) => e.focus({ preventScroll: true }))
+  const strong = await page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (p) => {
+          const image = await createImageBitmap(new Blob([Uint8Array.from(atob(p), (c) => c.charCodeAt(0))]))
+          const brush = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+          brush.drawImage(image, 0, 0)
+          const { data } = brush.getImageData(0, 0, image.width, image.height)
+          const part = (v: number) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+          return Array.from({ length: data.length / 4 }, (_, i) => 0.05 + 0.2126 * part(data[i * 4]!) + 0.7152 * part(data[i * 4 + 1]!) + 0.0722 * part(data[i * 4 + 2]!))
+        }),
+      )
+      return a!.filter((light, i) => Math.max(light, b![i]!) / Math.min(light, b![i]!) >= 3).length
+    },
+    [here, nowhere],
+  )
+  return strong / (2 * (box.width + box.height))
+}
+
 test('the guard rings a flat and the flat answers, both with the keyboard alone', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')
@@ -87,4 +122,31 @@ test('a panel keeps the focus, and gives it back to what opened it', async ({ as
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   expect(await focused(page)).toMatch(/^Add/)
+})
+
+test('whoever goes by keyboard can see where they are: on blue, in an alarm, at the edge of a card, at the end of a strip', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await guard.open('/guard')
+  await walk(guard.page, /Inside/)
+  expect(await ringSeen(guard.page), 'on the blue of the post').toBeGreaterThan(0.9)
+
+  const { id } = await resident.call<{ id: string }>('care.raiseSos', { kind: 'medical' })
+  await expect(guard.page.getByRole('dialog', { name: 'SOS' })).toBeVisible()
+  await walk(guard.page, /^I am going$/)
+  expect(await ringSeen(guard.page), 'on the red of an alarm').toBeGreaterThan(0.9)
+  await guard.call('care.resolveSos', { alertId: id, outcome: 'Person is safe' })
+
+  await resident.open('/resident/bills')
+  await walk(resident.page, /^Where the money goes/)
+  expect(await ringSeen(resident.page), 'around the only row of a card').toBeGreaterThan(0.9)
+
+  const { page, open } = await as('supervisor', 'desk')
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await open('/supervisor')
+  const last = page.getByRole('list', { name: 'On duty now' }).getByRole('button').last()
+  await expect(last).not.toBeInViewport({ ratio: 0.9 })
+  await walk(page, new RegExp(`^${(await last.innerText()).replace(/\s+/g, ' ')}$`), 'Tab', 90)
+  await expect(last).toBeInViewport({ ratio: 1 })
+  expect(await ringSeen(page), 'around the last of a strip').toBeGreaterThan(0.9)
 })

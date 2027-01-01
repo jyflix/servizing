@@ -66,7 +66,7 @@ export function Row({ lead, title, sub, end, to, onClick, chevron = Boolean(to),
     </>
   )
   const base = cx('flex w-full items-center gap-3 px-4 py-3 text-left min-h-[3.75rem]', tone === 'attention' && 'bg-bay-soft', className)
-  const tap = 'transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
+  const tap = 'ring-in transition-colors duration-100 hover:bg-slab/50 active:bg-slab'
   return (
     <As style={style} className="min-w-0">
       {to ? (

@@ -122,7 +122,7 @@ function Desk({ p }: { p: Portfolio }) {
               </div>
               <div className={cx('flex shrink-0 items-center gap-1.5', !wide && (light.dark ? '[&>button:first-child]:text-white' : '[&>button:first-child]:text-[#14201a]'))}><TopActions /></div>
             </div>
-            <SkyChips className="mt-3" dark={light.dark} label="Choose together" value={groups.find((g) => same(g.ids))?.value ?? null} onChange={(v) => { const g = groups.find((x) => x.value === v)!; set({ to: same(g.ids) ? [] : g.ids }) }} options={groups.map((g) => ({ value: g.value, label: g.label, count: g.value === 'every' ? undefined : g.ids.length }))} />
+            <SkyChips className="mt-2" dark={light.dark} label="Choose together" value={groups.find((g) => same(g.ids))?.value ?? null} onChange={(v) => { const g = groups.find((x) => x.value === v)!; set({ to: same(g.ids) ? [] : g.ids }) }} options={groups.map((g) => ({ value: g.value, label: g.label, count: g.value === 'every' ? undefined : g.ids.length }))} />
           </header>
         </Street>
       </div>

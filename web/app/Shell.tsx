@@ -213,7 +213,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
         <Wordmark size={21} />
         <SocietyLine className="mt-4" />
       </div>
-      <motion.nav ref={list} layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+      <motion.nav ref={list} layoutScroll aria-label={t('Main', 'मुख्य मेनू')} className="-mt-1.5 min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-1.5 [scrollbar-width:thin]">
         <ul className="isolate space-y-0.5">
           {nav.map((i) => {
             const on = isOn(pathname, i)
