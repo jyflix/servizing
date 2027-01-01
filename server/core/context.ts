@@ -137,27 +137,29 @@ export async function createContext(services: Services, req: Request, answer?: H
 
   const member = found.member
   if (!member || member.status !== 'active' || member.userId !== found.user.id) return ctx
-  ctx.member = member
-  const asked = req.headers.get('x-society')
+  return Object.assign(ctx, await wear(db, found.user, member, req.headers.get('x-society')))
+}
+
+/** What somebody is in one of their roles. `asked` is the society head office has opened. */
+export async function wear(db: Db, user: User, member: Membership, asked: string | null): Promise<Pick<Ctx, 'member' | 'society' | 'me'>> {
   const societyId = member.role === 'hq' ? asked : member.societyId
-  if (societyId) {
-    const [society] = await db.select().from(schema.societies).where(and(eq(schema.societies.id, societyId), eq(schema.societies.orgId, member.orgId)))
-    ctx.society = society ?? null
-  }
+  let society: Society | null = null
+  if (societyId) [society = null] = await db.select().from(schema.societies).where(and(eq(schema.societies.id, societyId), eq(schema.societies.orgId, member.orgId)))
   const homes =
     member.role === 'resident' && member.societyId
       ? await db
           .select({ unitId: r.unitId, relation: r.relation, child: r.child, livesHere: r.livesHere, createdAt: r.createdAt, joined: joinedAt, since: movedInAt })
           .from(r)
           .where(and(eq(r.userId, member.userId), eq(r.societyId, member.societyId), eq(r.status, 'active')))
+          .orderBy(r.createdAt, r.id)
       : []
   const child = homes.length > 0 && homes.every((h) => h.child)
-  ctx.me = {
-    userId: found.user.id,
-    name: found.user.name,
+  const me: Me = {
+    userId: user.id,
+    name: user.name,
     role: member.role,
     orgId: member.orgId,
-    societyId: ctx.society?.id ?? null,
+    societyId: society?.id ?? null,
     unitIds: homes.map((h) => h.unitId),
     lives: homes.filter((h) => h.livesHere).map((h) => ({ unitId: h.unitId, since: h.since })),
     belongs: homes.map((h) => {
@@ -168,5 +170,5 @@ export async function createContext(services: Services, req: Request, answer?: H
     child,
     can: (p) => can(member.role, p, member.committee) && !(child && p === 'gate.approve'),
   }
-  return ctx
+  return { member, society, me }
 }

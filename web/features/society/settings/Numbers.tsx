@@ -22,7 +22,7 @@ export function Numbers({ saved: { settings: s } }: { saved: Saved }) {
         <Field label="When somebody answers it" hint="As residents should read it: 8 am to 8 pm"><Input value={v.hours} maxLength={60} autoComplete="off" onChange={(e) => set('hours', e.target.value)} /></Field>
         <Field label="Main gate" hint="For residents who want to talk to the guard"><Input type="tel" inputMode="tel" autoComplete="off" value={v.gate} onChange={(e) => set('gate', e.target.value)} /></Field>
       </div>
-      <Part title="In an emergency" note="Shown in this order. The first four also stand on the SOS page.">
+      <Part title="In an emergency" note="Shown in this order. The SOS page takes the first five, so put the ones that matter most at the top.">
         <ul className="space-y-2.5">
           {v.emergency.map((e, i) => (
             <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_auto] items-center gap-2">

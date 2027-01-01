@@ -1,4 +1,15 @@
 import type { BillingRules } from './billing'
+import type { Role } from './roles'
+
+export interface HelpLine {
+  label: string
+  phone: string
+}
+/** As many as somebody in trouble can take in. */
+const HELP_LINES = 6
+/** Whom to phone when somebody needs help, in the office's own order. The gate comes first, except for the guard, who answers there. */
+export const helpLines = (s: { gatePhone: string; emergency: readonly HelpLine[] }, role: Role | undefined): HelpLine[] =>
+  [...(s.gatePhone && role !== 'guard' ? [{ label: 'Main gate', phone: s.gatePhone }] : []), ...s.emergency].slice(0, HELP_LINES)
 
 /** Everything an admin can tune for one society. Stored as JSON beside the society. */
 export interface SocietySettings {
@@ -22,7 +33,7 @@ export interface SocietySettings {
     reopenDays: number
   }
   billing: BillingRules
-  emergency: { label: string; phone: string }[]
+  emergency: HelpLine[]
   /** Where the society is, for the attendance check. Zero radius turns the check off. */
   site: { lat: number; lng: number; radiusMetres: number }
   features: {

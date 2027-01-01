@@ -8,6 +8,8 @@ import type { TreeId } from '@shared/catalog'
 import { fmtPhone } from '@shared/format'
 import { Wordmark } from '@/art/Logo'
 import { SocietyPortrait } from '@/art/Skyline'
+import { useMissed } from '@/features/care/calling'
+import { KeptNumbers, StillUnsent } from '@/features/care/NotSent'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
@@ -101,6 +103,8 @@ export function Login() {
   const pin = useAct(api.auth.pinLogin.mutationOptions(), { quiet: true, onDone: (r) => { setLast(phone); enter(r.token) } })
   const target = step === 'code' && waiting ? waiting.phone : phone
   const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
+  // Whoever has been signed out from elsewhere may be opening the app because they need help, and there is no button for that here.
+  const urgent = useMissed() !== null
   const again = waiting ? Math.min(30, Math.max(0, 30 - Math.floor((now - waiting.at) / 1000))) : 0
   const bad = () => {
     setShake((n) => n + 1)
@@ -109,6 +113,7 @@ export function Login() {
 
   return (
     <Door note={byCode ? t('New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.', 'पहली बार आए हैं? अपने मोबाइल नंबर से साइन इन करके अपना फ्लैट जोड़ें, या सोसाइटी ऑफिस से मिला लिंक खोलें।') : t('New here, or forgot your PIN? Ask your society office for a joining link.', 'पहली बार आए हैं, या PIN भूल गए? सोसाइटी ऑफिस से जुड़ने का लिंक मांगें।')}>
+      {urgent && <KeptNumbers className="mb-9" />}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.1 } }} transition={spring.calm}>
           {step === 'phone' && (
@@ -163,6 +168,7 @@ export function Login() {
           )}
         </motion.div>
       </AnimatePresence>
+      {!urgent && <KeptNumbers className="mt-10" />}
     </Door>
   )
 }
@@ -271,7 +277,8 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
   const join = useAct(api.auth.joinFlat.mutationOptions(), { quiet: true, onDone: () => window.location.assign('/') })
   const signOut = useSignOut()
   return (
-    <Door tree={(society?.tree as TreeId | undefined) ?? 'amaltas'} towers={towers.data?.length ? towers.data.slice(0, 6).map((t) => t.floors) : undefined} note={<span>{t('Signed in as', 'साइन इन नंबर')} +91 {fmtPhone(phone)}. <button type="button" className="font-[650] text-enamel-text underline" onClick={() => void signOut.run()}>{t('Use another number', 'दूसरा नंबर इस्तेमाल करें')}</button></span>}>
+    <Door tree={(society?.tree as TreeId | undefined) ?? 'amaltas'} towers={towers.data?.length ? towers.data.slice(0, 6).map((t) => t.floors) : undefined} note={<span>{t('Signed in as', 'साइन इन नंबर')} +91 {fmtPhone(phone)}. <button type="button" className="font-[650] text-enamel-text underline" onClick={signOut.run}>{t('Use another number', 'दूसरा नंबर इस्तेमाल करें')}</button></span>}>
+      <StillUnsent {...signOut.still} />
       <AnimatePresence mode="wait" initial={false}>
         {society ? (
           <motion.form key="flat" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.calm} className="space-y-4" onSubmit={(e) => { e.preventDefault(); void join.run({ societyId: society.id, ...f.v }) }}>
@@ -313,7 +320,8 @@ export function Waiting({ society, flat, helpdesk }: { society: string; flat: st
       <h1 className="mt-5 t-display">{t('You are in the queue', 'आपका अनुरोध पहुंच गया')}</h1>
       <p className="mt-3 text-lg text-ink-2">{t(`The office at ${society} is checking your link to`, `${society} का ऑफिस देख रहा है कि आप इस फ्लैट में रहते हैं:`)} <span className="font-[700] text-ink">{flat}</span>. {t('This page opens by itself when they approve it.', 'मंज़ूरी मिलते ही यह पेज अपने आप खुल जाएगा।')}</p>
       <div className="mt-6 grid gap-2.5">
-        <ButtonLink to="/resident/sos" tone="stop" size="l" full icon={Siren}>{t('SOS: call for help', 'SOS: मदद बुलाएं')}</ButtonLink>
+        {/* Without the role in it: the pages of a resident would have to be fetched first, and the signal may have gone since. */}
+        <ButtonLink to="/sos" tone="stop" size="l" full icon={Siren}>{t('SOS: call for help', 'SOS: मदद बुलाएं')}</ButtonLink>
         {helpdesk && <a className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-slab px-5 font-[640]" href={`tel:${helpdesk}`}><Phone size={20} weight="bold" /> {t('Call the helpdesk', 'हेल्पडेस्क को फ़ोन करें')}, {helpdesk}</a>}
         <Button tone="ghost" full icon={UserCircle} onClick={() => setAccount(true)}>{t('Your account', 'आपका अकाउंट')}</Button>
       </div>

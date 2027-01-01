@@ -14,7 +14,7 @@ import { haptic } from '@/lib/haptics'
 import { useModal, useNow } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { useLive } from '@/lib/live'
-import { sound } from '@/lib/sound'
+import { alarm as loud } from '@/lib/sound'
 import { useHeld } from '@/lib/urgent'
 import { spring } from '@/motion/tokens'
 import { Button, IconButton } from '@/ui/Button'
@@ -23,6 +23,14 @@ import { Plate } from '@/ui/Plate'
 import { Countdown } from '@/ui/Time'
 
 export type Ringing = Out['gate']['ringing'][number]
+interface Ended {
+  visit: Ringing
+  state: GateState
+  /** Who answered, if it was somebody else. */
+  by: string | null
+  /** The guard let them through without an answer. */
+  unasked?: boolean
+}
 /** What an answer looks like at the gate. A parcel to be kept there opens nothing. */
 const sceneOf = (status: string): GateState => (status === 'denied' ? 'refused' : status === 'leave_at_gate' ? 'kept' : 'allowed')
 const RingContext = createContext<{ list: Ringing[]; /** It is known what rings, and what does not. */ ready: boolean; open: (id: string) => void }>({ list: [], ready: false, open: () => {} })
@@ -40,16 +48,17 @@ export function RingProvider({ children }: { children: ReactNode }) {
   const list = useMemo(() => q.data ?? [], [q.data])
   const [hidden, setHidden] = useState<string[]>([])
   /** What just happened, shown for a moment before the screen goes back. */
-  const [ended, setEnded] = useState<{ visit: Ringing; state: GateState; by: string | null } | null>(null)
+  const [ended, setEnded] = useState<Ended | null>(null)
   const seen = useAct(api.gate.seen.mutationOptions(), { quiet: true, feel: 'none', byItself: true })
   // This phone's own answer can come back as news before the server has said "done" to the tap.
   const mine = useMe().user.name
   const someoneElse = (name: string | null) => (name && name !== mine ? name.split(' ')[0]! : null)
   const told = useRef(new Set<string>())
-  // An SOS at home comes first. The ring stands behind it, and comes up when that has been answered.
+  // An SOS comes first: one at home, one of their own, and the button while somebody has just opened it. The ring stands behind it, and comes up after that.
   const alarm = useHeld('alarm')
   const calling = useHeld('calling')
-  const shown = alarm || calling ? null : ended?.visit ?? list.find((v) => !hidden.includes(v.id) && (v.status === 'waiting' || told.current.has(`${v.id}:${v.rings}`))) ?? null
+  const button = useHeld('button')
+  const shown = alarm || calling || button ? null : ended?.visit ?? list.find((v) => !hidden.includes(v.id) && (v.status === 'waiting' || told.current.has(`${v.id}:${v.rings}`))) ?? null
 
   // Ring again after "No answer" brings it back even if it was put away.
   useLive('ring', (e) => {
@@ -60,6 +69,8 @@ export function RingProvider({ children }: { children: ReactNode }) {
     const visit = list.find((v) => v.id === e.data?.visitId)
     if (!visit || ended?.visit.id === visit.id) return
     const status = String(e.data?.status)
+    // Nobody here has answered, and the guard did not wait any longer. Whoever put the ring away finds it among the messages.
+    if (status === 'inside' && shown?.id === visit.id) setEnded({ visit, state: 'allowed', by: null, unasked: true })
     if (status === 'approved' || status === 'denied' || status === 'leave_at_gate') setEnded({ visit, state: sceneOf(status), by: someoneElse(e.data?.decidedBy as string | null) })
   })
   useEffect(() => {
@@ -104,7 +115,7 @@ export function RingProvider({ children }: { children: ReactNode }) {
   )
 }
 
-function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ringing; more: number; ended: { state: GateState; by: string | null } | null; onAnswered: (s: GateState) => void; onHide: () => void }) {
+function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ringing; more: number; ended: Ended | null; onAnswered: (s: GateState) => void; onHide: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const society = useSociety()
@@ -120,7 +131,7 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   useEffect(() => {
     if (!ringing) return
     const ring = () => {
-      sound.bell()
+      loud.bell()
       haptic('yes')
     }
     ring()
@@ -129,12 +140,15 @@ function RingScreen({ visit: v, more, ended, onAnswered, onHide }: { visit: Ring
   }, [ringing])
 
   const state: GateState = ended?.state ?? (ringing ? 'waiting' : 'quiet')
+  // A yes opens nothing by itself: the guard has to have read it, and somebody at home can still say no. So it says what is true now.
   const said = ended
     ? ended.state === 'refused'
       ? ended.by ? t(`${ended.by} said no`, `${ended.by} ने मना किया`) : child ? t('Not allowed out', 'बाहर नहीं जाने दिया') : t('Not allowed in', 'अंदर नहीं आने दिया')
       : ended.state === 'kept'
         ? ended.by ? t(`${ended.by} asked the guard to keep it`, `${ended.by} ने गेट पर रखने को कहा`) : t('The guard keeps it for you', 'गार्ड इसे आपके लिए रख लेगा')
-      : ended.by ? (child ? t(`${ended.by} said yes`, `${ended.by} ने जाने दिया`) : t(`${ended.by} let them in`, `${ended.by} ने आने दिया`)) : child ? t('Allowed out', 'जाने दिया') : t('The barrier is up', 'बैरियर खुल गया')
+        : ended.unasked
+          ? child ? t('The guard let them out', 'गार्ड ने बाहर जाने दिया') : t('The guard let them in', 'गार्ड ने आने दिया')
+          : ended.by ? t(`${ended.by} said yes`, `${ended.by} ने हां कहा`) : t('The guard has your answer', 'गार्ड को आपका जवाब मिल गया')
     : null
 
   return (

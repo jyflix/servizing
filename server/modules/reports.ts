@@ -1,5 +1,5 @@
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
-import { and, asc, eq, gte, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, lt, lte, ne, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { expenseLabels, paymentLabels } from '@shared/billing'
 import { categoryOf, subOf } from '@shared/catalog'
@@ -13,7 +13,7 @@ import { audit } from '../core/audit'
 import { allow, notAllowed, router, type InSociety } from '../core/trpc'
 import { schema } from '../db/client'
 import { asShown, withMoney } from './billing.books'
-import { countIf, deadline, flatAnswered, inOneVisit, instant, inTime, rang, realDay, shortDay } from './society'
+import { countIf, deadline, flatAnswered, inOneVisit, instant, inTime, overridden, rang, realDay, shortDay, visitor } from './society'
 import { waitedMs } from './tickets.view'
 
 const { tickets, ticketEvents, memberships, users, units, visits, helperLogs, invoices, payments, expenses, vendors } = schema
@@ -96,6 +96,19 @@ export const toCsv = (head: string[], rows: Cell[][]): string => `\uFEFF${[head,
 const rs = (paise: number) => (paise / 100).toFixed(2)
 const at = (d: Date | null) => (d ? `${istDay(d)} ${hhmmOf(istMinutes(d))}` : null)
 const words = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1).replace(/_/g, ' ')}`
+type Standing = Pick<typeof visits.$inferSelect, 'kind' | 'status' | 'dropAt' | 'leftAt' | 'leftVia'>
+/** For a child "inside" would say the opposite of where it is. */
+const OUT_AND_BACK: Partial<Record<Standing['status'], string>> = { approved: 'May go out', denied: 'Kept in', inside: 'Out', left: 'Back', cancelled: 'Did not go' }
+/** How a visit ended, in the words the app has for it. What the night closed says no more than what nobody saw. */
+function ended({ kind, status, dropAt, leftAt, leftVia }: Standing): string {
+  const child = kind === 'child_exit'
+  if (leftVia === 'system') {
+    if (status !== 'cancelled') return child ? 'Not seen coming back' : 'Not seen leaving'
+    return dropAt === 'gate' ? 'No parcel written down' : child ? 'Not seen going out' : 'Not seen coming in'
+  }
+  if (status === 'leave_at_gate') return leftAt ? 'Kept at the gate' : 'To be kept at the gate'
+  return (child && OUT_AND_BACK[status]) || words(status)
+}
 
 const MOST_ROWS = 20_000
 interface Table {
@@ -177,7 +190,7 @@ const TABLES = {
       const found = await db
         .select({
           createdAt: visits.createdAt, unit: units.label, kind: visits.kind, name: visits.name, company: visits.company, phone: visits.phone, vehicleNo: visits.vehicleNo, people: visits.people, gate: visits.gate, status: visits.status,
-          by: decider.name, via: visits.decidedVia, reason: visits.overrideReason, enteredAt: visits.enteredAt, leftAt: visits.leftAt, guard: guard.name,
+          by: decider.name, via: visits.decidedVia, reason: visits.overrideReason, dropAt: visits.dropAt, enteredAt: visits.enteredAt, leftAt: visits.leftAt, leftVia: visits.leftVia, guard: guard.name,
         })
         .from(visits)
         .innerJoin(units, eq(units.id, visits.unitId))
@@ -187,9 +200,15 @@ const TABLES = {
         .orderBy(asc(visits.createdAt))
         .limit(MOST_ROWS + 1)
       const phone = (s: string | null) => (s && !me.can('people.manage') ? f.maskPhone(s) : s)
-      return found.map((v) => [
-        at(v.createdAt), v.unit, words(v.kind), v.name, v.company, phone(v.phone), f.fmtVehicle(v.vehicleNo), v.people, v.gate, words(v.status), v.by, v.via && { app: 'In the app', call: 'By phone', pass: 'Pass or standing rule', override: 'Guard decided' }[v.via], v.reason, at(v.enteredAt), at(v.leftAt), v.guard,
-      ])
+      return found.map((v) => {
+        // Three in the morning is when the entry was closed, and not when anybody was seen. And who only left a parcel never went out.
+        const left = v.enteredAt && v.leftVia !== 'system' ? v.leftAt : null
+        // A child goes out first and comes back after that.
+        const [cameIn, wentOut] = v.kind === 'child_exit' ? [left, v.enteredAt] : [v.enteredAt, left]
+        return [
+          at(v.createdAt), v.unit, words(v.kind), v.name, v.company, phone(v.phone), f.fmtVehicle(v.vehicleNo), v.people, v.gate, ended(v), v.by, v.via && { app: 'In the app', call: 'By phone', pass: 'Pass or standing rule', override: 'Guard decided' }[v.via], v.reason, at(cameIn), at(wentOut), v.guard,
+        ]
+      })
     },
   },
   expenses: {
@@ -266,7 +285,7 @@ export const reportsRouter = router({
     const helped = and(eq(helperLogs.societyId, society.id), gte(helperLogs.day, input.from), lte(helperLogs.day, input.to))
     const [visitors, visitorDays, help, helpDays, [answers]] = await Promise.all([
       db.select({ kind: visits.kind, gate: visits.gate, hour: indianHour(visits.enteredAt), n: rows }).from(visits).where(cameIn).groupBy(visits.kind, visits.gate, sql`3`),
-      db.select({ day: indianDay(visits.enteredAt), n: rows }).from(visits).where(and(cameIn, ne(visits.kind, 'child_exit'))).groupBy(sql`1`),
+      db.select({ day: indianDay(visits.enteredAt), n: rows }).from(visits).where(and(cameIn, visitor)).groupBy(sql`1`),
       db.select({ gate: helperLogs.gate, hour: indianHour(helperLogs.inAt), n: rows }).from(helperLogs).where(helped).groupBy(helperLogs.gate, sql`2`),
       db.select({ day: helperLogs.day, n: rows }).from(helperLogs).where(helped).groupBy(helperLogs.day),
       db
@@ -275,9 +294,11 @@ export const reportsRouter = router({
           answered: countIf(flatAnswered),
           inApp: countIf(and(rang, eq(visits.decidedVia, 'app'))),
           byPhone: countIf(and(rang, eq(visits.decidedVia, 'call'))),
-          overrides: countIf(eq(visits.decidedVia, 'override')),
+          overrides: countIf(and(overridden, visitor)),
           noReply: countIf(and(rang, eq(visits.status, 'no_reply'))),
-          turnedAway: countIf(eq(visits.status, 'denied')),
+          turnedAway: countIf(and(eq(visits.status, 'denied'), visitor)),
+          childrenUnasked: countIf(and(overridden, not(visitor))),
+          childrenKept: countIf(and(eq(visits.status, 'denied'), not(visitor))),
           onPass: countIf(isNotNull(visits.passId)),
           flagged: countIf(isNotNull(visits.flaggedAt)),
           medianMs: sql<number | null>`percentile_cont(0.5) within group (order by (extract(epoch from (${visits.decidedAt} - ${visits.askedAt})) * 1000)::float8) filter (where ${flatAnswered})`.mapWith(Number),
@@ -293,11 +314,14 @@ export const reportsRouter = router({
       return { hour, ...counts, total: total(then) }
     })
     const busiest = byHour.reduce((a, b) => (b.total > a.total ? b : a))
-    const { medianMs, ...a } = answers!
+    const { medianMs, childrenUnasked, childrenKept, ...a } = answers!
     return {
       ...input,
       entries: total(entries),
       childrenOut: total(visitors.filter((v) => v.kind === 'child_exit')),
+      /** Of the children who wanted to go out alone: let out without an answer from home, and kept in because home said no. */
+      childrenUnasked,
+      childrenKept,
       byKind: kinds.map((kind) => ({ kind, label: CAME_FOR[kind], n: total(entries.filter((e) => e.kind === kind)) })),
       byHour,
       busiestHour: busiest.total ? busiest.hour : null,

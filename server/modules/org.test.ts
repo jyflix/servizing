@@ -129,9 +129,12 @@ describe('every society side by side', () => {
 
   it('notices guards deciding for residents, residents not answering, and unhappy ones', async () => {
     const soc = await named('PAL', 'Palash Enclave')
-    await visits(soc, 14, { decidedVia: 'override' })
+    const byGuard = { decidedVia: 'override', overrideReason: 'Known to me' } as const
+    await visits(soc, 14, byGuard)
     await visits(soc, 6, { decidedVia: 'app' })
-    await visits(soc, 5, { decidedVia: 'override', createdAt: ago(40 * DAY) })
+    await visits(soc, 5, { ...byGuard, createdAt: ago(40 * DAY) })
+    // Children who went out are nobody the guards let in.
+    await visits(soc, 3, { ...byGuard, kind: 'child_exit', rings: 0 })
     const answer = async (quarter: string, scores: number[]) => {
       for (const score of scores) await w.db.insert(schema.pulses).values({ id: newId('pul'), societyId: soc.id, userId: (await w.person('resident', soc.id)).userId, quarter, score })
     }

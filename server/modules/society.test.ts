@@ -185,12 +185,16 @@ describe('the dashboard', () => {
     const rang = { rings: 1, createdAt: ago(3 * DAY) }
     await visit({ ...rang, status: 'left', decidedVia: 'app' })
     await visit({ ...rang, status: 'left', decidedVia: 'call' })
-    await visit({ ...rang, status: 'left', decidedVia: 'override' })
+    await visit({ ...rang, status: 'left', decidedVia: 'override', overrideReason: 'Known rider' })
     await visit({ ...rang, status: 'no_reply' })
     await visit({ ...rang, status: 'cancelled' })
     await visit({ rings: 0, createdAt: ago(3 * DAY), status: 'left', decidedVia: 'pass' })
     await visit({ rings: 1, createdAt: ago(40 * DAY), status: 'left', decidedVia: 'app' })
     expect((await admin.api.society.overview()).gate).toMatchObject({ answeredPct: 50, overrides: 1, before: { answeredPct: 100, overrides: 0 } })
+    // Allowed in and then gone: the flat had answered. A child a guard let out is no visitor he let in.
+    await visit({ ...rang, status: 'cancelled', decidedVia: 'app', decidedAt: ago(3 * DAY) })
+    await visit({ ...rang, rings: 0, status: 'left', kind: 'child_exit', decidedVia: 'override', overrideReason: 'Goes to school at this hour' })
+    expect((await admin.api.society.overview()).gate).toMatchObject({ answeredPct: 60, overrides: 1 })
   })
 
   it('waits for five answers before a new quarter replaces the last one', async () => {
@@ -344,6 +348,29 @@ describe('what just happened', () => {
     ])
     const [first] = (await admin.api.society.feed()).items.filter((i) => i.kind === 'ticket')
     expect(first).toMatchObject({ link: `/complaints/${id}`, tone: 'plain' })
+  })
+
+  it('says it truly when a guard decided and when a child went out', async () => {
+    const guard = await w.person('guard', soc.id, { name: 'Suresh' })
+    const own = { decidedVia: 'override', decidedBy: guard.userId, overrideReason: 'Known to me' } as const
+    const child = { kind: 'child_exit', name: 'Aarav' } as const
+    await visit({ ...child, status: 'waiting', ringUntil: ago(-MINUTE), askedAt: ago(MINUTE) })
+    await visit({ ...child, status: 'denied', decidedVia: 'app', decidedAt: ago(2 * MINUTE) })
+    await visit({ ...child, status: 'left', decidedVia: 'app', enteredAt: ago(3 * MINUTE), leftAt: ago(MINUTE) })
+    await visit({ ...child, ...own, status: 'inside', enteredAt: ago(4 * MINUTE) })
+    // As it was written down when a guard's decision was one step and the gate another.
+    await visit({ ...own, name: 'Ravi', company: 'Swiggy', status: 'approved', decidedAt: ago(5 * MINUTE) })
+    await visit({ ...child, ...own, status: 'approved', decidedAt: ago(6 * MINUTE) })
+    expect(await say()).toEqual([
+      'Aarav is at Main gate for A-101.',
+      'A-101 did not let Aarav go out.',
+      'Aarav went out from A-101.',
+      'Suresh let Aarav out of A-101 without an answer: Known to me.',
+      'Suresh said yes to Ravi from Swiggy for A-101 without an answer: Known to me.',
+      'Suresh said yes to Aarav for A-101 without an answer: Known to me.',
+    ])
+    const tones = (await admin.api.society.feed()).items.map((i) => i.tone)
+    expect(tones).toEqual(['plain', 'plain', 'plain', 'bad', 'bad', 'bad'])
   })
 
   it('says how a complaint was closed, and tells each step from what was written down at the time', async () => {

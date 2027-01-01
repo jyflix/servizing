@@ -1,5 +1,5 @@
 import { alias } from 'drizzle-orm/pg-core'
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { BillingRules } from '@shared/billing'
 import { looksLikeAccount, looksLikeIfsc } from '@shared/billing'
@@ -44,10 +44,14 @@ const isLate = (now: Date) => and(isOpen, isNull(tickets.heldAt), sql`${deadline
 export const inTime = sql`${tickets.resolvedAt} <= ${deadline}`
 export const inOneVisit = and(eq(tickets.visits, 1), eq(tickets.reopens, 0))
 const fixedBetween = (from: Date, to: Date) => and(inArray(tickets.status, ['resolved', 'closed']), gt(tickets.resolvedAt, from), lte(tickets.resolvedAt, to))
-/** The guard rang the flat and the matter is settled one way or another. Passes and standing rules never ring. */
-export const rang = and(gt(visits.rings, 0), notInArray(visits.status, ['waiting', 'cancelled']))
+/** The guard rang the flat and the matter is settled one way or another. Passes and standing rules never ring. Whoever left before the answer does not count, and whoever left after it does. */
+export const rang = and(gt(visits.rings, 0), or(notInArray(visits.status, ['waiting', 'cancelled']), isNotNull(visits.decidedAt)))
 /** The flat's own word, given on its phone or read out to the guard. */
 export const flatAnswered = and(rang, inArray(visits.decidedVia, ['app', 'call']))
+/** A guard let them through without the flat's word. The reason is the mark of it: in older entries a "no" that came later may stand as the answer. */
+export const overridden = ne(visits.overrideReason, '')
+/** A child who goes out alone is asked about at the gate as well, and is nobody's visitor. */
+export const visitor = ne(visits.kind, 'child_exit')
 
 /** Everything the dashboards add up. Counts and not shares, so that societies can be put together before a share is taken. */
 const NOTHING = {
@@ -123,16 +127,15 @@ export async function tally(db: Db, societyIds: string[], now: Date): Promise<Ma
 
   const lately = gt(visits.createdAt, ago(30))
   const earlier = lte(visits.createdAt, ago(30))
-  const overridden = eq(visits.decidedVia, 'override')
   const gate = db
     .select({
       societyId: visits.societyId,
       rung: countIf(and(rang, lately)),
       answered: countIf(and(flatAnswered, lately)),
-      overrides: countIf(and(overridden, lately)),
+      overrides: countIf(and(overridden, visitor, lately)),
       rungBefore: countIf(and(rang, earlier)),
       answeredBefore: countIf(and(flatAnswered, earlier)),
-      overridesBefore: countIf(and(overridden, earlier)),
+      overridesBefore: countIf(and(overridden, visitor, earlier)),
     })
     .from(visits)
     .where(and(inArray(visits.societyId, societyIds), gt(visits.createdAt, ago(60))))
@@ -384,9 +387,11 @@ interface VisitLine {
 function visitSays(v: VisitLine): [text: string, tone: Tone] {
   const who = v.company && v.company !== v.name ? `${v.name} from ${v.company}` : v.name
   const child = v.kind === 'child_exit'
-  if (v.enteredAt && child && v.via === 'override') return [`${v.by ?? 'The guard'} let ${who} out of ${v.unit} without an answer: ${v.reason}`, 'bad']
+  const byGuard = v.via === 'override' && (v.by ?? 'The guard')
+  if (v.enteredAt && byGuard) return [`${byGuard} let ${who} ${child ? 'out of' : 'in to'} ${v.unit} without an answer: ${v.reason}`, 'bad']
+  // From before a guard's own decision took them straight through. Nobody wrote down that they went.
+  if (v.status === 'approved' && byGuard) return [`${byGuard} said yes to ${who} for ${v.unit} without an answer: ${v.reason}`, 'bad']
   if (v.enteredAt && child) return [`${who} went out from ${v.unit}`, 'plain']
-  if (v.enteredAt && v.via === 'override') return [`${v.by ?? 'The guard'} let ${who} in to ${v.unit} without an answer: ${v.reason}`, 'bad']
   if (v.enteredAt) return [`${who} came in for ${v.unit}${v.passId ? ' with a pass' : ''}`, 'plain']
   if (v.status === 'no_reply') return [`Nobody at ${v.unit} has answered for ${who}`, 'bad']
   if (v.status === 'denied') return [child ? `${v.unit} did not let ${who} go out` : `${v.unit} turned ${who} away`, 'plain']

@@ -30,7 +30,7 @@ import { CodeSheet } from './CodeSheet'
 import { useGateName } from './gateName'
 import { KeepParcel } from './KeepParcel'
 import { pad } from './kinds'
-import { NEWS_MS, useDismissed, type Waiting } from './Verdicts'
+import { answer, Flats, NEWS_MS, useDismissed, type Waiting } from './Verdicts'
 
 type Board = Out['gate']['board']
 
@@ -197,8 +197,14 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
   const ringing = v.status === 'waiting' && v.ringUntil && v.ringUntil.getTime() > now
   const status = v.status === 'waiting' && !ringing ? 'no_reply' : v.status
   const longRing = ringing && v.askedAt && now - v.askedAt.getTime() > 25_000
+  const who = v.decidedVia === 'app' && v.decidedBy?.split(' ')[0]
+  const phoned = v.decidedVia === 'call'
+  // One of several flats has said no. The same person may still go to the others.
+  const others = status === 'denied' && !child ? v.stillFor.join(', ') : ''
   // Whoever is told to phone the flat has its answer before the ring in the app has run out.
   const phones = Boolean(v.homePhone) && (status === 'no_reply' || longRing || (ringing && v.callFirst))
+  // The flat has answered, and they may still turn round: to fetch something, or with the parcel that was to stay here.
+  const endable = status === 'approved' || status === 'leave_at_gate'
   return (
     <article className={cx('overflow-hidden rounded-card bg-card', status === 'approved' ? 'shadow-[inset_0_0_0_3px_var(--go)]' : status === 'denied' ? 'shadow-[inset_0_0_0_3px_var(--stop)]' : status === 'leave_at_gate' ? 'shadow-[inset_0_0_0_3px_var(--enamel)]' : 'shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
       <div className="flex items-center gap-3.5 p-4">
@@ -213,23 +219,24 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
           <p className="mt-1 flex items-center gap-1.5 t-label text-ink-2" aria-live="polite">
             {status === 'waiting' && (v.callFirst && !v.seenBy ? <><Lamp tone="bay" live />{t('This flat wants a phone call', 'इस फ्लैट से फ़ोन पर पूछें')}</> : v.seenBy ? <><Check size={16} weight="bold" className="text-go-text" />{t(`${v.seenBy.split(' ')[0]} is looking at it`, `${v.seenBy.split(' ')[0]} ने देख लिया`)}</> : <><Lamp tone="bay" live />{t('Ringing the flat', 'घंटी बज रही है')}</>)}
             {status === 'no_reply' && <><Lamp tone="bay" />{v.rings > 1 ? t(`No answer after ${v.rings} rings`, `${v.rings} घंटी के बाद भी जवाब नहीं`) : t('No answer yet', 'अभी जवाब नहीं मिला')}</>}
-            {status === 'approved' && <span className="font-[700] text-go-text">{v.decidedBy ? t(`${v.decidedBy.split(' ')[0]} says yes`, `${v.decidedBy.split(' ')[0]} ने हां कहा`) : t('Allowed', 'अनुमति है')}</span>}
-            {status === 'denied' && <span className="font-[700] text-stop-text">{v.decidedBy ? t(`${v.decidedBy.split(' ')[0]} says no`, `${v.decidedBy.split(' ')[0]} ने मना किया`) : t('Not allowed', 'मना है')}</span>}
+            {status === 'approved' && <span className="font-[700] text-go-text">{who ? t(`${who} says yes`, `${who} ने हां कहा`) : phoned ? t('Yes, on the phone', 'फ़ोन पर हां कहा') : t('Allowed', 'अनुमति है')}</span>}
+            {status === 'denied' && <span className="font-[700] text-stop-text">{others && <Flats>{t(`Not to ${v.unit}. `, `${v.unit} नहीं जाना है। `)}</Flats>}{who ? t(`${who} says no`, `${who} ने मना किया`) : phoned ? t('No, on the phone', 'फ़ोन पर मना किया') : t('Not allowed', 'मना है')}</span>}
             {status === 'leave_at_gate' && <span className="font-[700] text-enamel-text">{t('Keep it here for them', 'यहीं रख लें')}</span>}
           </p>
+          {others && <p className="mt-0.5 t-label text-ink-2"><Flats>{t(`Nothing changes for ${others}`, `${others} के लिए कुछ नहीं बदला`)}</Flats></p>}
         </div>
         {ringing && v.askedAt && <Countdown until={v.ringUntil!} from={v.askedAt} size={62} stroke={6} />}
       </div>
-      <div className={cx('gap-2.5 px-4 pb-4 empty:hidden', status === 'approved' ? 'flex flex-wrap [&>*]:flex-[1_0_auto]' : 'grid [grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr))]')}>
+      <div className={cx('gap-2.5 px-4 pb-4 empty:hidden', endable ? 'flex flex-wrap [&>*]:flex-[1_0_auto]' : 'grid [grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr))]')}>
         {status === 'approved' && <Button tone="go" size="l" icon={SignIn} busy={letIn.busy} onClick={() => void letIn.run({ visitId: v.id })}>{child ? t('Let out', 'बाहर जाने दें') : t('Let in', 'अंदर आने दें')}</Button>}
-        {status === 'denied' && <Button tone="stop" size="l" icon={HandPalm} onClick={onDismiss}>{child ? t('Kept in', 'अंदर रोक लिया') : t('Sent back', 'वापस भेज दिया')}</Button>}
+        {status === 'denied' && <Button tone="stop" size="l" icon={others ? Check : HandPalm} onClick={onDismiss}>{child ? t('Kept in', 'अंदर रोक लिया') : others ? t('Told them', 'बता दिया') : t('Sent back', 'वापस भेज दिया')}</Button>}
         {status === 'leave_at_gate' && <Button size="l" onClick={() => setParcel(true)}>{t('Keep the parcel', 'पार्सल रखें')}</Button>}
         {phones && (
           <a href={`tel:${v.homePhone}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-enamel px-3 font-[640] text-white enamelled active:translate-y-px"><PhoneCall size={20} weight="bold" aria-hidden />{t('Call', 'फ़ोन करें')}</a>
         )}
         {status === 'no_reply' && <Button tone="bay" icon={ArrowsClockwise} busy={again.busy} onClick={() => void again.run({ visitId: v.id })}>{t('Ring again', 'फिर घंटी')}</Button>}
         {(status === 'no_reply' || phones) && <Button tone="slab" onClick={() => setWhy(true)}>{t('They answered', 'जवाब मिल गया')}</Button>}
-        {(status === 'no_reply' || status === 'approved') && <Button tone="slab" size={status === 'approved' ? 'l' : undefined} icon={status === 'approved' ? undefined : X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{child ? t('Not going', 'नहीं जा रहा') : t('Gone', 'चले गए')}</Button>}
+        {(status === 'no_reply' || endable) && <Button tone="slab" size={endable ? 'l' : undefined} icon={endable ? undefined : X} busy={cancel.busy} onClick={() => void cancel.run({ visitId: v.id })}>{child ? t('Not going', 'नहीं जा रहा') : t('Gone', 'चले गए')}</Button>}
       </div>
       <AnsweredSheet open={why} onClose={() => setWhy(false)} visit={v} onKeep={() => setParcel(true)} />
       <KeepParcel open={parcel} onClose={() => setParcel(false)} visitId={v.id} flat={{ id: v.unitId, label: v.unit }} courier={v.company || v.name} onKept={onDismiss} />
@@ -241,7 +248,7 @@ const INTERCOM: [string, string] = ['Resident spoke on the intercom', 'निव
 const reasons: [string, string][] = [INTERCOM, ['Resident is with the visitor', 'निवासी मेहमान के साथ हैं'], ['Known relative or neighbour', 'जान-पहचान का है'], ['Emergency service', 'इमरजेंसी सेवा']]
 const childReasons: [string, string][] = [INTERCOM, ['A grown-up of the family is with them', 'परिवार का कोई बड़ा साथ है']]
 
-/** The app got no answer but a person did. Record what was said, or let them in with a reason that a supervisor reads. */
+/** The app got no answer but a person did. Record what was said, or let them through with a reason that the flat and a supervisor read. */
 function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClose: () => void; visit: Waiting; onKeep: () => void }) {
   const api = useApi()
   const { t } = useWords()
@@ -249,11 +256,18 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
   const child = visit.kind === 'child_exit'
   const usual = child ? childReasons : reasons
   const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
-  const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The supervisor will see this.', 'लिख लिया। सुपरवाइज़र देखेंगे।'), onDone: onClose })
+  const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The flat and the supervisor will see this.', 'लिख लिया। फ्लैट और सुपरवाइज़र को दिखेगा।'), onDone: onClose })
+  const [, read] = useDismissed()
+  // The other phones at the gate show a no that takes back a yes. Whoever types it here has just heard it.
+  const no = async () => {
+    const typed = answer({ id: visit.id, status: 'denied' })
+    read(typed)
+    if (!(await call.run({ visitId: visit.id, answer: 'deny' }))) read(typed, false)
+  }
   return (
     <Sheet open={open} onClose={onClose} title={t(`What did ${visit.unit} say?`, `${visit.unit} ने क्या कहा?`)}>
       <div className="grid grid-cols-2 gap-3">
-        <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'deny' })}>{t('No', 'नहीं')}</Button>
+        <Button tone="stop" size="xl" icon={X} busy={call.busy} onClick={() => void no()}>{t('No', 'नहीं')}</Button>
         <Button tone="go" size="xl" icon={Check} busy={call.busy} onClick={() => void call.run({ visitId: visit.id, answer: 'approve' })}>{t('Yes', 'हां')}</Button>
         {visit.kind === 'delivery' && <Button tone="line" size="l" icon={Package} busy={call.busy} className="col-span-2" onClick={() => void call.run({ visitId: visit.id, answer: 'leave_at_gate' })}>{t('Keep it at the gate', 'गेट पर रख लें')}</Button>}
       </div>

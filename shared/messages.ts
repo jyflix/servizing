@@ -3,36 +3,63 @@ import { rupees } from './money'
 import { BACK_REASONS } from './upkeep'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
 import { placeHi } from './placeWords'
+import { inHindi } from './say'
 import { dateHi } from './time'
 
 /** Every message the app sends on its own, in both languages, in one place. */
 export interface Message {
   title: string
   body: string
+  /** For what can be answered right where it lies: the words on each button, those that stand there once it has been pressed, and the line under them. */
+  answers?: { approve: Answer; deny: Answer; sent: string }
+}
+interface Answer {
+  button: string
+  said: string
 }
 type Both = { en: Message; hi: Message }
 
 const visitHi: Record<VisitKind, string> = { guest: 'मेहमान', delivery: 'डिलीवरी', cab: 'कैब', service: 'सर्विस', child_exit: 'बच्चा' }
+/** Whoever gave no name is called by what they are, and that is a word of ours: "Guest" is मेहमान. */
+const nameHi = (name: string): string => inHindi(name) ?? name
 const sosEn: Record<SosKind, string> = { medical: 'Medical help', fire: 'Fire', security: 'Security', lift: 'Stuck in lift', other: 'Help' }
 const sosHi: Record<SosKind, string> = { medical: 'मेडिकल मदद', fire: 'आग', security: 'सुरक्षा', lift: 'लिफ्ट में फंसे', other: 'मदद' }
 
 export const messages = {
   visit_ring: (p: { kind: VisitKind; name: string; company: string; unit: string; gate: string }): Both => {
-    const who = p.company ? `${p.company}, ${p.name}` : p.name
+    // Whoever gave no name goes by the company, or by what they are. Neither is said twice.
+    const from = p.company && p.company !== p.name ? `${p.company}, ` : ''
     return p.kind === 'child_exit'
       ? {
-          en: { title: `${p.name} wants to go out alone`, body: `${p.gate}. Allow it?` },
-          hi: { title: `${p.name} को अकेले बाहर जाना है`, body: `${placeHi(p.gate)}. जाने दें?` },
+          en: { title: `${p.name} wants to go out alone`, body: `${p.gate}. Allow it?`, answers: { approve: { button: 'Allow', said: `${p.name} may go out` }, deny: { button: 'No', said: `${p.name} may not go out` }, sent: 'The guard has your answer.' } },
+          hi: { title: `${p.name} को अकेले बाहर जाना है`, body: `${placeHi(p.gate)}. जाने दें?`, answers: { approve: { button: 'जाने दें', said: `${p.name} को बाहर जाने दिया` }, deny: { button: 'नहीं', said: `${p.name} को बाहर नहीं जाने दिया` }, sent: 'गार्ड को आपका जवाब मिल गया।' } },
         }
       : {
-          en: { title: `${who} is at the gate`, body: `For ${p.unit}, ${p.gate}. Let them in?` },
-          hi: { title: `गेट पर ${visitHi[p.kind]}: ${who}`, body: `${p.unit}, ${placeHi(p.gate)}. अंदर आने दें?` },
+          en: { title: `${from}${p.name} is at the gate`, body: `For ${p.unit}, ${p.gate}. Let them in?`, answers: { approve: { button: 'Let in', said: `${p.name} may come in` }, deny: { button: 'No', said: `${p.name} may not come in` }, sent: 'The guard has your answer.' } },
+          hi: { title: `गेट पर ${inHindi(p.name) ? '' : `${visitHi[p.kind]}: `}${from}${nameHi(p.name)}`, body: `${p.unit}, ${placeHi(p.gate)}. अंदर आने दें?`, answers: { approve: { button: 'आने दें', said: `${nameHi(p.name)} को आने दिया` }, deny: { button: 'नहीं', said: `${nameHi(p.name)} को अंदर नहीं आने दिया` }, sent: 'गार्ड को आपका जवाब मिल गया।' } },
         }
   },
-  visit_inside: (p: { name: string; unit: string }): Both => ({
-    en: { title: `${p.name} has come in`, body: `On the way to ${p.unit}.` },
-    hi: { title: `${p.name} अंदर आ गए हैं`, body: `${p.unit} की ओर आ रहे हैं।` },
-  }),
+  /** With a `guard`, it was that guard who decided, because no answer came from the flat. A child goes the other way. */
+  visit_inside: (p: { name: string; unit: string; guard?: string; kind?: VisitKind }): Both => {
+    if (!p.guard)
+      return {
+        en: { title: `${p.name} has come in`, body: `On the way to ${p.unit}.` },
+        hi: { title: `${nameHi(p.name)} अंदर आ गए हैं`, body: `${p.unit} की ओर आ रहे हैं।` },
+      }
+    const out = p.kind === 'child_exit'
+    return {
+      en: { title: `${p.name} was let ${out ? 'out' : 'in'} without your answer`, body: `Nobody at ${p.unit} answered, so ${p.guard} decided at the gate. The reason is in the app.` },
+      hi: { title: `${nameHi(p.name)} को आपके जवाब के बिना ${out ? 'बाहर जाने' : 'अंदर आने'} दिया गया`, body: `${p.unit} से जवाब नहीं मिला, इसलिए गेट पर ${p.guard} ने फ़ैसला किया। कारण ऐप में लिखा है।` },
+    }
+  },
+  /** For whoever had said yes. Without `by` the flat said it on the phone, and nobody knows who picked that up. */
+  visit_overruled: (p: { name: string; kind: VisitKind; unit: string; by: string | null }): Both => {
+    const out = p.kind === 'child_exit'
+    return {
+      en: { title: `${p.by ?? p.unit} said no to ${p.name} after your yes`, body: `The guard was told${p.by ? '' : ' on the phone'} not to let them ${out ? 'out' : 'in'}.` },
+      hi: { title: `आपकी हां के बाद ${p.by ?? p.unit} ने ${nameHi(p.name)} को मना किया`, body: `गार्ड को${p.by ? '' : ' फ़ोन पर'} बता दिया गया है कि उन्हें ${out ? 'बाहर न जाने' : 'अंदर न आने'} दें।` },
+    }
+  },
   parcel_in: (p: { courier: string; pieces: number; unit: string; code: string }): Both => ({
     en: { title: `${p.courier} parcel at the gate`, body: `${p.pieces === 1 ? '1 piece' : `${p.pieces} pieces`} for ${p.unit}. Collection code ${p.code}.` },
     hi: { title: `गेट पर ${p.courier} का पार्सल`, body: `${p.unit} के लिए ${p.pieces} पीस। कोड ${p.code}.` },
@@ -45,9 +72,10 @@ export const messages = {
     en: { title: `${p.name} has come in`, body: `${helperLabels[p.kind]}, checked in at the gate.` },
     hi: { title: `${p.name} आ गए हैं`, body: 'गेट पर हाज़िरी लग गई है।' },
   }),
-  sos: (p: { kind: SosKind; name: string; unit: string; drill: boolean }): Both => ({
-    en: { title: `${p.drill ? 'DRILL: ' : 'SOS: '}${sosEn[p.kind]} at ${p.unit}`, body: `${p.name} needs help now.` },
-    hi: { title: `${p.drill ? 'अभ्यास: ' : 'SOS: '}${p.unit} पर ${sosHi[p.kind]}`, body: `${p.name} को अभी मदद चाहिए।` },
+  // With the name of the society, because a supervisor may have two of them, and an A-101 in each.
+  sos: (p: { kind: SosKind; name: string; unit: string; society: string; drill: boolean }): Both => ({
+    en: { title: `${p.drill ? 'DRILL: ' : 'SOS: '}${sosEn[p.kind]} at ${p.unit}`, body: `${p.name} needs help now.${p.unit === p.society ? '' : ` ${p.society}`}` },
+    hi: { title: `${p.drill ? 'अभ्यास: ' : 'SOS: '}${placeHi(p.unit)} पर ${sosHi[p.kind]}`, body: `${p.name} को अभी मदद चाहिए।${p.unit === p.society ? '' : ` ${p.society}`}` },
   }),
   sos_ack: (p: { by: string }): Both => ({
     en: { title: 'Help is coming', body: `${p.by} has seen your alert and is on it.` },
@@ -163,7 +191,7 @@ export const messages = {
   }),
   sos_over: (p: { unit: string; outcome: string; drill: boolean; falseAlarm: boolean }): Both => ({
     en: { title: `${p.drill ? 'DRILL: ' : ''}${p.falseAlarm ? 'False alarm' : 'SOS over'} at ${p.unit}`, body: p.outcome },
-    hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${p.unit} पर ${p.falseAlarm ? 'गलत अलार्म था' : 'SOS खत्म हुआ'}`, body: p.outcome },
+    hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${placeHi(p.unit)} पर ${p.falseAlarm ? 'गलत अलार्म था' : 'SOS खत्म हुआ'}`, body: inHindi(p.outcome) ?? p.outcome },
   }),
   ticket_nobody: (p: { number: number; title: string; where: string }): Both => ({
     en: { title: `Nobody is free for #${p.number}`, body: `${p.title}, ${p.where}. Please assign someone now.` },

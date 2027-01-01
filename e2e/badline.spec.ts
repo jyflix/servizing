@@ -81,6 +81,29 @@ test('the barrier opens at once on a dead line, and the next refusal is not kept
   await expect(guard.page.locator('main')).toContainText('Amazon')
 })
 
+test('a yes that has been taken back opens nothing, though nobody has told the phone at the gate', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  // The line that brings the news stays silent: this phone knows only what it asks for itself.
+  await guard.page.route('**/api/live*', () => {})
+  const towers = await guard.read<{ flats: { id: string; label: string }[] }[]>('gate.flats')
+  const unitId = towers.flatMap((tower) => tower.flats).find((f) => f.label === 'B-904')!.id
+  const [asked] = await guard.call<{ id: string }[]>('gate.askFlat', { unitIds: [unitId], kind: 'delivery', company: 'India Post', gate: 'Main gate' })
+  await resident.call('gate.decide', { visitId: asked!.id, answer: 'approve' })
+  await guard.open('/guard')
+  const yes = guard.page.getByRole('dialog', { name: 'Let in' })
+  await expect(yes).toContainText('India Post')
+  await resident.call('gate.decide', { visitId: asked!.id, answer: 'deny' })
+  await yes.getByRole('button', { name: 'Open the gate' }).click()
+  await expect(guard.page.getByText('The flat has said no.')).toBeVisible()
+  await guard.refused()
+  // At once, and not only when it next asks by itself.
+  const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  await expect(no).toContainText('India Post', { timeout: 4000 })
+  await no.getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(no).toBeHidden()
+})
+
 test('a notice goes out once, though the admin has to send it again', async ({ as }) => {
   const admin = await as('admin')
   const title = `Lawn closed ${fresh()}`

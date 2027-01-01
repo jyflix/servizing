@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, exists, inArray, isNull, ne, not, or, sql, type AnyColumn } from 'drizzle-orm'
 import { newId } from '@shared/ids'
 import type { Area, LiveEvent } from '@shared/live'
 import { messages, type MessageKind, type MessageParams } from '@shared/messages'
@@ -18,6 +18,8 @@ export interface Audience {
   unitIds?: string[]
   /** With `unitIds`: only those who live there, not an owner who has let the flat. Use it for anything about the gate. */
   livingThere?: boolean
+  /** With `unitIds`: those who live there, and their own people elsewhere. Once the flat is let, its owner is not one of them. */
+  household?: boolean
   /** Usually the person who caused it: they already know. */
   except?: string
 }
@@ -48,6 +50,9 @@ async function stillHere(db: Db, orgId: string, societyId: string, userIds: stri
   return found.map((x) => x.userId)
 }
 
+/** Whether a tenant lives in this flat. */
+export const isLet = (unitId: AnyColumn) => sql<boolean>`exists (select 1 from residents tenant where tenant.unit_id = ${unitId} and tenant.status = 'active' and tenant.lives_here and tenant.relation = 'tenant')`
+
 /** Everyone the audience describes, once each. */
 export async function findRecipients(db: Db, orgId: string, societyId: string | null, to: Audience): Promise<string[]> {
   const named = to.userIds ?? []
@@ -76,7 +81,15 @@ export async function findRecipients(db: Db, orgId: string, societyId: string | 
     const found = await db
       .select({ userId: schema.residents.userId })
       .from(schema.residents)
-      .where(and(inArray(schema.residents.unitId, to.unitIds), eq(schema.residents.status, 'active'), eq(schema.residents.child, false), to.livingThere ? eq(schema.residents.livesHere, true) : undefined))
+      .where(
+        and(
+          inArray(schema.residents.unitId, to.unitIds),
+          eq(schema.residents.status, 'active'),
+          eq(schema.residents.child, false),
+          to.livingThere ? eq(schema.residents.livesHere, true) : undefined,
+          to.household ? or(eq(schema.residents.livesHere, true), not(isLet(schema.residents.unitId))) : undefined,
+        ),
+      )
     for (const r of found) if (r.userId) ids.add(r.userId)
   }
   if (to.except) ids.delete(to.except)

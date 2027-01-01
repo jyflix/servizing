@@ -12,8 +12,9 @@ export const iconOf = (e: Entry): Icon => (e.entity === 'handover' ? Key : parts
 
 /** Things that happen by the dozen. Three or more by one person on one day are told in one line. */
 const often: Partial<Record<string, (n: number, who: string) => string>> = {
-  'gate.call': (n, who) => `${who} phoned ${plural(n, 'flat')} from the gate about their visitors`,
-  'gate.override': (n, who) => `${who} let ${plural(n, 'visitor')} in without an answer from the flat`,
+  // Children who go out alone are among them, so nobody is a visitor here, and nobody came in.
+  'gate.call': (n, who) => `${who} phoned ${plural(n, 'flat')} from the gate`,
+  'gate.override': (n, who) => `${who} let ${plural(n, 'person', 'people')} through without an answer from the flat`,
   'payment.confirm': (n, who) => `${who} confirmed ${plural(n, 'payment')}`,
   'payment.record': (n, who) => `${who} took ${plural(n, 'payment')} at the desk`,
   'handover.step': (n, who) => `${who} ticked ${plural(n, 'handover step')}`,

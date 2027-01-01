@@ -1,4 +1,4 @@
-import { ArrowClockwise, Compass, PhoneCall, WarningOctagon } from '@phosphor-icons/react'
+import { ArrowClockwise, Compass, WarningOctagon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -6,8 +6,8 @@ import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation,
 import { roleInfo } from '@shared/roles'
 import { stopCalling, useCall } from '@/features/care/calling'
 import { useCallLine } from '@/features/care/line'
-import { keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
-import { numberHi } from '@/features/care/words'
+import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
+import { SosPage } from '@/features/care/SosPage'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { roam } from '@/lib/keys'
@@ -18,15 +18,12 @@ import { Button } from '@/ui/Button'
 import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
 import { MeProvider, useMeQuery } from './me'
-import { page } from './page'
 import { PageChanges } from './PageChanges'
 import { ThisPhone } from './push'
 import { OPEN, rememberHome } from './roles'
 import { Splash } from './Shell'
 import { FindFlat, Waiting } from './SignIn'
 import { useTheme } from './theme'
-
-const SosPage = page(() => import('@/features/care/SosPage'), 'SosPage')
 
 export function Root() {
   useEffect(() => {
@@ -103,7 +100,7 @@ function Gatekeeper() {
       <MeProvider me={m}>
         <LangProvider lang={lang}>
           <LiveProvider who={m.active.id}>
-            {/^\/(resident\/)?sos$/.test(pathname) ? <SosPage back="/" /> : <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} />}
+            {/^(\/resident)?\/sos$/.test(pathname) ? <SosPage back="/" /> : <Waiting society={m.society?.name ?? ''} flat={m.homes[0]?.label ?? ''} helpdesk={m.society?.helpdesk.phone ?? ''} />}
             <SosAlarm />
           </LiveProvider>
         </LangProvider>
@@ -143,7 +140,7 @@ function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; 
   const [lines] = useState(keptHelpLines)
   if (call)
     return (
-      <main className="scheme-dark flex min-h-dvh flex-col bg-[#7c1509] pt-[calc(2rem+var(--safe-top))] text-white">
+      <main className="scheme-dark flex min-h-dvh flex-col bg-[#7c1509] pt-[calc(3.75rem+var(--safe-top))] text-white">
         <NotSent why={call.failed?.why ?? ''} lines={lines} onStop={() => stopCalling()} />
       </main>
     )
@@ -151,14 +148,7 @@ function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; 
     <Splash>
       <p className="max-w-[34ch] font-[600]" role="alert">{said}</p>
       <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
-      {lines.length > 0 && (
-        <div className="w-full max-w-sm">
-          <p className="mb-2.5 t-label text-ink-2">{t('Need help now? Phone them.', 'अभी मदद चाहिए? फ़ोन करें।')}</p>
-          <div className="grid grid-cols-2 gap-2">
-            {lines.map((n) => <a key={n.label + n.phone} href={`tel:${n.phone}`} className="flex min-h-14 items-center gap-2.5 rounded-control bg-slab px-3 text-left font-[640] leading-tight active:scale-[0.985]"><PhoneCall size={20} weight="fill" className="shrink-0 text-stop-text" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{t(n.label, numberHi(n.label))}{n.phone.length <= 5 && <span className="block t-small text-ink-2 t-num">{n.phone}</span>}</span></a>)}
-          </div>
-        </div>
-      )}
+      <KeptNumbers />
     </Splash>
   )
 }
@@ -187,10 +177,11 @@ export function Crash() {
     }
   }, [error, stale])
   return (
-    <div className="grid min-h-dvh place-items-center">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-5 pb-8">
       <Empty icon={WarningOctagon} title={t('This page stopped working', 'यह पेज रुक गया')} action={<Button icon={ArrowClockwise} onClick={() => window.location.assign('/')}>{t('Start again', 'फिर से शुरू करें')}</Button>}>
         {t('Your data is safe. If it keeps happening, tell your office what you were doing.', 'आपकी जानकारी सुरक्षित है। बार-बार हो तो ऑफिस को बताएं कि आप क्या कर रहे थे।')}
       </Empty>
+      <KeptNumbers />
     </div>
   )
 }

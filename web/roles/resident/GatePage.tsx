@@ -1,4 +1,4 @@
-import { BellRinging, Flag, HouseLine, Key, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
+import { BellRinging, Flag, HandPalm, House, HouseLine, Key, Package, Plus, SlidersHorizontal, Ticket, UsersThree } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { fmtVehicle } from '@shared/format'
@@ -6,7 +6,7 @@ import { istDay } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
 import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
-import { decidedLine, kindFace, passUntil, visitorName, visitWord } from '@/features/gate/words'
+import { decidedLine, kindFace, passUntil, reasonOf, visitorName, visitWord } from '@/features/gate/words'
 import { useAct, useApi, useApiClient, usePages, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { useParam } from '@/lib/nav'
@@ -141,7 +141,23 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
                   .map((v) => {
                     const s = visitWord(v)
                     const face = kindFace[v.kind]
-                    return <Row key={v.id} lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />} title={<>{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</>} sub={<><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</>} end={<Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>} onClick={() => setPicked(v.id)} />
+                    return (
+                      <Row
+                        key={v.id}
+                        lead={<Tile icon={face.icon} tone={v.status === 'denied' ? 'stop' : v.status === 'inside' ? 'go' : 'off'} />}
+                        // Where it stands comes under the rest when both have no room side by side: not every state is one word long.
+                        title={
+                          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <span className="min-w-32 flex-1">
+                              <span className="block">{many && <Plate label={v.unit} size="s" className="mr-2 align-[0.1em]" />}{visitorName(v)}</span>
+                              <span className="mt-0.5 block t-small text-ink-2"><span className="t-num">{time(v.createdAt)}</span>{saysWho(v, t) && ` · ${saysWho(v, t)}`}</span>
+                            </span>
+                            <Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
+                          </span>
+                        }
+                        onClick={() => setPicked(v.id)}
+                      />
+                    )
                   })}
               </Rows>
             </Section>
@@ -168,6 +184,7 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
   const [kept, setKept] = useState(visit)
   if (visit && visit !== kept) setKept(visit)
   const flag = useAct(api.gate.flag.mutationOptions(), { touch: ['gate'], done: t('Thank you. The supervisor will look into it.', 'धन्यवाद। सुपरवाइज़र इसे देखेंगे।'), onDone: () => { setAsk(false); onClose() } })
+  const stop = useAct(api.gate.decide.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('The guard has been told.', 'गार्ड को बता दिया।') })
   const v = kept
   if (!v) return null
   const s = visitWord(v)
@@ -177,13 +194,16 @@ function VisitSheet({ visit, onClose }: { visit: Visit | null; onClose: () => vo
       <Sheet open={Boolean(visit) && !ask} onClose={onClose} title={visitorName(v)} sub={t(kindFace[v.kind].en, kindFace[v.kind].hi)}>
         <div className="space-y-5 pb-2">
           <Status tone={s.tone} live={s.live}>{t(s.en, s.hi)}</Status>
+          {/* Until they are through the gate, anybody at home can still turn a yes into a no. */}
+          {v.status === 'approved' && grown && <Button tone="stop" size="l" full icon={child ? House : HandPalm} busy={stop.busy} onClick={() => void stop.run({ visitId: v.id, answer: 'deny' })}>{child ? t('Keep them in', 'अंदर ही रोकें') : t('Do not let in', 'अंदर न आने दें')}</Button>}
           {v.photoId && <Photo id={v.photoId} alt={t('Photo taken at the gate', 'गेट पर ली गई फ़ोटो')} className="aspect-[4/3] w-full" />}
           <Facts
             items={[
               [child ? t('At the gate', 'गेट पर') : t('Came', 'आए'), `${day(v.createdAt)}, ${time(v.createdAt)}`],
               [child ? t('Went out', 'बाहर गए') : t('Went in', 'अंदर गए'), v.enteredAt && time(v.enteredAt)],
-              [child ? t('Came back', 'वापस आए') : t('Left', 'गए'), v.leftAt && (v.leftVia === 'system' ? t('Not recorded', 'दर्ज नहीं') : time(v.leftAt))],
+              [child ? t('Came back', 'वापस आए') : t('Left', 'गए'), v.leftAt && (v.leftVia === 'system' ? t('Not seen', 'नहीं दिखे') : time(v.leftAt))],
               [t('Answer', 'जवाब'), saysWho(v, t)],
+              [t('Reason', 'कारण'), v.overrideReason && reasonOf(v, t)],
               [t('Vehicle', 'गाड़ी'), v.vehicleNo && fmtVehicle(v.vehicleNo)],
               [t('People', 'लोग'), v.people > 1 ? v.people : null],
               [t('Flat', 'फ्लैट'), many ? v.unit : null],

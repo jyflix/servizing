@@ -2,7 +2,7 @@ import { CaretRight, ShieldCheck } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { DAY } from '@shared/time'
-import { visitorName } from '@/features/gate/words'
+import { kindFace, reasonOf, unaskedBy, visitorName } from '@/features/gate/words'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useStored, useWide } from '@/lib/hooks'
@@ -13,15 +13,14 @@ import type { Visit } from './GateLog'
 import { first } from './words'
 
 const DAYS = 7
-/** What the guard tapped, in Hindi, for a supervisor who reads Hindi. */
-const REASONS: Record<string, string> = { 'Resident spoke on the intercom': 'निवासी ने इंटरकॉम पर बताया', 'Resident is with the visitor': 'निवासी मेहमान के साथ हैं', 'Known relative or neighbour': 'जान-पहचान का है', 'Emergency service': 'इमरजेंसी सेवा', 'A grown-up of the family is with them': 'परिवार का कोई बड़ा साथ है' }
-export const reasonOf = (v: Pick<Visit, 'overrideReason'>, t: (en: string, hi: string) => string): string => t(v.overrideReason, REASONS[v.overrideReason] ?? v.overrideReason)
-
 /** Cases this phone has opened. A reading mark for one person, like a message that is no longer bold: nobody else sees it. */
 const SEEN = 'gate-seen'
 const KEEP = 300
 
-/** Set apart from the log: people nobody in the flat let in, with the reason the guard gave, and visits a flat says were never theirs. */
+/**
+ * Set apart from the log: whoever the guard let through without a word from the flat, with the reason given, and visits a flat says were
+ * never theirs. Through, because a child goes the other way.
+ */
 export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onOpen: (id: string) => void; onAll: () => void }) {
   const api = useApi()
   const { t } = useWords()
@@ -46,21 +45,24 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
               <ShieldCheck size={22} weight="fill" className="shrink-0" aria-hidden />
               <p className="min-w-0 flex-1">
                 {!list.length
-                  ? t('Nobody was let in without an answer in the last 7 days', 'पिछले 7 दिनों में बिना जवाब कोई अंदर नहीं आया')
+                  ? t('Nobody was let through without an answer in the last 7 days', 'पिछले 7 दिनों में बिना जवाब के किसी को नहीं जाने दिया')
                   : list.length === 1
-                    ? t('One person was let in without an answer in the last 7 days. You have looked at it.', 'पिछले 7 दिनों में एक बिना जवाब अंदर आए। आप देख चुके हैं।')
-                    : t(`${list.length} were let in without an answer in the last 7 days. You have looked at them all.`, `पिछले 7 दिनों में ${list.length} बिना जवाब अंदर आए। आप सब देख चुके हैं।`)}
+                    ? t('One person was let through without an answer in the last 7 days. You have looked at it.', 'पिछले 7 दिनों में एक को बिना जवाब के जाने दिया। आप देख चुके हैं।')
+                    : t(`${list.length} were let through without an answer in the last 7 days. You have looked at them all.`, `पिछले 7 दिनों में ${list.length} को बिना जवाब के जाने दिया। आप सब देख चुके हैं।`)}
               </p>
               {list.length > 0 && <button type="button" onClick={onAll} className="-my-1.5 min-h-10 rounded-xl px-2 font-[640] text-enamel-text hover:bg-slab">{t('See them again', 'फिर से देखें')}</button>}
             </div>
           )
         const guards = new Map<string, number>()
-        for (const v of list) if (v.decidedVia === 'override' && v.decidedBy) guards.set(first(v.decidedBy), (guards.get(first(v.decidedBy)) ?? 0) + 1)
+        for (const v of list) {
+          const by = unaskedBy(v)
+          if (by) guards.set(first(by), (guards.get(first(by)) ?? 0) + 1)
+        }
         const who = [...guards].sort((a, b) => b[1] - a[1]).map(([name, n]) => t(`${n} by ${name}`, `${name} ने ${n}`)).join(', ')
         return (
           <section className="@container overflow-clip rounded-card bg-bay-soft">
             <header className="flex flex-wrap items-baseline gap-x-3 px-4 pb-2.5 pt-4 md:px-5">
-              <h2 className="t-heading">{t('Let in without an answer', 'बिना जवाब अंदर आए')}<span className="ml-2 font-[500] text-ink-2 t-num">{list.length}</span></h2>
+              <h2 className="t-heading">{t('Let through without an answer', 'बिना जवाब के जाने दिए')}<span className="ml-2 font-[500] text-ink-2 t-num">{list.length}</span></h2>
               <p className="t-label text-ink-2">{t('in the last 7 days', 'पिछले 7 दिनों में')}{who && `: ${who}`}</p>
             </header>
             <ul>{fresh.slice(0, few).map((v) => <Case key={v.id} visit={v} on={picked === v.id} onOpen={() => onOpen(v.id)} onSeen={() => look(v.id)} />)}</ul>
@@ -77,7 +79,8 @@ export function NoAnswer({ picked, onOpen, onAll }: { picked: string | null; onO
 }
 
 function Case({ visit: v, on, onOpen, onSeen }: { visit: Visit; on: boolean; onOpen: () => void; onSeen: () => void }) {
-  const { t, day, time } = useWords()
+  const { t, pick, day, time } = useWords()
+  const face = kindFace[v.kind]
   // Looked at once its panel is open, and not with the tap: the address changes a moment after that, and the case would be gone in between.
   useEffect(() => {
     if (on) onSeen()
@@ -88,7 +91,10 @@ function Case({ visit: v, on, onOpen, onSeen }: { visit: Visit; on: boolean; onO
         <span className="w-[4.25rem] shrink-0"><Plate label={v.unit} size="s" /></span>
         {/* Three beside each other where there is room, else who it was on the left and the rest in two lines. */}
         <span className="grid min-w-0 flex-1 gap-x-4 @min-[34rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @min-[34rem]:items-center @min-[50rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_13.5rem]">
-          <span className="truncate font-[660] @min-[34rem]:row-span-2 @min-[50rem]:row-span-1">{visitorName(v)}</span>
+          <span className="flex min-w-0 items-start gap-2 @min-[34rem]:row-span-2 @min-[50rem]:row-span-1">
+            <face.icon size={19} weight="duotone" className="mt-[0.15em] shrink-0 text-ink-2" aria-hidden />
+            <span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-[660]">{visitorName(v)}</span> <span className="whitespace-nowrap t-small text-ink-2">{pick(face)}</span></span>
+          </span>
           <span className={cx('min-w-0 [overflow-wrap:anywhere]', v.flaggedAt ? 'font-[640] text-stop-text' : 'text-ink')}>{v.flaggedAt ? `${t('The flat says this was not theirs', 'फ्लैट ने कहा उनके नहीं थे')}${v.flagNote ? `: ${v.flagNote}` : ''}` : reasonOf(v, t)}</span>
           <span className="t-small text-ink-2 @min-[34rem]:col-start-2 @min-[50rem]:col-start-auto @min-[50rem]:text-right">{v.guard && `${first(v.guard)}, `}{day(v.createdAt)}, {time(v.createdAt)}</span>
         </span>

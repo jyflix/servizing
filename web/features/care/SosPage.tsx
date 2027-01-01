@@ -1,9 +1,11 @@
-import { Check, PhoneCall, ShieldCheck, Siren, X } from '@phosphor-icons/react'
+import { Check, MapPin, PhoneCall, PhoneSlash, ShieldCheck, Siren, X } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
-import { SOS_KINDS, type SosKind } from '@shared/visits'
-import { useMe } from '@/app/me'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { placeHi } from '@shared/placeWords'
+import { MINUTE } from '@shared/time'
+import { SOS_KINDS, SOS_RINGS_MS, type SosKind } from '@shared/visits'
+import { useMe, type MeNow } from '@/app/me'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
@@ -14,13 +16,24 @@ import { toast } from '@/lib/toast'
 import { useHold } from '@/lib/urgent'
 import { spring } from '@/motion/tokens'
 import { BackButton } from '@/ui/Page'
-import { callForHelp, stopCalling, useCall } from './calling'
-import { helpLines, NotSent, Numbers } from './NotSent'
-import { clock, ownAlert, sosFace } from './words'
+import { Plate } from '@/ui/Plate'
+import { callForHelp, correct, forget, getReady, halfWay, stopCalling, UNDO_MS, useCall, type Press } from './calling'
+import { linesOf, NotSent, Numbers } from './NotSent'
+import { clock, fitting, ownAlert, sosFace } from './words'
 
-type Alert = Out['care']['mySos']['open'][number]
+type Mine = Out['care']['mySos']
+type Alert = Mine['open'][number]
+type Spot = Mine['places'][number]
 const HOLD_MS = 900
-const UNDO_SECONDS = 5
+
+/** Until the server has said where help would come to, or when there is no signal: what the app knows about the role that is on. */
+function spotsOf(me: MeNow): Spot[] {
+  const here: Spot = { role: me.active.id, societyId: me.society?.id ?? '', society: me.society?.name ?? '', unitId: null, label: me.active.post, job: null, lines: linesOf(me) }
+  if (me.active.role !== 'resident') return [here]
+  const lived = me.homes.filter((h) => h.status === 'active' && h.livesHere)
+  return lived.length ? lived.map((h) => ({ ...here, unitId: h.unitId, label: h.label })) : [{ ...here, label: me.homes.find((h) => h.status === 'pending')?.label ?? '' }]
+}
+const same = (s: Spot, p: { role?: string; unitId?: string | null }) => s.role === p.role && s.unitId === (p.unitId ?? null)
 
 /**
  * Press and hold, then five seconds to change your mind. Nothing to choose and nothing to type first: the kind of help can be
@@ -32,49 +45,92 @@ export function SosPage({ back }: { back: string }) {
   const me = useMe()
   // Nobody in the flat is told about somebody the office has not confirmed yet.
   const family = me.active.role === 'resident' && !me.waiting
-  const lines = helpLines(me)
   const mine = useQuery(api.care.mySos.queryOptions(undefined, { staleTime: 0, refetchInterval: 15_000 }))
-  const [counting, setCounting] = useState(false)
+  const [ready, setReady] = useState(() => halfWay(me.user.id))
+  const byKey = useRef(false)
   const call = useCall()
   // Only one's own call stands in the place of the button, and only while it says something about now. What somebody else at home has
   // raised is in the strip above, and takes the button from nobody.
-  const own = ownAlert(mine.data?.open, me.active.role, useNow(10_000))
-  const sent = call || counting ? undefined : own
-  useHold('calling', counting || call !== null)
-  const count = () => {
-    sound.unlock()
-    setCounting(true)
-  }
-  const send = (kind: SosKind) => {
-    setCounting(false)
-    callForHelp(kind, me.user.id)
-  }
-  const dropped = useRef(false)
-  dropped.current = counting
-  useEffect(() => () => {
-    if (dropped.current) toast(sayHere('SOS was not sent. You left the page before the end.', 'SOS नहीं भेजा गया। आप पेज से पहले ही निकल गए।'), { tone: 'bad' })
+  const own = ownAlert(mine.data?.open, useNow(10_000))
+  const sent = call || ready ? undefined : own
+  useHold('calling', ready !== null || call !== null)
+  // Whoever opens this page is about to press. A phone that is left lying on it must ring for the gate again.
+  const [fresh, setFresh] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setFresh(false), MINUTE)
+    return () => clearTimeout(timer)
   }, [])
+  useHold('button', fresh && !sent)
+
+  const spots = mine.data?.places.length ? mine.data.places : spotsOf(me)
+  const [picked, pick] = useState<{ role?: string; unitId?: string | null } | null>(null)
+  const find = (p: { role?: string; unitId?: string | null } | null) => (p ? spots.find((s) => same(s, p)) : undefined)
+  // Whoever presses again is taken to be where they were.
+  const spot = find(ready) ?? find(picked) ?? (own && spots.find((s) => s.societyId === own.societyId && s.unitId === own.unitId)) ?? spots[0]!
+
+  /** The alert that nobody had answered when its owner held the button once more. */
+  const asked = useRef<string | null>(null)
+  const count = (key = false) => {
+    sound.unlock()
+    byKey.current = key
+    asked.current = own?.status === 'active' ? own.id : null
+    setReady(getReady(me.user.id, spot))
+  }
+  const drop = () => {
+    forget()
+    setReady(null)
+  }
+  // Somebody says that they are coming while the seconds run to ring everybody once more: that was all it was for.
+  useEffect(() => {
+    if (ready && own?.id === asked.current && own?.status === 'acknowledged') drop()
+  }, [own?.id, own?.status]) // eslint-disable-line react/exhaustive-deps
+  const send = (press: Press) => {
+    setReady(null)
+    callForHelp(press)
+  }
+  const where = (at: Spot, onPick: (s: Spot) => void) => <Where spots={spots} at={at} onPick={onPick} />
+
+  const dropped = useRef(false)
+  dropped.current = ready !== null
+  useEffect(() => () => {
+    if (!dropped.current) return
+    forget()
+    toast(sayHere('SOS was not sent. You left the page before the end.', 'SOS नहीं भेजा गया। आप पेज से पहले ही निकल गए।'), { tone: 'bad' })
+  }, [])
+
+  // Somebody else has closed it in the last minutes. If they were wrong, the one who pressed has to hear of it from this page.
+  const ended = mine.data?.ended
+  const closed = ended?.own && !ended.endedByMe && !ended.drill ? ended : null
   return (
     // Somebody else's alert, or without a signal the bar that says so, stands above this page, and the last button still has to be in sight.
     <div className={cx('scheme-dark -mb-[calc(var(--tabbar)+0.5rem)] flex flex-col bg-[#7c1509] pb-[var(--tabbar)] text-white min-[900px]:-mb-10 min-[900px]:min-h-[calc(100dvh-var(--strip,0px))] min-[900px]:pb-0', call?.failed ? 'min-h-[calc(100dvh-2.25rem-var(--strip,0px))]' : 'min-h-[calc(100dvh-var(--strip,0px))]')}>
       <header className="flex items-center gap-1 px-4 pt-[calc(0.75rem+var(--safe-top))]">
-        {!counting && (!call || call.failed) && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
+        {!ready && (!call || call.failed) && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
       </header>
       <AnimatePresence mode="wait" initial={false}>
         {sent ? (
-          <Sent key="sent" alert={sent} onAgain={count} />
+          <Sent key="sent" alert={sent} lines={(spots.find((s) => s.societyId === sent.societyId) ?? spot).lines} elsewhere={spots.length > 1} onAgain={() => count()} />
         ) : call?.failed ? (
-          <NotSent key="stuck" why={call.failed.why} lines={lines} onStop={() => stopCalling()} />
-        ) : call || counting ? (
-          <Counting key="count" calling={call !== null} onCancel={() => setCounting(false)} onSend={send} />
+          <NotSent key="stuck" why={call.failed.why} lines={fitting((find(call) ?? spot).lines, call.kind)} onStop={() => stopCalling()} />
+        ) : call || ready ? (
+          <Counting key="count" press={ready} byKey={byKey.current} onKind={(kind) => ready && setReady(correct(ready, { kind }))} onCancel={drop} onSend={send}>
+            {where(spot, (s) => ready && setReady(correct(ready, { role: s.role, unitId: s.unitId })))}
+          </Counting>
         ) : (
-          <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center justify-between px-6 pb-8 text-center">
-            <div>
-              <h1 className="mt-4 t-display">{t('Need help now?', 'अभी मदद चाहिए?')}</h1>
-              <p className="mx-auto mt-3 max-w-[32ch] text-lg text-white/85">{family ? t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।') : t('The guards, the supervisor and the office are told at once.', 'गार्ड, सुपरवाइज़र और ऑफिस को तुरंत खबर जाएगी।')}</p>
+          <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center px-6 pb-6 text-center">
+            <h1 className="mt-2 t-display">{t('Need help now?', 'अभी मदद चाहिए?')}</h1>
+            {/* Whoever has just been helped has read that before. What counts now is how it was closed. */}
+            {!closed && <p className="mx-auto mt-2 max-w-[32ch] text-balance text-lg leading-snug text-white/85">{family ? t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।') : t('The guards, the supervisor and the office are told at once.', 'गार्ड, सुपरवाइज़र और ऑफिस को तुरंत खबर जाएगी।')}</p>}
+            <div className="mt-3 flex w-full flex-col items-center gap-3">
+              {where(spot, pick)}
+              {closed && (
+                <p className="w-full max-w-md rounded-2xl bg-white/15 px-4 py-3 text-left leading-snug" role="status">
+                  {closed.endedBy ? t(`${closed.endedBy} closed your alert: ${closed.outcome.replace(/[.।]$/, '')}.`, `${closed.endedBy} ने आपका अलर्ट बंद किया: ${closed.outcome.replace(/[.।]$/, '')}।`) : t('Your alert was closed.', 'आपका अलर्ट बंद हुआ।')} <span className="font-[680]">{t('If you still need help, hold the button again.', 'अब भी मदद चाहिए तो बटन फिर से दबाकर रखें।')}</span>
+                </p>
+              )}
             </div>
             <HoldButton onDone={count} />
-            <Numbers lines={lines} />
+            <Numbers lines={spot.lines} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -82,91 +138,151 @@ export function SosPage({ back }: { back: string }) {
   )
 }
 
-function HoldButton({ onDone }: { onDone: () => void }) {
+/**
+ * Where people will run to. It stands there before anybody presses, because the app cannot know where its phone is: a guard may be at
+ * home with it, and somebody with two flats in the other one.
+ */
+function Where({ spots, at, onPick }: { spots: Spot[]; at: Spot; onPick: (s: Spot) => void }) {
+  const { t } = useWords()
+  const many = new Set(spots.map((s) => s.societyId)).size > 1
+  const name = (s: Spot) => (s.unitId || !s.label ? s.label || s.society : t(s.label, placeHi(s.label)))
+  if (spots.length > 1)
+    return (
+      <div className="w-full max-w-md">
+        <p className="mb-2 flex items-center justify-center gap-1.5 font-[620]"><MapPin size={20} weight="fill" aria-hidden />{t('Where are you?', 'आप कहां हैं?')}</p>
+        <div className="flex flex-wrap justify-center gap-2" role="radiogroup" aria-label={t('Where are you?', 'आप कहां हैं?')}>
+          {spots.map((s) => {
+            const on = s === at
+            return (
+              <button key={`${s.role} ${s.unitId}`} type="button" role="radio" aria-checked={on} onClick={() => { haptic('tap'); onPick(s) }} className={cx('min-h-12 max-w-full rounded-2xl px-4 py-1.5 leading-tight transition-transform active:scale-[0.97]', on ? 'bg-white text-[#a92414]' : 'bg-white/15')}>
+                <span className="block text-lg font-[700]">{name(s)}</span>
+                {many && s.label && <span className="block t-small opacity-85">{s.society}</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  if (!at.label && !at.job) return at.society ? <p className="max-w-[34ch] text-balance leading-snug text-white/85">{t(`We can only say that you are at ${at.society}. When somebody phones you, tell them where.`, `हम सिर्फ़ इतना बता सकते हैं कि आप ${at.society} में हैं। कोई फ़ोन करे तो जगह बताएं।`)}</p> : null
+  return (
+    <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-lg">
+      <span className="inline-flex items-center gap-1.5"><MapPin size={20} weight="fill" aria-hidden />{t('Help comes to', 'मदद यहां आएगी')}</span>
+      {at.unitId ? <Plate label={at.label} /> : <span className="font-[720]">{at.job ? t(at.job, placeHi(at.job)) : t(at.label, placeHi(at.label))}</span>}
+      {at.job && <span>{t('where your job is', 'जहां आपका काम है')}</span>}
+    </p>
+  )
+}
+
+function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
   const { t } = useWords()
   const p = useMotionValue(0)
   const run = useRef<ReturnType<typeof animate> | null>(null)
   const C = 2 * Math.PI * 132
   const offset = useTransform(p, (v) => C * (1 - v))
   const scale = useTransform(p, [0, 1], [1, 0.93])
-  const press = () => {
+  const press = (byKey: boolean) => {
     haptic('light')
-    run.current = animate(p, 1, { duration: HOLD_MS / 1000, ease: 'linear', onComplete: () => { haptic('heavy'); onDone() } })
+    run.current = animate(p, 1, { duration: HOLD_MS / 1000, ease: 'linear', onComplete: () => { haptic('heavy'); onDone(byKey) } })
   }
   const release = () => {
     run.current?.stop()
     if (p.get() < 1) animate(p, 0, spring.calm)
   }
-  const assisted = useAssistedClick(onDone)
+  const assisted = useAssistedClick(() => onDone(false))
   return (
-    // As large as fits: on a short phone, or with large letters, the numbers to call below it must stay in sight.
-    <div className="my-4 flex w-full flex-col items-center overflow-x-clip [--dial:min(17.5rem,74vw,max(9.5rem,calc(100dvh-28.4rem-var(--strip,0px))))]">
-      <div className="relative grid size-[var(--dial)] place-items-center">
-        {[0, 0.9].map((d) => <span key={d} className="absolute inset-[8.5%] rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
-        <svg viewBox="0 0 280 280" className="absolute inset-0 size-full -rotate-90" aria-hidden>
-          <circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeOpacity="0.2" strokeWidth="9" />
-          <motion.circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} style={{ strokeDashoffset: offset }} />
-        </svg>
-        <motion.button
-          type="button"
-          style={{ scale }}
-          {...assisted}
-          onPointerDown={press}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onPointerLeave={release}
-          onContextMenu={(e) => e.preventDefault()}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && (e.preventDefault(), press())}
-          onKeyUp={release}
-          aria-label={t('SOS: press and hold to call for help', 'SOS: मदद बुलाने के लिए दबाकर रखें')}
-          className="relative grid size-[80%] touch-none select-none place-items-center rounded-full bg-white text-[#a92414] shadow-[inset_0_-10px_0_rgb(0_0_0/0.12),0_18px_50px_-12px_rgb(0_0_0/0.6)]"
-        >
-          <span className="text-[calc(var(--dial)*0.257)] font-[840] leading-none [font-stretch:112%]">SOS</span>
-        </motion.button>
+    // It takes the room that is left: on a short phone, or with large letters, the numbers to call below it must stay in sight.
+    <div className="relative my-3 min-h-[12rem] w-full flex-1">
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="relative aspect-square max-h-[min(17.5rem,74vw)] min-h-0 flex-1">
+          {[0, 0.9].map((d) => <span key={d} className="absolute inset-[8.5%] rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}
+          <svg viewBox="0 0 280 280" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+            <circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeOpacity="0.2" strokeWidth="9" />
+            <motion.circle cx="140" cy="140" r="132" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} style={{ strokeDashoffset: offset }} />
+          </svg>
+          <motion.button
+            type="button"
+            style={{ scale }}
+            {...assisted}
+            onPointerDown={() => press(false)}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onPointerLeave={release}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && (e.preventDefault(), press(true))}
+            onKeyUp={release}
+            aria-label={t('SOS: press and hold to call for help', 'SOS: मदद बुलाने के लिए दबाकर रखें')}
+            className="absolute inset-[10%] touch-none select-none rounded-full bg-white text-[#a92414] shadow-[inset_0_-10px_0_rgb(0_0_0/0.12),0_18px_50px_-12px_rgb(0_0_0/0.6)]"
+          >
+            {/* Drawn, so that the letters grow and shrink with the button. */}
+            <svg viewBox="0 0 224 224" className="size-full" aria-hidden><text x="112" y="137" textAnchor="middle" fontSize="72" fill="currentColor" className="font-[840] [font-stretch:112%]">SOS</text></svg>
+          </motion.button>
+        </div>
+        <p className="mt-3 text-xl font-[660]">{t('Press and hold', 'दबाकर रखें')}</p>
       </div>
-      <p className="mt-3 text-xl font-[660]">{t('Press and hold', 'दबाकर रखें')}</p>
     </div>
   )
 }
 
-function Counting({ onCancel, onSend, calling }: { onCancel: () => void; onSend: (kind: SosKind) => void; /** The seconds are over, and it is on its way. */ calling: boolean }) {
+const secondsLeft = (press: Press) => Math.min(UNDO_MS / 1000, Math.max(0, Math.ceil((press.at + UNDO_MS - Date.now()) / 1000)))
+
+/** `press` is gone once the seconds are over and it is on its way. */
+function Counting({ press, byKey, onKind, onCancel, onSend, children }: { press: Press | null; byKey: boolean; onKind: (kind: SosKind) => void; onCancel: () => void; onSend: (press: Press) => void; children: ReactNode }) {
   const { t } = useWords()
-  const [left, setLeft] = useState(calling ? 0 : UNDO_SECONDS)
-  const [kind, setKind] = useState<SosKind>('other')
-  const latest = useRef({ kind, onSend, calling })
-  latest.current = { kind, onSend, calling }
+  const [left, setLeft] = useState(press ? secondsLeft(press) : 0)
+  const at = press?.at
+  const latest = useRef({ press, onSend })
+  latest.current = { press, onSend }
+  // By the clock, not by counting: a page that was put to sleep in between must not start to wait again when it is opened.
   useEffect(() => {
-    if (left === 0) {
-      if (!latest.current.calling) latest.current.onSend(latest.current.kind)
-      return
+    const look = () => setLeft(latest.current.press ? secondsLeft(latest.current.press) : 0)
+    look()
+    const timer = setInterval(look, 200)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
     }
-    sound.bell()
-    haptic('warn')
-    const timer = setTimeout(() => setLeft(left - 1), 1000)
-    return () => clearTimeout(timer)
+  }, [at])
+  useEffect(() => {
+    if (left > 0) {
+      sound.bell()
+      haptic('warn')
+    } else if (latest.current.press) latest.current.onSend(latest.current.press)
   }, [left])
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const focus = () => cancel.current?.focus({ preventScroll: true })
+    if (!byKey) return focus()
+    // The key that held the button is still down, and on this button it would call everything off.
+    window.addEventListener('keyup', focus, { once: true })
+    return () => window.removeEventListener('keyup', focus)
+  }, []) // eslint-disable-line react/exhaustive-deps
+  const kind = press?.kind ?? 'other'
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="flex flex-1 flex-col items-center justify-between px-6 pb-8 pt-6 text-center">
-      <div>
-        <p className="text-xl font-[640]" role="status">{left > 0 ? t('Calling for help in', 'मदद बुला रहे हैं') : t('Sending', 'भेज रहे हैं')}</p>
-        <motion.p key={left} initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring.lively} className="text-[9rem] font-[840] leading-[0.95] t-num">{left}</motion.p>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="flex flex-1 flex-col items-center justify-between gap-3 px-6 pb-5 pt-2 text-center">
+      <p className="sr-only" role="status">{left > 0 ? t('Everyone is alerted in five seconds, unless you cancel', 'पांच सेकंड में सबको खबर जाएगी, चाहें तो रद्द करें') : t('Sending', 'भेज रहे हैं')}</p>
+      <div aria-hidden>
+        <p className="text-xl font-[640]">{left > 0 ? t('Calling for help in', 'मदद बुला रहे हैं') : t('Sending', 'भेज रहे हैं')}</p>
+        <motion.p key={left} initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring.lively} className="text-[min(9rem,15dvh)] font-[840] leading-[0.95] t-num">{left}</motion.p>
       </div>
+      {children}
       <div className="w-full max-w-md">
-        <p className="mb-3 t-label text-white/80">{t('What is wrong? You can skip this.', 'क्या हुआ है? चाहें तो छोड़ दें।')}</p>
-        <div className="grid grid-cols-2 gap-2.5" role="radiogroup">
+        <p className="mb-2.5 t-label text-white/80">{t('What is wrong? You can skip this.', 'क्या हुआ है? चाहें तो छोड़ दें।')}</p>
+        <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label={t('What is wrong?', 'क्या हुआ है?')}>
           {SOS_KINDS.filter((k) => k !== 'other').map((k) => {
             const f = sosFace[k]
             const on = kind === k
             return (
-              <button key={k} type="button" role="radio" aria-checked={on} onClick={() => { haptic('tap'); setKind(on ? 'other' : k) }} className={cx('flex min-h-[4.5rem] items-center gap-3 rounded-2xl px-4 text-left text-lg font-[660] transition-transform active:scale-[0.97]', on ? 'bg-white text-[#a92414]' : 'bg-white/15')}>
-                <f.icon size={30} weight="fill" aria-hidden />
+              <button key={k} type="button" role="radio" aria-checked={on} onClick={() => { haptic('tap'); onKind(on ? 'other' : k) }} className={cx('flex min-h-[min(4.5rem,9dvh)] items-center gap-3 rounded-2xl px-4 text-left text-lg font-[660] leading-tight transition-transform active:scale-[0.97]', on ? 'bg-white text-[#a92414]' : 'bg-white/15')}>
+                <f.icon size={30} weight="fill" className="shrink-0" aria-hidden />
                 {t(f.en, f.hi)}
               </button>
             )
           })}
         </div>
       </div>
-      <button type="button" disabled={calling || left === 0} onClick={onCancel} className="flex min-h-20 w-full max-w-md items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[760] text-[#14201a] active:scale-[0.985] disabled:opacity-60">
+      {/* With large letters, or many places to choose from, the page is longer than the phone. This stays where the thumb is. */}
+      <button ref={cancel} type="button" disabled={!press || left === 0} onClick={onCancel} className="sticky bottom-[calc(var(--tabbar)+0.75rem)] z-10 flex min-h-[min(5rem,11.5dvh)] w-full max-w-md items-center justify-center gap-3 rounded-[1.375rem] bg-white text-2xl font-[760] text-[#14201a] active:scale-[0.985] disabled:text-[#14201a]/50">
         <X size={30} weight="bold" aria-hidden />
         {t('Cancel', 'रद्द करें')}
       </button>
@@ -174,10 +290,20 @@ function Counting({ onCancel, onSend, calling }: { onCancel: () => void; onSend:
   )
 }
 
-function Sent({ alert: a, onAgain }: { alert: Alert; onAgain: () => void }) {
+/**
+ * What is true at this moment. In the first minute somebody is about to answer. After that the one who waits has to know that nobody has,
+ * and what else to do: an alert that says "help has been called" for half an hour is worse than none.
+ */
+const stageOf = (a: Alert, now: number) => {
+  if (a.status === 'acknowledged') return 'coming'
+  if (a.told === 0) return 'nobody'
+  const waited = now - a.createdAt.getTime()
+  return waited < MINUTE ? 'called' : waited < SOS_RINGS_MS ? 'waiting' : 'silent'
+}
+
+function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Spot['lines']; /** There is more than one place where they could be. */ elsewhere: boolean; onAgain: () => void }) {
   const api = useApi()
   const { t } = useWords()
-  const me = useMe()
   const now = useNow(1000)
   const cache = useQueryClient()
   const cancel = useAct(api.care.cancelSos.mutationOptions(), {
@@ -187,32 +313,55 @@ function Sent({ alert: a, onAgain }: { alert: Alert; onAgain: () => void }) {
     onDone: (over) => cache.setQueryData(api.care.mySos.queryKey(), (old) => old && { ...old, ended: over, open: old.open.filter((x) => x.id !== over.id) }),
   })
   const face = sosFace[a.kind]
-  const seen = a.status === 'acknowledged'
+  const stage = stageOf(a, now)
+  const who = a.ackBy?.split(' ')[0]
   const takeBack = a.cancelUntil && a.cancelUntil.getTime() > now
+  const words: Record<typeof stage, [title: string, line: string]> = {
+    coming: [t(`${who} is coming`, `${who} आ रहे हैं`), t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।')],
+    called: [t('Help has been called', 'मदद बुला ली गई है'), t('Everyone on duty is being alerted. Waiting for the first person to answer.', 'ड्यूटी पर सभी को खबर दी जा रही है। पहले जवाब का इंतज़ार है।')],
+    waiting: [t('Nobody has answered yet', 'अभी किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones ring again every minute.', 'उनके फ़ोन हर मिनट फिर बजते हैं।') : t('Their phones ring again every minute. Phone one of these as well.', 'उनके फ़ोन हर मिनट फिर बजते हैं। आप भी इनमें से किसी को फ़ोन करें।')],
+    silent: [t('Nobody has answered', 'किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones have stopped ringing.', 'उनके फ़ोन बजने बंद हो गए हैं।') : t('Their phones have stopped ringing. Phone one of these now, or alert everyone again.', 'उनके फ़ोन बजने बंद हो गए हैं। इनमें से किसी को अभी फ़ोन करें, या सबको फिर से खबर दें।')],
+    nobody: [t('Nobody could be told', 'किसी को खबर नहीं जा सकी'), t('Nobody here answers alerts in the app yet. Phone one of these now.', 'यहां अभी कोई ऐप पर अलर्ट नहीं देखता। इनमें से किसी को अभी फ़ोन करें।')],
+  }
+  const [title, line] = words[stage]
+  const alone = !a.drill && (stage === 'waiting' || stage === 'silent' || stage === 'nobody')
+  const Mark = stage === 'coming' ? Check : stage === 'silent' || stage === 'nobody' ? PhoneSlash : face.icon
   return (
-    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-6 pt-2 text-center">
-      <div className="flex flex-col items-center" role="status" aria-live="assertive">
-        <span className="relative grid size-[min(8rem,15dvh)] place-items-center">
-          {!seen && <span className="absolute inset-0 rounded-full bg-white/40 animate-ripple" aria-hidden />}
-          <motion.span key={a.status} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('relative grid size-[88%] place-items-center rounded-full [&>svg]:size-[54%]', seen ? 'bg-[#1c7d48]' : 'bg-white text-[#a92414]')}>
-            {seen ? <Check weight="bold" /> : <face.icon weight="fill" />}
+    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-5 text-center">
+      {/* Beside the way back, not below it: on a short phone the numbers and the button have to be in sight. */}
+      <div className={cx('flex flex-col items-center', alone ? '-mt-7' : 'pt-1')}>
+        <span className={cx('relative grid place-items-center', alone ? 'size-[min(5.5rem,10.5dvh)]' : 'size-[min(8rem,15dvh)]')} aria-hidden>
+          {(stage === 'called' || stage === 'waiting') && <span className="absolute inset-0 rounded-full bg-white/40 animate-ripple" />}
+          <motion.span key={stage} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('relative grid size-[88%] place-items-center rounded-full [&>svg]:size-[54%]', stage === 'coming' ? 'bg-[#1c7d48]' : 'bg-white text-[#a92414]')}>
+            <Mark weight={stage === 'coming' ? 'bold' : 'fill'} />
           </motion.span>
         </span>
-        <h1 className="mt-[min(1.5rem,2.5dvh)] t-display">{seen ? t(`${a.ackBy?.split(' ')[0]} is coming`, `${a.ackBy?.split(' ')[0]} आ रहे हैं`) : t('Help has been called', 'मदद बुला ली गई है')}</h1>
-        <p className="mt-3 max-w-[30ch] text-lg text-white/85">{seen ? t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।') : t('Everyone on duty is being alerted. Waiting for the first person to answer.', 'ड्यूटी पर सभी को खबर दी जा रही है। पहले जवाब का इंतज़ार है।')}</p>
-        <p className="mt-[min(1rem,1.5dvh)] text-3xl font-[760] t-num">{clock(now - a.createdAt.getTime())}</p>
+        {/* Not the running clock below it: read out every second, nothing else could be heard. */}
+        <div role="status" aria-live="assertive">
+          <h1 className="mt-[min(1.25rem,2dvh)] t-display">{title}</h1>
+          <p className="mx-auto mt-2.5 max-w-[32ch] text-balance text-lg leading-snug text-white/85">{line}</p>
+        </div>
+        <p className="mt-[min(0.75rem,1.25dvh)] text-3xl font-[760] t-num" role="timer" aria-live="off">{clock(now - a.createdAt.getTime())}</p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-white/85">
+          <MapPin size={18} weight="fill" aria-hidden />
+          {a.unitId ? <Plate label={a.unit} size="s" /> : a.unit !== a.society && <span className="font-[680] text-white">{t(a.unit, placeHi(a.unit))}</span>}
+          <span>{a.society}</span>
+          {a.note && <span>{a.note}</span>}
+          {takeBack && !a.drill && elsewhere && <button type="button" onClick={onAgain} aria-label={t('I am somewhere else', 'मैं कहीं और हूं')} className="min-h-10 rounded-full bg-white/15 px-3.5 font-[660] text-white">{t('Change', 'बदलें')}</button>}
+        </div>
         {a.drill && <p className="mt-3 rounded-full bg-white/20 px-4 py-1 font-[650]">{t('This is a drill', 'यह अभ्यास है')}</p>}
       </div>
+      {alone && <Numbers large lines={fitting(lines, a.kind).slice(0, 4)} />}
       <div className="w-full max-w-md space-y-3">
-        {a.ackPhone && <a href={`tel:${a.ackPhone}`} className="flex min-h-16 items-center justify-center gap-3 rounded-[1.25rem] bg-white text-xl font-[720] text-[#14201a]"><PhoneCall size={26} weight="fill" aria-hidden />{t(`Call ${a.ackBy?.split(' ')[0]}`, `${a.ackBy?.split(' ')[0]} को फ़ोन करें`)}</a>}
+        {a.ackPhone && <a href={`tel:${a.ackPhone}`} className="flex min-h-16 items-center justify-center gap-3 rounded-[1.25rem] bg-white text-xl font-[720] text-[#14201a]"><PhoneCall size={26} weight="fill" aria-hidden />{t(`Call ${who}`, `${who} को फ़ोन करें`)}</a>}
         {takeBack && (
           <button type="button" disabled={cancel.busy} onClick={() => void cancel.run({ alertId: a.id })} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 font-[660]"><ShieldCheck size={24} weight="bold" aria-hidden />{t('I am safe. It was a mistake.', 'मैं ठीक हूं। गलती से दबा।')}</button>
         )}
         {/* This stands where the SOS button was, so from here as well help is one tap away: whoever came may have left, and practice may have turned real. */}
         {(!takeBack || a.drill) && (
-          <button type="button" onClick={onAgain} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 text-lg font-[680]"><Siren size={24} weight="fill" aria-hidden />{a.drill ? t('I really need help', 'मुझे सच में मदद चाहिए') : seen ? t('I need help again', 'मुझे फिर मदद चाहिए') : t('Alert everyone again', 'सबको फिर से खबर दें')}</button>
+          <button type="button" onClick={onAgain} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 text-lg font-[680]"><Siren size={24} weight="fill" aria-hidden />{a.drill ? t('I really need help', 'मुझे सच में मदद चाहिए') : stage === 'coming' ? t('I need help again', 'मुझे फिर मदद चाहिए') : t('Alert everyone again', 'सबको फिर से खबर दें')}</button>
         )}
-        <Numbers lines={helpLines(me)} />
+        {!alone && <Numbers lines={fitting(lines, a.kind)} />}
       </div>
     </motion.div>
   )

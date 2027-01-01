@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { count } from '@shared/money'
+import { placeHi } from '@shared/placeWords'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
 import { useWords } from '@/lib/i18n'
@@ -45,6 +46,24 @@ export function useGateHours(d: GateReport) {
   }
 }
 
+/** Whoever was let through without an answer, in one sentence. A child goes out, and is no visitor who came in. */
+function whyUnasked(d: GateReport, t: (en: string, hi: string) => string): string {
+  const [n, kids] = [d.answers.overrides, d.childrenUnasked]
+  const came = [n === 1 ? 'one person was let in' : `${count(n)} people were let in`, `${count(n)} लोगों को क्यों आने दिया`]
+  const went = [kids === 1 ? 'one child was let out' : `${count(kids)} children were let out`, `${count(kids)} ${kids === 1 ? 'बच्चे' : 'बच्चों'} को क्यों बाहर जाने दिया`]
+  const all = [...(n ? [came] : []), ...(kids ? [went] : [])]
+  return t(`Read why ${all.map(([en]) => en).join(' and ')} without an answer`, `पढ़ें कि बिना जवाब के ${all.map(([, hi]) => hi).join(' और ')}`)
+}
+
+/** Children pass the gate the other way, so they stand in no other figure of this page. */
+function children(d: GateReport, t: (en: string, hi: string) => string): string | undefined {
+  const parts = [
+    d.childrenOut > 0 && t(`Children who went out alone are not counted here: ${count(d.childrenOut)}.`, `अकेले बाहर गए बच्चे यहां नहीं गिने: ${count(d.childrenOut)}।`),
+    d.childrenKept > 0 && t(`The family kept ${d.childrenKept === 1 ? 'one child' : `${count(d.childrenKept)} children`} in.`, `घर वालों ने ${count(d.childrenKept)} ${d.childrenKept === 1 ? 'बच्चे' : 'बच्चों'} को अंदर ही रोका।`),
+  ]
+  return parts.filter(Boolean).join(' ') || undefined
+}
+
 export function GateView({ d, before, period }: { d: GateReport; before: GateReport | undefined; period: Period }) {
   const w = useWords()
   const { t, lang } = w
@@ -62,9 +81,9 @@ export function GateView({ d, before, period }: { d: GateReport; before: GateRep
     <div className="space-y-7">
       <FindingText {...gateFinding(d, before, period, w)} />
       <Figures items={figures} period={period} />
-      {d.answers.overrides > 0 && me.can('gate.log') && (
+      {d.answers.overrides + d.childrenUnasked > 0 && me.can('gate.log') && (
         <Rows>
-          <Row title={t(`Read why ${d.answers.overrides === 1 ? 'one person was' : `${count(d.answers.overrides)} people were`} let in without an answer`, `पढ़ें कि ${count(d.answers.overrides)} लोगों को बिना जवाब के क्यों आने दिया`)} sub={t("The guard's reason is written beside each one in the gate log", 'गेट रजिस्टर में हर एक के साथ गार्ड का कारण लिखा है')} to={`${base}/gate-log?only=overrides`} />
+          <Row title={whyUnasked(d, t)} sub={t("The guard's reason is written beside each one in the gate log", 'गेट रजिस्टर में हर एक के साथ गार्ड का कारण लिखा है')} to={`${base}/gate-log?only=overrides`} />
         </Rows>
       )}
       <ChartCard
@@ -76,7 +95,7 @@ export function GateView({ d, before, period }: { d: GateReport; before: GateRep
         <Columns data={hours.data} names={hours.names} colors={hours.colours} height={240} />
       </ChartCard>
       <div className="grid items-start gap-6 min-[900px]:grid-cols-2">
-        <ChartCard title={t('Who came', 'कौन आया')} sub={d.childrenOut ? t(`Children who went out alone are not counted here: ${count(d.childrenOut)}`, `अकेले बाहर गए बच्चे यहां नहीं गिने: ${count(d.childrenOut)}`) : undefined}>
+        <ChartCard title={t('Who came', 'कौन आया')} sub={children(d, t)}>
           <Split tall parts={hours.kinds.map((k, i) => ({ label: hours.names[i]!, value: k.n, color: hours.colours[i]! }))} format={count} />
         </ChartCard>
         {d.answers.asked > 0 && (
@@ -89,7 +108,7 @@ export function GateView({ d, before, period }: { d: GateReport; before: GateRep
         </ChartCard>
         {d.byGate.length > 1 && (
           <ChartCard title={t('By gate', 'किस गेट से')}>
-            <Bars data={d.byGate.map((g) => ({ key: g.gate, label: g.gate, value: g.n, text: count(g.n) }))} />
+            <Bars data={d.byGate.map((g) => ({ key: g.gate, label: t(g.gate, placeHi(g.gate)), value: g.n, text: count(g.n) }))} />
           </ChartCard>
         )}
       </div>

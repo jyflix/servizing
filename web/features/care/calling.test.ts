@@ -1,9 +1,10 @@
 import { TRPCClientError } from '@trpc/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type Answer = 'yes' | 'nothing' | 'no'
+type Answer = 'yes' | 'nothing' | 'no' | 'not there'
 /** What this phone keeps, also when the page is closed. */
 let shelf = new Map<string, string>()
+const refusal = (code: string) => new TRPCClientError('Choose a society first.', { result: { error: { message: '', code: -32600, data: { code } } } } as never)
 /** A fresh page each time, whose line answers as told: `script` is one word for each try, and after how long. */
 async function start(script: [Answer, number][]) {
   vi.resetModules()
@@ -12,23 +13,27 @@ async function start(script: [Answer, number][]) {
   vi.stubGlobal('localStorage', { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => void shelf.set(k, v), removeItem: (k: string) => void shelf.delete(k) })
   const c = await import('./calling')
   const tries: string[] = []
+  const sent: import('./calling').Press[] = []
   const shown: string[] = []
-  const raise = (_: string, tap: string) => {
+  const raise = (press: import('./calling').Press) => {
     const [answer, after] = script[tries.length] ?? ['nothing', 1e9]
-    tries.push(tap)
+    tries.push(press.tap)
+    sent.push(press)
     return new Promise<never>((yes, no) =>
-      setTimeout(() => (answer === 'yes' ? yes({ id: `for ${tap}` } as never) : no(answer === 'no' ? new TRPCClientError('Choose a society first.', { result: { error: { message: '', code: -32600, data: { code: 'BAD_REQUEST' } } } } as never) : new Error('fetch failed'))), after),
+      setTimeout(() => (answer === 'yes' ? yes({ id: `for ${press.tap}` } as never) : no(answer === 'no' ? refusal('CONFLICT') : answer === 'not there' ? refusal('NOT_FOUND') : new Error('fetch failed'))), after),
     )
   }
   /** What the page would show, told by the one thing it can look at. */
   let now: ReturnType<typeof c.useCall> = null
   const open = () => c.openLine({ raise, arrived: (a) => void shown.push(a.id) })
   const close = open()
-  const press = (who = 'meera') => c.callForHelp('medical', who)
+  const ready = (who = 'meera', place = {}) => c.getReady(who, place)
+  const press = (who = 'meera', place = {}) => c.callForHelp(c.correct(ready(who, place), { kind: 'medical' }))
   const look = () => (now = c.calling()) && (now.failed ? `nobody told${now.failed.why && `: ${now.failed.why}`}` : 'sending')
-  return { press, look, stop: c.stopCalling, callsOf: c.callsOf, open, close, tries, shown }
+  return { ...c, ready, press, look, stop: c.stopCalling, open, close, tries, sent, shown }
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const told = (newValue: string | null, oldValue: string | null = null, key = 'sos-call') => window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue, oldValue }))
 
 describe('a call for help', () => {
   beforeEach(() => {
@@ -145,6 +150,30 @@ describe('a call for help', () => {
     expect(look()).toBe('nobody told: Choose a society first.')
   })
 
+  describe('says where help is to come', () => {
+    it('with the role it was pressed in, also after the app has been put on another', async () => {
+      const { press, sent } = await start([['yes', 10]])
+      press('meera', { role: 'guard here', unitId: null })
+      await pass(100)
+      expect(sent[0]).toMatchObject({ kind: 'medical', role: 'guard here', unitId: null })
+    })
+
+    it('but goes out without a place, and at once, when there is no such place any more', async () => {
+      const { press, look, sent, tries } = await start([['not there', 10], ['yes', 10]])
+      press('meera', { role: 'resident there', unitId: 'sold' })
+      await pass(50)
+      expect([look(), new Set(tries).size]).toEqual([null, 1])
+      expect(sent.map((p) => [p.role, p.unitId])).toEqual([['resident there', 'sold'], [undefined, undefined]])
+    })
+
+    it('and does not go round in circles when the server turns it down without a place as well', async () => {
+      const { press, look, tries } = await start([['not there', 10], ['not there', 10]])
+      press('meera', { role: 'resident there' })
+      await pass(1000)
+      expect([look(), tries.length]).toEqual(['nobody told: Choose a society first.', 2])
+    })
+  })
+
   describe('when the page is loaded again in the middle of it', () => {
     it('goes on under the same number, and says at once that nobody has been told', async () => {
       const before = await start([['nothing', 10]])
@@ -184,6 +213,19 @@ describe('a call for help', () => {
       expect((await start([])).callsOf('meera')).toBeNull()
     })
 
+    it('and goes on meaning to tell them until they have been told, however often the page is loaded first', async () => {
+      const before = await start([['nothing', 10]])
+      const pressed = Date.now()
+      before.press()
+      await pass(100)
+      before.close()
+      vi.setSystemTime(pressed + 31 * 60_000)
+      // Twice without a signal, so that nobody could find out who is asking.
+      await start([])
+      await start([])
+      expect((await start([])).callsOf('meera')).toBe(pressed)
+    })
+
     it('has nothing to say to somebody else, nor about a call of the day before', async () => {
       for (const [who, age] of [['dev', 31], ['meera', 13 * 60]] as const) {
         const before = await start([['nothing', 10]])
@@ -192,6 +234,69 @@ describe('a call for help', () => {
         vi.setSystemTime(Date.now() + age * 60_000)
         expect((await start([])).callsOf(who)).toBeNull()
       }
+    })
+  })
+
+  describe('is kept from the moment the button has been held', () => {
+    it('so that one whose page is gone before the seconds are over still goes out, once they are', async () => {
+      const before = await start([])
+      const press = before.ready()
+      await pass(2000)
+      const after = await start([['yes', 10]])
+      await pass(2000)
+      expect(after.tries).toHaveLength(0)
+      await pass(2000)
+      expect([after.tries, after.look(), after.shown.length]).toEqual([[press.tap], null, 1])
+    })
+
+    it('at once when they have been over for a while', async () => {
+      const before = await start([])
+      before.correct(before.ready('meera', { role: 'a' }), { kind: 'fire', role: 'b', unitId: 'flat' })
+      await pass(40_000)
+      const after = await start([['yes', 10]])
+      await pass(20)
+      expect(after.sent).toMatchObject([{ kind: 'fire', role: 'b', unitId: 'flat' }])
+      expect(after.look()).toBeNull()
+    })
+
+    it('but after a minute nobody can tell whether they meant it, so that is said instead of sent', async () => {
+      const before = await start([])
+      const press = before.ready()
+      await pass(70_000)
+      const after = await start([['yes', 10]])
+      await pass(1000)
+      expect([after.tries.length, after.callsOf('meera')]).toEqual([0, press.at])
+    })
+
+    it('and not at all once they have thought better of it', async () => {
+      const before = await start([])
+      before.ready()
+      await pass(1000)
+      before.forget()
+      const after = await start([['yes', 10]])
+      await pass(60_000)
+      expect([after.tries.length, after.callsOf('meera')]).toEqual([0, null])
+    })
+
+    it('goes on counting where it stood, for the same person', async () => {
+      const before = await start([])
+      const press = before.ready()
+      await pass(2000)
+      const after = await start([])
+      expect([after.halfWay('meera')?.tap, after.halfWay('dev')]).toEqual([press.tap, null])
+      // The page counts to the end and sends it. It must not go out a second time by itself.
+      await pass(3000)
+      after.callForHelp(press)
+      await pass(1000)
+      expect(after.tries).toEqual([press.tap])
+    })
+
+    it('counts from the moment it is sent, because what is heard of after that is what came of it', async () => {
+      const { ready, callForHelp, calling } = await start([])
+      const press = ready()
+      await pass(5000)
+      callForHelp(press)
+      expect(calling()!.at).toBe(press.at + 5000)
     })
   })
 
@@ -208,17 +313,45 @@ describe('a call for help', () => {
     }
   })
 
+  it('is not forgotten when they are signed out in the middle of it: once they are back they hear that nobody was told', async () => {
+    const { press, callsOf, tries } = await start([['nothing', 10]])
+    const pressed = Date.now()
+    press('meera')
+    await pass(100)
+    callsOf('meera')
+    callsOf(null)
+    await pass(60_000)
+    expect([callsOf('meera'), callsOf('meera'), tries.length]).toEqual([pressed, null, 1])
+    // Somebody else who signs in hears nothing about it.
+    const other = await start([['nothing', 10]])
+    other.press('meera')
+    await pass(100)
+    other.callsOf(null)
+    expect([other.callsOf('dev'), other.callsOf('meera')]).toEqual([null, null])
+  })
+
   it('ends here as well when another window of the same person got it through', async () => {
     const { press, look, tries } = await start([['nothing', 10]])
     press()
     await pass(100)
-    const told = (key: string, newValue: string | null) => window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }))
-    told('lang', null)
-    told('sos-call', 'another press')
+    const kept = shelf.get('sos-call')!
+    told(null, null, 'lang')
+    told('another press')
     expect(look()).toBe('nobody told')
-    told('sos-call', null)
+    told(null, kept)
     await pass(60_000)
     expect([look(), tries.length]).toEqual([null, 1])
+  })
+
+  it('but not when they only held the button in another window and thought better of it there', async () => {
+    const { press, look } = await start([['nothing', 10]])
+    press()
+    await pass(100)
+    const kept = shelf.get('sos-call')
+    shelf.delete('sos-call')
+    told(null, JSON.stringify({ kind: 'other', tap: 'x', at: Date.now(), who: 'meera', sure: false }))
+    expect(look()).toBe('nobody told')
+    expect(JSON.parse(shelf.get('sos-call')!)).toMatchObject({ tap: JSON.parse(kept!).tap, sure: true })
   })
 
   it('takes an open alert for what came of it only when that is no older than the press', async () => {

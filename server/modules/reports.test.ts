@@ -148,11 +148,21 @@ describe('how the gate went', () => {
     await rang(10, { decidedVia: 'app' })
     await rang(20, { decidedVia: 'app', status: 'denied' })
     await rang(90, { decidedVia: 'call' })
-    await rang(300, { decidedVia: 'override' })
+    await rang(300, { decidedVia: 'override', overrideReason: 'Known rider' })
     await rang(0, { decidedAt: null, status: 'no_reply' })
     await rang(0, { decidedAt: null, status: 'cancelled' })
     await visit({ decidedVia: 'pass', status: 'inside', enteredAt: dec(10) })
     expect((await admin.api.reports.gate(DECEMBER)).answers).toEqual({ asked: 5, answered: 3, inApp: 2, byPhone: 1, overrides: 1, noReply: 1, turnedAway: 1, onPass: 0, flagged: 0, answeredPct: 60, medianMs: 20_000 })
+  })
+
+  it('tells of children who wanted to go out by themselves, and never as visitors', async () => {
+    const child = { kind: 'child_exit', name: 'Aarav', rings: 1, askedAt: dec(10), decidedAt: dec(10) } as const
+    await visit({ ...child, decidedVia: 'app', status: 'left', enteredAt: dec(10) })
+    await visit({ ...child, decidedVia: 'app', status: 'denied' })
+    await visit({ ...child, decidedVia: 'override', overrideReason: 'Goes to school at this hour', status: 'inside', enteredAt: dec(10) })
+    // An old entry: the guard had decided, and the flat still said no before anybody came in.
+    await visit({ rings: 1, decidedVia: 'app', decidedAt: dec(10), overrideReason: 'Known rider', status: 'denied' })
+    expect(await admin.api.reports.gate(DECEMBER)).toMatchObject({ entries: 0, childrenOut: 2, childrenKept: 1, childrenUnasked: 1, answers: { asked: 4, answered: 3, overrides: 1, turnedAway: 1 } })
   })
 
   it('has nothing to say about an empty month, and nothing about the neighbours', async () => {
@@ -216,6 +226,38 @@ describe('files to download', () => {
     const phone = async (p: Person) => lines((await p.api.reports.csv({ report: 'visits', ...DECEMBER })).text)[1]
     expect(await phone(admin)).toBe('2026-12-10 10:00,A-101,Guest,Rohit,,9811112222,HR 26 CK 4821,1,Main gate,Left,Farah,In the app,,2026-12-10 10:01,,Ramesh')
     expect(await phone(await w.person('supervisor', soc.id))).toContain(',98xxxxxx22,')
+  })
+
+  it('writes a child’s way out and back the right way round, and no time for what nobody saw', async () => {
+    const child = { kind: 'child_exit', name: 'Aarav', guardId: ramesh.userId, decidedVia: 'app', decidedBy: admin.userId } as const
+    const went = dec(10, '16:00')
+    await visit({ ...child, status: 'left', enteredAt: went, leftAt: dec(10, '18:30'), leftVia: 'guard' })
+    await visit({ ...child, status: 'inside', enteredAt: went, createdAt: dec(11) })
+    await visit({ ...child, status: 'left', enteredAt: went, leftAt: dec(11, '03:00'), leftVia: 'system', createdAt: dec(12) })
+    await visit({ ...child, status: 'denied', createdAt: dec(13) })
+    await visit({ ...child, status: 'cancelled', leftVia: 'system', createdAt: dec(13, '11:00') })
+    await visit({ ...child, kind: 'guest', name: 'Priya', status: 'cancelled', leftVia: 'system', createdAt: dec(13, '12:00') })
+    await visit({ ...child, kind: 'guest', name: 'Rohit', status: 'left', enteredAt: went, leftAt: dec(10, '18:30'), leftVia: 'guard', createdAt: dec(14) })
+    await visit({ ...child, kind: 'cab', name: 'Dev', status: 'left', enteredAt: went, leftAt: dec(11, '03:00'), leftVia: 'system', createdAt: dec(15) })
+    const parcel = { ...child, kind: 'delivery', name: 'Sonu', dropAt: 'gate' } as const
+    await visit({ ...parcel, status: 'leave_at_gate', createdAt: dec(16) })
+    await visit({ ...parcel, status: 'leave_at_gate', leftAt: dec(17, '10:05'), leftVia: 'guard', createdAt: dec(17) })
+    await visit({ ...parcel, status: 'cancelled', leftVia: 'system', createdAt: dec(18) })
+    const [head, ...found] = lines((await admin.api.reports.csv({ report: 'visits', ...DECEMBER })).text).map((l) => l.split(','))
+    const columns = ['Name', 'Status', 'Went out', 'Came in'].map((name) => head!.indexOf(name))
+    expect(found.map((row) => columns.map((i) => row[i]))).toEqual([
+      ['Aarav', 'Back', '2026-12-10 16:00', '2026-12-10 18:30'],
+      ['Aarav', 'Out', '2026-12-10 16:00', ''],
+      ['Aarav', 'Not seen coming back', '2026-12-10 16:00', ''],
+      ['Aarav', 'Kept in', '', ''],
+      ['Aarav', 'Not seen going out', '', ''],
+      ['Priya', 'Not seen coming in', '', ''],
+      ['Rohit', 'Left', '2026-12-10 18:30', '2026-12-10 16:00'],
+      ['Dev', 'Not seen leaving', '', '2026-12-10 16:00'],
+      ['Sonu', 'To be kept at the gate', '', ''],
+      ['Sonu', 'Kept at the gate', '', ''],
+      ['Sonu', 'No parcel written down', '', ''],
+    ])
   })
 
   it('gives each role only the tables its own work opens', async () => {

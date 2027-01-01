@@ -72,6 +72,9 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
+/** For a question that came without words for its buttons. The server sends them, in the language of whoever reads it and different for a child. */
+const ANSWERS = { approve: { button: 'Let in', said: 'Let in' }, deny: { button: 'No', said: 'Not allowed in' }, sent: 'The guard has your answer.' }
+
 self.addEventListener('push', (event) => {
   const m = event.data?.json() ?? { title: 'Chowk', body: '' }
   const gate = m.kind === 'visit_ring'
@@ -86,8 +89,8 @@ self.addEventListener('push', (event) => {
         badge: '/badge.png',
         requireInteraction: gate || m.kind === 'sos',
         vibrate: gate || m.kind === 'sos' ? [300, 120, 300, 120, 300] : undefined,
-        data: { link: m.link || '/', ...m.data },
-        actions: gate ? [{ action: 'approve', title: 'Let in' }, { action: 'deny', title: 'No' }] : [],
+        data: { link: m.link || '/', ...m.data, answers: m.answers },
+        actions: gate ? ['approve', 'deny'].map((action) => ({ action, title: (m.answers ?? ANSWERS)[action].button })) : [],
       })
     })(),
   )
@@ -95,7 +98,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   const { action, notification } = event
-  const { link, visitId } = notification.data ?? {}
+  const { link, visitId, answers = ANSWERS } = notification.data ?? {}
   notification.close()
   event.waitUntil(
     (async () => {
@@ -106,7 +109,7 @@ self.addEventListener('notificationclick', (event) => {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ json: { visitId, answer: action } }),
         }).catch(() => null)
-        if (res?.ok) return self.registration.showNotification(action === 'approve' ? 'Let in' : 'Not allowed in', { body: 'The guard has your answer.', tag: notification.tag, icon: '/icon-192.png', badge: '/badge.png', silent: true })
+        if (res?.ok) return self.registration.showNotification(answers[action].said, { body: answers.sent, tag: notification.tag, icon: '/icon-192.png', badge: '/badge.png', data: { link }, silent: true })
         // Someone else answered first, or the sign-in has ended: open the app and show what happened.
       }
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

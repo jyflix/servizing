@@ -1,5 +1,6 @@
-import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { DAY, daysBetween, HOUR, istDay } from '@shared/time'
+import { AT_GATE_MS } from '@shared/visits'
 import { movedInAt } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify, touch } from '../core/notify'
@@ -24,7 +25,10 @@ export const gateJobs: Job[] = [
     },
   },
   {
-    /** Deliveries and cabs nobody checked out are closed overnight; guests get an extra day. Marked as closed by the system. */
+    /**
+     * Deliveries and cabs nobody checked out are closed overnight; guests get an extra day. Marked as closed by the system. Of a child it
+     * says only that nobody saw them come back, and the screens say it like that.
+     */
     name: 'gate.nightly',
     every: { dailyAt: '03:00' },
     run: async (s) => {
@@ -32,6 +36,9 @@ export const gateJobs: Job[] = [
       const close = { status: 'left' as const, leftVia: 'system' as const, leftAt: now }
       await s.db.update(visits).set(close).where(and(eq(visits.status, 'inside'), inArray(visits.kind, ['delivery', 'cab', 'service', 'child_exit']), lt(visits.enteredAt, new Date(now.getTime() - 4 * HOUR))))
       await s.db.update(visits).set(close).where(and(eq(visits.status, 'inside'), lt(visits.enteredAt, new Date(now.getTime() - 36 * HOUR))))
+      // Allowed in and never seen to come through, or a parcel to be kept here that was never written down. It has left the guard's list,
+      // so nobody can end it any more, and for the family it would be on its way for ever.
+      await s.db.update(visits).set({ status: 'cancelled', leftVia: 'system' }).where(and(inArray(visits.status, ['approved', 'leave_at_gate']), isNull(visits.enteredAt), isNull(visits.leftAt), lt(visits.createdAt, new Date(now.getTime() - AT_GATE_MS))))
     },
   },
   {
@@ -72,8 +79,10 @@ export const gateJobs: Job[] = [
         await s.db.update(visits).set({ photoId: null }).where(and(eq(visits.societyId, soc.id), isNotNull(visits.photoId), lt(visits.createdAt, ago(visitorPhotoDays))))
         const long = ago(visitorLogDays)
         // First the sentences that name the visitor, because the visits say which name to look for. Who decided, and why, stays on record.
+        // A child who went out alone is not a visitor, and goes the other way.
         await s.db.execute(sql`
           update audit_log set summary = case when action = 'gate.flag' then regexp_replace(summary, ' the visit by .*$', ' the visit by a visitor was not theirs')
+            when v.kind = 'child_exit' then replace(replace(summary, ' let ' || v.name || ' out of ', ' let a child out of '), ' about ' || v.name || ': ', ' about a child: ')
             else replace(replace(summary, ' let ' || v.name || ' in to ', ' let a visitor in to '), ' about ' || v.name || ': ', ' about a visitor: ') end
           from visits v where audit_log.society_id = ${soc.id} and audit_log.entity = 'visit' and audit_log.entity_id = v.id and v.society_id = ${soc.id} and v.created_at < ${long.toISOString()}::timestamptz and (v.name <> 'Visitor' or v.flag_note <> '')`)
         // The entry stays for the count; the person in it does not. Somebody the guard wrote down as "Visitor" had a phone as well.
@@ -85,7 +94,7 @@ export const gateJobs: Job[] = [
           .update(passes)
           .set({ name: 'Visitor', phone: null, vehicleNo: '', note: '' })
           .where(and(eq(passes.societyId, soc.id), lt(passes.validTo, long), or(ne(passes.name, 'Visitor'), isNotNull(passes.phone), ne(passes.vehicleNo, ''), ne(passes.note, ''))))
-        await s.db.delete(notifications).where(and(eq(notifications.societyId, soc.id), eq(notifications.kind, 'visit_inside'), lt(notifications.createdAt, long)))
+        await s.db.delete(notifications).where(and(eq(notifications.societyId, soc.id), inArray(notifications.kind, ['visit_inside', 'visit_overruled']), lt(notifications.createdAt, long)))
       }
       await s.db.delete(loginCodes).where(lt(loginCodes.createdAt, ago(2)))
       await s.db.delete(sessions).where(lt(sessions.expiresAt, now))

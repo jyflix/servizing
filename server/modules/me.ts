@@ -54,6 +54,8 @@ export const meRouter = router({
     return {
       user: { id: user.id, name: user.name, phone: user.phone, email: user.email, lang: user.lang, largeText: user.largeText, photoId: user.photoId, hasPin: Boolean(user.pinHash), muted: user.prefs?.muted ?? [] },
       hats,
+      /** They came with a joining link, which is for the one role that is on. */
+      viaLink: ctx.viaLink,
       active: member ? { id: member.id, role: member.role, title: member.title, committee: member.committee, skills: member.skills, shift: member.shift, post: member.post } : null,
       society: society
         ? {

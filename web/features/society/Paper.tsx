@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { categoryOf } from '@shared/catalog'
 import { count } from '@shared/money'
+import { placeHi } from '@shared/placeWords'
 import { fmtDate, fmtTime, present } from '@shared/time'
 import { useSociety } from '@/app/me'
 import { useWords } from '@/lib/i18n'
@@ -165,7 +166,7 @@ function GateSheet({ d, before, period }: { d: GateReport; before?: GateReport; 
         {d.entries > 0 && <div><h3>{t('Who came', 'कौन आया')}</h3><Split tall parts={hours.kinds.map((k, i) => ({ label: hours.names[i]!, value: k.n, color: hours.colours[i]! }))} format={count} /></div>}
         {d.answers.asked > 0 && <div><h3>{t('When the guard rang a flat', 'जब गार्ड ने घंटी बजाई')}</h3><Split tall parts={parts} format={count} /><p style={{ fontSize: '8.5pt', color: '#5a685f', marginTop: '2mm' }}>{t(`${count(d.answers.onPass)} more came on a pass, which never rings.`, `${count(d.answers.onPass)} लोग पास से आए, जिस पर घंटी नहीं बजती।`)}</p></div>}
       </div>
-      {d.byGate.length > 1 && <p style={{ marginTop: '5mm', color: '#2d3a33' }}>{d.byGate.map((g) => t(`${count(g.n)} through ${g.gate}`, `${g.gate} से ${count(g.n)}`)).join(', ')}.</p>}
+      {d.byGate.length > 1 && <p style={{ marginTop: '5mm', color: '#2d3a33' }}>{d.byGate.map((g) => t(`${count(g.n)} through ${g.gate}`, `${placeHi(g.gate)} से ${count(g.n)}`)).join(', ')}.</p>}
     </Sheet>
   )
 }

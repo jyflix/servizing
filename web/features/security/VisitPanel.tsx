@@ -2,9 +2,10 @@ import { ArrowRight, Flag, MagnifyingGlass, WarningCircle } from '@phosphor-icon
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { fmtPhone, fmtVehicle } from '@shared/format'
+import { placeHi } from '@shared/placeWords'
 import { useBase } from '@/app/base'
 import { useMe } from '@/app/me'
-import { decidedLine, kindFace, visitorName, visitWord } from '@/features/gate/words'
+import { decidedLine, kindFace, reasonOf, unaskedBy, visitorName, visitWord } from '@/features/gate/words'
 import { useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -16,7 +17,6 @@ import { Plate } from '@/ui/Plate'
 import { Sheet } from '@/ui/Sheet'
 import { Facts } from '@/ui/Surface'
 import type { Visit } from './GateLog'
-import { reasonOf } from './NoAnswer'
 
 /** Who answered and how, and how long the flat took when it was rung. */
 export function answerOf(v: Visit, t: (en: string, hi: string) => string): { text: string; tookMs: number | null } {
@@ -56,8 +56,10 @@ function Body({ visit: v, onLookUp }: { visit: Visit; onLookUp: (words: string) 
   // Supervisors look after the gate and the crew. Flats belong to the office.
   const opensFlats = me.can('people.manage')
   const child = v.kind === 'child_exit'
+  const gate = placeHi(v.gate)
+  const unasked = v.overrideReason && (unaskedBy(v) ?? t('The guard', 'गार्ड'))
   const steps: [Date, ReactNode][] = []
-  if (v.askedAt) steps.push([v.askedAt, v.rings > 1 ? t(`Came to ${v.gate}. The flat was rung ${v.rings === 2 ? 'twice' : `${v.rings} times`}`, `${v.gate} पर आए। फ्लैट को ${v.rings} बार घंटी दी`) : v.rings ? t(`Came to ${v.gate}. The flat was rung`, `${v.gate} पर आए। फ्लैट को घंटी दी`) : t(`Came to ${v.gate}`, `${v.gate} पर आए`)])
+  if (v.askedAt) steps.push([v.askedAt, v.rings > 1 ? t(`Came to ${v.gate}. The flat was rung ${v.rings === 2 ? 'twice' : `${v.rings} times`}`, `${gate} पर आए। फ्लैट को ${v.rings} बार घंटी दी`) : v.rings ? t(`Came to ${v.gate}. The flat was rung`, `${gate} पर आए। फ्लैट को घंटी दी`) : t(`Came to ${v.gate}`, `${gate} पर आए`)])
   if (v.seenAt && v.seenBy) steps.push([v.seenAt, t(`${v.seenBy} saw it on the phone`, `${v.seenBy} ने फ़ोन पर देखा`)])
   if (v.decidedAt) steps.push([v.decidedAt, <>{a.text}{a.tookMs !== null && <span className="text-ink-2">{t(`, after ${length(a.tookMs)}`, `, ${length(a.tookMs)} में`)}</span>}</>])
   if (v.enteredAt) steps.push([v.enteredAt, child ? t('Went out', 'बाहर गए') : t('Went in', 'अंदर गए')])
@@ -77,8 +79,8 @@ function Body({ visit: v, onLookUp }: { visit: Visit; onLookUp: (words: string) 
           {v.flagNote}
         </Notice>
       )}
-      {v.decidedVia === 'override' && (
-        <Notice tone="bay" icon={<WarningCircle size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={child ? t(`${v.decidedBy} let them out without an answer`, `${v.decidedBy} ने बिना जवाब जाने दिया`) : t(`${v.decidedBy} let them in without an answer`, `${v.decidedBy} ने बिना जवाब आने दिया`)} when={v.decidedAt ? `${day(v.decidedAt)}, ${time(v.decidedAt)}` : ''}>
+      {unasked && (
+        <Notice tone="bay" icon={<WarningCircle size={22} weight="fill" className="mt-px shrink-0" aria-hidden />} title={!v.enteredAt ? t(`${unasked} said yes without an answer`, `${unasked} ने बिना जवाब के हां कहा`) : child ? t(`${unasked} let them out without an answer`, `${unasked} ने बिना जवाब के बाहर जाने दिया`) : t(`${unasked} let them in without an answer`, `${unasked} ने बिना जवाब के आने दिया`)} when={v.decidedAt ? `${day(v.decidedAt)}, ${time(v.decidedAt)}` : ''}>
           {reasonOf(v, t)}
         </Notice>
       )}

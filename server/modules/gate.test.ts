@@ -50,7 +50,8 @@ describe('asking a flat', () => {
     const v = await ask()
     await dev.api.gate.decide({ visitId: v.id, answer: 'deny' })
     expect(await message(meera.api.gate.decide({ visitId: v.id, answer: 'approve' }))).toBe('Dev has already answered this.')
-    expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('This visit has already moved on.')
+    // At the gate it is the "no" that matters, whatever the guard was about to do.
+    for (const late of [() => guard.api.gate.letIn({ visitId: v.id }), () => guard.api.gate.recordCall({ visitId: v.id, answer: 'approve' }), () => guard.api.gate.override({ visitId: v.id, reason: 'Known rider' })]) expect(await message(late())).toBe('The flat has said no.')
   })
 
   it('settles a race: one of two simultaneous answers wins', async () => {
@@ -78,17 +79,68 @@ describe('asking a flat', () => {
     expect((await admin.api.gate.log({ only: 'overrides' })).items[0]).toMatchObject({ overrideReason: 'Known relative, phone switched off', decidedBy: 'Suresh' })
   })
 
+  it('takes somebody a guard decides for straight through, tells the flat, and lets no late answer rewrite it', async () => {
+    const arrives = { ...(await ask({ kind: 'child_exit', name: 'Aarav' })), says: 'Aarav was let out without your answer' }
+    const comes = { ...(await ask()), says: 'Rohit was let in without your answer' }
+    w.later(61_000)
+    const balram = await w.person('guard', soc.id, { name: 'Balram' })
+    for (const v of [arrives, comes]) {
+      expect(await balram.api.gate.override({ visitId: v.id, reason: 'Known to me' })).toMatchObject({ status: 'inside', enteredAt: w.clock, decidedBy: 'Balram', decidedVia: 'override', guard: 'Balram' })
+      expect(await meera.api.me.notifications({}).then((n) => n.items.find((i) => i.link.endsWith(v.id)))).toMatchObject({ title: v.says, body: 'Nobody at A-101 answered, so Balram decided at the gate. The reason is in the app.' })
+      for (const answer of ['approve', 'deny'] as const) expect(await message(meera.api.gate.decide({ visitId: v.id, answer }))).toBe('They are already through the gate.')
+      expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('They are already through the gate.')
+    }
+    expect((await guard.api.gate.board()).waiting).toEqual([])
+    expect((await guard.api.gate.board()).inside.map((v) => v.name)).toEqual(['Aarav', 'Rohit'])
+    expect((await meera.api.gate.history({})).items.map((v) => [v.name, v.status, v.overrideReason])).toEqual(expect.arrayContaining([['Aarav', 'inside', 'Known to me'], ['Rohit', 'inside', 'Known to me']]))
+    // Of no concern to the neighbours.
+    expect((await arun.api.me.notifications({})).items).toEqual([])
+  })
+
+  it('keeps an old decision of a guard on the list even where the flat said no afterwards', async () => {
+    const { schema } = await import('../db/client')
+    const { eq } = await import('drizzle-orm')
+    const v = await ask()
+    await meera.api.gate.decide({ visitId: v.id, answer: 'deny' })
+    await w.db.update(schema.visits).set({ overrideReason: 'Known rider' }).where(eq(schema.visits.id, v.id))
+    await ask({ name: 'Priya' })
+    const boss = await w.person('supervisor', soc.id)
+    expect((await boss.api.gate.log({ only: 'overrides' })).items.map((x) => [x.name, x.status])).toEqual([['Rohit', 'denied']])
+  })
+
   it('takes a no after a yes, as long as they are not through', async () => {
     const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
     const v = await ask()
     await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
     expect(await dev.api.gate.decide({ visitId: v.id, answer: 'deny' })).toMatchObject({ status: 'denied', decidedBy: 'Dev' })
     expect((await guard.api.gate.board()).waiting).toMatchObject([{ id: v.id, status: 'denied', decidedBy: 'Dev' }])
-    expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('This visit has already moved on.')
+    expect(await message(guard.api.gate.letIn({ visitId: v.id }))).toBe('The flat has said no.')
     const other = await ask()
     await meera.api.gate.decide({ visitId: other.id, answer: 'approve' })
     await guard.api.gate.letIn({ visitId: other.id })
-    expect(await message(dev.api.gate.decide({ visitId: other.id, answer: 'deny' }))).toBe('Meera has already answered this.')
+    expect(await message(dev.api.gate.decide({ visitId: other.id, answer: 'deny' }))).toBe('They are already through the gate.')
+  })
+
+  it('tells whoever said yes that somebody else has taken it back, and nobody who did so themselves', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    const heard = async (who: typeof meera) => (await who.api.me.notifications({})).items.map((n) => [n.title, n.body])
+    const yesThen = async (over: Parameters<typeof ask>[0], no: (visitId: string) => Promise<unknown>) => {
+      const v = await ask(over)
+      await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })
+      w.later(MINUTE)
+      await no(v.id)
+    }
+    await yesThen({}, (visitId) => meera.api.gate.decide({ visitId, answer: 'deny' }))
+    expect(await heard(meera)).toEqual([])
+    await yesThen({}, (visitId) => dev.api.gate.decide({ visitId, answer: 'deny' }))
+    await yesThen({ kind: 'child_exit', name: 'Aarav' }, (visitId) => guard.api.gate.recordCall({ visitId, answer: 'deny' }))
+    expect(await heard(meera)).toEqual([
+      ['A-101 said no to Aarav after your yes', 'The guard was told on the phone not to let them out.'],
+      ['Dev said no to Rohit after your yes', 'The guard was told not to let them in.'],
+    ])
+    expect(await heard(dev)).toEqual([])
+    // On the phone the guard hears a voice, not a name. The one who had said yes is not the one who says no now.
+    expect((await guard.api.gate.board()).waiting.find((v) => v.name === 'Aarav')).toMatchObject({ status: 'denied', decidedVia: 'call', decidedBy: null })
   })
 
   it('does not count a child who went out among those who are inside', async () => {
@@ -132,7 +184,6 @@ describe('asking a flat', () => {
     const boss = await w.person('supervisor', soc.id)
     const v = await ask({ kind: 'guest', name: 'Rohit Sharma' })
     await guard.api.gate.override({ visitId: v.id, reason: 'Known relative' })
-    await guard.api.gate.letIn({ visitId: v.id })
     await meera.api.gate.flag({ visitId: v.id, note: 'Rohit Sharma is not known to us' })
     await dev.api.gate.flag({ visitId: v.id })
     expect((await boss.api.gate.log({ only: 'flagged' })).items[0]!.flagNote).toBe('Rohit Sharma is not known to us')
@@ -145,6 +196,75 @@ describe('asking a flat', () => {
     const kept = (await w.db.select({ text: schema.auditLog.summary }).from(schema.auditLog).where(eq(schema.auditLog.entityId, v.id))).map((x) => x.text)
     expect(kept.filter((text) => text.includes('was not theirs'))).toEqual(Array(3).fill('A-101 says the visit by a visitor was not theirs'))
     expect(kept.join()).not.toContain('Rohit')
+  })
+})
+
+describe('the guard’s list', () => {
+  const board = async () => (await guard.api.gate.board()).waiting
+
+  it('says who let somebody in by id, because two guards may have one name', async () => {
+    const double = await w.person('guard', soc.id, { name: 'Suresh' })
+    await ask()
+    await double.api.gate.askFlat({ unitIds: [soc.units[1]!.id], kind: 'guest', name: 'Priya' })
+    expect((await board()).map((v) => [v.name, v.guard, v.guardId])).toEqual(expect.arrayContaining([['Rohit', 'Suresh', guard.userId], ['Priya', 'Suresh', double.userId]]))
+  })
+
+  it('names the other flats a rider may still go to when one of them has said no', async () => {
+    const all = soc.units.map((u) => u.id)
+    const round = { kind: 'delivery', name: 'Ravi', company: 'Zepto' } as const
+    const visits = await guard.api.gate.askFlat({ unitIds: all, ...round })
+    // Asked in one go, at one and the same instant. It is how they are known to belong together.
+    expect(new Set(visits.map((v) => v.createdAt.getTime())).size).toBe(1)
+    const of = (label: string) => visits.find((v) => v.unit === label)!.id
+    const still = async (label: string) => (await board()).find((v) => v.unit === label)?.stillFor
+    expect(await still('A-101')).toEqual([])
+    await meera.api.gate.decide({ visitId: of('A-101'), answer: 'deny' })
+    expect(await still('A-101')).toEqual(['A-102', 'A-201', 'A-202', 'A-301', 'A-302'])
+    await arun.api.gate.decide({ visitId: of('A-102'), answer: 'approve' })
+    await guard.api.gate.recordCall({ visitId: of('A-201'), answer: 'leave_at_gate' })
+    w.later(61_000)
+    await guard.api.gate.recordCall({ visitId: of('A-202'), answer: 'deny' })
+    expect(await still('A-101')).toEqual(['A-102', 'A-201', 'A-301', 'A-302'])
+    expect(await still('A-202')).toEqual(['A-102', 'A-201', 'A-301', 'A-302'])
+    // Another guard opens for one of them. He is inside then, and on his way to the others.
+    await (await w.person('guard', soc.id)).api.gate.letIn({ visitId: of('A-102') })
+    await guard.api.gate.cancel({ visitId: of('A-301') })
+    expect(await still('A-101')).toEqual(['A-102', 'A-201', 'A-302'])
+    // The parcel is here, and he has left.
+    await guard.api.gate.keepParcel({ unitId: soc.units[2]!.id, visitId: of('A-201'), courier: 'Zepto' })
+    await guard.api.gate.checkOut({ visitId: of('A-102') })
+    await guard.api.gate.recordCall({ visitId: of('A-302'), answer: 'deny' })
+    expect(await still('A-101')).toEqual([])
+  })
+
+  it('takes another rider of the same company for another round', async () => {
+    const [a, b] = soc.units
+    const first = (await guard.api.gate.askFlat({ unitIds: [a!.id], kind: 'delivery', company: 'Zepto' }))[0]!
+    w.later(1000)
+    await guard.api.gate.askFlat({ unitIds: [b!.id], kind: 'delivery', company: 'Zepto' })
+    await meera.api.gate.decide({ visitId: first.id, answer: 'deny' })
+    expect((await board()).find((v) => v.id === first.id)!.stillFor).toEqual([])
+  })
+
+  it('lets a rider go who does not leave the parcel, until it is written down', async () => {
+    const kept = async () => {
+      const v = await ask({ kind: 'delivery', name: '', company: 'Amazon' })
+      await meera.api.gate.decide({ visitId: v.id, answer: 'leave_at_gate' })
+      return v
+    }
+    const gone = await kept()
+    expect((await guard.api.gate.cancel({ visitId: gone.id })).status).toBe('cancelled')
+    expect(await board()).toEqual([])
+    const parcel = { unitId: soc.units[0]!.id, courier: 'Amazon' }
+    expect(await message(guard.api.gate.keepParcel({ ...parcel, visitId: gone.id }))).toBe('This visit has already moved on.')
+    const here = await kept()
+    await guard.api.gate.keepParcel({ ...parcel, visitId: here.id })
+    expect(await message(guard.api.gate.cancel({ visitId: here.id }))).toBe('This parcel has already been written down.')
+    expect(await meera.api.gate.parcels({})).toHaveLength(1)
+    // Both at the same moment, at two gates: it is one or the other.
+    const torn = await kept()
+    const results = await Promise.allSettled([guard.api.gate.keepParcel({ ...parcel, visitId: torn.id }), guard.api.gate.cancel({ visitId: torn.id })])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
   })
 })
 

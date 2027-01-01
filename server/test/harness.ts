@@ -21,6 +21,18 @@ export interface TestUnit {
   label: string
 }
 
+/** What somebody is in one society. */
+interface Hat {
+  unitIds?: string[]
+  post?: string
+  committee?: boolean
+  skills?: string[]
+  status?: 'active' | 'pending'
+  relation?: 'owner' | 'tenant' | 'family'
+  livesHere?: boolean
+  orgId?: string
+}
+
 const freshDb = async (): Promise<Db> => {
   const db = wrapPglite(await PGlite.create())
   await migrate(db)
@@ -92,18 +104,23 @@ export class World {
   }
 
   /** A signed-in person with one hat. Returns an API caller for them. */
-  async person(role: Role, societyId: string | null, over: { name?: string; unitIds?: string[]; committee?: boolean; skills?: string[]; status?: 'active' | 'pending'; relation?: 'owner' | 'tenant' | 'family'; orgId?: string } = {}): Promise<{ api: Caller; userId: string; membershipId: string; token: string; name: string; phone: string }> {
+  async person(role: Role, societyId: string | null, over: Hat & { name?: string } = {}): Promise<{ api: Caller; userId: string; membershipId: string; token: string; name: string; phone: string }> {
     const n = ++seq
     const userId = newId('usr')
-    const membershipId = newId('mem')
     const name = over.name ?? `${role[0]!.toUpperCase()}${role.slice(1)} ${n}`
     const phone = `9${String(800000000 + n)}`
     await this.db.insert(schema.users).values({ id: userId, name, phone })
-    await this.db.insert(schema.memberships).values({ id: membershipId, userId, orgId: over.orgId ?? this.orgId, societyId, role, committee: over.committee ?? false, skills: over.skills ?? [] })
-    for (const unitId of over.unitIds ?? [])
-      await this.db.insert(schema.residents).values({ id: newId('res'), societyId: societyId!, unitId, userId, name, phone, relation: over.relation ?? 'owner', primary: true, status: over.status ?? 'active', createdAt: this.clock })
+    const membershipId = await this.hat({ userId, name, phone }, role, societyId, over)
     const token = await startSession({ ...(await this.anon()), userAgent: 'test' }, userId, membershipId)
     return { api: await this.as(token), userId, membershipId, token, name, phone }
+  }
+  /** Another role for the same person. Their app stays on the one it is on. */
+  async hat(who: { userId: string; name: string; phone: string }, role: Role, societyId: string | null, over: Hat = {}): Promise<string> {
+    const id = newId('mem')
+    await this.db.insert(schema.memberships).values({ id, userId: who.userId, orgId: over.orgId ?? this.orgId, societyId, role, post: over.post ?? '', committee: over.committee ?? false, skills: over.skills ?? [] })
+    for (const unitId of over.unitIds ?? [])
+      await this.db.insert(schema.residents).values({ id: newId('res'), societyId: societyId!, unitId, userId: who.userId, name: who.name, phone: who.phone, relation: over.relation ?? 'owner', livesHere: over.livesHere ?? true, primary: true, status: over.status ?? 'active', createdAt: this.clock })
+    return id
   }
 
   private anon(headers: Record<string, string> = {}) {

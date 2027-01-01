@@ -1,4 +1,4 @@
-import { expect, ringFlat, test } from './people'
+import { expect, follow, newPhone, ringFlat, test } from './people'
 
 const FLAT = 'B-904'
 
@@ -66,9 +66,13 @@ test('a yes can wait, a no that comes after it still reaches the gate, and no ke
   await expect(card.getByRole('button', { name: 'Let in' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Gone' })).toBeVisible()
 
-  // Somebody else at home has a look, and says no.
-  const { id } = (await guard.read<{ waiting: { id: string; company: string }[] }>('gate.board')).waiting.find((v) => v.company === 'Zepto')!
-  await resident.call('gate.decide', { visitId: id, answer: 'deny' })
+  // At home they think again. Until somebody is through the gate, a yes can be taken back.
+  await resident.open('/resident/gate')
+  await resident.page.getByRole('listitem').filter({ hasText: 'Zepto' }).first().getByRole('button').click()
+  const visit = resident.page.getByRole('dialog', { name: 'Zepto' })
+  await visit.getByRole('button', { name: 'Do not let in' }).click()
+  await expect(visit).toContainText('Not allowed')
+  await expect(visit.getByRole('button', { name: 'Do not let in' })).toBeHidden()
   const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
   await expect(no).toContainText('Zepto')
   for (const key of ['Enter', ' ', 'Enter']) await guard.page.keyboard.press(key)
@@ -78,6 +82,68 @@ test('a yes can wait, a no that comes after it still reaches the gate, and no ke
   await no.getByRole('button', { name: 'I have sent them back' }).click()
   await expect(no).toBeHidden()
   await expect(card).toBeHidden()
+})
+
+test('one courier for two flats: a no from one of them sends nobody away from the other', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  await guard.page.getByRole('button', { name: 'Delivery', exact: true }).click()
+  await guard.page.getByRole('button', { name: 'India Post' }).click()
+  for (const flat of ['A-101', FLAT]) {
+    await guard.page.getByRole('tab', { name: flat.split('-')[0]!, exact: true }).click()
+    await guard.page.getByRole('button', { name: new RegExp(`^${flat},`) }).click()
+  }
+  await guard.page.getByRole('button', { name: 'Ring 2 flats' }).click()
+  await resident.page.getByRole('dialog', { name: 'Someone is at the gate' }).getByRole('button', { name: 'No', exact: true }).click()
+  const no = guard.page.getByRole('dialog', { name: `Not to ${FLAT}` })
+  await expect(no).toContainText('Nothing changes for A-101')
+  await no.getByRole('button', { name: 'I have told them' }).click()
+  await expect(no).toBeHidden()
+
+  // The other flat is still being asked. It says yes on the phone.
+  const card = guard.page.getByRole('article').filter({ hasText: 'India Post' })
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('A-101')
+  const { id } = (await guard.read<{ waiting: { id: string; company: string; unit: string }[] }>('gate.board')).waiting.find((v) => v.company === 'India Post' && v.unit === 'A-101')!
+  await guard.call('gate.recordCall', { visitId: id, answer: 'approve' })
+  await card.getByRole('button', { name: 'Let in' }).click()
+  await expect(card).toBeHidden()
+})
+
+test('where nobody answers, the guard lets them in with one tap and a reason, and the family and the supervisor read it', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  const towers = await guard.read<{ flats: { id: string; label: string }[] }[]>('gate.flats')
+  const unitId = towers.flatMap((tower) => tower.flats).find((f) => f.label === FLAT)!.id
+  // A flat that wants to be phoned, so that the guard need not wait here until the ring has run out.
+  const before = await resident.read<object>('gate.rules', { unitId })
+  await resident.call('gate.setRules', { ...before, unitId, homePhone: newPhone(), callFirst: true })
+  await resident.open('/resident')
+  await guard.open('/guard')
+  await ringFlat(guard.page, FLAT, 'Blue Dart')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await expect(ring).toContainText('Blue Dart')
+  const card = guard.page.getByRole('article').filter({ hasText: 'Blue Dart' })
+  await card.getByRole('button', { name: 'They answered' }).click()
+  const said = guard.page.getByRole('dialog', { name: `What did ${FLAT} say?` })
+  await said.getByRole('button', { name: 'Resident is with the visitor' }).click()
+  await said.getByRole('button', { name: 'Let in and note it' }).click()
+  await expect(said).toBeHidden()
+  await expect(card).toBeHidden()
+  // The phone at home does not go on ringing for somebody who is through.
+  await expect(ring).toContainText('The guard let them in')
+  await expect(ring).toBeHidden()
+  await resident.call('gate.setRules', { ...before, unitId })
+  await follow(resident.page, 'Blue Dart was let in without your answer')
+  const visit = resident.page.getByRole('dialog', { name: 'Blue Dart' })
+  await expect(visit).toContainText('Inside')
+  await expect(visit).toContainText('Resident is with the visitor')
+  const supervisor = await as('supervisor')
+  await supervisor.open('/supervisor/gate-log')
+  const unasked = supervisor.page.locator('section', { hasText: 'Let through without an answer' }).getByRole('button').filter({ hasText: 'Blue Dart' }).first()
+  await expect(unasked).toContainText('Resident is with the visitor')
 })
 
 test('a child goes out only when the family says so, and is on the list of those who are out until they are back', async ({ as }) => {
@@ -123,26 +189,22 @@ test('two deliveries are kept one after the other, and what was written about th
   await ringFlat(guard.page, FLAT, 'Myntra')
   await ringFlat(guard.page, FLAT, 'DTDC')
   const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
-  const answer = async () => {
-    const which = (await ring.innerText()).includes('Myntra') ? 'Myntra' : 'DTDC'
-    await ring.getByRole('button', { name: 'Keep at the gate' }).click()
-    return which
-  }
   await expect(ring).toBeVisible()
-  const first = await answer()
+  const first = (await ring.innerText()).includes('Myntra') ? 'Myntra' : 'DTDC'
   const second = first === 'Myntra' ? 'DTDC' : 'Myntra'
+  // One screen slides away while the next comes up, and so does one form.
+  const keep = (which: string) => ring.filter({ hasText: which }).getByRole('button', { name: 'Keep at the gate' }).click()
+  await keep(first)
   const verdict = guard.page.getByRole('dialog', { name: 'Keep it here' })
   await expect(verdict).toContainText(first)
   await verdict.getByRole('button', { name: 'Keep the parcel' }).click()
   const form = guard.page.getByRole('dialog', { name: `Parcel for ${FLAT}` })
   await form.getByRole('button', { name: 'More' }).click()
   await form.getByRole('button', { name: 'More' }).click()
-  // One form slides away while the next comes up.
   const pieces = form.last().getByRole('group', { name: 'Pieces' })
   await expect(pieces).toContainText('3')
 
-  await expect(ring).toContainText(second)
-  await answer()
+  await keep(second)
   await expect(verdict).toContainText(second)
   await verdict.getByRole('button', { name: 'Keep the parcel' }).click()
   await expect(verdict).toBeHidden()

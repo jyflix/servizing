@@ -23,9 +23,11 @@ test('a new family asks for its flat, is let in by the office, answers its first
   await phone.getByRole('button', { name: 'Ask to join' }).click()
   await expect(phone.getByRole('heading', { name: 'You are in the queue' })).toBeVisible()
 
-  // Until the office agrees they can call for help and see to their own account, and nothing else.
+  // Until the office agrees they can call for help and see to their own account, and nothing else. The signal may have gone since.
+  await family.signal(false)
   await phone.getByRole('link', { name: 'SOS: call for help' }).click()
   await expect(phone.getByRole('button', { name: 'SOS: press and hold to call for help' })).toBeVisible()
+  await family.signal(true)
   await phone.goBack()
   await phone.getByRole('button', { name: 'Your account' }).click()
   await expect(phone.getByRole('dialog').getByRole('button', { name: 'Sign out' })).toBeVisible()

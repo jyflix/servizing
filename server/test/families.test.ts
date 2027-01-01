@@ -353,7 +353,9 @@ describe('a child with a phone of its own', () => {
     expect((await neighbour.api.gate.decide({ visitId: v!.id, answer: 'approve' })).decidedBy).toBe('Arun Neighbour')
     // Everything else of the flat is his as well, and so is the button for help.
     expect((await gate.history({})).items.map((x) => x.id)).toContain(v!.id)
-    expect((await child.care.raiseSos({ kind: 'medical', drill: true })).unit).toBe(h.units.next.label)
+    const alert = await child.care.raiseSos({ kind: 'medical' })
+    expect(alert.unit).toBe(h.units.next.label)
+    await child.care.cancelSos({ alertId: alert.id })
   })
 
   it('neither binds the family nor spends its money, and answers for what it has reported itself', async () => {

@@ -1,7 +1,7 @@
+import type { Message } from '@shared/messages'
+
 /** What the host (Node, or a browser running the demo) provides. Nothing outside this file knows which one it is. */
-export interface PushPayload {
-  title: string
-  body: string
+export interface PushPayload extends Message {
   link: string
   tag?: string
   kind: string

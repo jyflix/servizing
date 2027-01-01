@@ -7,6 +7,7 @@ import { deviceWords } from '@shared/devices'
 import { fmtPhone } from '@shared/format'
 import { roleInfo } from '@shared/roles'
 import { MUTABLE_TOPICS, type MutableTopic } from '@shared/settings'
+import { StillUnsent } from '@/features/care/NotSent'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
@@ -147,6 +148,7 @@ function Account({ onClose }: { onClose: () => void }) {
             <SwitchRow icon={TextAa} label={t('Larger text', 'बड़े अक्षर')} checked={me.user.largeText} onChange={(v) => void update.run({ largeText: v })} />
             <SwitchRow icon={SpeakerHigh} label={t('Sounds in the app', 'ऐप की आवाज़')} checked={!quiet} onChange={(v) => { sound.setMuted(!v); setQuiet(!v); if (v) sound.bell() }} />
           </div>
+          {quiet && <p className="px-1 t-small text-ink-3">{t('An SOS and the gate are always heard. To quieten those as well, turn the phone down.', 'SOS और गेट की आवाज़ हमेशा आएगी। उन्हें भी बंद करना हो तो फ़ोन की आवाज़ कम करें।')}</p>}
         </div>
       </Block>
 
@@ -160,10 +162,11 @@ function Account({ onClose }: { onClose: () => void }) {
       {!session.framed && <Elsewhere />}
 
       {!session.framed && (
-        <Button tone="slab" icon={SignOut} full busy={signOut.busy} onClick={() => void signOut.run()}>
+        <Button tone="slab" icon={SignOut} full busy={signOut.busy} onClick={signOut.run}>
           {t('Sign out', 'साइन आउट')}
         </Button>
       )}
+      <StillUnsent {...signOut.still} />
       <p className="text-center t-small text-ink-3">{brand.name}</p>
       <PinSheet open={pin} onClose={() => setPin(false)} />
     </div>

@@ -7,6 +7,7 @@ import { rupees } from '@shared/money'
 import { dayPart, fmtClock, fmtDate, greeting, HOUR, istDay, minutesOf } from '@shared/time'
 import { isOpen, saysIfFixed } from '@shared/tickets'
 import { placeHi } from '@shared/placeWords'
+import type { VisitKind } from '@shared/visits'
 import { HomeScene, type Actor } from '@/art/HomeScene'
 import { lights } from '@/art/light'
 import { useMe, useSociety } from '@/app/me'
@@ -112,11 +113,13 @@ function Today() {
   // What could not be fetched must not look as if it were not there.
   const missing = [tickets, bills, parcels, notices, passes].filter((q) => q.isError && q.data === undefined)
 
+  // Whoever is drawn is on the way to this door. A child who wants to go out alone is not.
+  const drawn = (visits: { id: string; kind: VisitKind }[], state: Actor['state']) => visits.flatMap(({ id, kind }): Actor[] => (kind === 'child_exit' ? [] : [{ id, kind, state }]))
   const actors: Actor[] = [
-    ...[...ringing, ...watched].map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'waiting' })),
-    ...coming.map((v): Actor => ({ id: v.id, kind: v.kind === 'child_exit' ? 'guest' : v.kind, state: 'coming' })),
+    ...drawn([...ringing, ...watched], 'waiting'),
+    ...drawn(coming, 'coming'),
     ...moving.map((x): Actor => ({ id: x.id, kind: 'crew', state: x.status === 'on_the_way' ? 'coming' : 'here' })),
-    ...inside.slice(0, 1).map((v): Actor => ({ id: v.id, kind: v.kind as Exclude<typeof v.kind, 'child_exit'>, state: 'here' })),
+    ...drawn(inside.slice(0, 1), 'here'),
   ].slice(0, 4)
 
   const alerts = useAlertsCard()

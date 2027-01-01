@@ -23,10 +23,11 @@ export function useCallLine(who: string | undefined, signedOut: boolean): void {
   useEffect(
     () =>
       openLine({
-        raise: (kind, tap) => client.care.raiseSos.mutate({ kind }, { context: { tap } }),
+        raise: ({ kind, role, unitId, tap }) => client.care.raiseSos.mutate({ kind, role, unitId }, { context: { tap } }),
         arrived: (alert) => {
-          // From the answer itself, so that it stands there even if the line is dead again before anything else can be asked.
-          cache.setQueryData(api.care.mySos.queryKey(), (old) => ({ now: old?.now ?? alert.createdAt, ended: old?.ended ?? null, open: [alert, ...(old?.open ?? []).filter((a) => a.id !== alert.id)] }))
+          // From the answer itself, so that it stands there even if the line is dead again before anything else can be asked. What this
+          // person had called for before is over with it, wherever that was.
+          cache.setQueryData(api.care.mySos.queryKey(), (old) => ({ now: old?.now ?? alert.createdAt, ended: old?.ended ?? null, places: old?.places ?? [], open: [alert, ...(old?.open ?? []).filter((a) => a.id !== alert.id && !(a.own && alert.own))] }))
           const inside = cache.getQueryData(api.me.get.queryKey()) !== undefined
           refresh(cache, inside ? ['care'] : undefined)
           if (alert.again) toast(sayHere('Everyone has been alerted again', 'सबको फिर से खबर दी गई है'), { tone: 'good' })

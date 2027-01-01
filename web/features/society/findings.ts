@@ -65,6 +65,7 @@ export function gateFinding(d: GateReport, before: GateReport | undefined, p: Pe
   const parts = [
     a.medianMs !== null && t(`Half of the answers came within ${length(roughly(a.medianMs))}.`, `आधे जवाब ${length(roughly(a.medianMs))} के अंदर आ गए।`),
     a.overrides ? t(`Guards let ${count(a.overrides)} in without an answer.`, `गार्ड ने ${count(a.overrides)} को बिना जवाब के आने दिया।`) : a.asked > 0 && t('Nobody was let in without an answer.', 'बिना जवाब के किसी को आने नहीं दिया गया।'),
+    d.childrenUnasked > 0 && t(`${d.childrenUnasked === 1 ? 'One child was' : `${count(d.childrenUnasked)} children were`} let out without one.`, `${count(d.childrenUnasked)} ${d.childrenUnasked === 1 ? 'बच्चे' : 'बच्चों'} को बिना जवाब के बाहर जाने दिया।`),
     d.busiestHour !== null && t(`The gate is busiest from ${hour(d.busiestHour)} to ${hour(d.busiestHour + 1)}.`, `गेट पर सबसे ज़्यादा भीड़ ${hour(d.busiestHour)} से ${hour(d.busiestHour + 1)} के बीच रहती है।`),
   ]
   return { say, why: parts.filter(Boolean).join(' ') }

@@ -105,6 +105,23 @@ describe('one tap, one change', () => {
     expect(await made()).toBe(1)
   }, 20_000)
 
+  it('never leaves a call for help waiting: that one is sent again, and stays one alert', async () => {
+    const other = await w.society('NEE')
+    const meera = await w.person('resident', soc.id, { name: 'Meera', unitIds: [soc.units[0]!.id] })
+    await w.person('guard', soc.id)
+    const first = await send(meera.token, 'care.raiseSos', { kind: 'medical' }, TAP)
+    expect(first.out).toMatchObject({ told: 1 })
+    // The server was stopped after it was on record, and before it could say so. Nobody can be told to go and look.
+    await w.db.update(taps).set({ answer: null })
+    const again = await send(meera.token, 'care.raiseSos', { kind: 'medical' }, TAP)
+    expect(again.out).toMatchObject({ id: first.out!.id, told: 1 })
+    // And it stays that one press when the app has been put on another role in between.
+    const elsewhere = await w.hat(meera, 'guard', other.id)
+    await meera.api.me.switchTo({ membershipId: elsewhere })
+    expect((await send(meera.token, 'care.raiseSos', { kind: 'medical' }, TAP)).out).toMatchObject({ id: first.out!.id })
+    expect(await w.db.select().from(schema.sosAlerts).where(eq(schema.sosAlerts.userId, meera.userId))).toHaveLength(1)
+  }, 20_000)
+
   it('does not stand in the way of a page that gives no number', async () => {
     const { token } = await w.person('accountant', soc.id)
     const before = await kept()

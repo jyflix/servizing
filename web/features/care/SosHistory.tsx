@@ -1,6 +1,7 @@
 import { Lifebuoy, Megaphone } from '@phosphor-icons/react'
 import { useState, type ReactNode } from 'react'
 import { plural } from '@shared/money'
+import { placeHi } from '@shared/placeWords'
 import { fmtDate, fmtTime, MINUTE } from '@shared/time'
 import { SOS_KINDS, type SosKind } from '@shared/visits'
 import { useBase } from '@/app/base'
@@ -29,7 +30,11 @@ type Alert = History['items'][number]
 type Only = 'all' | 'real' | 'drills'
 
 /** `24 sec`, `2 min 21 sec`: here seconds are the point. */
-const wait = (seconds: number): string => (seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} sec` : ''}`)
+function useWait(): (seconds: number) => string {
+  const { t } = useWords()
+  const [min, sec] = [t('min', 'मिनट'), t('sec', 'सेकंड')]
+  return (seconds) => (seconds < 60 ? `${seconds} ${sec}` : `${Math.floor(seconds / 60)} ${min}${seconds % 60 ? ` ${seconds % 60} ${sec}` : ''}`)
+}
 
 /** Every call for help: what it was, how fast somebody answered and how it ended. */
 export function SosHistory() {
@@ -73,6 +78,7 @@ export function SosHistory() {
 /** The one number that matters, and what could hide behind it. */
 function Speed({ sums }: { sums: History }) {
   const { t } = useWords()
+  const wait = useWait()
   const wide = useWide()
   const { real, drills } = sums
   const m = real.medianSeconds
@@ -117,7 +123,7 @@ function OpenAlert({ alert: a }: { alert: Alert }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
       <Tile icon={face.icon} tone="stop" size={48} />
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 font-[700]">{t(face.en, face.hi)}{a.unitId ? <Plate label={a.unit} size="s" /> : <span className="font-[560] text-ink-2">{a.unit}</span>}{a.drill && <Tag>{t('Drill', 'अभ्यास')}</Tag>}</p>
+        <p className="flex flex-wrap items-center gap-2 font-[700]">{t(face.en, face.hi)}{a.unitId ? <Plate label={a.unit} size="s" /> : <span className="font-[560] text-ink-2">{t(a.unit, placeHi(a.unit))}</span>}{a.drill && <Tag>{t('Drill', 'अभ्यास')}</Tag>}</p>
         <p className="mt-1 t-label text-ink-2">{a.name}{a.ackBy ? t(`. ${a.ackBy} is on it`, `। ${a.ackBy} देख रहे हैं`) : ''}</p>
       </div>
       <span className="text-2xl font-[760] t-num" role="timer">{clock(now - a.createdAt.getTime())}</span>
@@ -131,6 +137,7 @@ const LONG = 3 * 60
 /** The wait drawn to one scale for all alerts, so a slow one stands out down the column. */
 function Answer({ alert: a, className }: { alert: Alert; className?: string }) {
   const { t } = useWords()
+  const wait = useWait()
   if (a.respondSeconds === null) return <span className={cx('font-[680] text-stop-text', className)}>{t('Nobody answered', 'किसी ने जवाब नहीं दिया')}</span>
   const s = a.respondSeconds
   return (
@@ -164,7 +171,7 @@ function Past({ list }: { list: Alert[] }) {
         {list.map((a) => (
           <li key={a.id}>
             <button type="button" onClick={() => go(`${base}/sos/${a.id}`)} className="block w-full px-4 py-3.5 text-left active:bg-slab">
-              <span className="flex items-start justify-between gap-3">{what(a)}{a.unitId ? <Plate label={a.unit} size="s" className="mt-1" /> : <span className="mt-1 t-small text-ink-2">{a.unit}</span>}</span>
+              <span className="flex items-start justify-between gap-3">{what(a)}{a.unitId ? <Plate label={a.unit} size="s" className="mt-1" /> : <span className="mt-1 t-small text-ink-2">{t(a.unit, placeHi(a.unit))}</span>}</span>
               <span className="mt-2.5 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 t-label"><Answer alert={a} /><span className="text-ink-2">{end(a)}</span></span>
             </button>
           </li>
@@ -179,7 +186,7 @@ function Past({ list }: { list: Alert[] }) {
           {list.map((a) => (
             <tr key={a.id} tabIndex={0} onClick={() => go(`${base}/sos/${a.id}`)} onKeyDown={(e) => e.key === 'Enter' && go(`${base}/sos/${a.id}`)} className="cursor-pointer border-t border-line align-top hover:bg-slab/45 focus-visible:bg-slab/60">
               <td className="w-56 px-4 py-3.5 pl-5">{what(a)}</td>
-              <td className="px-4 py-3.5">{a.unitId ? <Plate label={a.unit} size="s" /> : <span className="font-[600]">{a.unit}</span>}<span className="mt-1 block t-small text-ink-2">{a.name !== a.unit && a.name}</span></td>
+              <td className="px-4 py-3.5">{a.unitId ? <Plate label={a.unit} size="s" /> : <span className="font-[600]">{t(a.unit, placeHi(a.unit))}</span>}<span className="mt-1 block t-small text-ink-2">{a.name !== a.unit && a.name}</span></td>
               <td className="w-40 px-4 py-3.5"><Answer alert={a} /></td>
               <td className="max-w-md px-4 py-3.5 text-ink-2">{end(a)}</td>
             </tr>

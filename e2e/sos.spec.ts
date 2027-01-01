@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './people'
+import { personaById } from '../shared/personas'
+import { expect, test, type Person } from './people'
 
 const button = (page: Page) => page.getByRole('button', { name: 'Press and hold to call for help' })
 const alarm = (page: Page) => page.getByRole('dialog', { name: 'SOS' })
@@ -11,6 +12,12 @@ async function press(page: Page): Promise<void> {
   await page.mouse.down()
   await expect(page.getByText('Calling for help in')).toBeVisible()
   await page.mouse.up()
+}
+
+/** Whatever is still open is closed: by a test that is done, and before one that counts. */
+async function closeAll(guard: Person): Promise<void> {
+  const { alerts } = await guard.read<{ alerts: { id: string }[] }>('care.active')
+  for (const a of alerts) await guard.call('care.resolveSos', { alertId: a.id, outcome: 'Person is safe' })
 }
 
 test('an SOS sounds on every phone on duty, the first to answer is named, and it ends with what happened', async ({ as }) => {
@@ -131,8 +138,81 @@ test('an SOS outlives the page: loaded again without a signal it says so, has th
   await expect(alarm(guard.page)).toContainText('B-904', { timeout: 14_000 })
   await expect(resident.page.getByRole('heading', { name: 'Help has been called' })).toBeVisible({ timeout: 14_000 })
   // It stands big on this page, so it is not said a second time above it.
-  await expect(resident.page.getByText('SOS, nobody has answered')).toBeHidden()
+  await expect(resident.page.getByText('Your SOS: no answer yet')).toBeHidden()
   await resident.page.getByRole('button', { name: /It was a mistake/ }).click()
   await expect(alarm(guard.page)).toBeHidden()
   expect((await guard.read<{ alerts: unknown[] }>('care.active')).alerts).toHaveLength(0)
+})
+
+test('whoever pressed sees what becomes of it on every page, and hears who closed it', async ({ as }) => {
+  const resident = await as('resident')
+  const guard = await as('guard')
+  await closeAll(guard)
+  await guard.open('/guard')
+  await resident.open('/resident/sos')
+  await press(resident.page)
+  // The page is loaded again while the seconds run. Help is wanted all the same.
+  await resident.page.reload()
+  await expect(alarm(guard.page)).toContainText('B-904', { timeout: 14_000 })
+  await expect(resident.page.getByRole('heading', { name: 'Help has been called' })).toBeVisible()
+  await resident.page.getByRole('link', { name: 'Home' }).click()
+  const own = resident.page.getByRole('link', { name: /Your SOS/i })
+  await expect(own).toContainText('no answer yet')
+
+  // That somebody else goes is a hope. The guard still sees that nobody does.
+  await alarm(guard.page).getByRole('button', { name: 'Someone else can' }).click()
+  await expect(alarm(guard.page)).toBeHidden()
+  await expect(guard.page.getByText('nobody has answered')).toBeVisible()
+  await guard.page.getByRole('button', { name: 'I am going' }).click()
+  await expect(own).toContainText('Suresh is coming')
+  await own.click()
+  await expect(resident.page.getByRole('heading', { name: 'Suresh is coming' })).toBeVisible()
+
+  await guard.page.getByRole('button', { name: 'It is over' }).click()
+  await guard.page.getByRole('button', { name: 'It was a false alarm' }).click()
+  await expect(resident.page.getByText('Suresh Yadav closed your alert: Pressed by mistake.')).toBeVisible()
+  await expect(button(resident.page)).toBeVisible()
+})
+
+test('several calls for help at the same time: each has its turn, and none is out of sight after that', async ({ as }) => {
+  const helpdesk = await as('helpdesk')
+  const guard = await as('guard')
+  await closeAll(guard)
+  await guard.open('/guard')
+  // Three flats phone the office.
+  const flats = (await helpdesk.read<{ id: string; label: string }[]>('people.flats')).slice(0, 3)
+  for (const [i, kind] of ['fire', 'medical', 'lift'].entries()) await helpdesk.call('care.raiseSos', { kind, unitId: flats[i]!.id })
+  await expect(alarm(guard.page)).toContainText('2 more alerts are waiting')
+  for (const flat of flats) {
+    const one = alarm(guard.page).filter({ has: guard.page.getByRole('alert').filter({ hasText: flat.label }) })
+    await one.getByRole('button', { name: 'Someone else can' }).click()
+    await expect(one).toBeHidden()
+  }
+  const go = guard.page.getByRole('button', { name: 'I am going' })
+  await expect(go).toHaveCount(2)
+  await guard.page.getByRole('button', { name: `1 more: ${flats[2]!.label}, Stuck in lift` }).click()
+  await expect(go).toHaveCount(3)
+  await closeAll(guard)
+  await expect(go).toHaveCount(0)
+})
+
+test('somebody with two homes says in which of them help is needed, also in the last seconds', async ({ as }) => {
+  const resident = await as('resident')
+  const guard = await as('guard')
+  const helpdesk = await as('helpdesk')
+  const flats = await helpdesk.read<{ id: string; label: string; occupancy: string; primary: unknown }[]>('people.flats')
+  const other = flats.findLast((f) => f.occupancy === 'vacant' && !f.primary)!
+  await closeAll(guard)
+  const { id } = await helpdesk.call<{ id: string }>('people.addResident', { unitId: other.id, name: 'Meera Krishnan', phone: personaById('resident')!.phone, relation: 'owner' })
+  await guard.open('/guard')
+  await resident.open('/resident/sos')
+  const where = resident.page.getByRole('radiogroup', { name: 'Where are you?' })
+  await expect(where.getByRole('radio', { name: 'B-904' })).toBeChecked()
+  await press(resident.page)
+  await where.getByRole('radio', { name: other.label }).click()
+  await expect(alarm(guard.page)).toContainText(other.label, { timeout: 12_000 })
+  await expect(resident.page.getByRole('main')).toContainText(other.label)
+  await resident.page.getByRole('button', { name: /It was a mistake/ }).click()
+  await expect(alarm(guard.page)).toBeHidden()
+  await helpdesk.call('people.moveOut', { unitId: other.id, residentIds: [id] })
 })

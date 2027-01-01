@@ -1,9 +1,11 @@
 import { initTRPC } from '@trpc/server'
+import { and, eq } from 'drizzle-orm'
 import superjson from 'superjson'
 import { ZodError, type z } from 'zod'
 import type { Permission } from '@shared/roles'
 import { inHindi, type Pair } from '@shared/say'
-import type { Ctx, Me, Membership, Society, User } from './context'
+import { schema } from '../db/client'
+import { wear, type Ctx, type Me, type Membership, type Society, type User } from './context'
 import { once } from './once'
 import { BROKEN, forbid, notAllowed, Refusal, refuse, SIGNED_OUT, UNCONFIRMED } from './refuse'
 
@@ -100,33 +102,42 @@ export function mustBeGrown(me: Me): void {
   if (me.child) throw forbid(...FOR_GROWN_UPS)
 }
 const NOT_HERE: Pair = ['You no longer have access to this society.', 'इस सोसाइटी में अब आपका अकाउंट चालू नहीं है।']
-const noSociety = () => refuse('Choose a society first.', 'पहले सोसाइटी चुनें।')
+/** Why somebody who acts in no society gets no answer. */
+export const nowhere = (ctx: Ctx) => (ctx.me && ctx.member ? refuse('Choose a society first.', 'पहले सोसाइटी चुनें।') : forbid(...NOT_HERE))
 
+/** Lets somebody in who acts in one society and is allowed one of these, or says why not. */
+export function admit(ctx: SignedIn, permissions: Permission[]): InSociety {
+  const { me, member, society } = ctx
+  if (!me || !member) throw nowhere(ctx)
+  if (!permissions.some((p) => me.can(p))) throw me.child && permissions.includes('gate.approve') ? forbid(...FOR_GROWN_UPS) : notAllowed()
+  if (!permissions.includes('sos.raise')) mustBeConfirmed(me)
+  if (!society) throw nowhere(ctx)
+  return { ...ctx, member, society, me: { ...me, societyId: society.id } }
+}
 /**
  * The workhorse: signed in, acting in one society, and allowed to do this.
  * Every query inside must still filter by `ctx.society.id`.
  */
-export const allow = (...permissions: Permission[]) =>
-  signedIn.use(({ ctx, next }) => {
-    const { me, member, society } = ctx
-    if (!me || !member) throw forbid(...NOT_HERE)
-    if (!permissions.some((p) => me.can(p))) throw me.child && permissions.includes('gate.approve') ? forbid(...FOR_GROWN_UPS) : notAllowed()
-    if (!permissions.includes('sos.raise')) mustBeConfirmed(me)
-    if (!society) throw noSociety()
-    return next({ ctx: { ...ctx, member, society, me: { ...me, societyId: society.id } } })
-  })
+export const allow = (...permissions: Permission[]) => signedIn.use(({ ctx, next }) => next({ ctx: admit(ctx, permissions) }))
 
-/** Any member of the society, staff or resident. `unconfirmed` lets in people the office has not answered yet. */
-const memberOf = (unconfirmed: boolean) =>
-  signedIn.use(({ ctx, next }) => {
-    const { me, member: m, society } = ctx
-    if (!me || !m) throw forbid(...NOT_HERE)
-    if (!society) throw noSociety()
-    if (!unconfirmed) mustBeConfirmed(me)
-    return next({ ctx: { ...ctx, member: m, society, me: { ...me, societyId: society.id } } })
-  })
-export const member = memberOf(false)
-export const evenUnconfirmed = memberOf(true)
+/**
+ * The same person in another of their roles. For what belongs to the role somebody had on when they asked for it, whatever the app is on by
+ * now. Without that role any more, or with a joining link, which is for one role only, it is the one that is on.
+ */
+export async function inRole(ctx: SignedIn, membershipId: string | undefined): Promise<SignedIn> {
+  if (!membershipId || ctx.viaLink || membershipId === ctx.member?.id) return ctx
+  const { memberships } = schema
+  const [other] = await ctx.db.select().from(memberships).where(and(eq(memberships.id, membershipId), eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active')))
+  return other ? { ...ctx, ...(await wear(ctx.db, ctx.user, other, null)) } : ctx
+}
+
+/** Any member of the society, staff or resident. */
+export const member = signedIn.use(({ ctx, next }) => {
+  const { me, member: m, society } = ctx
+  if (!me || !m || !society) throw nowhere(ctx)
+  mustBeConfirmed(me)
+  return next({ ctx: { ...ctx, member: m, society, me: { ...me, societyId: society.id } } })
+})
 
 export interface InOrg extends SignedIn {
   member: Membership

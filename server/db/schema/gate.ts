@@ -66,7 +66,7 @@ export const visits = pgTable(
     flagNote: text().notNull().default(''),
     enteredAt: at(),
     leftAt: at(),
-    /** `system` when the nightly job closed a forgotten exit. */
+    /** `system` when the nightly job closed it: nobody saw them go through, or go again. */
     leftVia: text({ enum: ['guard', 'system'] }),
     createdAt: createdAt(),
   },

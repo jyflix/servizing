@@ -142,6 +142,12 @@ describe('gate flow', () => {
   it('only lets in what was approved', () => {
     for (const s of VISIT_STATUSES) expect(nextVisitStatus(s, 'let_in')).toBe(s === 'approved' ? 'inside' : null)
   })
+  it('takes whom a guard decides for straight through, and only where nobody has answered', () => {
+    for (const s of VISIT_STATUSES) expect(nextVisitStatus(s, 'override')).toBe(s === 'waiting' || s === 'no_reply' ? 'inside' : null)
+  })
+  it('lets somebody be gone who waited, was welcome or was to leave something here', () => {
+    expect(VISIT_STATUSES.filter((s) => nextVisitStatus(s, 'cancel'))).toEqual(['waiting', 'approved', 'no_reply', 'leave_at_gate'])
+  })
   it('accepts a late answer after the ring gives up', () => {
     expect(nextVisitStatus('waiting', 'time_out')).toBe('no_reply')
     expect(nextVisitStatus('no_reply', 'approve')).toBe('approved')

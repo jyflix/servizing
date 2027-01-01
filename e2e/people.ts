@@ -92,6 +92,13 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
   }
   const signal = async (on: boolean) => {
     dead = true
+    // Just before a page is loaded again, the browser tells the old one that it is online. It would use that moment, and its last request would get out.
+    await page.evaluate((deaf) => {
+      const w = window as Window & { deaf?: (e: Event) => void }
+      w.deaf ??= (e) => e.stopImmediatePropagation()
+      if (deaf) w.addEventListener('online', w.deaf, true)
+      else w.removeEventListener('online', w.deaf, true)
+    }, !on)
     await context.setOffline(!on)
     if (on) setTimeout(() => (dead = false), 500)
   }

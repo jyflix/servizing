@@ -97,7 +97,7 @@ export class Gate {
     const standing = a.kind === 'delivery' ? a.flat.gateRules?.delivery : a.kind === 'cab' ? a.flat.gateRules?.cab : 'ask'
     if (standing === 'allow' || standing === 'gate') {
       Object.assign(v, { rings: 0, decidedAt: a.at, decidedVia: 'pass' })
-      return standing === 'gate' ? Object.assign(v, { status: 'leave_at_gate', dropAt: 'gate' }) : this.enter(v, a, later(a.at, 20 * SECOND))
+      return standing === 'gate' ? this.keep(v) : this.enter(v, a, later(a.at, 20 * SECOND))
     }
     const who = a.by ?? soc.member(a.flat).userId
     // Most people answer within a quarter of a minute.
@@ -107,7 +107,7 @@ export class Gate {
       case 'no':
         return Object.assign(v, { status: 'denied' })
       case 'at gate':
-        return Object.assign(v, { status: 'leave_at_gate', dropAt: 'gate' })
+        return this.keep(v)
       case 'no answer':
         return Object.assign(v, { status: 'no_reply', ringUntil: later(a.at, 1), rings: 2 })
       case 'by phone':
@@ -116,10 +116,14 @@ export class Gate {
         break
       case 'override':
         Object.assign(v, { decidedAt: later(a.at, d.between(1.4, 3.5)), decidedBy: guard.userId, decidedVia: 'override', overrideReason: d.pick(soc.p.code === 'PAL' ? POOR_REASONS : REASONS[a.kind]), rings: 2 })
-        soc.audit(v.decidedAt!, guard, 'gate.override', 'visit', v.id, `${guard.name} let ${a.name} in to ${a.flat.label} without an answer: ${v.overrideReason}`)
+        soc.audit(v.decidedAt!, guard, 'gate.override', 'visit', v.id, `${guard.name} let ${a.name} ${a.kind === 'child_exit' ? 'out of' : 'in to'} ${a.flat.label} without an answer: ${v.overrideReason}`)
         break
     }
     this.enter(v, a, later(v.decidedAt!, d.between(8, 45) * SECOND))
+  }
+  /** Left with the guard, who writes the parcel down. The rider is gone with that. */
+  private keep(v: Visit) {
+    Object.assign(v, { status: 'leave_at_gate', dropAt: 'gate', leftAt: later(v.decidedAt!, 2), leftVia: 'guard' })
   }
   private enter(v: Visit, a: Arrival, at: Date) {
     Object.assign(v, { enteredAt: at, status: a.stay === null ? 'inside' : 'left', ...(a.stay === null ? {} : { leftAt: later(at, a.stay), leftVia: 'guard' }) })

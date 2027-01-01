@@ -3,7 +3,7 @@ import { fmtVehicle } from '@shared/format'
 import { istDay } from '@shared/time'
 import type { VisitKind } from '@shared/visits'
 import { TopActions } from '@/app/Shell'
-import { kindFace, visitorName, visitWord } from '@/features/gate/words'
+import { kindFace, reasonOf, visitorName, visitWord } from '@/features/gate/words'
 import { useApiClient, usePages, type In, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useNow, useWide } from '@/lib/hooks'
@@ -19,7 +19,7 @@ import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { Table, type Column } from '@/ui/Table'
 import { DayPick } from './DayPick'
 import { GateFigures } from './GateFigures'
-import { NoAnswer, reasonOf } from './NoAnswer'
+import { NoAnswer } from './NoAnswer'
 import { answerOf, VisitPanel } from './VisitPanel'
 
 export type Visit = Out['gate']['log']['items'][number]
@@ -27,7 +27,7 @@ type Only = NonNullable<In['gate']['log']['only']>
 const VIEWS = ['inside', 'overrides', 'flagged'] as const
 const KINDS: VisitKind[] = ['delivery', 'guest', 'cab', 'service', 'child_exit']
 
-/** Everyone who came and went. First, apart from the rest, those the gate let in without a word from the flat. */
+/** Everyone who came and went. First, apart from the rest, those the guard let through without a word from the flat. */
 export function GateLog() {
   const client = useApiClient()
   const { t, pick, day } = useWords()
@@ -75,7 +75,7 @@ export function GateLog() {
                   { value: 'inside', label: t('Inside now', 'अभी अंदर') },
                   ...KINDS.map((k) => ({ value: k as string, label: pick(kindFace[k]), icon: kindFace[k].icon })),
                   // These two are reached from the part above, or from head office's list. Then they show what is being looked at.
-                  ...(only === 'overrides' ? [{ value: 'overrides', label: t('Let in without an answer', 'बिना जवाब अंदर आए') }] : []),
+                  ...(only === 'overrides' ? [{ value: 'overrides', label: t('Let through without an answer', 'बिना जवाब के जाने दिए') }] : []),
                   ...(only === 'flagged' ? [{ value: 'flagged', label: t('Not theirs', 'उनके नहीं थे') }] : []),
                 ]}
               />

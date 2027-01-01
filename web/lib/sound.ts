@@ -8,7 +8,6 @@ try {
 }
 
 function audio(): AudioContext | null {
-  if (muted) return null
   try {
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()
@@ -34,7 +33,7 @@ function note(freq: number, at: number, length: number, gain = 0.16, type: Oscil
   osc.stop(t + length + 0.02)
 }
 
-export const sound = {
+const play = {
   /** Ding-dong, like the bell on the door. */
   bell() {
     note(880, 0, 0.7)
@@ -60,6 +59,23 @@ export const sound = {
     note(120, 0, 0.09, 0.3, 'triangle')
     note(70, 0.012, 0.14, 0.3)
   },
+}
+
+/**
+ * For an SOS and for the gate. Somebody is waiting there for an answer, so the switch for the sounds of the app does not count. Whoever
+ * wants quiet from these as well turns down the phone, and knows then what they do.
+ */
+export const alarm = { bell: play.bell, yes: play.yes, no: play.no, siren: play.siren }
+
+const unlessOff = (tune: () => void) => () => {
+  if (!muted) tune()
+}
+export const sound = {
+  bell: unlessOff(play.bell),
+  yes: unlessOff(play.yes),
+  no: unlessOff(play.no),
+  siren: unlessOff(play.siren),
+  stamp: unlessOff(play.stamp),
   /** Call inside a tap once, so later sounds are allowed. */
   unlock() {
     audio()

@@ -12,6 +12,7 @@ import { haptic } from '@/lib/haptics'
 import { toHeading, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { goto } from '@/lib/nav'
+import { useHeld } from '@/lib/urgent'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button, buttonClass, IconButton } from '@/ui/Button'
@@ -81,8 +82,11 @@ function FirstPin() {
   const me = useMe()
   const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
   const [asked, setAsked] = useState(false)
+  // It can wait: until somebody is done with an emergency, their own or another's.
+  const sos = useLocation().pathname.endsWith('/sos')
+  const alarm = useHeld('alarm')
   if (!status.data || status.data.canSendCodes || me.user.hasPin) return null
-  return <PinSheet open={!asked} onClose={() => setAsked(true)} />
+  return <PinSheet open={!asked && !sos && !alarm} onClose={() => setAsked(true)} />
 }
 
 /** One page that fails must not take the tabs and the SOS button with it. */

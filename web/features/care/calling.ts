@@ -1,6 +1,6 @@
 import { TRPCClientError } from '@trpc/client'
 import { useSyncExternalStore } from 'react'
-import { HOUR } from '@shared/time'
+import { HOUR, MINUTE } from '@shared/time'
 import { SOS_STANDS_MS, type SosKind } from '@shared/visits'
 import type { Out } from '@/lib/api'
 import { haptic } from '@/lib/haptics'
@@ -12,13 +12,22 @@ type Alert = Out['care']['raiseSos']
 /** An alert that has had no answer for this long may not have got through. In a lift the phone can go on hoping for a minute. */
 export const PATIENCE_MS = 6000
 export const AGAIN_MS = 5000
+/** Between holding the button and the call going out, for whoever did not mean it. */
+export const UNDO_MS = 5000
 
-/** One press: whose it was, and when by the clock of this phone. */
-interface Press {
+/** Where help is to come: in which of somebody's roles they press, and to which flat. What is left out, the server goes by what the app is on. */
+export interface Place {
+  role?: string
+  unitId?: string | null
+}
+/** One press: whose it is, and when by the clock of this phone. */
+export interface Press extends Place {
   kind: SosKind
   tap: string
   at: number
   who: string
+  /** Not while the seconds run in which it can still be taken back. */
+  sure: boolean
 }
 /** Somebody has pressed SOS, and it is not known yet whether anybody has heard it. */
 export interface Call extends Press {
@@ -27,7 +36,7 @@ export interface Call extends Press {
   sending: boolean
 }
 interface Line {
-  raise: (kind: SosKind, tap: string) => Promise<Alert>
+  raise: (press: Press) => Promise<Alert>
   /** Shows the alert on this phone. The call is over once that has been done. */
   arrived: (alert: Alert) => unknown
 }
@@ -37,13 +46,14 @@ let line: Line | null = null
 let next: ReturnType<typeof setTimeout> | undefined
 /** The last press, until its alert has been on this screen. Any other answer comes late, and by then the alert it speaks of may be over. */
 let unseen: string | null = null
-/** One that was never sent, and that is too old to be sent now. */
+/** One that was never sent, and that is too old to be sent now. It stays on the shelf until somebody has been told. */
 let missed: Press | null = null
 const listeners = new Set<() => void>()
+const changed = () => listeners.forEach((l) => l())
 function set(to: Call | null): void {
   call = to
   if (!to) clearTimeout(next)
-  listeners.forEach((l) => l())
+  changed()
 }
 const again = () => attempt()
 
@@ -61,13 +71,43 @@ function shelve(press: Press | null): void {
     /* storage is blocked */
   }
 }
-function shelved(): Press | null {
-  if (session.framed) return null
+function read(text: string | null): Press | null {
   try {
-    return JSON.parse(localStorage.getItem(SHELF) ?? 'null') as Press | null
+    return JSON.parse(text ?? 'null') as Press | null
   } catch {
     return null
   }
+}
+function shelved(): Press | null {
+  if (session.framed) return null
+  try {
+    return read(localStorage.getItem(SHELF))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The button has been held, and the seconds begin to run. It is kept from here on, and not only once they are over: if the phone gives up
+ * before that, help was still wanted.
+ */
+export function getReady(who: string, place: Place): Press {
+  const press: Press = { kind: 'other', role: place.role, unitId: place.unitId, who, tap: newTap(), at: Date.now(), sure: false }
+  shelve(press)
+  return press
+}
+/** What is wrong, or where they are, said while the seconds run. */
+export function correct(press: Press, what: Place & { kind?: SosKind }): Press {
+  const now = { ...press, ...what }
+  shelve(now)
+  return now
+}
+/** They have thought better of it in time. */
+export const forget = (): void => shelve(null)
+/** One whose seconds were still running when the page was loaded anew. */
+export function halfWay(who: string): Press | null {
+  const press = shelved()
+  return press && !press.sure && press.who === who && Date.now() - press.at < UNDO_MS ? press : null
 }
 
 /**
@@ -75,10 +115,10 @@ function shelved(): Press | null {
  * is known to have got through or help is no longer wanted. Every try carries the same number, so that however many of them arrive, and
  * however late, they are one alert, and one that has been dealt with is not raised a second time. The next press is a new call.
  */
-export function callForHelp(kind: SosKind, who: string): void {
-  const press = { kind, who, tap: newTap(), at: Date.now() }
-  shelve(press)
-  begin(press, null)
+export function callForHelp(press: Press): void {
+  const meant = { ...press, at: Date.now(), sure: true }
+  shelve(meant)
+  begin(meant, null)
 }
 function begin(press: Press, failed: Call['failed']): void {
   unseen = press.tap
@@ -95,24 +135,38 @@ export function stopCalling(known = false): void {
   set(null)
 }
 
-/**
- * The way to the server and back, as soon as the app has one. A call that was still trying when the page was closed goes on from here,
- * and says at once what is true: nobody has been told.
- */
+/** Goes on with what the page before this one left behind. */
+function takeUp(): void {
+  const press = call ? null : shelved()
+  if (!press) return
+  // Somebody may have put the clock back since.
+  const age = Math.abs(Date.now() - press.at)
+  if (press.sure) {
+    // It says at once what is true: nobody has been told.
+    if (age < SOS_STANDS_MS) begin(press, { why: '' })
+    else if (age < 12 * HOUR) missed = press
+    else shelve(null)
+    changed()
+    return
+  }
+  // Held, and then the page was gone before the seconds were over. Whoever does not mean it says so with the button, and that clears the shelf.
+  if (age < UNDO_MS) setTimeout(takeUp, UNDO_MS - age + 500)
+  else if (age < MINUTE) callForHelp(press)
+  else if (age < 12 * HOUR) missed = press
+  else shelve(null)
+  changed()
+}
+
+/** The way to the server and back, as soon as the app has one. A call that was still trying when the page was closed goes on from here. */
 export function openLine(to: Line): () => void {
   line = to
-  const press = call ? null : shelved()
-  if (press) {
-    const age = Date.now() - press.at
-    if (age < SOS_STANDS_MS) begin(press, { why: '' })
-    else {
-      shelve(null)
-      if (age < 12 * HOUR) missed = press
-    }
-  }
-  // Another window of the same browser got it through, or was told that help is no longer wanted.
+  takeUp()
+  // Another window of the same browser got it through, or was told that help is no longer wanted. But whoever only thought better of
+  // pressing there has said nothing about this one.
   const elsewhere = (e: StorageEvent) => {
-    if (call && e.key === SHELF && e.newValue === null) stopCalling(true)
+    if (!call || e.key !== SHELF || e.newValue !== null) return
+    if (read(e.oldValue)?.sure === false) shelve(call)
+    else stopCalling(true)
   }
   window.addEventListener('storage', elsewhere)
   return () => window.removeEventListener('storage', elsewhere)
@@ -123,15 +177,25 @@ export function openLine(to: Line): () => void {
  * got out and is too old to go out now: once, because that has to be said and not sent.
  */
 export function callsOf(who: string | null): number | null {
-  if (call && call.who !== who) stopCalling(true)
-  const at = missed?.who === who ? missed.at : null
-  if (who) missed = null
+  if (call && call.who !== who) {
+    // Whoever has been signed out in the middle of it goes on reading that nobody was told.
+    if (!who) missed = call
+    stopCalling(true)
+  }
+  if (!who || !missed) return null
+  const at = missed.who === who ? missed.at : null
+  missed = null
+  shelve(null)
+  changed()
   return at
 }
 
+/** What the server says when it has no such place for this person. Anything else has nothing to do with where they are. */
+const NOT_THERE = ['NOT_FOUND', 'FORBIDDEN', 'BAD_REQUEST']
+
 function attempt(): void {
   if (!call || !line || call.sending) return
-  const { tap, kind } = call
+  const { tap } = call
   const { raise, arrived } = line
   clearTimeout(next)
   set({ ...call, sending: true })
@@ -144,7 +208,7 @@ function attempt(): void {
     set({ ...call, sending: false, failed: { why } })
   }
   const late = setTimeout(() => lost(''), PATIENCE_MS)
-  raise(kind, tap).then(
+  raise(call).then(
     async (alert) => {
       clearTimeout(late)
       open = false
@@ -156,10 +220,18 @@ function attempt(): void {
       await arrived(alert)
       if (call?.tap === tap) stopCalling()
     },
-    // What the server itself says is worth reading. A line that is dead needs no more words than that.
     (e: unknown) => {
       clearTimeout(late)
-      lost(e instanceof TRPCClientError && e.data ? e.message : '')
+      const no = e instanceof TRPCClientError && e.data ? (e as { message: string; data: { code?: string } }) : null
+      // They have moved since, or lost that role. Then the place the app is on is better than none, and better than being told so.
+      if (no && open && call?.tap === tap && (call.role || call.unitId) && NOT_THERE.includes(no.data.code ?? '')) {
+        open = false
+        set({ ...call, role: undefined, unitId: undefined, sending: false })
+        shelve(call)
+        return attempt()
+      }
+      // What the server itself says is worth reading. A line that is dead needs no more words than that.
+      lost(no?.message ?? '')
     },
   )
 }
@@ -172,9 +244,11 @@ export function heard(c: Pick<Call, 'at'>, open: readonly { mine: boolean; creat
   return read > c.at && open.some((a) => a.mine && server.getTime() - a.createdAt.getTime() < read - c.at + 2000)
 }
 
+const watch = (l: () => void) => {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
 export const calling = (): Call | null => call
-export const useCall = (): Call | null =>
-  useSyncExternalStore((l) => {
-    listeners.add(l)
-    return () => void listeners.delete(l)
-  }, calling)
+export const useCall = (): Call | null => useSyncExternalStore(watch, calling)
+/** When a call was pressed that was never sent and is not going to be. For a page that does not know yet who is asking. */
+export const useMissed = (): number | null => useSyncExternalStore(watch, () => missed?.at ?? null)

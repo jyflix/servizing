@@ -384,6 +384,8 @@ export const TABLE: Table = {
   // ── Help ───────────────────────────────────────────────────────────
   'care.raiseSos': { may: 'waiting residents staff', ask: () => ({ kind: 'medical' }) },
   'care.mySos': { may: 'waiting members' },
+  // The tenant pressed. Whoever lived there before, or owns the flat and has let it, was not told.
+  'care.alert': { may: `${LOG} tenant`, ask: (h) => ({ alertId: h.ids.sos }) },
   'care.cancelSos': {
     may: 'tenant',
     ask: async (h) => {

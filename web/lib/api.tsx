@@ -35,6 +35,7 @@ export function sayError(e: unknown): string {
   return e instanceof Error && e.message ? e.message : sayHere('Something went wrong. Please try again.', 'कुछ गड़बड़ हुई। फिर कोशिश करें।')
 }
 export const isSignedOut = (e: unknown): boolean => code(e) === 'UNAUTHORIZED'
+export const isNotFound = (e: unknown): boolean => code(e) === 'NOT_FOUND'
 
 const makeQueryClient = () =>
   new QueryClient({
@@ -143,6 +144,8 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
       return out
     } catch (e) {
       haptic('warn')
+      // The server knows how it stands, and this page acted on something older. On a dead line there is nothing newer to read.
+      if (e instanceof TRPCClientError && e.data) refresh(queryClient, extra.touch ?? [])
       if (!extra.quiet) toast(sayError(e), { tone: 'bad' })
       return undefined
     } finally {

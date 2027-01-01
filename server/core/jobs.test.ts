@@ -124,7 +124,58 @@ describe('the gate’s own housekeeping', () => {
     ])
     const hq = await w.person('hq', null)
     const { items } = await (await w.as(hq.token, soc.id)).gate.log({})
-    expect(items.map((v) => [v.name, v.phone, v.status])).toEqual([['Visitor', null, 'inside'], ['Visitor', null, 'approved'], ['Visitor', null, 'denied'], ['Visitor', null, 'approved']])
+    expect(items.map((v) => [v.name, v.phone, v.status])).toEqual([['Visitor', null, 'inside'], ['Visitor', null, 'inside'], ['Visitor', null, 'denied'], ['Visitor', null, 'inside']])
+  })
+
+  it('forgets the children who went out alone as well, in every sentence that names them', async () => {
+    const guard = await w.person('guard', soc.id, { name: 'Suresh' })
+    const meera = await w.person('resident', soc.id, { name: 'Meera', unitIds: [flat()] })
+    const ask = async () => (await guard.api.gate.askFlat({ unitIds: [flat()], kind: 'child_exit', name: 'Aarav' }))[0]!.id
+    await guard.api.gate.override({ visitId: await ask(), reason: 'Goes to school at this hour' })
+    await guard.api.gate.recordCall({ visitId: await ask(), answer: 'approve' })
+    const taken = await ask()
+    await meera.api.gate.decide({ visitId: taken, answer: 'approve' })
+    await guard.api.gate.recordCall({ visitId: taken, answer: 'deny' })
+    const { visits, auditLog, notifications } = schema
+    const kept = async () => JSON.stringify([await w.db.select().from(visits).where(eq(visits.societyId, soc.id)), await w.db.select().from(auditLog).where(eq(auditLog.societyId, soc.id)), await w.db.select().from(notifications).where(eq(notifications.societyId, soc.id))])
+    w.later(59 * DAY)
+    await run('privacy.purge')
+    // Three visits, three sentences on record and two messages to the family.
+    expect((await kept()).match(/Aarav/g)).toHaveLength(8)
+    w.later(2 * DAY)
+    await run('privacy.purge')
+    expect(await kept()).not.toContain('Aarav')
+    const said = await w.db.select({ summary: auditLog.summary }).from(auditLog).where(eq(auditLog.societyId, soc.id)).orderBy(auditLog.createdAt, auditLog.id)
+    expect(said.map((a) => a.summary)).toEqual(['Suresh let a child out of A-101 without an answer: Goes to school at this hour', 'Suresh phoned A-101 about a child: allowed', 'Suresh phoned A-101 about a child: not allowed'])
+  })
+
+  it('ends at night what has left the guard’s list and nobody can end any more', async () => {
+    const guard = await w.person('guard', soc.id)
+    const meera = await w.person('resident', soc.id, { unitIds: [flat()] })
+    const come = async (name: string, answer: 'approve' | 'leave_at_gate' | 'deny', kind: 'delivery' | 'child_exit' = 'delivery') => {
+      const visitId = (await guard.api.gate.askFlat({ unitIds: [flat()], kind, name }))[0]!.id
+      await meera.api.gate.decide({ visitId, answer })
+      return { visitId, name }
+    }
+    w.clock = atTime('2026-12-30', '20:59')
+    const wentIn = await come('Went in', 'approve')
+    await guard.api.gate.letIn(wentIn)
+    await come('Never came in', 'approve')
+    await come('Took it along', 'leave_at_gate')
+    const parcel = await come('Left a parcel', 'leave_at_gate')
+    await guard.api.gate.keepParcel({ unitId: flat(), visitId: parcel.visitId, courier: 'Amazon' })
+    await come('Turned away', 'deny')
+    const out = await come('Aarav', 'approve', 'child_exit')
+    await guard.api.gate.letIn(out)
+    w.later(2 * MINUTE)
+    await come('Still on the list', 'approve')
+    const now = async () => Object.fromEntries((await meera.api.gate.history({})).items.map((v) => [v.name, v.leftVia ? `${v.status} ${v.leftVia}` : v.status]))
+    const before = await now()
+    w.clock = atTime('2026-12-31', '03:00')
+    expect((await guard.api.gate.board()).waiting.map((v) => v.name)).toEqual(['Still on the list'])
+    await run('gate.nightly')
+    expect(await now()).toEqual({ ...before, 'Went in': 'left system', Aarav: 'left system', 'Never came in': 'cancelled system', 'Took it along': 'cancelled system' })
+    expect(before).toMatchObject({ 'Left a parcel': 'leave_at_gate guard', 'Turned away': 'denied', 'Still on the list': 'approved' })
   })
 
   it('reminds the family a parcel came for, not their landlord and not the next family', async () => {
