@@ -256,3 +256,23 @@ test('a notice goes out once, though the admin has to send it again', async ({ a
   const { items } = await admin.read<{ items: { title: string }[] }>('community.notices', { view: 'all' })
   expect(items.filter((n) => n.title === title)).toHaveLength(1)
 })
+
+test('a tap after a quiet while goes straight to the server, and does not wait until the service worker is awake', async ({ as }) => {
+  const { page, context, open } = await as('guard')
+  await open('/guard')
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  // A page of the same place that asks for nothing by itself.
+  await page.goto('/icon-192.png')
+  const browser = await context.newCDPSession(page)
+  let worker = ''
+  browser.on('ServiceWorker.workerVersionUpdated', ({ versions }) => versions.forEach((v) => (worker = v.runningStatus)))
+  await browser.send('ServiceWorker.enable')
+  await expect.poll(() => worker).not.toBe('')
+  // A browser does this by itself after half a minute in which nobody needs it.
+  await browser.send('ServiceWorker.stopAllWorkers')
+  await expect.poll(() => worker).toBe('stopped')
+  expect(await page.evaluate(() => fetch('/api/health').then((r) => r.ok))).toBe(true)
+  // Long enough for one that was called to have come.
+  await page.waitForTimeout(500)
+  expect(worker).toBe('stopped')
+})

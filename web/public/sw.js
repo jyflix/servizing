@@ -20,6 +20,9 @@ async function keep(request, response) {
 }
 
 self.addEventListener('install', (event) => {
+  // Nothing that is asked of the server passes through here. A browser that can be told so need not wake this file up for it, which after half a
+  // minute of quiet would hold up every tap at the gate.
+  event.addRoutes?.({ condition: { urlPattern: '/api/*' }, source: 'network' }).catch(() => {})
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/icon-192.png'])).then(() => self.skipWaiting()))
 })
 self.addEventListener('activate', (event) => {
