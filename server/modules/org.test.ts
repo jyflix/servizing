@@ -91,7 +91,7 @@ describe('every society side by side', () => {
     await late(palash, 4, 1)
     await late(neem, 1, 9)
     await w.db.insert(schema.compliances).values({ id: newId('cmp'), societyId: kachnar.id, title: 'Fire NOC', expiresOn: '2026-12-18' })
-    await w.db.insert(schema.sosAlerts).values({ id: newId('sos'), societyId: neem.id, unitId: neem.units[3]!.id, userId: hq.userId, kind: 'medical', createdAt: ago(4 * MINUTE) })
+    await w.db.insert(schema.sosAlerts).values({ id: newId('sos'), societyId: neem.id, unitId: neem.units[3]!.id, place: neem.units[3]!.label, userId: hq.userId, kind: 'medical', createdAt: ago(4 * MINUTE) })
     const { attention, attentionMore, societies } = await hq.api.org.portfolio()
     expect(attention).toEqual([
       { id: `${neem.id}:sos`, societyId: neem.id, society: 'Neem Heights', tree: 'neem', level: 'urgent', area: 'care', link: `/hq/society/${neem.id}/sos-history`, text: 'An SOS from A-202 at Neem Heights has had no answer for 4 min.' },

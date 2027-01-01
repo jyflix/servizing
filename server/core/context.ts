@@ -135,8 +135,15 @@ export async function createContext(services: Services, req: Request, answer?: H
     await db.update(schema.users).set({ lastSeenAt: now }).where(eq(schema.users.id, found.user.id))
   }
 
-  const member = found.member
-  if (!member || member.status !== 'active' || member.userId !== found.user.id) return ctx
+  let member = found.member
+  if (!member || member.status !== 'active' || member.userId !== found.user.id) {
+    // The role that was on has ended: a family has moved out, say, and one of them works here as well. Their app goes on in the next one
+    // they have, because otherwise nothing would lead there, and no alarm would reach them. A joining link is for one role only.
+    if (ctx.viaLink) return ctx
+    ;[member = null] = await db.select().from(schema.memberships).where(and(eq(schema.memberships.userId, found.user.id), eq(schema.memberships.status, 'active'))).orderBy(schema.memberships.createdAt, schema.memberships.id).limit(1)
+    if (!member) return ctx
+    await db.update(schema.sessions).set({ membershipId: member.id }).where(eq(schema.sessions.id, sessionId))
+  }
   return Object.assign(ctx, await wear(db, found.user, member, req.headers.get('x-society')))
 }
 

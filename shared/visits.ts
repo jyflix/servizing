@@ -54,3 +54,5 @@ export const SOS_RINGS_MS = 10 * MINUTE
 export const SOS_STANDS_MS = 30 * MINUTE
 export const SOS_STATUSES = ['active', 'acknowledged', 'resolved', 'false_alarm'] as const
 export type SosStatus = (typeof SOS_STATUSES)[number]
+/** Whether pressing again is still the same emergency: as long as it rings, and for a minute after somebody has answered. */
+export const sosGoesOn = (a: { status: SosStatus; createdAt: Date; ackAt: Date | null }, now: number): boolean => now - (a.ackAt ?? a.createdAt).getTime() <= (a.status === 'active' ? SOS_RINGS_MS : MINUTE)

@@ -261,9 +261,18 @@ export const sosAlerts = pgTable(
     id: id(),
     societyId: text().notNull().references(() => societies.id, { onDelete: 'cascade' }),
     unitId: text().references(() => units.id, { onDelete: 'set null' }),
+    /**
+     * Where help is to go, in words and as it was at the press: the flat, the post, or the flat they say is theirs. Empty when nothing
+     * closer than the society was known. People are on their way there, so it must not change with what the office writes down meanwhile.
+     */
+    place: text().notNull().default(''),
+    /** They say they live there, and the office had not approved them yet. */
+    unconfirmed: boolean().notNull().default(false),
     userId: text().notNull().references(() => users.id),
     kind: text().$type<SosKind>().notNull(),
     drill: boolean().notNull().default(false),
+    /** How often a press has rung the phones. With 0 it has so far only been seen on the screens. */
+    rings: integer().notNull().default(1),
     note: text().notNull().default(''),
     status: text().$type<SosStatus>().notNull().default('active'),
     ackBy: text().references(() => users.id),

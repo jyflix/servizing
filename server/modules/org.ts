@@ -32,7 +32,7 @@ interface Facts {
   licences: { title: string; daysLeft: number }[]
   broken: string[]
   /** SOS alerts nobody has answered, oldest first. */
-  alarms: { unit: string | null; createdAt: Date }[]
+  alarms: { place: string; createdAt: Date }[]
   hasAdmin: boolean
   n: ReturnType<typeof figures>
 }
@@ -54,7 +54,7 @@ const inWords = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).jo
 /** Each rule looks at one society for one kind of trouble and says it in a sentence with a number in it. */
 const RULES: Record<string, (s: Facts, now: Date) => Flag | null> = {
   sos: ({ id, name, alarms: [first] }, now) =>
-    first ? { weight: 100, area: 'care', link: inside(id, 'sos-history'), text: `An SOS from ${first.unit ?? 'the grounds'} at ${name} has had no answer for ${fmtDuration(now.getTime() - first.createdAt.getTime())}.` } : null,
+    first ? { weight: 100, area: 'care', link: inside(id, 'sos-history'), text: `An SOS from ${first.place || 'the grounds'} at ${name} has had no answer for ${fmtDuration(now.getTime() - first.createdAt.getTime())}.` } : null,
   late: ({ id, name, n }) => {
     if (!n.late) return null
     const rise = n.late - n.lateLastWeek
@@ -332,9 +332,8 @@ export const orgRouter = router({
         .orderBy(asc(compliances.expiresOn)),
       db.select({ societyId: assets.societyId, name: assets.name, place: assets.place }).from(assets).where(and(inArray(assets.societyId, ids), eq(assets.status, 'down'), isNull(assets.archivedAt))).orderBy(asc(assets.name)),
       db
-        .select({ societyId: sosAlerts.societyId, unit: units.label, createdAt: sosAlerts.createdAt })
+        .select({ societyId: sosAlerts.societyId, place: sosAlerts.place, createdAt: sosAlerts.createdAt })
         .from(sosAlerts)
-        .leftJoin(units, eq(units.id, sosAlerts.unitId))
         .where(and(inArray(sosAlerts.societyId, ids), eq(sosAlerts.status, 'active'), eq(sosAlerts.drill, false)))
         .orderBy(asc(sosAlerts.createdAt)),
       db

@@ -149,7 +149,7 @@ export function pastAlerts(soc: Soc, rota: Rota): void {
     const flat = d.pick(soc.livedIn.filter((u) => u.label !== 'B-904'))
     const who: Actor & { name: string } = a.drill ? soc.office('admin') : { ...soc.member(flat), role: 'resident' }
     const ackAt = later(at, a.ack / 60)
-    rows.sosAlerts.push({ id: soc.newId('sos'), societyId: soc.id, unitId: a.drill ? null : flat.id, userId: who.userId, kind: a.kind, drill: a.drill ?? false, status: a.falseAlarm ? 'false_alarm' : 'resolved', ackBy: guard.userId, ackAt, endedBy: guard.userId, endedAt: later(at, a.over), outcome: a.outcome, createdAt: at })
+    rows.sosAlerts.push({ id: soc.newId('sos'), societyId: soc.id, unitId: a.drill ? null : flat.id, place: a.drill ? 'Office' : flat.label, userId: who.userId, kind: a.kind, drill: a.drill ?? false, status: a.falseAlarm ? 'false_alarm' : 'resolved', ackBy: guard.userId, ackAt, endedBy: guard.userId, endedAt: later(at, a.over), outcome: a.outcome, createdAt: at })
   }
 }
 

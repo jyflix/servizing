@@ -343,4 +343,11 @@ export const migrations: { id: string; statements: string[] }[] = [
   { id: "0013_listed_by_choice", statements: [
     "-- Until 0010 everybody was put on the neighbours' list without being asked. Whoever was added before then is taken off it, and can say yes with one tap.\nUPDATE \"residents\" SET \"in_directory\" = false WHERE \"created_at\" < (SELECT \"applied_at\" FROM \"_migrations\" WHERE \"id\" = '0010_colorful_vanisher');"
   ] },
+  { id: "0014_where_help_goes", statements: [
+    "ALTER TABLE \"sos_alerts\" ADD COLUMN \"place\" text DEFAULT '' NOT NULL;",
+    "ALTER TABLE \"sos_alerts\" ADD COLUMN \"unconfirmed\" boolean DEFAULT false NOT NULL;",
+    "ALTER TABLE \"sos_alerts\" ADD COLUMN \"rings\" integer DEFAULT 1 NOT NULL;",
+    "-- Until now this was worked out each time somebody looked at an alert, from the post and the flats of that day. For the old ones that is the best there is.\nUPDATE \"sos_alerts\" a SET \"place\" = coalesce((SELECT u.\"label\" FROM \"units\" u WHERE u.\"id\" = a.\"unit_id\"), (SELECT m.\"post\" FROM \"memberships\" m WHERE m.\"user_id\" = a.\"user_id\" AND m.\"society_id\" = a.\"society_id\" AND m.\"role\" <> 'resident' AND m.\"post\" <> '' LIMIT 1), '');",
+    "UPDATE \"sos_alerts\" a SET \"place\" = u.\"label\", \"unconfirmed\" = true FROM \"residents\" r JOIN \"units\" u ON u.\"id\" = r.\"unit_id\" WHERE a.\"place\" = '' AND r.\"user_id\" = a.\"user_id\" AND r.\"society_id\" = a.\"society_id\" AND r.\"status\" = 'pending';"
+  ] },
 ]

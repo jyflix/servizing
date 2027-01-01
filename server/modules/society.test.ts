@@ -330,7 +330,7 @@ describe('what just happened', () => {
     await visit({ name: 'Ravi', company: 'Swiggy', status: 'inside', enteredAt: ago(40 * MINUTE), decidedVia: 'override', decidedBy: guard.userId, overrideReason: 'known rider.' })
     await w.db.insert(schema.payments).values({ id: newId('pay'), societyId: soc.id, unitId: flat(0), amountPaise: 12_480_00, method: 'upi', status: 'confirmed', paidOn: '2026-12-30', createdAt: ago(DAY), decidedAt: ago(35 * MINUTE) })
     await w.db.insert(schema.parcels).values({ id: newId('par'), societyId: soc.id, unitId: flat(1), courier: 'Blue Dart', pieces: 2, code: '1111', receivedAt: ago(30 * MINUTE) })
-    await w.db.insert(schema.sosAlerts).values({ id: newId('sos'), societyId: soc.id, unitId: flat(0), userId: meera.userId, kind: 'lift', status: 'acknowledged', ackBy: guard.userId, ackAt: ago(25 * MINUTE), createdAt: ago(26 * MINUTE) })
+    await w.db.insert(schema.sosAlerts).values({ id: newId('sos'), societyId: soc.id, unitId: flat(0), place: 'A-101', userId: meera.userId, kind: 'lift', status: 'acknowledged', ackBy: guard.userId, ackAt: ago(25 * MINUTE), createdAt: ago(26 * MINUTE) })
     await w.db.insert(schema.notices).values({ id: newId('ntc'), orgId: w.orgId, societyId: null, kind: 'general', title: 'Ready for the new year?', body: 'x', createdBy: admin.userId, createdAt: ago(20 * MINUTE) })
     await w.db.insert(schema.notices).values({ id: newId('ntc'), orgId: w.orgId, societyId: soc.id, kind: 'maintenance', title: 'Water off on Sunday', body: 'x', createdBy: admin.userId, createdAt: ago(15 * MINUTE) })
     expect(await say()).toEqual([

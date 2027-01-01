@@ -4,9 +4,10 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from '
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { placeHi } from '@shared/placeWords'
 import { MINUTE } from '@shared/time'
-import { SOS_KINDS, SOS_RINGS_MS, type SosKind } from '@shared/visits'
+import { SOS_KINDS, SOS_RINGS_MS, sosGoesOn, type SosKind } from '@shared/visits'
 import { useMe, type MeNow } from '@/app/me'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { now as clockNow } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useAssistedClick, useNow } from '@/lib/hooks'
@@ -34,6 +35,8 @@ function spotsOf(me: MeNow): Spot[] {
   return lived.length ? lived.map((h) => ({ ...here, unitId: h.unitId, label: h.label })) : [{ ...here, label: me.homes.find((h) => h.status === 'pending')?.label ?? '' }]
 }
 const same = (s: Spot, p: { role?: string; unitId?: string | null }) => s.role === p.role && s.unitId === (p.unitId ?? null)
+/** Whether that alert sends people here. Two posts in one society have only their names to tell them apart. */
+const isAt = (s: Spot, a: Alert) => s.societyId === a.societyId && s.unitId === a.unitId && (s.unitId !== null || (s.label || s.society) === a.unit)
 
 /**
  * Press and hold, then five seconds to change your mind. Nothing to choose and nothing to type first: the kind of help can be
@@ -66,23 +69,25 @@ export function SosPage({ back }: { back: string }) {
   const [picked, pick] = useState<{ role?: string; unitId?: string | null } | null>(null)
   const find = (p: { role?: string; unitId?: string | null } | null) => (p ? spots.find((s) => same(s, p)) : undefined)
   // Whoever presses again is taken to be where they were.
-  const spot = find(ready) ?? find(picked) ?? (own && spots.find((s) => s.societyId === own.societyId && s.unitId === own.unitId)) ?? spots[0]!
+  const spot = find(ready) ?? find(picked) ?? (own && spots.find((s) => isAt(s, own))) ?? spots[0]!
 
-  /** The alert that nobody had answered when its owner held the button once more. */
+  /** The alert that nobody had answered when its owner asked to ring everybody once more. */
   const asked = useRef<string | null>(null)
-  const count = (key = false) => {
+  const count = ({ key = false, elsewhere = false } = {}) => {
     sound.unlock()
     byKey.current = key
-    asked.current = own?.status === 'active' ? own.id : null
-    setReady(getReady(me.user.id, spot))
+    asked.current = own?.status === 'active' && !elsewhere ? own.id : null
+    // What they have said before is still true while the same call goes on, and stands there so that it can be corrected.
+    setReady(getReady(me.user.id, spot, own && sosGoesOn(own, clockNow()) ? own.kind : undefined))
   }
   const drop = () => {
     forget()
     setReady(null)
   }
-  // Somebody says that they are coming while the seconds run to ring everybody once more: that was all it was for.
+  // Somebody says that they are coming while the seconds run to ring everybody once more: that was all it was for. But what has been
+  // corrected meanwhile, or is about to be, still has to go out, or they would come to the wrong place.
   useEffect(() => {
-    if (ready && own?.id === asked.current && own?.status === 'acknowledged') drop()
+    if (ready && own?.id === asked.current && own?.status === 'acknowledged' && isAt(spot, own) && (ready.kind === own.kind || ready.kind === 'other')) drop()
   }, [own?.id, own?.status]) // eslint-disable-line react/exhaustive-deps
   const send = (press: Press) => {
     setReady(null)
@@ -109,7 +114,7 @@ export function SosPage({ back }: { back: string }) {
       </header>
       <AnimatePresence mode="wait" initial={false}>
         {sent ? (
-          <Sent key="sent" alert={sent} lines={(spots.find((s) => s.societyId === sent.societyId) ?? spot).lines} elsewhere={spots.length > 1} onAgain={() => count()} />
+          <Sent key="sent" alert={sent} lines={(spots.find((s) => s.societyId === sent.societyId) ?? spot).lines} elsewhere={spots.length > 1} onAgain={(elsewhere) => count({ elsewhere })} />
         ) : call?.failed ? (
           <NotSent key="stuck" why={call.failed.why} lines={fitting((find(call) ?? spot).lines, call.kind)} onStop={() => stopCalling()} />
         ) : call || ready ? (
@@ -129,7 +134,7 @@ export function SosPage({ back }: { back: string }) {
                 </p>
               )}
             </div>
-            <HoldButton onDone={count} />
+            <HoldButton onDone={(key) => count({ key })} />
             <Numbers lines={spot.lines} />
           </motion.div>
         )}
@@ -301,7 +306,7 @@ const stageOf = (a: Alert, now: number) => {
   return waited < MINUTE ? 'called' : waited < SOS_RINGS_MS ? 'waiting' : 'silent'
 }
 
-function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Spot['lines']; /** There is more than one place where they could be. */ elsewhere: boolean; onAgain: () => void }) {
+function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Spot['lines']; /** There is more than one place where they could be. */ elsewhere: boolean; onAgain: (elsewhere: boolean) => void }) {
   const api = useApi()
   const { t } = useWords()
   const now = useNow(1000)
@@ -347,7 +352,7 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
           {a.unitId ? <Plate label={a.unit} size="s" /> : a.unit !== a.society && <span className="font-[680] text-white">{t(a.unit, placeHi(a.unit))}</span>}
           <span>{a.society}</span>
           {a.note && <span>{a.note}</span>}
-          {takeBack && !a.drill && elsewhere && <button type="button" onClick={onAgain} aria-label={t('I am somewhere else', 'मैं कहीं और हूं')} className="min-h-10 rounded-full bg-white/15 px-3.5 font-[660] text-white">{t('Change', 'बदलें')}</button>}
+          {takeBack && !a.drill && elsewhere && <button type="button" onClick={() => onAgain(true)} aria-label={t('I am somewhere else', 'मैं कहीं और हूं')} className="min-h-10 rounded-full bg-white/15 px-3.5 font-[660] text-white">{t('Change', 'बदलें')}</button>}
         </div>
         {a.drill && <p className="mt-3 rounded-full bg-white/20 px-4 py-1 font-[650]">{t('This is a drill', 'यह अभ्यास है')}</p>}
       </div>
@@ -359,7 +364,7 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
         )}
         {/* This stands where the SOS button was, so from here as well help is one tap away: whoever came may have left, and practice may have turned real. */}
         {(!takeBack || a.drill) && (
-          <button type="button" onClick={onAgain} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 text-lg font-[680]"><Siren size={24} weight="fill" aria-hidden />{a.drill ? t('I really need help', 'मुझे सच में मदद चाहिए') : stage === 'coming' ? t('I need help again', 'मुझे फिर मदद चाहिए') : t('Alert everyone again', 'सबको फिर से खबर दें')}</button>
+          <button type="button" onClick={() => onAgain(false)} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 text-lg font-[680]"><Siren size={24} weight="fill" aria-hidden />{a.drill ? t('I really need help', 'मुझे सच में मदद चाहिए') : stage === 'coming' ? t('I need help again', 'मुझे फिर मदद चाहिए') : t('Alert everyone again', 'सबको फिर से खबर दें')}</button>
         )}
         {!alone && <Numbers lines={fitting(lines, a.kind)} />}
       </div>

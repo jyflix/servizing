@@ -44,7 +44,7 @@ export function keepRecord(soc: Soc): void {
   for (const w of here(rows.permits)) write(w.decidedAt, w.decidedBy, w.status === 'rejected' ? 'permit.reject' : 'permit.approve', 'permit', w.id, (name) => `${name} ${w.status === 'rejected' ? 'did not approve' : 'approved'} ${PERMIT_KINDS[w.kind].en.toLowerCase()} for ${unit.get(w.unitId)}, ${fmtSpan(w.fromDay, w.toDay)}${w.decisionNote ? `: ${w.decisionNote}` : ''}`)
   for (const x of here(rows.pulses)) write(x.followedUpAt, x.followedUpBy, 'pulse.followup', 'pulse', x.id, (name) => `${name} called ${person.get(x.userId)} back about a score of ${x.score} out of 10${x.followUpNote ? `: ${x.followUpNote}` : ''}`)
   for (const a of here(rows.sosAlerts)) {
-    const what = `${a.drill ? 'a practice SOS' : 'an SOS'} (${a.kind}) at ${unit.get(a.unitId ?? '') ?? 'the main gate'}`
+    const what = `${a.drill ? 'a practice SOS' : 'an SOS'} (${a.kind}) at ${a.place}`
     write(a.ackAt, a.ackBy, 'care.ack', 'sos', a.id, (name) => `${name} answered ${what} in ${Math.round((a.ackAt!.getTime() - a.createdAt!.getTime()) / 1000)} seconds`)
     write(a.endedAt, a.endedBy, 'care.resolve', 'sos', a.id, (name) => `${name} closed ${what}${a.status === 'false_alarm' ? ' as a false alarm' : ''}: ${a.outcome}`)
   }

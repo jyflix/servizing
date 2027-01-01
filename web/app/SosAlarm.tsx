@@ -30,6 +30,8 @@ import { useMe } from './me'
 type Alert = Out['care']['active']['alerts'][number] | Out['care']['mySos']['open'][number]
 /** Strips for two alerts leave room for the page. More of them are one tap away. */
 const ROOM = 2
+/** What somebody has put away. When the same call turns into a fire, they have not heard that yet. */
+const heardAs = (a: Alert) => `${a.id} ${a.kind}`
 
 /**
  * When somebody presses SOS, everyone who can help sees this over whatever they were doing. The first to tap "I am going"
@@ -59,7 +61,7 @@ export function SosAlarm() {
   // Nobody is woken by their own call, and nobody is asked to go anywhere in the seconds in which they call for help themselves. Apart
   // from that there is no page on which somebody else's emergency stays silent: the phone at the gate can lie open on any of them.
   const calls = useHeld('calling')
-  const ringing = calls ? [] : alerts.filter((a) => a.status === 'active' && !a.mine && !quiet.includes(a.id))
+  const ringing = calls ? [] : alerts.filter((a) => a.status === 'active' && !a.mine && !quiet.includes(heardAs(a)))
   const loud = ringing[0]
   useHold('alarm', Boolean(loud))
   // On the page of the button one's own stands large. Everywhere else it is a strip like the others, and the way back to that page.
@@ -74,8 +76,9 @@ export function SosAlarm() {
   const height = (shown.length + (stuck ? 1 : 0)) * 3.75 + (hidden.length ? 2.5 : 0)
   /** `forGood` once this person goes, or has been told as family. That somebody else goes is a hope: until one does, it asks again each minute, as the phones do. */
   const hush = (a: Alert, forGood: boolean) => {
-    setQuiet((q) => [...q, a.id])
-    if (!forGood && clockNow() - a.createdAt.getTime() < SOS_RINGS_MS - MINUTE) setTimeout(() => setQuiet((q) => q.filter((id) => id !== a.id)), MINUTE)
+    const what = heardAs(a)
+    setQuiet((q) => [...q, what])
+    if (!forGood && clockNow() - a.createdAt.getTime() < SOS_RINGS_MS - MINUTE) setTimeout(() => setQuiet((q) => q.filter((x) => x !== what)), MINUTE)
   }
   // The strip sits above the page and pushes it down, so it never covers a button someone needs. The page of the button is as red as the strip, and joins on to it.
   useEffect(() => {

@@ -314,6 +314,21 @@ describe('sessions', () => {
     const other = await w.person('admin', a.id)
     expect(await message(p.api.me.switchTo({ membershipId: other.membershipId }))).toContain('no longer have that role')
   })
+  it('goes on in another role when the one that was on has ended', async () => {
+    const soc = await w.society()
+    const anil = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const job = await w.hat(anil, 'supervisor', soc.id)
+    // His family moves out, and the role goes with the flat. He still has his job, and its alarms.
+    await w.db.delete(schema.memberships).where(eq(schema.memberships.id, anil.membershipId))
+    expect((await anil.api.me.get()).active).toMatchObject({ id: job, role: 'supervisor' })
+    expect((await anil.api.care.active()).alerts).toEqual([])
+    // A joining link is for one role. When that is over there is no other.
+    const ravi = await w.person('resident', soc.id, { unitIds: [soc.units[1]!.id] })
+    await w.hat(ravi, 'supervisor', soc.id)
+    await w.db.update(schema.sessions).set({ viaLink: true }).where(eq(schema.sessions.userId, ravi.userId))
+    await w.db.delete(schema.memberships).where(eq(schema.memberships.id, ravi.membershipId))
+    expect((await ravi.api.me.get()).active).toBeNull()
+  })
 })
 
 describe('first start', () => {

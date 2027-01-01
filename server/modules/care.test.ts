@@ -207,6 +207,39 @@ describe('raising an SOS', () => {
     expect(await rang()).toBe(9)
   })
 
+  it('counts every ring, also from two societies in turn and with something else wrong each time', async () => {
+    const other = await w.society('NEE')
+    const there = await w.person('guard', other.id, { name: 'Bala' })
+    await phone(guard, there)
+    const newcomer = await w.person('resident', soc.id, { name: 'Zoya', unitIds: [soc.units[0]!.id], status: 'pending' })
+    const second = await w.hat(newcomer, 'resident', other.id, { unitIds: [other.units[0]!.id], status: 'pending' })
+    for (let i = 0; i < 10; i++) {
+      await newcomer.api.care.raiseSos({ kind: 'medical', role: i % 2 ? second : newcomer.membershipId })
+      w.later(5000)
+    }
+    await settled()
+    // The three that rang, and what became of them. The others were only seen on the screens, and so was their end.
+    expect(w.pushes.map((p) => p.title)).toEqual(['SOS: Medical help at A-101', 'SOS over at A-101', 'SOS: Medical help at A-101', 'SOS over at A-101', 'SOS: Medical help at A-101', 'SOS over at A-101'])
+    expect(events('sos')).toHaveLength(10)
+    expect((await there.api.care.active()).alerts).toHaveLength(1)
+
+    w.later(2 * HOUR)
+    w.pushes.length = 0
+    for (let i = 0; i < 8; i++) await newcomer.api.care.raiseSos({ kind: i % 2 ? 'fire' : 'security', role: newcomer.membershipId })
+    // Nor does Bala hear that the one in his society is over: his phone had not rung for it.
+    expect(await buzzed()).toEqual(['Suresh', 'Suresh', 'Suresh'])
+    expect((await guard.api.care.active()).alerts[0]).toMatchObject({ kind: 'fire' })
+  })
+
+  it('says nothing on the phones about the end of an alert they never rang for', async () => {
+    const newcomer = await w.person('resident', soc.id, { name: 'Zoya', unitIds: [soc.units[0]!.id], status: 'pending' })
+    await phone(guard)
+    for (let i = 0; i < 6; i++) await newcomer.api.care.cancelSos({ alertId: (await newcomer.api.care.raiseSos({ kind: 'fire' })).id })
+    await settled()
+    expect(w.pushes.map((p) => p.title)).toEqual(['SOS: Fire at A-101', 'False alarm at A-101', 'SOS: Fire at A-101', 'False alarm at A-101', 'SOS: Fire at A-101', 'False alarm at A-101'])
+    expect(events('sos_end')).toHaveLength(6)
+  })
+
   it('lets staff call for help at their post, or for any flat that phones them', async () => {
     await w.db.update(schema.memberships).set({ post: 'Main gate' }).where(eq(schema.memberships.id, guard.membershipId))
     expect(await guard.api.care.raiseSos({ kind: 'security' })).toMatchObject({ unit: 'Main gate', name: 'Suresh', unitId: null })
@@ -306,6 +339,24 @@ describe('an SOS and somebody with several roles', () => {
     expect((await raju.api.care.cancelSos({ alertId: second.id })).status).toBe('false_alarm')
   })
 
+  it('takes the place from the role it was pressed in, and not from another one', async () => {
+    const raju = await w.person('guard', soc.id, { name: 'Raju', post: 'Main gate' })
+    const desk = await w.hat(raju, 'helpdesk', soc.id)
+    const atHome = await w.hat(raju, 'resident', soc.id, { unitIds: [soc.units[3]!.id], status: 'pending' })
+    const old = await w.hat(raju, 'supervisor', soc.id, { post: 'Back gate' })
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, old))
+    const { places } = await raju.api.care.mySos()
+    const at = (role: string) => places.find((p) => p.role === role)!
+    expect([raju.membershipId, desk, atHome].map((role) => at(role).label)).toEqual(['Main gate', '', 'A-202'])
+    const seen = []
+    for (const p of [at(raju.membershipId), at(desk), at(atHome)]) {
+      await raju.api.care.raiseSos({ kind: 'medical', role: p.role, unitId: p.unitId })
+      seen.push(...(await guard.api.care.active()).alerts.map((a) => [a.unit, a.unconfirmed]))
+      w.later(5000)
+    }
+    expect(seen).toEqual([['Main gate', false], ['GUL Greens', false], ['A-202', true]])
+  })
+
   it('keeps what a guard passes on apart from what he calls for himself', async () => {
     await w.hat(guard, 'resident', soc.id, { unitIds: [soc.units[3]!.id] })
     const passedOn = await guard.api.care.raiseSos({ kind: 'medical', unitId: soc.units[0]!.id })
@@ -314,6 +365,69 @@ describe('an SOS and somebody with several roles', () => {
     const forHimself = await guard.api.care.raiseSos({ kind: 'fire', unitId: soc.units[3]!.id })
     expect(forHimself).toMatchObject({ name: 'Suresh', own: true })
     expect((await helpdesk.api.care.active()).alerts.map((a) => [a.id, a.unit, a.kind])).toEqual([[passedOn.id, 'A-101', 'medical'], [forHimself.id, soc.units[3]!.label, 'fire']])
+  })
+})
+
+/** Somebody can be wrong about where they are, or only say it once help is on its way. */
+describe('a place that changes', () => {
+  let kavya: Person
+  beforeEach(async () => {
+    kavya = await w.person('resident', soc.id, { name: 'Kavya', unitIds: [soc.units[0]!.id, soc.units[2]!.id] })
+  })
+
+  it('is a new alert: everybody hears it, and those of the first place hear that it is over there', async () => {
+    const lata = await w.person('resident', soc.id, { name: 'Lata', unitIds: [soc.units[2]!.id] })
+    await phone(guard, dev, lata)
+    const first = await kavya.api.care.raiseSos({ kind: 'medical', unitId: soc.units[0]!.id })
+    w.later(5000)
+    await guard.api.care.ackSos({ alertId: first.id })
+    w.later(5000)
+    await settled()
+    w.events.length = 0
+    w.pushes.length = 0
+    // She says only where. What is wrong she has said before.
+    const second = await kavya.api.care.raiseSos({ kind: 'other', unitId: soc.units[2]!.id })
+    expect(second).toMatchObject({ unit: 'A-201', kind: 'medical', status: 'active', ackBy: null, again: false })
+    expect(second.id).not.toBe(first.id)
+    await settled()
+    expect(w.pushes.map((p) => [p.endpoint.split('/').at(-1), p.title]).sort()).toEqual([['Dev', 'SOS over at A-101'], ['Lata', 'SOS: Medical help at A-201'], ['Suresh', 'SOS over at A-101'], ['Suresh', 'SOS: Medical help at A-201']])
+    expect(events('sos_end').map((e) => e.data!.id)).toEqual([first.id])
+    expect(events('sos').map((e) => e.data!.id)).toEqual([second.id])
+    expect((await guard.api.care.active()).alerts.map((a) => [a.id, a.status])).toEqual([[second.id, 'active']])
+    // The family reads how it ended, also when they come by the message that had called them.
+    expect((await inbox(dev))[0]).toMatchObject({ kind: 'sos_over', body: 'They called for help again from another place.' })
+    expect(await dev.api.care.alert({ alertId: first.id })).toMatchObject({ unit: 'A-101', status: 'resolved' })
+    expect((await kavya.api.care.mySos()).open.map((a) => a.id)).toEqual([second.id])
+  })
+
+  it('does not count against those on duty: that nobody had answered by then says nothing', async () => {
+    await kavya.api.care.raiseSos({ kind: 'medical', unitId: soc.units[0]!.id })
+    w.later(5000)
+    const { id } = await kavya.api.care.raiseSos({ kind: 'medical', unitId: soc.units[2]!.id })
+    w.later(5000)
+    await guard.api.care.ackSos({ alertId: id })
+    expect((await guard.api.care.sosHistory({})).real).toMatchObject({ total: 2, neverAnswered: 0, medianSeconds: 5 })
+  })
+
+  it('stays where it was when they do not say', async () => {
+    const { id } = await kavya.api.care.raiseSos({ kind: 'medical', unitId: soc.units[2]!.id })
+    expect(await kavya.api.care.raiseSos({ kind: 'medical' })).toMatchObject({ id, unit: 'A-201' })
+  })
+})
+
+describe('something new in an alert that has been answered', () => {
+  it('rings again, because an answered alert wakes nobody', async () => {
+    await phone(guard)
+    const first = await meera.api.care.raiseSos({ kind: 'medical' })
+    await guard.api.care.ackSos({ alertId: first.id })
+    w.later(5000)
+    expect((await meera.api.care.raiseSos({ kind: 'other' })).id).toBe(first.id)
+    const second = await meera.api.care.raiseSos({ kind: 'fire' })
+    expect(second).toMatchObject({ kind: 'fire', status: 'active', unit: 'A-101' })
+    expect(second.id).not.toBe(first.id)
+    await settled()
+    expect(w.pushes.map((p) => p.title)).toEqual(['SOS: Medical help at A-101', 'SOS: Fire at A-101'])
+    expect((await guard.api.care.active()).alerts.map((a) => a.id)).toEqual([second.id])
   })
 })
 
@@ -329,6 +443,24 @@ describe('where help comes to', () => {
     const newcomer = await w.person('resident', soc.id, { unitIds: [soc.units[3]!.id], status: 'pending' })
     expect((await newcomer.api.care.mySos()).places).toMatchObject([{ label: soc.units[3]!.label, unitId: null }])
     expect((await (await w.as((await w.person('hq', null)).token, soc.id)).care.mySos()).places).toEqual([])
+  })
+
+  it('stays what it was when they pressed, whatever the office writes down afterwards', async () => {
+    const admin = await w.person('admin', soc.id, { name: 'Farah' })
+    for (const answer of ['approve', 'reject'] as const) {
+      const newcomer = await w.person('resident', soc.id, { name: 'Zoya', unitIds: [soc.units[3]!.id], status: 'pending' })
+      const { id } = await newcomer.api.care.raiseSos({ kind: 'medical' })
+      const [asked] = await w.db.select({ id: schema.residents.id }).from(schema.residents).where(eq(schema.residents.userId, newcomer.userId))
+      await admin.api.people.decideRequest({ residentId: asked!.id, answer, reason: 'Not on the papers' })
+      // The guard is still on the way.
+      expect((await guard.api.care.active()).alerts[0]).toMatchObject({ id, unit: 'A-202', unconfirmed: true })
+      await guard.api.care.resolveSos({ alertId: id, outcome: 'Helped' })
+    }
+    await w.db.update(schema.memberships).set({ post: 'Main gate' }).where(eq(schema.memberships.id, guard.membershipId))
+    const { id } = await guard.api.care.raiseSos({ kind: 'security' })
+    await guard.api.care.resolveSos({ alertId: id, outcome: 'Police came' })
+    await w.db.update(schema.memberships).set({ post: 'Back gate' }).where(eq(schema.memberships.id, guard.membershipId))
+    expect((await guard.api.care.sosHistory({})).items[0]).toMatchObject({ id, unit: 'Main gate' })
   })
 
   it('tells people where a technician is working: he has no post, and the society is large', async () => {
@@ -358,6 +490,20 @@ describe('the family', () => {
     expect((await inbox(asha)).map((n) => n.title)).toEqual(['False alarm at A-101', 'SOS: Medical help at A-101'])
     expect((await asha.api.care.mySos()).open).toHaveLength(0)
     expect(await message(asha.api.care.alert({ alertId: tenants.id }))).toBe('We could not find that alert.')
+  })
+
+  it('can open what they are told of, also before the day on which they move in', async () => {
+    const ravi = await w.person('resident', soc.id, { name: 'Ravi', unitIds: [soc.units[0]!.id], relation: 'family' })
+    await w.db.update(schema.residents).set({ movedInOn: '2027-01-15' }).where(eq(schema.residents.userId, ravi.userId))
+    w.later(HOUR)
+    const { id } = await meera.api.care.raiseSos({ kind: 'medical' })
+    expect((await inbox(ravi))[0]!.title).toBe('SOS: Medical help at A-101')
+    expect((await ravi.api.care.mySos()).open.map((a) => a.id)).toEqual([id])
+    expect((await ravi.api.care.alert({ alertId: id })).unit).toBe('A-101')
+    // What was before them in that flat is not theirs to read.
+    const late = await w.person('resident', soc.id, { name: 'Late', unitIds: [soc.units[0]!.id], relation: 'family' })
+    await w.db.update(schema.residents).set({ createdAt: new Date(w.clock.getTime() + 1000) }).where(eq(schema.residents.userId, late.userId))
+    expect(await message(late.api.care.alert({ alertId: id }))).toBe('We could not find that alert.')
   })
 
   it('hears about it in all their homes, and looks it up in any of their roles', async () => {
@@ -432,6 +578,31 @@ describe('drills', () => {
     expect(await message(helpdesk.api.care.raiseSos({ kind: 'fire', drill: true }))).toBe('A real alert is still open. Close it first, then run the drill.')
     await guard.api.care.resolveSos({ alertId: real.id, outcome: 'Taken to hospital' })
     expect((await helpdesk.api.care.raiseSos({ kind: 'fire', drill: true })).drill).toBe(true)
+  })
+})
+
+describe('two things in the same moment', () => {
+  it('a press is never lost in an alert that is just being closed', async () => {
+    for (let i = 0; i < 12; i++) {
+      const { id } = await meera.api.care.raiseSos({ kind: 'medical' })
+      w.later(2 * MINUTE)
+      w.events.length = 0
+      const [pressed] = await Promise.all([meera.api.care.raiseSos({ kind: 'fire' }), guard.api.care.resolveSos({ alertId: id, outcome: 'Helped' })])
+      // Closed for what came before the press: then it is a new call. Or what was pressed had already rung when he closed it.
+      const open = (await guard.api.care.active()).alerts.map((a) => a.id)
+      if (pressed.id === id) expect(events('sos')[0]!.data).toMatchObject({ id, kind: 'fire' })
+      else expect(open).toEqual([pressed.id])
+      for (const alertId of open) await guard.api.care.resolveSos({ alertId, outcome: 'Helped' })
+    }
+  })
+
+  it('a drill and a real alert never stand side by side', async () => {
+    for (let i = 0; i < 12; i++) {
+      await Promise.allSettled([helpdesk.api.care.raiseSos({ kind: 'fire', drill: true }), arun.api.care.raiseSos({ kind: 'medical' })])
+      const open = (await guard.api.care.active()).alerts
+      expect(open.map((a) => a.drill)).toEqual([false])
+      await guard.api.care.resolveSos({ alertId: open[0]!.id, outcome: 'Helped' })
+    }
   })
 })
 

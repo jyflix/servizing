@@ -499,16 +499,15 @@ const feedSources: { needs?: Permission; read: (db: Db, society: { id: string; o
     needs: 'sos.respond',
     read: async (db, society, _me, since) => {
       const list = await db
-        .select({ id: sosAlerts.id, kind: sosAlerts.kind, drill: sosAlerts.drill, status: sosAlerts.status, outcome: sosAlerts.outcome, who: users.name, responder: responder.name, unit: units.label, createdAt: sosAlerts.createdAt, ackAt: sosAlerts.ackAt, endedAt: sosAlerts.endedAt })
+        .select({ id: sosAlerts.id, kind: sosAlerts.kind, drill: sosAlerts.drill, status: sosAlerts.status, outcome: sosAlerts.outcome, who: users.name, responder: responder.name, place: sosAlerts.place, createdAt: sosAlerts.createdAt, ackAt: sosAlerts.ackAt, endedAt: sosAlerts.endedAt })
         .from(sosAlerts)
         .innerJoin(users, eq(users.id, sosAlerts.userId))
         .leftJoin(responder, eq(responder.id, sosAlerts.ackBy))
-        .leftJoin(units, eq(units.id, sosAlerts.unitId))
         .where(and(eq(sosAlerts.societyId, society.id), gte(sosAlerts.createdAt, since)))
         .orderBy(desc(sosAlerts.createdAt))
         .limit(FEED_SIZE + 1)
       return list.map((s) => {
-        const from = s.unit ? `${s.who} at ${s.unit}` : s.who
+        const from = s.place ? `${s.who} at ${s.place}` : s.who
         const says = {
           active: `${from} pressed SOS for ${SOS_FOR[s.kind]}`,
           acknowledged: `${s.responder ?? 'Someone'} is answering the SOS from ${from}`,

@@ -91,8 +91,8 @@ function shelved(): Press | null {
  * The button has been held, and the seconds begin to run. It is kept from here on, and not only once they are over: if the phone gives up
  * before that, help was still wanted.
  */
-export function getReady(who: string, place: Place): Press {
-  const press: Press = { kind: 'other', role: place.role, unitId: place.unitId, who, tap: newTap(), at: Date.now(), sure: false }
+export function getReady(who: string, place: Place, kind: SosKind = 'other'): Press {
+  const press: Press = { kind, role: place.role, unitId: place.unitId, who, tap: newTap(), at: Date.now(), sure: false }
   shelve(press)
   return press
 }
