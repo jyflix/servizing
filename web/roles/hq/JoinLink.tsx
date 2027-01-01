@@ -13,17 +13,17 @@ export interface Seat {
 }
 export const joinUrl = (token: string): string => new URL(`/join/${token}`, window.location.origin).href
 
-/** What to do with a new admin's joining link: send it to them, now, on the app they already read. */
-export function JoinLink({ seat, society }: { seat: Seat; society: string }) {
+/** What to do with a joining link, for the admin of a society or, without one, for somebody at head office: send it to them, now, on the app they already read. */
+export function JoinLink({ seat, society }: { seat: Seat; society: string | null }) {
   const first = seat.name.split(' ')[0]
   if (!seat.token)
     return (
       <p className="rounded-control bg-enamel-soft p-4 text-enamel-text">
-        {first} already uses {brand.name}, so there is no link to send. {society} is waiting in their app, and they have been told.
+        {first} already uses {brand.name}, so there is no link to send. {society ?? 'Head office'} is waiting in their app, and they have been told.
       </p>
     )
   const url = joinUrl(seat.token)
-  const text = `Hello ${first}, you now run ${society} on ${brand.name}. Open this link on your phone to start: ${url}`
+  const text = society ? `Hello ${first}, you now run ${society} on ${brand.name}. Open this link on your phone to start: ${url}` : `Hello ${first}, this link opens head office on ${brand.name} for you, once: ${url}`
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)

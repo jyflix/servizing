@@ -83,9 +83,9 @@ export function Settings() {
   const alone = !wide && group !== null
   return (
     <Page wide={76} title={alone ? group.title : 'Settings'} back={alone ? `${base}/settings` : undefined} actions={alone ? undefined : <TopActions />}>
-      <Await query={q} skeleton={wide ? <div className="grid grid-cols-[19rem_minmax(0,1fr)] gap-6"><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : alone ? <FormSkeleton /> : <Skeleton className="h-[30rem] !rounded-card" />}>
+      <Await query={q} skeleton={wide ? <div className={cx('grid gap-6', BESIDE)}><Skeleton className="h-[30rem] !rounded-card" /><div className="card p-7"><FormSkeleton /></div></div> : alone ? <FormSkeleton /> : <Skeleton className="h-[30rem] !rounded-card" />}>
         {(saved) => (
-          <div className={wide ? 'grid grid-cols-[19rem_minmax(0,1fr)] items-start gap-6' : 'max-w-2xl'}>
+          <div className={wide ? cx('grid items-start gap-6', BESIDE) : 'max-w-2xl'}>
             {!alone && list(saved)}
             {group && <div className={cx(wide && 'card p-7')}><group.Body key={group.id} saved={saved} /></div>}
           </div>
@@ -95,11 +95,14 @@ export function Settings() {
   )
 }
 
+/** The list and the group that is open. On a narrow desk the list gives way first: its lines can be shortened, and what is typed cannot. */
+const BESIDE = 'grid-cols-[clamp(13rem,34%,19rem)_minmax(0,1fr)]'
+
 const FormSkeleton = () => (
-  <div className="space-y-6">
+  <div className="@container space-y-6">
     <Skeleton className="h-7 w-48" />
     <Skeleton className="h-4 w-4/5" />
-    <div className="grid gap-4 min-[560px]:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[4.75rem]" />)}</div>
+    <div className="grid gap-4 @min-[28rem]:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[4.75rem]" />)}</div>
     <Skeleton className="h-40" />
   </div>
 )

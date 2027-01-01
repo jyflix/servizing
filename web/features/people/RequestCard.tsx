@@ -76,47 +76,50 @@ export function RequestCard({ request: r, tower, welcomed, pointed, moving, onWe
     goOn()
   }
   return (
-    <article ref={card} tabIndex={-1} className={cx('card grid overflow-hidden min-[760px]:grid-cols-[15.5rem_minmax(0,1fr)]', pointed && !welcomed && 'outline-[2.5px] outline-offset-2 outline-solid outline-enamel-text')} aria-label={`${r.name}, for ${r.unit}`}>
+    <article ref={card} tabIndex={-1} className={cx('card grid grid-cols-[minmax(0,1fr)] overflow-hidden min-[760px]:grid-cols-[15.5rem_minmax(0,1fr)]', pointed && !welcomed && 'outline-[2.5px] outline-offset-2 outline-solid outline-enamel-text')} aria-label={`${r.name}, for ${r.unit}`}>
       <div className="relative h-44 min-[760px]:h-auto min-[760px]:min-h-[14.5rem]">
         {at && <FlatCloseUp tower={tower} floor={at.floor} place={at.place} lit={welcomed || living.length > 0} people={living.length + (welcomed ? 1 : 0)} livedIn={livedIn} className="absolute inset-0 size-full" />}
         <span className="absolute bottom-3 left-3"><Plate label={r.unit} size="l" /></span>
       </div>
-      <div className="grid min-w-0 gap-x-6 gap-y-4 p-5 min-[1080px]:grid-cols-[minmax(0,1fr)_13rem]">
-        <div className="min-w-0">
-          <h2 className="t-title [overflow-wrap:anywhere]">{r.name}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-ink-2">
-            <span>{claims[r.relation]}</span>
-            {welcomed ? <Status tone="go">Approved</Status> : <Status tone={r.waitingMs > 2 * DAY ? 'stop' : r.waitingMs > DAY ? 'bay' : 'off'}>{r.waitingMs < HOUR / 60 ? 'Just asked' : `Waiting ${fmtDuration(r.waitingMs)}`}</Status>}
-          </p>
-          <dl className="mt-4 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 t-label">
-            <dt className="text-ink-3">Mobile</dt>
-            <dd className="m-0 select-all font-[600] t-num">{r.phone ? fmtPhone(r.phone) : 'Not given'}</dd>
-            <dt className="text-ink-3">There now</dt>
-            <dd className="m-0 font-[600]">{welcomed || living.length ? everyone([...living.map((p) => p.name), ...(welcomed ? [r.name] : [])], english) : 'Nobody, the flat is vacant'}{away.length > 0 && <span className="block font-[450] text-ink-2">{`Owner elsewhere: ${everyone(away.map((p) => p.name), english)}`}</span>}</dd>
-            {moving && (
-              <>
-                <dt className="text-ink-3">Permit</dt>
-                <dd className="m-0 font-[600]"><Link to={`${base}/permits?id=${moving.id}`} viewTransition onClick={() => goto('push')} className="text-enamel-text underline-offset-2 hover:underline">{`${moving.askedBy} has asked for moving in on ${fmtSpan(moving.fromDay, moving.toDay)}`}</Link></dd>
-              </>
-            )}
-          </dl>
-          <p className={cx('mt-4 border-l-[3px] border-slab-2 pl-3.5 t-label leading-snug text-ink-2 transition-opacity duration-150', welcomed && 'opacity-0')} aria-hidden={welcomed}>{m.text}</p>
-        </div>
-        <div className="flex flex-col justify-end gap-2.5" aria-live="polite">
-          <AnimatePresence mode="wait" initial={false}>
-            {welcomed ? (
-              <motion.div key="yes" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.lively, delay: 0.25 }} className="space-y-3">
-                <p className="flex items-center gap-2.5 t-heading text-go-text"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-go text-white"><Check size={19} weight="bold" aria-hidden /></span>{first(r.name)} is home</p>
-                <ButtonLink to={`${base}/people/${r.unitId}`} tone="slab" full>{`Open ${r.unit}`}</ButtonLink>
-              </motion.div>
-            ) : (
-              <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="grid grid-cols-[auto_1fr_1fr] gap-2.5 min-[1080px]:grid-cols-[1fr_auto]">
-                <span className="min-[1080px]:order-3"><CallButton phone={r.phone} name={r.name} className="!size-12" /></span>
-                <Button tone="slab" icon={X} disabled={decide.busy} className="whitespace-nowrap max-[420px]:!px-3 min-[1080px]:order-2" onClick={() => setNo(true)}>Say no</Button>
-                <Button tone="go" size="m" icon={Check} busy={decide.busy} className="whitespace-nowrap max-[420px]:!px-3 min-[1080px]:order-1 min-[1080px]:col-span-2 min-[1080px]:min-h-14" onClick={() => (m.ask ? setSure(true) : void approve())}>Approve</Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+      <div className="@container">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 p-5 @min-[33rem]:grid-cols-[minmax(0,1fr)_13rem]">
+          <div className="min-w-0">
+            <h2 className="t-title [overflow-wrap:anywhere]">{r.name}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-ink-2">
+              <span>{claims[r.relation]}</span>
+              {welcomed ? <Status tone="go">Approved</Status> : <Status tone={r.waitingMs > 2 * DAY ? 'stop' : r.waitingMs > DAY ? 'bay' : 'off'}>{r.waitingMs < HOUR / 60 ? 'Just asked' : `Waiting ${fmtDuration(r.waitingMs)}`}</Status>}
+            </p>
+            <dl className="mt-4 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 t-label">
+              <dt className="text-ink-3">Mobile</dt>
+              <dd className="m-0 select-all font-[600] t-num">{r.phone ? fmtPhone(r.phone) : 'Not given'}</dd>
+              <dt className="text-ink-3">There now</dt>
+              <dd className="m-0 font-[600]">{welcomed || living.length ? everyone([...living.map((p) => p.name), ...(welcomed ? [r.name] : [])], english) : 'Nobody, the flat is vacant'}{away.length > 0 && <span className="block font-[450] text-ink-2">{`Owner elsewhere: ${everyone(away.map((p) => p.name), english)}`}</span>}</dd>
+              {moving && (
+                <>
+                  <dt className="text-ink-3">Permit</dt>
+                  <dd className="m-0 font-[600]"><Link to={`${base}/permits?id=${moving.id}`} viewTransition onClick={() => goto('push')} className="text-enamel-text underline-offset-2 hover:underline">{`${moving.askedBy} has asked for moving in on ${fmtSpan(moving.fromDay, moving.toDay)}`}</Link></dd>
+                </>
+              )}
+            </dl>
+            <p className={cx('mt-4 border-l-[3px] border-slab-2 pl-3.5 t-label leading-snug text-ink-2 transition-opacity duration-150', welcomed && 'opacity-0')} aria-hidden={welcomed}>{m.text}</p>
+          </div>
+          <div className="flex flex-col justify-end gap-2.5" aria-live="polite">
+            <AnimatePresence mode="wait" initial={false}>
+              {welcomed ? (
+                <motion.div key="yes" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.lively, delay: 0.25 }} className="space-y-3">
+                  <p className="flex items-center gap-2.5 t-heading text-go-text"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-go text-white"><Check size={19} weight="bold" aria-hidden /></span>{first(r.name)} is home</p>
+                  <ButtonLink to={`${base}/people/${r.unitId}`} tone="slab" full>{`Open ${r.unit}`}</ButtonLink>
+                </motion.div>
+              ) : (
+                // Side by side where all three fit. Beside the words, and on the smallest phones, the answer most give has a line of its own.
+                <motion.div key="ask" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="grid grid-cols-[1fr_auto] gap-2.5 @min-[21rem]:@max-[33rem]:grid-cols-[auto_1fr_1fr]">
+                  <span className="order-3 @min-[21rem]:@max-[33rem]:order-none"><CallButton phone={r.phone} name={r.name} className="!size-12" /></span>
+                  <Button tone="slab" icon={X} disabled={decide.busy} className="order-2 whitespace-nowrap @max-[26rem]:!px-3 @min-[21rem]:@max-[33rem]:order-none" onClick={() => setNo(true)}>Say no</Button>
+                  <Button tone="go" size="m" icon={Check} busy={decide.busy} className="order-1 col-span-2 min-h-14 whitespace-nowrap @max-[26rem]:!px-3 @min-[21rem]:@max-[33rem]:order-none @min-[21rem]:@max-[33rem]:col-span-1 @min-[21rem]:@max-[33rem]:min-h-0" onClick={() => (m.ask ? setSure(true) : void approve())}>Approve</Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
       <Confirm open={sure} onClose={() => setSure(false)} tone="go" title={`Hand ${r.unit} to ${first(r.name)}?`} body={`${m.text} The owner's family is shown as living elsewhere. You can change this on the flat's page.`} yes="Approve" busy={decide.busy} onYes={() => void approve()} />

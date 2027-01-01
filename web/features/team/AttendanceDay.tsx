@@ -227,16 +227,18 @@ export function MarkWord({ status }: { status: DayStatus }) {
 function Quick({ value, onPick, name, spread, quiet }: { value: DayStatus | null; onPick: (s: DayStatus) => void; name: string; spread?: boolean; quiet?: boolean }) {
   const { pick, t } = useDays()
   return (
-    <div role="group" aria-label={t(`Mark ${name}`, `${name} की हाज़िरी`)} className={cx('grid grid-cols-4 gap-1.5', spread && 'mt-3')}>
-      {QUICK.map((s) => {
-        const on = value === s
-        return (
-          <button key={s} type="button" aria-pressed={on} disabled={on} onClick={() => onPick(s)} className={cx('relative min-h-11 overflow-hidden rounded-xl px-1 text-[0.9375rem] font-[620] transition-transform duration-100 active:scale-95', on ? markClass(s, true) : quiet ? 'text-ink-3 hover:bg-slab hover:text-ink' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')}>
-            {on && s === 'late' && <LateNotch />}
-            <span className="relative">{pick(markFace[s])}</span>
-          </button>
-        )
-      })}
+    <div className={cx(spread && '@container mt-3')}>
+      <div role="group" aria-label={t(`Mark ${name}`, `${name} की हाज़िरी`)} className={cx('grid grid-cols-4 gap-1.5', spread && '@max-[15rem]:grid-cols-2')}>
+        {QUICK.map((s) => {
+          const on = value === s
+          return (
+            <button key={s} type="button" aria-pressed={on} disabled={on} onClick={() => onPick(s)} className={cx('relative min-h-11 overflow-hidden rounded-xl px-1 text-[0.9375rem] font-[620] transition-transform duration-100 active:scale-95', on ? markClass(s, true) : quiet ? 'text-ink-3 hover:bg-slab hover:text-ink' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')}>
+              {on && s === 'late' && <LateNotch />}
+              <span className="relative">{pick(markFace[s])}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -61,7 +61,7 @@ export function BoardColumns({ strip, lanes, open, only, carrying, onOpen, onGiv
         {strip}
         {/* Moved sideways together with the columns below. */}
         <div ref={names} className="-mx-1 overflow-hidden px-1 pt-2.5">
-          <div className="mr-[var(--panel)] grid min-w-[60rem] grid-cols-4">
+          <div className="mr-[var(--panel)] grid min-w-[55rem] grid-cols-4">
             {LANES.map((lane, i) => (
               <h2 key={lane.id} id={`lane-${lane.id}`} className={cx('flex items-baseline gap-2 px-3 pb-2.5 pt-1 t-heading first:pl-0', i > 0 && 'border-l-[3px] border-slab-2')}>
                 {t(lane.en, lane.hi)}
@@ -72,7 +72,7 @@ export function BoardColumns({ strip, lanes, open, only, carrying, onOpen, onGiv
         </div>
       </div>
       <div ref={box} onScroll={(e) => { if (names.current) names.current.scrollLeft = e.currentTarget.scrollLeft }} className="scroll-x relative -mx-1 px-1 pb-2">
-        <div className="mr-[var(--panel)] grid min-w-[60rem] grid-cols-4">
+        <div className="mr-[var(--panel)] grid min-w-[55rem] grid-cols-4">
           {LANES.map((lane, i) => {
             const has = (x: Item) => Number(x.assignee?.id === only)
             const list = only ? [...lanes[lane.id]].sort((a, b) => has(b) - has(a)) : lanes[lane.id]

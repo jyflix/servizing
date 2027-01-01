@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server'
 import { alias } from 'drizzle-orm/pg-core'
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
@@ -15,6 +16,7 @@ import { PULSE_COUNTS_FROM, quarterOf } from '@shared/sla'
 import { lateInterestCap } from '@shared/states'
 import { addDays, addMonths, DAY, daysBetween, daysInMonth, endOfDay, fmtDate, istDay, istMonth, startOfDay } from '@shared/time'
 import { OPEN_STATUSES } from '@shared/tickets'
+import { together } from '@shared/together'
 import { audit } from '../core/audit'
 import type { Me, Society } from '../core/context'
 import { touch } from '../core/notify'
@@ -670,6 +672,26 @@ const IN_WORDS: [label: string, show: (s: SocietySettings) => string][] = [
 export const settingChanges = (before: SocietySettings, after: SocietySettings) =>
   IN_WORDS.map(([label, show]) => ({ label, from: show(before), to: show(after) })).filter((c) => c.from !== c.to)
 
+/** How far down the parts of a section stand on their own. Each kind of visitor and of complaint has its own time. A bank account is one thing. */
+const DEPTH: Partial<Record<keyof SocietySettings, number>> = { gate: 2, helpdesk: 2 }
+
+/** What a form asks for, put together with what others have saved since it was opened. `was` is what it began with. Without that, all of it is meant. */
+function besideOthers(before: SocietySettings, given: Partial<SocietySettings>, was: Partial<SocietySettings> = before): SocietySettings {
+  const after: Record<string, unknown> = { ...before }
+  const asked = (Object.keys(given) as (keyof typeof sections)[]).filter((key) => given[key] !== undefined)
+  for (const key of asked) {
+    // Read by the same rules as what came with it, or a number that was written with spaces would look like a change.
+    const began = sections[key].safeParse(was[key])
+    const next = together<unknown>(began.success ? began.data : was[key], given[key], before[key], DEPTH[key] ?? 1)
+    // A form that does not know of a field does not take it away. A merchant's account is one of those.
+    after[key] = typeof next === 'object' && !Array.isArray(next) ? { ...(before[key] as object), ...next } : next
+  }
+  // Each was right by itself, and together they may not be: one keeps photos for longer while another forgets the names sooner.
+  const wrong = z.object(sections).partial().safeParse(Object.fromEntries(asked.map((key) => [key, after[key]]))).error
+  if (wrong) throw new TRPCError({ code: 'BAD_REQUEST', cause: wrong })
+  return after as unknown as SocietySettings
+}
+
 /** What the law and the agreement allow. Once people are being billed, a rise has to leave a trace they can read. */
 function checkBilling(before: BillingRules, after: BillingRules, state: string, locked: boolean, consent: string) {
   const cap = lateInterestCap(state)
@@ -787,21 +809,20 @@ export const societyRouter = router({
     }
   }),
 
-  /** Saves one or more sections. Sections left out stay as they are, so two people can work on different ones. */
+  /**
+   * Saves one or more sections. Sections left out stay as they are. With `was`, the settings the form began with, only what differs from that
+   * counts, so two people can change the same page at the same time. It is compared and never saved.
+   */
   saveSettings: allow('society.settings')
-    .input(z.object({ ...sections, consentNote: f.line(200) }).partial())
+    .input(z.object({ ...sections, consentNote: f.line(200), was: z.custom<Partial<SocietySettings>>((x) => typeof x === 'object' && x !== null) }).partial())
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
-      const { consentNote = '', ...given } = input
+      const { consentNote = '', was, ...given } = input
       const changes = await db.transaction(async (tx) => {
         const [row] = await tx.select({ settings: societies.settings }).from(societies).where(eq(societies.id, society.id)).for('no key update')
         const before = row!.settings
-        const after = { ...before, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) } as SocietySettings
-        // The form does not know of a merchant's account, so it must not take that away.
-        if (given.billing) {
-          after.billing = { ...before.billing, ...given.billing }
-          checkBilling(before.billing, after.billing, society.state, await ratesLocked(tx, society.id), consentNote)
-        }
+        const after = besideOthers(before, given, was)
+        if (given.billing) checkBilling(before.billing, after.billing, society.state, await ratesLocked(tx, society.id), consentNote)
         const changed = settingChanges(before, after)
         if (!changed.length) return changed
         await tx.update(societies).set({ settings: after }).where(eq(societies.id, society.id))

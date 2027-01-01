@@ -23,8 +23,8 @@ test('a guard who has rung a flat and then needs help is not taken away from the
   await expect(guard.page).toHaveURL(/\/guard\/sos$/)
   await called(guard)
   await closeAll(guard)
-  const { waiting } = await guard.read<{ waiting: { id: string; company: string }[] }>('gate.board')
-  for (const v of waiting.filter((x) => x.company === 'Zomato')) await guard.call('gate.cancel', { visitId: v.id })
+  const { waiting } = await guard.read<{ waiting: { id: string; unit: string; company: string; status: string }[] }>('gate.board')
+  for (const v of waiting.filter((x) => x.unit === 'B-904' && x.company === 'Zomato' && x.status !== 'denied')) await guard.call('gate.cancel', { visitId: v.id })
 })
 
 test('a resident who has sent a complaint about a leak and then calls for help is not taken to the complaint', async ({ as }) => {

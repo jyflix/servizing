@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { HOUR, istMinutes, MINUTE } from '@shared/time'
+import { dateHi, fmtWeekday, HOUR, istMinutes, MINUTE } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
@@ -20,13 +20,15 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
   const step = to - from <= 11 * 60 && wide ? 60 : to - from > 14 * 60 && !wide ? 240 : 180
   const hours: number[] = []
   for (let m = Math.ceil((from + 360) / step) * step - 360; m <= to; m += step) hours.push(m)
+  // Beside the list of what was found there is less room than the window has, and then only every second hour is named.
+  const tight = hours.length > 6 ? '@max-[19rem]:hidden' : '@max-[12rem]:hidden'
   const columns = wide ? '7.5rem minmax(0,1fr) 3.75rem 6rem' : '3.6rem minmax(0,1fr) 1.25rem'
   const evening = istMinutes(now) >= 1080 || istMinutes(now) < 360
   const word = (n: Night<Round>, i: number) => {
     if (i === 0) return evening ? t('Tonight', 'आज रात') : t('Today', 'आज')
     if (wide) return i === 1 ? t('Last night', 'कल रात') : day(n.day)
-    const [name] = day(n.day).split(',')
-    return i === 1 ? name : `${name} ${Number(n.day.slice(8))}`
+    const name = fmtWeekday(n.day, false)
+    return `${t(name, dateHi(name))} ${Number(n.day.slice(8))}`
   }
 
   return (
@@ -34,12 +36,12 @@ export function NightChart({ nights, now, picked, onPick }: { nights: Night<Roun
       <div role="table" aria-label={t('Rounds by night', 'रात के हिसाब से गश्त')}>
       <div className="grid items-end gap-x-3 pb-1.5" style={{ gridTemplateColumns: columns }} aria-hidden>
         <span />
-        <span className="relative h-4">
-          {hours.map((m) => {
+        <span className="@container relative h-4">
+          {hours.map((m, i) => {
             const clock = (m / 60 + 6) % 24
             const x = ((m - from) / (to - from)) * 100
             return (
-              <span key={m} className="absolute bottom-0 whitespace-nowrap t-small leading-none text-ink-3 t-num" style={{ left: `${x}%`, transform: `translateX(${x < 4 ? 0 : x > 96 ? -100 : -50}%)` }}>
+              <span key={m} className={cx('absolute bottom-0 whitespace-nowrap t-small leading-none text-ink-3 t-num', i % 2 > 0 && tight)} style={{ left: `${x}%`, transform: `translateX(${x < 4 ? 0 : x > 96 ? -100 : -50}%)` }}>
                 {clock % 12 || 12} {clock < 12 ? 'am' : 'pm'}
               </span>
             )

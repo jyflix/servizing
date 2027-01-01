@@ -77,9 +77,9 @@ export function FindCaller({ onPick, start = '' }: { onPick: (c: Caller, who?: W
   const around = groups[groups.length - 1]
   return (
     <div ref={box} className="space-y-4">
-      <div className="flex gap-2.5">
-        <SearchInput className="min-w-0 flex-1" autoFocus value={text} onChange={setText} placeholder={t('Flat, name or phone', 'फ्लैट, नाम या फ़ोन')} />
-        <Button tone="slab" icon={Buildings} onClick={() => setTowers(true)}>{t('Towers', 'टावर')}</Button>
+      <div className="flex flex-wrap gap-2.5">
+        <SearchInput className="min-w-[min(100%,14rem)] flex-[99]" autoFocus value={text} onChange={setText} placeholder={t('Flat, name or phone', 'फ्लैट, नाम या फ़ोन')} />
+        <Button tone="slab" icon={Buildings} className="grow" onClick={() => setTowers(true)}>{t('Towers', 'टावर')}</Button>
       </div>
       {query.length >= 2 ? (
         <Await query={q}>

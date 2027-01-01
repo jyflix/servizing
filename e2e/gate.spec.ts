@@ -400,8 +400,9 @@ test('a delivery with a pass that is to stay at the gate is written down there, 
   await invite.getByRole('button', { name: 'BigBasket' }).click()
   await invite.getByRole('radio', { name: 'Keep at the gate' }).click()
   await invite.getByRole('button', { name: 'Make the pass' }).click()
-  await expect(invite).toContainText('BigBasket')
-  const { code } = (await resident.read<{ company: string; code: string }[]>('gate.passes')).find((p) => p.company === 'BigBasket')!
+  // The name stands in the form as well, so it is the pass itself that is waited for.
+  let code = ''
+  await expect.poll(async () => (code = (await resident.read<{ company: string; code: string }[]>('gate.passes')).find((p) => p.company === 'BigBasket')?.code ?? '')).toMatch(/^\d{6}$/)
 
   const guard = await as('guard')
   await guard.open('/guard')

@@ -1,7 +1,8 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useBlocker } from 'react-router'
-import { useAct, useApi, type Out } from '@/lib/api'
+import { same, together } from '@shared/together'
+import { useAct, useApi, type In, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { useWide } from '@/lib/hooks'
 import { Button } from '@/ui/Button'
@@ -12,28 +13,36 @@ import { Confirm } from '@/ui/Sheet'
 export type Saved = Out['society']['settings']
 export type All = Saved['settings']
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
 /**
  * A form over something that can change underneath it. Only what this person touched is held here, so when somebody else saves
- * another field meanwhile, it shows up at once and is not overwritten.
+ * another field meanwhile, or another box of the same group, it shows up at once and is not overwritten.
  */
 export function useDraft<T extends object>(saved: T) {
-  const [touched, setTouched] = useState<Partial<T>>({})
-  const v = { ...saved, ...touched }
+  const [touched, setTouched] = useState<{ [K in keyof T]?: { was: T[K]; mine: T[K] } }>({})
+  const v = { ...saved }
+  const from = { ...saved }
+  for (const key of Object.keys(touched) as (keyof T)[]) {
+    const { was, mine } = touched[key]!
+    // A list stays the way it is being typed: a line that moves away under the fingers helps nobody. What others have put in it since comes
+    // together with this when it is saved, for which the server has to know where it began.
+    const list = Array.isArray(mine) && !same(mine, was)
+    v[key] = list ? mine : together(was, mine, saved[key], 1)
+    if (list) from[key] = was
+  }
   return {
     v,
-    dirty: (Object.keys(touched) as (keyof T)[]).some((k) => !same(touched[k], saved[k])),
-    changed: (key: keyof T) => key in touched && !same(touched[key], saved[key]),
-    set: <K extends keyof T>(key: K, value: T[K]) => setTouched((t) => ({ ...t, [key]: value })),
+    from,
+    dirty: (Object.keys(touched) as (keyof T)[]).some((k) => !same(v[k], saved[k])),
+    changed: (key: keyof T) => key in touched && !same(v[key], saved[key]),
+    set: <K extends keyof T>(key: K, mine: T[K]) => setTouched((t) => ({ ...t, [key]: { was: from[key], mine } })),
     undo: () => setTouched({}),
   }
 }
 
-/** Saves one part of the settings and says in words what is different now. */
-export function useSave(onSaved: () => void) {
+/** Saves one part of the settings and says in words what is different now. `was` is what the form began with, for the server to tell its changes from those of others. */
+export function useSave(was: All, onSaved: () => void) {
   const api = useApi()
-  return useAct(api.society.saveSettings.mutationOptions(), {
+  const save = useAct(api.society.saveSettings.mutationOptions(), {
     touch: ['society', 'me'], quiet: true, feel: 'yes', always: () => onSaved(),
     done: ({ changes }) => {
       const [one] = changes
@@ -41,6 +50,7 @@ export function useSave(onSaved: () => void) {
       return changes.length === 1 && one.to.length < 48 ? `Saved. ${one.label.charAt(0).toUpperCase()}${one.label.slice(1)}: ${one.to}` : `Saved ${changes.length === 1 ? '1 change' : `${changes.length} changes`}`
     },
   })
+  return { ...save, run: (next: Omit<In['society']['saveSettings'], 'was'>) => save.run({ ...next, was }) }
 }
 
 interface Review {
@@ -86,7 +96,8 @@ export function Group({ title, line, dirty, busy, error, onUndo, onSave, review,
     <form onSubmit={submit} noValidate>
       {wide && <h2 className="t-title">{title}</h2>}
       <p className={cx('max-w-[60ch] text-ink-2', wide && 'mt-1.5')}>{line}</p>
-      <fieldset disabled={busy} className="mt-6 min-w-0 space-y-7">{children}</fieldset>
+      {/* On a desk the menu and the list of groups stand beside it, so the fields go by the room that is left here and not by the window. */}
+      <fieldset disabled={busy} className="@container mt-6 min-w-0 space-y-7">{children}</fieldset>
       {wide ? <div className="mt-7 border-t border-line pt-5">{alarm}{buttons}</div> : dirty && <ActionBar className="mt-4">{alarm}{buttons}</ActionBar>}
       {review && (
         <Confirm open={ask} onClose={() => setAsk(false)} tone="enamel" title={review.title} yes={review.yes} busy={busy} onYes={() => { if (review.blocked) setTried(true); else void save() }}>

@@ -8,7 +8,7 @@ import { CallButton } from '@/ui/Call'
 import { Plate } from '@/ui/Plate'
 import { useTick } from './data'
 import { Punch } from './Punch'
-import { keysWords, lateBy, lateWords, type Handover } from './words'
+import { keysBrief, keysWords, lateBy, lateWords, type Handover } from './words'
 
 export const Where = ({ handover: h, className }: { handover: Handover; className?: string }) => (
   <span className={cx('inline-flex min-w-0 items-center gap-1.5', className)}>
@@ -46,7 +46,7 @@ export function Family({ handover: h, onOpen, society, wide }: { handover: Hando
     <li className="relative px-3.5 pb-1.5 pt-3 transition-colors duration-100 hover:bg-slab/40">
       {open}
       <div className="mt-1.5 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate t-small text-ink-2">{keysWords(h, true)}</span>
+        <span className="min-w-0 truncate t-small text-ink-2">{keysBrief(h)}</span>
         <Punch handover={h} />
       </div>
       <div className="mt-1 flex items-center gap-2">

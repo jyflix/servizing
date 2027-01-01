@@ -31,7 +31,7 @@ export function TreePicker({ value, onChange, taken = {} }: { value: TreeId | nu
               <Tree x={0} kind={t} light={lights.day} seed={ids.indexOf(t) + 3} sway={false} />
             </svg>
             <span className="mt-1 max-w-full truncate px-1 t-small font-[620]">{TREES[t].name}</span>
-            <span className={cx('h-4 max-w-full truncate px-1 text-[0.75rem] leading-4', on ? 'opacity-75' : 'text-ink-3')}>{taken[t] ?? ''}</span>
+            <span className={cx('line-clamp-2 h-8 max-w-full text-balance px-1 text-[0.75rem] leading-4', on ? 'opacity-75' : 'text-ink-3')}>{taken[t] ?? ''}</span>
           </button>
         )
       })}

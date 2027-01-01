@@ -31,7 +31,7 @@ const hours = (h: number) => (h % 24 ? `${h} hours` : plural(h / 24, 'day'))
 /** What residents are told when they complain, and what the crew's clock counts down. */
 export function Promises({ saved: { settings: s } }: { saved: Saved }) {
   const d = useDraft({ sla: s.helpdesk.sla, autoCloseHours: s.helpdesk.autoCloseHours, reopenDays: s.helpdesk.reopenDays })
-  const save = useSave(d.undo)
+  const save = useSave(s, d.undo)
   const { v, set } = d
   const own = CATEGORIES.filter((c) => v.sla[c.id])
   const others = CATEGORIES.filter((c) => !v.sla[c.id])
@@ -77,8 +77,8 @@ export function Promises({ saved: { settings: s } }: { saved: Saved }) {
             {own.map((c) => {
               const x = v.sla[c.id]!
               return (
-                <li key={c.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2.5 gap-y-2 py-3 min-[620px]:grid-cols-[minmax(0,1fr)_10.5rem_11.5rem_auto]">
-                  <span className="col-span-3 flex items-center gap-2.5 font-[620] min-[620px]:col-span-1 min-[620px]:min-h-11"><CategoryIcon id={c.id} size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{c.en}</span>
+                <li key={c.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2.5 gap-y-2 py-3 @min-[38rem]:grid-cols-[minmax(0,1fr)_10.5rem_11.5rem_auto]">
+                  <span className="col-span-3 flex items-center gap-2.5 font-[620] @min-[38rem]:col-span-1 @min-[38rem]:min-h-11"><CategoryIcon id={c.id} size={20} weight="duotone" className="shrink-0 text-ink-3" aria-hidden />{c.en}</span>
                   <Field label="Answered within"><Select value={x.respond} onChange={(e) => give(c.id, { respond: Number(e.target.value) })} className="!h-11">{options(ANSWER, x.respond, promiseWord)}</Select></Field>
                   <Field label="Fixed within"><Select value={x.resolve} onChange={(e) => give(c.id, { resolve: Number(e.target.value) })} className="!h-11">{options(FIX, x.resolve, promiseWord)}</Select></Field>
                   <IconButton icon={Trash} label={`${c.en}: back to the usual times`} className="text-ink-3" onClick={() => { const { [c.id]: _gone, ...rest } = v.sla; set('sla', rest) }} />
@@ -95,7 +95,7 @@ export function Promises({ saved: { settings: s } }: { saved: Saved }) {
         )}
       </Part>
       <Part title="After the repair">
-        <div className="grid gap-4 min-[560px]:grid-cols-2">
+        <div className="grid gap-4 @min-[28rem]:grid-cols-2">
           <Field label="Closes by itself after" hint="When the resident does not say whether it is fixed"><Select value={v.autoCloseHours} onChange={(e) => set('autoCloseHours', Number(e.target.value))}>{options([12, 24, 48, 72, 96, 120, 168, 240], v.autoCloseHours, hours)}</Select></Field>
           <Field label="Can be reopened for" hint="With one tap, on the same complaint"><Select value={v.reopenDays} onChange={(e) => set('reopenDays', Number(e.target.value))}>{options([1, 2, 3, 5, 7, 10, 14, 21, 30], v.reopenDays, (n) => plural(n, 'day'))}</Select></Field>
         </div>

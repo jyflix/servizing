@@ -41,15 +41,15 @@ export function useTall<T extends HTMLElement>() {
 }
 
 const ROAD = 20
-/** Room for a name on two lines. */
-const NAME = 92
+/** Room for a name on two lines, and for `209 homes` with its tick. */
+const NAME = 100
 const SMALLEST = 4
 
-/** How large a window can be so that the whole street fits, and where each society then stands. */
-function layOut(plots: readonly Plot[], width: number, sky: number, headroom: number) {
+/** How large a window can be so that the whole street fits, and where each society then stands. `letter` is 1, or more where letters are larger. */
+function layOut(plots: readonly Plot[], width: number, sky: number, headroom: number, letter: number) {
   const cells = plots.map((p) => groupCells(p.towers))
   const tallest = Math.max(1, ...cells.map((c) => c.up))
-  const plot = (across: number, cell: number) => Math.max(across * cell + cell * 5, NAME)
+  const plot = (across: number, cell: number) => Math.max(across * cell + cell * 5, NAME * letter)
   const need = (cell: number) => cells.reduce((w, c) => w + plot(c.across, cell) + 4, 12)
   const most = Math.min(13, (sky - headroom) / tallest)
   let cell = most
@@ -67,7 +67,7 @@ function layOut(plots: readonly Plot[], width: number, sky: number, headroom: nu
     }
   }
   // Names are set on one line where all of them fit, and on two where they do not.
-  const lines = plots.some((p, i) => p.name.length * 5.5 + 8 > plot(cells[i]!.across, cell)) ? 2 : 1
+  const lines = plots.some((p, i) => p.name.length * 5.5 * letter + 8 > plot(cells[i]!.across, cell)) ? 2 : 1
   const total = Math.max(width, need(cell))
   const gap = (total - cells.reduce((w, c) => w + plot(c.across, cell), 0)) / (plots.length + 1)
   let x = gap
@@ -77,7 +77,7 @@ function layOut(plots: readonly Plot[], width: number, sky: number, headroom: nu
     x += w + gap
     return at
   })
-  return { cell, total, gap, places, foot: lines === 2 ? 76 : 61 }
+  return { cell, total, gap, places, foot: Math.round((lines === 2 ? 76 : 61) * letter) }
 }
 
 /**
@@ -89,11 +89,15 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
   const frameRef = useRef<HTMLDivElement>(null)
   const road = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const [letter, setLetter] = useState(1)
   const now = useNow(60_000)
   const light = lights[dayPart(now)]
   useLayoutEffect(() => {
     const el = frameRef.current!
-    const measure = () => setWidth(el.clientWidth)
+    const measure = () => {
+      setWidth(el.clientWidth)
+      setLetter(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16)
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -101,7 +105,7 @@ export function Street({ plots, picked, onPick, onOver, over, away, focus, many,
   }, [])
   const sky = headroom + (width > 1300 ? 190 : 152)
   const shape = plots.map((p) => `${p.id}${p.towers.map((t) => `${t.floors}x${t.perFloor}`).join()}`).join()
-  const plan = useMemo(() => layOut(plots, width, sky, headroom), [shape, width, sky, headroom]) // eslint-disable-line react/exhaustive-deps
+  const plan = useMemo(() => layOut(plots, width, sky, headroom, letter), [shape, width, sky, headroom, letter]) // eslint-disable-line react/exhaustive-deps
 
   // A society chosen somewhere else on the page is brought into view. Whoever comes back finds the street already there.
   const first = picked[0] ?? focus

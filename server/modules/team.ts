@@ -376,7 +376,10 @@ export const teamRouter = router({
   reinvite: allow('staff.manage').input(z.object({ id: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findStaff(ctx, input.id)
     if (p.status === 'suspended') throw refuse(`${p.name} is suspended. Restore them first.`, `${p.name} निलंबित हैं। पहले उन्हें वापस लाएं।`)
-    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number, or ask head office to make the link.`, `${p.name} की भूमिका कहीं और भी है, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें, या लिंक मुख्यालय से बनवाएं।`)
+    if (await hasOtherRoles(ctx.db, ctx, p.userId)) {
+      const [or, orHi] = ctx.me.role === 'hq' ? ['', ''] : [', or ask head office to make the link', ', या लिंक मुख्यालय से बनवाएं']
+      throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number${or}.`, `${p.name} की भूमिका कहीं और भी है, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें${orHi}।`)
+    }
     const link = await ctx.db.transaction((tx) => makeLink(tx, { userId: p.userId, membershipId: p.id }, ctx.me.userId, ctx.platform.now()))
     await audit(ctx.db, ctx.me, 'staff.reinvite', 'membership', p.id, `${ctx.me.name} made a new joining link for ${p.name}`)
     return { name: p.name, phone: p.phone, ...link }

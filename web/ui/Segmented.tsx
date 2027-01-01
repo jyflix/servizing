@@ -26,10 +26,10 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
               haptic('tap')
               onChange(o.value)
             }}
-            className={cx('relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 t-label transition-colors duration-100', on ? 'text-ink' : 'text-ink-2 hover:text-ink')}
+            className={cx('relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 t-label transition-colors duration-100', o.count ? 'max-[359px]:gap-1 max-[359px]:px-0.5' : 'max-[359px]:px-1.5', on ? 'text-ink' : 'text-ink-2 hover:text-ink')}
           >
             <span className="relative z-[1] truncate pt-[0.08em]">{o.label}</span>
-            {o.count ? <span className={cx('relative z-[1] rounded-full px-1.5 t-small t-num', on ? 'bg-enamel text-white' : 'bg-slab-2')}>{o.count}</span> : null}
+            {o.count ? <span className={cx('relative z-[1] rounded-full px-1.5 max-[359px]:px-1 t-small t-num', on ? 'bg-enamel text-white' : 'bg-slab-2')}>{o.count}</span> : null}
           </button>
         )
       })}

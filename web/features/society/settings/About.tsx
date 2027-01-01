@@ -64,10 +64,10 @@ function Edit({ saved: { society: s, settings } }: { saved: Saved }) {
           : null
       }
     >
-      <div className="grid gap-4 min-[560px]:grid-cols-2">
+      <div className="grid gap-4 @min-[28rem]:grid-cols-2">
         <Field label="Name"><Input value={v.name} maxLength={80} onChange={(e) => set('name', e.target.value)} /></Field>
         <div><p className="mb-1.5 t-label">Short code</p><p className="flex h-[3.125rem] items-center rounded-control bg-slab px-4 font-[620]">{s.code}</p><p className="mt-1.5 t-small text-ink-3">Part of every bill number, so it stays</p></div>
-        <Field label="Address" className="min-[560px]:col-span-2"><Textarea value={v.address} rows={2} maxLength={200} onChange={(e) => set('address', e.target.value)} className="!min-h-16" /></Field>
+        <Field label="Address" className="@min-[28rem]:col-span-2"><Textarea value={v.address} rows={2} maxLength={200} onChange={(e) => set('address', e.target.value)} className="!min-h-16" /></Field>
         <Field label="City"><Input value={v.city} maxLength={60} onChange={(e) => set('city', e.target.value)} /></Field>
         <Field label="PIN code"><Input value={v.pincode} inputMode="numeric" maxLength={6} onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} className="t-num" /></Field>
         <Field label="State"><Select value={v.state} onChange={(e) => set('state', e.target.value)}>{!STATES.includes(v.state as never) && <option value={v.state}>{v.state || 'Choose'}</option>}{STATES.map((x) => <option key={x}>{x}</option>)}</Select></Field>
@@ -75,7 +75,7 @@ function Edit({ saved: { society: s, settings } }: { saved: Saved }) {
       <Field label="Kind of living"><Choice label="Kind of living" columns={3} value={v.kind} onChange={(k) => set('kind', k)} options={(Object.keys(kinds) as (keyof typeof kinds)[]).map((k) => ({ value: k, label: kinds[k] }))} /></Field>
       <div>
         <p className="mb-2 t-label">Its tree, which gives the society its colour</p>
-        <div role="radiogroup" aria-label="Tree" className="grid grid-cols-4 gap-2 min-[620px]:grid-cols-8">
+        <div role="radiogroup" aria-label="Tree" className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(4.75rem,1fr))]">
           {(Object.keys(TREES) as TreeId[]).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={v.tree === t} onClick={() => set('tree', t)} className={cx('flex flex-col items-center gap-1.5 rounded-control px-1 py-2.5 t-small transition-transform active:scale-95', v.tree === t ? 'bg-enamel-soft text-enamel-text shadow-[inset_0_0_0_2.5px_var(--enamel-text)]' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)]')}>
               <span className="grid size-8 place-items-center rounded-full" style={{ background: TREES[t].leaf }} aria-hidden><span className="size-4 rounded-full" style={{ background: TREES[t].bloom }} /></span>

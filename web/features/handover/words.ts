@@ -35,5 +35,9 @@ export function keysWords(h: Pick<Handover, 'possessionOn' | 'daysLeft'>, short 
   return short && !near ? when : `Keys ${when}`
 }
 
+/** The same in a narrow column: `15 Dec, day 17` once the family has had the keys for a while. */
+export const keysBrief = (h: Pick<Handover, 'possessionOn' | 'daysLeft'>): string =>
+  h.daysLeft < -1 ? `${fmtDate(h.possessionOn, { year: h.daysLeft < -200 })}, day ${-h.daysLeft}` : keysWords(h, true)
+
 /** Longest stuck first, then whoever gets the keys soonest. */
 export const byUrgency = (a: Handover, b: Handover): number => (stuckFor(b) ?? -1) - (stuckFor(a) ?? -1) || a.daysLeft - b.daysLeft || a.unit.localeCompare(b.unit)

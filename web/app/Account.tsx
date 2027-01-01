@@ -161,7 +161,7 @@ function Account({ onClose }: { onClose: () => void }) {
 
       <Block title={t('Security', 'सुरक्षा')}>
         <Rows>
-          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'PIN बदलें') : t('Set a 4-digit PIN', '4 अंकों का PIN बनाएं')} sub={t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => (shut ? void toast(shut, { ms: 12_000 }) : setPin(true))} chevron />
+          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'PIN बदलें') : t('Set a 4-digit PIN', '4 अंकों का PIN बनाएं')} sub={status.data?.canSendCodes === false ? t('The only way back in once you sign out', 'साइन आउट के बाद वापस आने का यही रास्ता है') : t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => (shut ? void toast(shut, { ms: 12_000 }) : setPin(true))} chevron />
           {me.active.role === 'resident' && !me.waiting && <Row lead={<Tile icon={DeviceMobile} />} title={t('My home and family', 'मेरा घर और परिवार')} onClick={() => { onClose(); go('/resident/home') }} chevron />}
         </Rows>
       </Block>

@@ -116,7 +116,7 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, className
         value={value}
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
-        className="[&::-webkit-search-cancel-button]:hidden"
+        className="text-ellipsis [&::-webkit-search-cancel-button]:hidden"
         end={value ? <button type="button" aria-label={t('Clear', 'मिटाएं')} onClick={() => onChange('')} className="relative grid size-9 place-items-center rounded-full text-ink-3 before:absolute before:-inset-1 before:content-[''] hover:bg-slab"><X size={16} weight="bold" /></button> : undefined}
       />
     </div>

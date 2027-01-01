@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expect, ringFlat, test } from './people'
 
 /** Servers of their own: no sample data, nobody in them. The way every real installation begins. */
@@ -29,19 +29,34 @@ const DESK = { viewport: { width: 1366, height: 860 } }
 /** The address in a text to be sent on WhatsApp, or on a card with a code to scan. */
 const linkIn = async (page: Page) => /https?:\/\/\S+\/join\/\w+/.exec(await page.locator('main, dialog[open]').last().innerText())![0]
 
-/** Somebody opens their joining link, says that it is them, and chooses a PIN. */
-async function join(browser: Browser, link: string, size: typeof PHONE | typeof DESK) {
+/** Somebody opens their joining link and says that it is them. */
+async function come(browser: Browser, link: string, size: typeof PHONE | typeof DESK) {
   const page = await (await browser.newContext({ baseURL: URL_, ...size })).newPage()
   await page.goto(link)
   await page.getByRole('button', { name: 'Yes, that is me' }).click()
+  return page
+}
+async function choosePin(page: Page) {
   const pin = page.getByRole('dialog', { name: 'Your PIN' })
   for (const ask of ['Choose a PIN', 'Type it once more']) {
     await pin.getByLabel(ask).click()
     await page.keyboard.type('4826')
   }
   await expect(pin).toBeHidden()
+}
+/** And chooses a PIN. */
+async function join(browser: Browser, link: string, size: typeof PHONE | typeof DESK) {
+  const page = await come(browser, link, size)
+  await choosePin(page)
   return page
 }
+/** What the pages do is not always what a journey is about. This asks the server itself, as whoever is signed in there. */
+const asking = (office: BrowserContext, headers: Record<string, string> = {}) =>
+  async function call<T>(name: string, json: unknown): Promise<T> {
+    const res = await office.request.post(`/api/trpc/${name}`, { data: { json }, headers: { origin: URL_, ...headers } })
+    if (!res.ok()) throw new Error(`${name}: ${await res.text()}`)
+    return (await res.json()).result.data.json
+  }
 
 test('an empty installation becomes a society with a guard, a family and its first visitor', async ({ browser }) => {
   test.setTimeout(120_000)
@@ -127,6 +142,79 @@ test('an empty installation becomes a society with a guard, a family and its fir
     await phone.getByRole('dialog').getByRole('button', { name: 'Let in' }).click()
     await expect(gate.getByText('Meera answered').or(gate.getByText('Meera says yes')).first()).toBeVisible()
   })
+
+  await test.step('head office does not stay alone, and takes off again whoever leaves', async () => {
+    await owner.goto('/hq/people')
+    const alone = owner.getByRole('heading', { name: 'Only you can open head office' })
+    await expect(alone).toBeVisible()
+    await owner.getByRole('button', { name: 'Add a colleague' }).click()
+    const form = owner.getByRole('dialog', { name: 'Someone for head office' })
+    await form.getByLabel('Mobile number').fill('5000000003')
+    await form.getByLabel('Name', { exact: true }).fill('Ravi Menon')
+    await form.getByRole('button', { name: 'Add to head office' }).click()
+    await expect(owner.getByRole('dialog', { name: 'Ravi is at head office now' })).toBeVisible()
+    const colleague = await join(browser, await linkIn(owner), PHONE)
+    await owner.getByRole('button', { name: 'Done' }).click()
+    await expect(alone).toBeHidden()
+    await colleague.goto('/hq/people')
+    await expect(colleague.getByRole('button', { name: /^Anita Rao/ })).toBeVisible()
+    await expect(colleague.getByText('Head office, you')).toBeVisible()
+
+    await owner.getByRole('button', { name: /^Ravi Menon/ }).click()
+    await owner.getByRole('button', { name: /^Take them off head office/ }).click()
+    await owner.getByRole('dialog', { name: 'Take Ravi Menon off head office?' }).getByRole('button', { name: 'Take them off' }).click()
+    await expect(alone).toBeVisible()
+    await expect(colleague.getByLabel('Mobile number')).toBeVisible()
+  })
+})
+
+test('where no codes are sent, neither signing out nor a second role shuts anybody out', async ({ browser }) => {
+  await start()
+  const office = await browser.newContext({ baseURL: URL_, ...DESK })
+  const { societyId } = await test.step('a builder with one society', async () => {
+    await asking(office)('auth.setup', { setupKey: KEY, orgName: 'Saral Homes', name: 'Anita Rao', phone: '5000000001', pin: '4826' })
+    return asking(office)<{ societyId: string }>('org.createSociety', {
+      name: 'Neem Court', code: 'NEE', kind: 'family', tree: 'neem', city: 'Jaipur', state: 'Rajasthan',
+      towers: [{ name: 'A', floors: 4, perFloor: 2, layout: '2 BHK', area: 1100 }], admin: { name: 'Asha Verma', phone: '5000000002' },
+    })
+  })
+  const call = asking(office, { 'x-society': societyId })
+  const ram = { name: 'Ram Singh', phone: '5000000011' }
+  const { id, token } = await call<{ id: string; token: string }>('team.invite', { ...ram, role: 'guard' })
+  const first = await come(browser, `${URL_}/join/${token}`, PHONE)
+  const pin = first.getByRole('dialog', { name: 'Your PIN' })
+  await pin.getByRole('button', { name: 'Close' }).click()
+  await expect(pin).toBeHidden()
+
+  await test.step('a guard who never chose a PIN hears what signing out would mean', async () => {
+    await first.getByRole('button', { name: 'Your account' }).click()
+    await first.getByRole('button', { name: 'Sign out', exact: true }).click()
+    const ask = first.getByRole('dialog', { name: 'You have no PIN yet' })
+    await expect(ask).toContainText('Only a new joining link from the office would let you in again.')
+    await ask.getByRole('button', { name: 'Go back' }).click()
+  })
+
+  await test.step('he moves in as well, and what he came in with is for the gate alone', async () => {
+    const flats = await (await office.request.get(`/api/trpc/people.flats?input=${encodeURIComponent('{"json":{}}')}`, { headers: { 'x-society': societyId } })).text()
+    await call('people.addResident', { ...ram, unitId: /"id":"(unt_\w+)"/.exec(flats)![1], relation: 'owner' })
+    await first.reload()
+    await first.getByRole('button', { name: 'Your account' }).click()
+    await first.getByRole('button', { name: /^Set a 4-digit PIN/ }).click()
+    await expect(first.getByText('Your joining link was for one role only. Ask the office for a new one that opens everything you do.')).toBeVisible()
+  })
+
+  await test.step('a new link from the office opens both, and then he can choose one', async () => {
+    const { token: again } = await call<{ token: string }>('team.reinvite', { id })
+    const second = await join(browser, `${URL_}/join/${again}`, PHONE)
+    await expect(first.getByLabel('Mobile number')).toBeVisible()
+    await second.getByRole('button', { name: 'Your account' }).click()
+    await second.getByRole('button', { name: /^Neem Court\s*Resident/ }).click()
+    await expect(second.getByRole('link', { name: 'Bills' })).toBeVisible()
+    await second.getByRole('button', { name: 'Your account' }).click()
+    await second.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await second.getByLabel('Mobile number').fill(ram.phone)
+    await expect(second.getByRole('button', { name: /PIN/ }).first()).toBeVisible()
+  })
 })
 
 test('a stranger signs in with a code from an SMS, names a flat in their own way, and is in when the office says yes', async ({ browser }) => {
@@ -148,11 +236,7 @@ test('a stranger signs in with a code from an SMS, names a flat in their own way
       return sent.findLast((s) => s.phone.endsWith(phone))!.code
     }
     const office = await browser.newContext({ baseURL: URL_, ...DESK })
-    const call = async <T,>(name: string, json: unknown): Promise<T> => {
-      const res = await office.request.post(`/api/trpc/${name}`, { data: { json }, headers: { origin: URL_ } })
-      if (!res.ok()) throw new Error(`${name}: ${await res.text()}`)
-      return (await res.json()).result.data.json
-    }
+    const call = asking(office)
     // The same person runs head office and the society, which is how a small builder begins.
     const owner = '5000000001'
     await call('auth.setup', { setupKey: KEY, orgName: 'Saral Homes', name: 'Anita Rao', phone: owner, pin: '4826' })

@@ -83,6 +83,14 @@ docker compose logs app
 The log shows a setup key. Open the address, enter the key, and make the first head office account. From there, add your first society: the
 app creates every flat from the number of towers, floors and flats on a floor, and gives you a joining link for its admin.
 
+Then add a second person at head office, on the page Admins. Two people can let each other back in when a phone is lost or a PIN forgotten. If nobody
+at head office can sign in any more, the server itself prints a joining link for one of them, by mobile number (without Docker:
+`npm start -- link 98111 00001`, with the same settings as the server):
+
+```bash
+docker compose exec app node dist/server/index.mjs link 98111 00001
+```
+
 ### Without Docker
 
 Build once, then start it with a PostgreSQL 15 or newer.

@@ -47,7 +47,7 @@ export function BandMonths({ span: s, today }: { span: Span; today: string }) {
   const every = Math.ceil(s.months.length / (hi ? 6 : 9))
   return (
     <span className="relative block h-7 text-ink-3 t-small" aria-hidden>
-      {s.months.filter((_, i) => i % every === 0).map((m) => Math.abs(m.at - s.today) > 7 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{month(m.month)}</span>)}
+      {s.months.filter((_, i) => i % every === 0).map((m) => Math.abs(m.at - s.today) > 12 && m.at < 96 && <span key={m.at} className="absolute bottom-1 -translate-x-1/2" style={{ left: `${m.at}%` }}>{month(m.month)}</span>)}
       <span className="absolute bottom-1 -translate-x-1/2 font-[720] text-ink" style={{ left: `${s.today}%` }}>{today}</span>
     </span>
   )

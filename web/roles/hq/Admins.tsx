@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
-import { DAY, fmtAgo, fmtDate } from '@shared/time'
+import { DAY } from '@shared/time'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -18,9 +18,11 @@ import { SearchInput } from '@/ui/Form'
 import { Status } from '@/ui/Lamp'
 import { Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
+import { AddColleague, Colleagues, OnlyYou } from './Colleagues'
 import { TreeDot } from './Compare'
 import { InviteSheet } from './InviteAdmin'
 import { JoinLink, type Seat } from './JoinLink'
+import { seen } from './words'
 
 type Place = Out['org']['admins'][number]
 type Person = Place['admins'][number]
@@ -29,11 +31,13 @@ type Person = Place['admins'][number]
 const QUIET_DAYS = 7
 const SEARCH_FROM = 9
 
-/** Who runs which society, whether they have been seen, and the societies that nobody runs yet. */
+/** Who runs which society, whether they have been seen, the societies that nobody runs yet, and who else is at head office. */
 export function Admins() {
   const api = useApi()
   const wide = useWide()
   const q = useQuery(api.org.admins.queryOptions())
+  const colleagues = useQuery(api.org.colleagues.queryOptions()).data
+  const [adding, setAdding] = useState(false)
   const { text, setText } = useSearchBox()
   const [invite, setInvite] = useState<{ id: string; name: string } | null>(null)
   const [link, setLink] = useState<{ seat: Seat; society: string } | null>(null)
@@ -47,6 +51,7 @@ export function Admins() {
   const run = list.filter((s) => active(s).length)
   return (
     <Page wide title="Admins" sub={q.data && `${plural(people, 'person', 'people')} running ${plural(q.data.length, 'society', 'societies')}`} actions={wide ? undefined : <TopActions />}>
+      {colleagues?.length === 1 && <OnlyYou onAdd={() => setAdding(true)} />}
       <Await query={q} skeleton={<SkeletonRows rows={6} />} empty={<Empty icon={Buildings} title="No societies yet" action={<ButtonLink to="/hq/new">Set up a society</ButtonLink>}>Each society gets its admin when you set it up.</Empty>}>
         {(all) => (
           <div className="space-y-6">
@@ -84,6 +89,8 @@ export function Admins() {
           </div>
         )}
       </Await>
+      {colleagues && colleagues.length > 1 && <Colleagues people={colleagues} onAdd={() => setAdding(true)} />}
+      <AddColleague open={adding} onClose={() => setAdding(false)} people={colleagues ?? []} />
       <InviteSheet society={invite} onClose={() => setInvite(null)} />
       <LinkSheet link={link} onClose={() => setLink(null)} />
     </Page>
@@ -105,12 +112,15 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
   const now = useNow(60_000)
   // The old link dies when a new one is made, so this is a button to press and not something a page does by itself.
   const renew = useAct(api.org.inviteAdmin.mutationOptions(), { touch: ['org'], onDone: onLink })
+  // Where no codes are sent, a forgotten PIN leaves no other way in.
+  const codes = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity })).data?.canSendCodes ?? true
+  const link = <Button size="s" tone="ghost" className="max-[480px]:-ml-3.5 min-[481px]:-mr-3.5" icon={a.joining === 'invited' ? LinkSimple : ArrowsClockwise} busy={renew.busy} onClick={() => void renew.run({ societyId: society.id, name: a.name, phone: a.phone })}>Make a new link</Button>
   const away = a.lastSeenAt ? Math.floor((now - a.lastSeenAt.getTime()) / DAY) : null
   const gone = a.status === 'suspended'
   return (
     <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 min-[481px]:flex-nowrap', gone && 'opacity-80')}>
       <Avatar name={a.name} size={42} />
-      <div className="min-w-32 flex-1 basis-40 leading-tight">
+      <div className="min-w-32 flex-1 basis-32 leading-tight">
         <p className="font-[640] leading-tight [overflow-wrap:anywhere]">{a.name}</p>
         <p className="mt-0.5 t-small text-ink-2 t-num">+91 {fmtPhone(a.phone)}</p>
       </div>
@@ -118,11 +128,14 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
         {gone ? (
           <Status tone="off">No longer has access</Status>
         ) : a.joining === 'joined' && a.lastSeenAt ? (
-          away! >= QUIET_DAYS ? <span className="font-[640] text-bay-text">Not seen for {plural(away!, 'day')}</span> : <>Last here {seen(a.lastSeenAt, now)}</>
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-[481px]:justify-end">
+            {away! >= QUIET_DAYS ? <span className="font-[640] text-bay-text">Not seen for {plural(away!, 'day')}</span> : <span>Last here {seen(a.lastSeenAt, now)}</span>}
+            {!codes && link}
+          </span>
         ) : (
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-[481px]:justify-end">
             <Status tone={a.joining === 'invited' ? 'enamel' : 'stop'}>{a.joining === 'invited' ? 'Has not opened the link yet' : 'The link ran out unopened'}</Status>
-            <Button size="s" tone="ghost" className="max-[480px]:-ml-3.5 min-[481px]:-mr-3.5" icon={a.joining === 'invited' ? LinkSimple : ArrowsClockwise} busy={renew.busy} onClick={() => void renew.run({ societyId: society.id, name: a.name, phone: a.phone })}>Make a new link</Button>
+            {link}
           </span>
         )}
       </div>
@@ -130,12 +143,6 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
     </li>
   )
 }
-/** `10 min ago`, `yesterday, 4:30 pm`, `on 12 Dec` */
-const seen = (at: Date, now: number): string => {
-  const words = fmtAgo(at, now)
-  return /^\d+ [A-Z]/.test(words) && words === fmtDate(at) ? `on ${words}` : words.charAt(0).toLowerCase() + words.slice(1)
-}
-
 function LinkSheet({ link, onClose }: { link: { seat: Seat; society: string } | null; onClose: () => void }) {
   const [kept, setKept] = useState(link)
   if (link && link !== kept) setKept(link)

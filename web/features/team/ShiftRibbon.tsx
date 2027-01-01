@@ -29,7 +29,9 @@ export function ShiftRibbon({ people, now, picked, onPick }: { people: Staff[]; 
     const today = mine.filter((p) => p.today!.day === day)
     const n = (state: string) => today.filter((p) => p.today!.state === state).length
     const [here, missing, coming, done] = [n('on_duty'), n('missing'), n('expected'), n('finished')]
-    const parts = [here && t(`${here} here`, `${here} यहां`), missing && (shiftOver({ day, shift: s }, now) ? t(`${missing} did not come`, `${missing} नहीं आए`) : t(`${missing} not yet`, `${missing} बाकी`)), coming && t(`${coming} coming`, `${coming} आएंगे`), !here && !coming && done && t(`${done} gone home`, `${done} घर गए`)].filter(Boolean)
+    // Over, and not everybody came: one short count, because the patch is no wider than a third of a phone.
+    if (missing && shiftOver({ day, shift: s }, now)) return t(`${here + done} of ${here + done + missing} came`, `${here + done + missing} में से ${here + done} आए`)
+    const parts = [here && t(`${here} here`, `${here} यहां`), missing && t(`${missing} not yet`, `${missing} बाकी`), coming && t(`${coming} coming`, `${coming} आएंगे`), !here && !coming && done && t(`${done} gone home`, `${done} घर गए`)].filter(Boolean)
     return parts.join(', ') || t('Nobody', 'कोई नहीं')
   }
   const bar = (s: Shift) => {

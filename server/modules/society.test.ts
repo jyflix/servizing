@@ -539,6 +539,53 @@ describe('settings', () => {
     expect(await read()).toMatchObject({ gate: { ringSeconds: 90 }, features: { wellbeing: true, childExit: false } })
   })
 
+  it('keeps both changes when two people save the same page, and says so only of what each has changed', async () => {
+    const second = await w.person('admin', soc.id, { name: 'Gita' })
+    const was = await read()
+    const mine = (over: Partial<SocietySettings['gate']>) => ({ gate: { ...was.gate, ...over }, was })
+    await admin.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, delivery: 90 }, gates: [...was.gate.gates, 'School gate'] }))
+    // Gita opened the page before that, and has not heard of it.
+    const { changes } = await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 }, gates: [...was.gate.gates, 'North gate'] }))
+    expect(changes.map((c) => c.label)).toEqual(['gates', 'cab overstay'])
+    expect((await read()).gate).toEqual({ ...was.gate, overstay: { ...was.gate.overstay, delivery: 90, cab: 45 }, gates: ['Main gate', 'North gate', 'School gate'] })
+    // Pressed once more, with the same page still open: nothing of this is new any more.
+    expect(await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 } }))).toEqual({ changes: [] })
+    // Each kind of complaint has its own time. One is taken off the list while another is put on it.
+    const walls = { civil: { respond: 480, resolve: 7200 } }
+    await admin.api.society.saveSettings({ helpdesk: { ...was.helpdesk, sla: walls }, was })
+    const then = await read()
+    await admin.api.society.saveSettings({ helpdesk: { ...then.helpdesk, sla: { ...walls, plumbing: { respond: 60, resolve: 480 } } }, was: then })
+    await second.api.society.saveSettings({ helpdesk: { ...then.helpdesk, sla: {} }, was: then })
+    expect((await read()).helpdesk.sla).toEqual({ plumbing: { respond: 60, resolve: 480 } })
+  })
+
+  it('refuses in words what only comes to be wrong together, and never makes an account out of two', async () => {
+    const second = await w.person('admin', soc.id)
+    await admin.api.society.saveSettings({ retention: { visitorPhotoDays: 30, visitorLogDays: 180 } })
+    const was = await read()
+    await admin.api.society.saveSettings({ retention: { ...was.retention, visitorLogDays: 60 }, was })
+    expect(await message(second.api.society.saveSettings({ retention: { ...was.retention, visitorPhotoDays: 90 }, was }))).toContain('Photos cannot be kept longer')
+    expect((await read()).retention).toEqual({ visitorPhotoDays: 30, visitorLogDays: 60 })
+
+    const bank = { account: '000011112222', ifsc: 'DEMO0000001' }
+    await admin.api.society.saveSettings({ billing: { ...was.billing, upiId: 'gulmohar@example', payee: 'Gulmohar Greens', bank }, was })
+    const then = await read()
+    await admin.api.society.saveSettings({ billing: { ...then.billing, bank: { ...bank, account: '000033334444' } }, was: then })
+    await second.api.society.saveSettings({ billing: { ...then.billing, bank: { ...bank, ifsc: 'DEMO0000009' } }, was: then })
+    expect((await read()).billing.bank).toEqual({ account: '000011112222', ifsc: 'DEMO0000009' })
+  })
+
+  it('does not take away what a form knows nothing about, even when it cannot read what the form began with', async () => {
+    const [row] = await w.db.select({ settings: schema.societies.settings }).from(schema.societies).where(eq(schema.societies.id, soc.id))
+    await w.db.update(schema.societies).set({ settings: { ...row!.settings, billing: { ...row!.settings.billing, upiMerchant: true } } }).where(eq(schema.societies.id, soc.id))
+    const was = await read()
+    const { upiMerchant: _, ...rest } = was.billing
+    await admin.api.society.saveSettings({ billing: { ...rest, dueDays: 12 }, was: { billing: { ...was.billing, dueDays: 900 } } })
+    expect((await read()).billing).toMatchObject({ dueDays: 12, upiMerchant: true })
+    for (const odd of [[], {}, { billing: null }, { billing: 'x', gate: 7 }]) await admin.api.society.saveSettings({ billing: { ...rest, dueDays: 14 }, was: odd as never })
+    expect((await read()).billing).toMatchObject({ dueDays: 14, upiMerchant: true })
+  })
+
   it('is for the admin and head office of this society only', async () => {
     const s = await read()
     for (const role of ['guard', 'helpdesk', 'accountant', 'supervisor'] as const) {

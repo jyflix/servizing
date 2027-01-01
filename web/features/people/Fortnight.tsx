@@ -30,10 +30,10 @@ export function Fortnight({ permits, onPick }: { permits: Permit[]; onPick: (p: 
         {days.map((d) => {
           const sunday = istWeekday(startOfDay(d)) === 0
           return (
-            <span key={d} className={cx('border-l border-line py-2.5 text-center', d === today && 'bg-enamel-soft text-enamel-text')}>
+            <span key={d} className={cx('@container border-l border-line py-2.5 text-center', d === today && 'bg-enamel-soft text-enamel-text')}>
               <span className={cx('block t-small', d === today ? '' : sunday ? 'text-stop-text' : 'text-ink-3')}>{fmtWeekday(d, false)}</span>
               <span className="block text-[1.0625rem] font-[720] leading-tight t-num">{Number(d.slice(8))}</span>
-              {(d === today || d.endsWith('-01')) && <span className="block t-small text-ink-3">{d === today ? 'Today' : fmtDate(d, { year: false }).split(' ')[1]}</span>}
+              {(d === today || d.endsWith('-01')) && <span className="block t-small text-ink-3 @max-[2.25rem]:hidden">{d === today ? 'Today' : fmtDate(d, { year: false }).split(' ')[1]}</span>}
             </span>
           )
         })}
@@ -56,12 +56,13 @@ export function Fortnight({ permits, onPick }: { permits: Permit[]; onPick: (p: 
                 <span
                   style={{ gridColumn: `${from + 2} / span ${span}` }}
                   className={cx(
-                    'mx-1 flex h-9 min-w-0 items-center overflow-hidden px-2.5 t-small font-[640] transition-[filter] duration-100 group-hover:brightness-105',
+                    '@container mx-1 flex h-9 min-w-0 items-center overflow-hidden px-2.5 t-small font-[640] transition-[filter] duration-100 group-hover:brightness-105',
                     p.fromDay < today ? 'rounded-l-none' : 'rounded-l-xl', p.toDay > last ? 'rounded-r-none' : 'rounded-r-xl',
                     asked ? 'bg-bay-soft text-bay-text shadow-[inset_0_0_0_1.5px_var(--bay)]' : p.kind === 'renovation' ? 'bg-slab-2 text-ink' : 'bg-enamel text-white',
                   )}
                 >
-                  <span className="truncate">{span > 1 ? [face.en, span > 3 && p.contractor].filter(Boolean).join(', ') : face.short}</span>
+                  {/* Half a letter says nothing. Which flat it is and what for stands in front of the line. */}
+                  <span className="truncate @max-[1.75rem]:hidden">{span > 1 ? [face.en, span > 3 && p.contractor].filter(Boolean).join(', ') : face.short}</span>
                 </span>
               </button>
             </li>

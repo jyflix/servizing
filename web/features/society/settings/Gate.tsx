@@ -8,7 +8,7 @@ export const minutesWord = (m: number): string => (!m ? 'Never' : m < 60 ? `${m}
 /** How the gate treats people. The guards' phones follow at once. */
 export function Gate({ saved: { settings: s } }: { saved: Saved }) {
   const d = useDraft({ ringSeconds: s.gate.ringSeconds, gates: s.gate.gates, overstay: s.gate.overstay, childExit: s.features.childExit })
-  const save = useSave(d.undo)
+  const save = useSave({ ...s, gate: { ...s.gate, gates: d.from.gates } }, d.undo)
   const { v, set } = d
   const stay = (kind: keyof typeof v.overstay, label: string) => (
     <Field label={label}>
@@ -40,7 +40,7 @@ export function Gate({ saved: { settings: s } }: { saved: Saved }) {
         {v.gates.length < 12 && <Button tone="slab" size="s" icon={Plus} onClick={() => set('gates', [...v.gates, ''])}>Add a gate</Button>}
       </Part>
       <Part title="Still inside" note="A visitor who stays longer than this is marked for the guard. Guests are never marked.">
-        <div className="grid gap-4 min-[560px]:grid-cols-3">
+        <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
           {stay('delivery', 'Deliveries')}
           {stay('cab', 'Cabs')}
           {stay('service', 'Service visits')}

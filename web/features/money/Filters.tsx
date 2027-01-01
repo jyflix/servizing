@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addMonths, istMonth } from '@shared/time'
+import { useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { Button } from '@/ui/Button'
 import { SearchInput, Select } from '@/ui/Form'
@@ -73,10 +74,11 @@ export function OtherMonth({ month }: { month: ReturnType<typeof useMonth> }) {
 /** This month back to a year ago, or any of them. */
 export function MonthPick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useWords()
-  const { month } = useDates()
+  const { month, monthShort } = useDates()
+  const wide = useWide()
   const now = istMonth()
   const months = Array.from({ length: 13 }, (_, i) => addMonths(now, -i))
   // A link may name an older month than the list goes back to.
   const all = value !== 'any' && !months.includes(value) ? [...months, value] : months
-  return <Pick label={t('Month', 'महीना')} value={value} onChange={onChange} options={[{ value: 'any', label: t('Any month', 'कोई भी महीना') }, ...all.map((m) => ({ value: m, label: month(m) }))]} className="min-[700px]:w-48" />
+  return <Pick label={t('Month', 'महीना')} value={value} onChange={onChange} options={[{ value: 'any', label: t('Any month', 'कोई भी महीना') }, ...all.map((m) => ({ value: m, label: wide ? month(m) : monthShort(m) }))]} className="min-[700px]:w-48" />
 }

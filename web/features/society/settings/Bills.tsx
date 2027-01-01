@@ -38,7 +38,7 @@ export function Bills({ saved }: { saved: Saved }) {
   const api = useApi()
   const { upiId: _upi, payee: _payee, upiMerchant: _merchant, ...rules } = s.billing
   const d = useDraft<Rules>(rules)
-  const save = useSave(() => { d.undo(); setConsent('') })
+  const save = useSave(s, () => { d.undo(); setConsent('') })
   const [consent, setConsent] = useState('')
   const { v, set } = d
   const flats = useQuery(api.people.flats.queryOptions())
@@ -86,10 +86,10 @@ export function Bills({ saved }: { saved: Saved }) {
         ),
       }}
     >
-      <div className="grid items-start gap-x-8 gap-y-7 min-[1180px]:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="space-y-7">
+      <div className="grid items-start gap-x-8 gap-y-7 @min-[42rem]:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="@container space-y-7">
           <Part title="What a flat pays each month">
-            <div className="grid gap-4 min-[560px]:grid-cols-2">
+            <div className="grid gap-4 @min-[22.5rem]:grid-cols-2">
               {locked ? (
                 <div>
                   <p className="mb-1.5 t-label">Upkeep</p>
@@ -109,7 +109,7 @@ export function Bills({ saved }: { saved: Saved }) {
             </Field>
           </Part>
           <Part title="When">
-            <div className="grid gap-4 min-[560px]:grid-cols-2">
+            <div className="grid gap-4 @min-[22.5rem]:grid-cols-2">
               <Field label="Bills go out each month on"><Select value={v.issueDay} onChange={(e) => set('issueDay', Number(e.target.value))}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>the {nth(i + 1)}</option>)}</Select></Field>
               <Field label="Time to pay"><Select value={v.dueDays} onChange={(e) => set('dueDays', Number(e.target.value))}>{[...new Set([5, 7, 10, 12, 14, 15, 20, 21, 25, 30, 45, 60, v.dueDays])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</Select></Field>
               <Field label="Late interest" hint={`Counted by the day. ${cap}% a month is the most allowed here.`} error={v.lateMonthlyPct > cap ? `The most allowed here is ${cap}% a month.` : null}><NumberInput unit="% a month" value={v.lateMonthlyPct} onChange={(n) => set('lateMonthlyPct', n)} /></Field>
@@ -118,7 +118,7 @@ export function Bills({ saved }: { saved: Saved }) {
           </Part>
         </div>
         {sizes.length > 0 && (
-          <aside className="rounded-card bg-slab/70 p-5 min-[1180px]:sticky min-[1180px]:top-[calc(6rem+var(--strip,0px))]" aria-live="polite">
+          <aside className="rounded-card bg-slab/70 p-5 @min-[42rem]:sticky @min-[42rem]:top-[calc(6rem+var(--strip,0px))]" aria-live="polite">
             <h3 className="t-heading">What that comes to</h3>
             <ul className="mt-3 space-y-4">
               {sizes.map((f) => {

@@ -230,9 +230,8 @@ export async function slide(page: Page, name: string | RegExp): Promise<void> {
 
 const OFFICE: Who[] = ['helpdesk', 'accountant', 'admin', 'hq']
 
-/** Which answers of flats have been read at the gate. It is the same phone in every test, and would show a refusal once more if it had forgotten. */
+/** Where the phone at the gate keeps which answers of flats have been read on it. */
 const READ_AT_GATE = 'gate-dealt-with'
-let readAtGate: string | null = null
 
 export const test = base.extend<{
   /** Signs in as one of the people of the sample society, on the kind of screen they use. In English, because that is what the tests look for. */
@@ -246,17 +245,22 @@ export const test = base.extend<{
     const people: Person[] = []
     await use(people)
     const trouble = people.flatMap((p) => p.trouble.map((t) => `${p.who}: ${t}`))
-    for (const p of people) if (p.who === 'guard') readAtGate = await p.page.evaluate((key) => localStorage.getItem(key), READ_AT_GATE).catch(() => readAtGate)
     for (const p of people) await p.context.close()
     expect(trouble, 'errors in the browser').toEqual([])
   },
   as: async ({ browser, baseURL, everyone }, use) => {
+    const began = Date.now()
     await use(async (who, size = OFFICE.includes(who) ? 'desk' : 'phone', lang = 'en') => {
       const person = await arrive(browser, baseURL!, who, size)
       everyone.push(person)
-      if (who === 'guard' && readAtGate) await person.context.addInitScript(([key, read]) => localStorage.getItem(key) ?? localStorage.setItem(key, read), [READ_AT_GATE, readAtGate] as const)
       await person.call('auth.demoLogin', { persona: who })
       await person.call('me.update', { lang })
+      if (who === 'guard') {
+        // It is the same phone in every test. What flats have said in the ones before was read on it, and a refusal does not fill its screen once more.
+        const { waiting } = await person.read<{ waiting: { id: string; decidedAt: Date | null }[] }>('gate.board')
+        const read = JSON.stringify(Object.fromEntries(waiting.filter((v) => v.decidedAt && v.decidedAt.getTime() < began).map((v) => [v.id, began])))
+        await person.context.addInitScript(([key, value]) => localStorage.getItem(key) ?? localStorage.setItem(key, value), [READ_AT_GATE, read] as const)
+      }
       return person
     })
   },

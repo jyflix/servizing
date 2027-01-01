@@ -1,4 +1,6 @@
+import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { wrapPglite } from '../db/client'
 import { message, World } from '../test/harness'
 import { headOfficeLink } from './link'
 
@@ -10,6 +12,8 @@ describe('a way in for head office from the server itself', () => {
 
   it('says what to do while there is no head office yet', async () => {
     expect(await message(headOfficeLink(w.db, '9811100001'))).toContain('it prints a setup key')
+    // A database that no server has started on.
+    expect(await message(headOfficeLink(wrapPglite(new PGlite()), '9811100001'))).toContain('it prints a setup key')
   })
 
   it('opens everything for the one person there is, and only for somebody at head office', async () => {

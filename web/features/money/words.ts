@@ -31,6 +31,8 @@ export function useDates() {
   return {
     date: (at: Date | string, opts?: Parameters<typeof fmtDate>[1]) => say(fmtDate(at, opts)),
     month: (m: string) => say(fmtMonth(m)),
+    /** `Jan 2027`, where there is no room for more. */
+    monthShort: (m: string) => say(fmtMonth(m, false)),
     /** A bill by its month, or by its own name when it is a one-off. */
     bill: (b: { title: string }) => say(b.title),
     text: say,

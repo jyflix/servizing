@@ -59,7 +59,7 @@ export function SlotGrid({ day: d, picked, onPick, most, forOthers }: { day: Day
       {groups.map((g) => (
         <section key={g.id} aria-label={t(g.en, g.hi)}>
           <h2 className="mb-2 px-0.5 text-ink-2 t-label">{t(g.en, g.hi)}</h2>
-          <div className={cx('grid gap-2', long ? 'grid-cols-1 @min-[30rem]:grid-cols-2' : 'grid-cols-4 @min-[30rem]:grid-cols-5 @min-[40rem]:grid-cols-7')}>
+          <div className={cx('grid gap-2', long ? 'grid-cols-1 @min-[30rem]:grid-cols-2' : 'grid-cols-3 @min-[17.5rem]:grid-cols-4 @min-[30rem]:grid-cols-5 @min-[40rem]:grid-cols-7')}>
             {g.slots.map((s) => <Tile key={startOf(s)} slot={s} on={picked.includes(startOf(s))} long={long} lone={d.amenity.capacity === 1} forOthers={forOthers} held={Boolean(d.why)} onTap={() => tap(s, g.id)} />)}
           </div>
           <AnimatePresence initial={false}>

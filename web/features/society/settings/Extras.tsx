@@ -10,7 +10,7 @@ const holdWord = (days: number) => (days ? `once a bill is ${plural(days, 'day')
 export function Extras({ saved: { settings: s } }: { saved: Saved }) {
   const api = useApi()
   const d = useDraft({ wellbeing: s.features.wellbeing, hold: s.holdBookingsAfterDays, photos: s.retention.visitorPhotoDays, names: s.retention.visitorLogDays })
-  const save = useSave(d.undo)
+  const save = useSave(s, d.undo)
   const { v, set } = d
   const stricter = d.changed('hold') && v.hold > 0 && (!s.holdBookingsAfterDays || v.hold < s.holdBookingsAfterDays)
   const dues = useQuery(api.billing.dues.queryOptions({}, { enabled: stricter }))
@@ -63,7 +63,7 @@ export function Extras({ saved: { settings: s } }: { saved: Saved }) {
         </Field>
       </Part>
       <Part title="Visitors at the gate" note="After this the photo is deleted, and the name, phone and vehicle are wiped. The visit itself still counts in the reports.">
-        <div className="grid gap-4 min-[560px]:grid-cols-2">
+        <div className="grid gap-4 @min-[28rem]:grid-cols-2">
           <Field label="Photos are kept for" error={v.photos > v.names ? 'Photos cannot be kept longer than the names.' : null}><Select value={v.photos} onChange={(e) => set('photos', Number(e.target.value))}>{days([7, 15, 30, 60, 90, 120, 180], v.photos)}</Select></Field>
           <Field label="Names and times are kept for"><Select value={v.names} onChange={(e) => set('names', Number(e.target.value))}>{days([30, 60, 90, 120, 180, 270, 365], v.names)}</Select></Field>
         </div>

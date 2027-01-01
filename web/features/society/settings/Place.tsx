@@ -10,7 +10,7 @@ import { Group, Part, useDraft, useSave, type Saved } from './frame'
 /** Where the society is, for the check when staff start their duty. */
 export function Place({ saved: { settings: s, society } }: { saved: Saved }) {
   const d = useDraft(s.site)
-  const save = useSave(d.undo)
+  const save = useSave(s, d.undo)
   const [finding, setFinding] = useState(false)
   const { v, set } = d
   const marked = v.lat !== 0 || v.lng !== 0

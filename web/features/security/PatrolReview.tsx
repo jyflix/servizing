@@ -65,30 +65,32 @@ function Rounds({ onPoints }: { onPoints: () => void }) {
       }
     >
       {() => (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-7 min-[1100px]:grid-cols-[minmax(0,1fr)_21rem]">
-          <div className="min-w-0 space-y-6">
-            {walking.map((r) => <Walking key={r.id} round={r} onOpen={() => setPicked(r.id)} />)}
-            {last && <LastNight night={last} usual={usualCount} onOpen={setPicked} />}
-            <section className="card px-4 pb-4 pt-4 md:px-5">
-              <NightChart nights={nights} now={now} picked={picked} onPick={setPicked} />
-              {more && <Button tone="ghost" size="s" className="mt-3 -mb-1 -ml-2" busy={loadingMore} onClick={loadMore}>{t('Earlier nights', 'पहले की रातें')}</Button>}
-            </section>
+        <div className="@container">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-7 @min-[59rem]:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="min-w-0 space-y-6">
+              {walking.map((r) => <Walking key={r.id} round={r} onOpen={() => setPicked(r.id)} />)}
+              {last && <LastNight night={last} usual={usualCount} onOpen={setPicked} />}
+              <section className="card px-4 pb-4 pt-4 md:px-5">
+                <NightChart nights={nights} now={now} picked={picked} onPick={setPicked} />
+                {more && <Button tone="ghost" size="s" className="mt-3 -mb-1 -ml-2" busy={loadingMore} onClick={loadMore}>{t('Earlier nights', 'पहले की रातें')}</Button>}
+              </section>
+            </div>
+            {found.length > 0 && (
+              <Section title={t('Found on rounds', 'गश्त में क्या मिला')}>
+                <Rows>
+                  {found.slice(0, 12).map((f) => (
+                    <Row
+                      key={`${f.patrolId}${f.name}`}
+                      lead={f.photoId ? <Photo id={f.photoId} alt="" still className="size-12 rounded-xl" /> : <span className="grid size-8 place-items-center rounded-full bg-stop text-white" aria-hidden><ExclamationMark size={18} weight="bold" /></span>}
+                      title={sayAgain(f.note, t)}
+                      sub={<Where name={f.name} by={first(f.round.guard)} at={f.at} />}
+                      onClick={() => setPicked(f.round.id)}
+                    />
+                  ))}
+                </Rows>
+              </Section>
+            )}
           </div>
-          {found.length > 0 && (
-            <Section title={t('Found on rounds', 'गश्त में क्या मिला')}>
-              <Rows>
-                {found.slice(0, 12).map((f) => (
-                  <Row
-                    key={`${f.patrolId}${f.name}`}
-                    lead={f.photoId ? <Photo id={f.photoId} alt="" still className="size-12 rounded-xl" /> : <span className="grid size-8 place-items-center rounded-full bg-stop text-white" aria-hidden><ExclamationMark size={18} weight="bold" /></span>}
-                    title={sayAgain(f.note, t)}
-                    sub={<Where name={f.name} by={first(f.round.guard)} at={f.at} />}
-                    onClick={() => setPicked(f.round.id)}
-                  />
-                ))}
-              </Rows>
-            </Section>
-          )}
           <RoundPanel round={items.find((r) => r.id === picked) ?? null} id={picked} loading={query.isFetching} onClose={() => setPicked(null)} onPoints={() => { setPicked(null); onPoints() }} />
         </div>
       )}

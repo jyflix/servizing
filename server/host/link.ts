@@ -21,6 +21,11 @@ export async function headOfficeLink(db: Db, typed: string, now = new Date()): P
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.role, 'hq'), eq(memberships.status, 'active')))
     .orderBy(asc(memberships.createdAt), asc(memberships.id))
+    .catch((error: { cause?: { code?: string } }) => {
+      // No server has ever started on this database, so it has no tables yet.
+      if (error.cause?.code === '42P01') return []
+      throw error
+    })
   if (!people.length) throw new Problem('Nobody is at head office yet. Start the server: it prints a setup key for the first account.')
   const number = phoneRule.safeParse(typed)
   const person = people.find((p) => p.phone === number.data)
