@@ -395,6 +395,7 @@ export const TABLE: Table = {
   },
   'care.active': { may: LOG },
   'care.ackSos': { may: LOG, ask: (h) => ({ alertId: h.ids.sos }) },
+  'care.handBackSos': { may: LOG, ask: (h) => ({ alertId: h.ids.sos }) },
   'care.resolveSos': { may: LOG, ask: (h) => ({ alertId: h.ids.sos, outcome: 'She is well' }) },
   'care.sosHistory': { may: LOG, ask: () => ({}) },
   'care.myCheckIn': { may: 'members' },

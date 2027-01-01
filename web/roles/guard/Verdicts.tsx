@@ -13,7 +13,7 @@ import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useModal } from '@/lib/hooks'
+import { useTakeover } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { alarm as loud } from '@/lib/sound'
 import { useHeld } from '@/lib/urgent'
@@ -27,8 +27,6 @@ export type Waiting = Out['gate']['board']['waiting'][number]
 export const NEWS_MS = 10 * MINUTE
 const ASKED: readonly VisitStatus[] = ['waiting', 'no_reply']
 const ANSWERED: readonly VisitStatus[] = ['approved', 'denied', 'leave_at_gate']
-/** The screen belongs to whoever reads it, and not to the finger that was typing when it came up. */
-const SETTLE_MS = 800
 /** The barrier goes up before the screen goes away. */
 const LIFT_MS = 900
 /** One answer. The same visit can get another one: until the visitor is through, the flat can still say no. */
@@ -165,24 +163,19 @@ function Verdict({ visit: v, lifted, onAct, onLater }: { visit: Waiting; lifted:
   const child = v.kind === 'child_exit'
   /** One of several flats has said no, and the same person may still go to the others, or is with them already. */
   const others = !yes && !keep && !child ? v.stillFor.join(', ') : ''
-  const [ready, setReady] = useState(false)
-  useModal(ref)
+  const ready = useTakeover(ref)
   useEffect(() => {
     if (yes || keep) loud.yes()
     else loud.no()
     haptic(yes || keep ? 'yes' : 'no')
   }, [yes, keep])
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [])
   const big = useMemo(
     () => (yes ? (child ? ['Let out', 'जाने दें'] : ['Let in', 'आने दें']) : keep ? ['Keep it here', 'यहीं रख लें'] : child ? ['Do not let out', 'बाहर न जाने दें'] : others ? [`Not to ${v.unit}`, `${v.unit} नहीं जाना है`] : ['Do not let in', 'अंदर न आने दें']) as [string, string],
     [yes, keep, child, others, v.unit],
   )
   const [Icon, says] = yes ? ([SignIn, t('Open the gate', 'गेट खोलें')] as const) : keep ? ([Package, t('Keep the parcel', 'पार्सल रखें')] as const) : child ? ([House, t('I have kept them in', 'अंदर ही रोक लिया')] as const) : others ? ([Check, t('I have told them', 'बता दिया')] as const) : ([HandPalm, t('I have sent them back', 'वापस भेज दिया')] as const)
   return (
-    <dialog ref={ref} onCancel={(e) => e.preventDefault()} onClose={({ currentTarget: d }) => d.isConnected && !d.open && d.showModal()} aria-label={t(...big)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
+    <dialog ref={ref} tabIndex={-1} onCancel={(e) => e.preventDefault()} aria-label={t(...big)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 outline-none backdrop:bg-transparent">
       <motion.div initial={{ clipPath: 'circle(0% at 50% 42%)' }} animate={{ clipPath: 'circle(142% at 50% 42%)' }} exit={{ opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.38, ease: [0.2, 0, 0, 1] }} className={cx('on-fill flex h-full flex-col text-white', yes ? 'bg-[#12613a]' : keep ? 'bg-[#1d3ba8]' : 'bg-[#a92414]')}>
         <div className="relative min-h-0 flex-1">
           <GateScene kind={v.kind} company={v.company} state={yes ? (lifted ? 'allowed' : 'waiting') : keep ? 'kept' : 'refused'} className="absolute inset-0 size-full [mask-image:linear-gradient(#000_72%,transparent)]" />

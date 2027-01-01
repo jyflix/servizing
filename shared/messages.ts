@@ -189,6 +189,10 @@ export const messages = {
     en: { title: 'DRILL: Help is coming', body: `${p.by} has seen the practice alert and is on it.` },
     hi: { title: 'अभ्यास: मदद आ रही है', body: `${p.by} ने अभ्यास का अलर्ट देख लिया है।` },
   }),
+  sos_back: (p: { by: string; drill: boolean }): Both => ({
+    en: { title: `${p.drill ? 'DRILL: ' : ''}${p.by} cannot come`, body: p.drill ? 'Everyone has been alerted again.' : 'Everyone has been alerted again. Please phone for help as well.' },
+    hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${p.by} नहीं आ पा रहे`, body: p.drill ? 'सबको फिर से खबर दी गई है।' : 'सबको फिर से खबर दी गई है। मदद के लिए फ़ोन भी करें।' },
+  }),
   sos_over: (p: { unit: string; outcome: string; drill: boolean; falseAlarm: boolean }): Both => ({
     en: { title: `${p.drill ? 'DRILL: ' : ''}${p.falseAlarm ? 'False alarm' : 'SOS over'} at ${p.unit}`, body: p.outcome },
     hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${placeHi(p.unit)} पर ${p.falseAlarm ? 'गलत अलार्म था' : 'SOS खत्म हुआ'}`, body: inHindi(p.outcome) ?? p.outcome },

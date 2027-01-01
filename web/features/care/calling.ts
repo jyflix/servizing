@@ -48,6 +48,8 @@ let next: ReturnType<typeof setTimeout> | undefined
 let unseen: string | null = null
 /** One that was never sent, and that is too old to be sent now. It stays on the shelf until somebody has been told. */
 let missed: Press | null = null
+/** Who has this page open, once that is known. */
+let owner: string | null = null
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 function set(to: Call | null): void {
@@ -161,22 +163,42 @@ function takeUp(): void {
 export function openLine(to: Line): () => void {
   line = to
   takeUp()
-  // Another window of the same browser got it through, or was told that help is no longer wanted. But whoever only thought better of
-  // pressing there has said nothing about this one.
+  let join: ReturnType<typeof setTimeout> | undefined
   const elsewhere = (e: StorageEvent) => {
-    if (!call || e.key !== SHELF || e.newValue !== null) return
-    if (read(e.oldValue)?.sure === false) shelve(call)
-    else stopCalling(true)
+    if (e.key !== SHELF) return
+    clearTimeout(join)
+    if (e.newValue !== null) {
+      // Somebody has pressed in another window of the same browser. If it has not got through from there in its first seconds, this one says so
+      // as well and tries too: the other may have been closed by then, and however many of them try, it is one alert.
+      const press = read(e.newValue)
+      if (press && !call && (!owner || press.who === owner)) join = setTimeout(takeUp, inTime(press))
+    }
+    // It got through there, or help is no longer wanted. But whoever only thought better of pressing there has said nothing about this one.
+    else if (call && read(e.oldValue)?.sure === false) shelve(call)
+    else if (call) stopCalling(true)
+  }
+  // In a window that lies behind another one the clock hardly runs. Whoever brings it to the front reads what is true now.
+  const inFront = () => {
+    const press = call ? null : shelved()
+    if (press && (!owner || press.who === owner) && Date.now() - press.at > inTime(press)) takeUp()
   }
   window.addEventListener('storage', elsewhere)
-  return () => window.removeEventListener('storage', elsewhere)
+  window.addEventListener('visibilitychange', inFront)
+  return () => {
+    clearTimeout(join)
+    window.removeEventListener('storage', elsewhere)
+    window.removeEventListener('visibilitychange', inFront)
+  }
 }
+/** As long as it takes until the window in which somebody has pressed must have sent it. */
+const inTime = (press: Press): number => (press.sure ? PATIENCE_MS : UNDO_MS) + 1000
 
 /**
  * Who is using this phone now. A call somebody else pressed on it ends here. Returns when this person's own call was pressed that never
  * got out and is too old to go out now: once, because that has to be said and not sent.
  */
 export function callsOf(who: string | null): number | null {
+  owner = who
   if (call && call.who !== who) {
     // Whoever has been signed out in the middle of it goes on reading that nobody was told.
     if (!who) missed = call

@@ -354,6 +354,83 @@ describe('a call for help', () => {
     expect(JSON.parse(shelf.get('sos-call')!)).toMatchObject({ tap: JSON.parse(kept!).tap, sure: true })
   })
 
+  describe('pressed in another window of the same browser', () => {
+    const theirs = (over: object = {}) => JSON.stringify({ kind: 'medical', tap: 'theirs', at: Date.now(), who: 'meera', sure: true, ...over })
+    const put = (text: string | null) => {
+      const before = shelf.get('sos-call') ?? null
+      if (text) shelf.set('sos-call', text)
+      else shelf.delete('sos-call')
+      told(text, before)
+    }
+
+    it('is none of its business while it gets through from there', async () => {
+      const { look, tries } = await start([['yes', 10]])
+      put(theirs())
+      await pass(4000)
+      put(null)
+      await pass(60_000)
+      expect([look(), tries]).toEqual([null, []])
+    })
+
+    it('goes on from here as the same call when it does not, and ends there once it has got through', async () => {
+      const { look, tries, shown } = await start([['nothing', 10], ['yes', 10]])
+      put(theirs())
+      await pass(6900)
+      expect([look(), tries]).toEqual([null, []])
+      await pass(200)
+      expect([look(), tries]).toEqual(['nobody told', ['theirs']])
+      await pass(5100)
+      expect([look(), tries, shown.length, shelf.has('sos-call')]).toEqual([null, ['theirs', 'theirs'], 1, false])
+    })
+
+    it('is there at once when this window is brought to the front, where the clock has hardly run', async () => {
+      const { look, tries } = await start([['nothing', 10]])
+      shelf.set('sos-call', theirs())
+      window.dispatchEvent(new Event('visibilitychange'))
+      expect([look(), tries]).toEqual([null, []])
+      vi.setSystemTime(Date.now() + 7500)
+      window.dispatchEvent(new Event('visibilitychange'))
+      await pass(20)
+      expect([look(), tries]).toEqual(['nobody told', ['theirs']])
+    })
+
+    it('goes out from here when that window was closed before the seconds were over', async () => {
+      const { look, tries } = await start([['yes', 10]])
+      put(theirs({ sure: false }))
+      await pass(3000)
+      // What is wrong, said after three seconds: still the same press, and still not sent.
+      put(theirs({ sure: false, kind: 'fire', at: Date.now() - 3000 }))
+      await pass(5900)
+      expect(tries).toEqual([])
+      await pass(200)
+      expect([look(), tries]).toEqual([null, ['theirs']])
+    })
+
+    it('is left alone when it was taken back there, when somebody else pressed it, and while this one has a call of its own', async () => {
+      const back = await start([['yes', 10]])
+      put(theirs({ sure: false }))
+      await pass(2000)
+      put(null)
+      await pass(60_000)
+      expect(back.tries).toEqual([])
+      back.close()
+
+      const other = await start([['yes', 10]])
+      other.callsOf('dev')
+      put(theirs())
+      await pass(60_000)
+      expect(other.tries).toEqual([])
+      other.close()
+      shelf.clear()
+
+      const own = await start([['nothing', 10], ['yes', 10]])
+      own.press()
+      put(theirs())
+      await pass(60_000)
+      expect(new Set(own.tries).has('theirs')).toBe(false)
+    })
+  })
+
   it('takes an open alert for what came of it only when that is no older than the press', async () => {
     const { heard } = await import('./calling')
     const server = new Date('2027-01-01T10:00:00Z')

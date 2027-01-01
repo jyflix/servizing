@@ -2,8 +2,10 @@ import { PhoneCall, WifiSlash } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { fmtPhone } from '@shared/format'
+import { placeHi } from '@shared/placeWords'
 import { helpLines, type HelpLine } from '@shared/settings'
 import type { MeData } from '@/app/me'
+import type { Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { fit } from '@/lib/fit'
 import { useWide } from '@/lib/hooks'
@@ -75,17 +77,33 @@ export function KeptNumbers({ className }: { className?: string }) {
  * No signal, and somebody needs help. The one thing that must not happen is that they wait for people who know nothing about it, so
  * this says so first and puts the numbers that need no internet under the thumb. The phone keeps trying meanwhile, see `calling.ts`.
  */
-export function NotSent({ why, lines, onStop }: { why: string; lines: HelpLine[]; onStop: () => void }) {
+export function NotSent({ why, lines, before, onStop }: {
+  why: string
+  lines: HelpLine[]
+  /** What they had called for before this, and everybody knows of: it still stands, but if they have `moved` since it sends people to the wrong place. */
+  before?: { alert: Out['care']['mySos']['open'][number]; moved: boolean }
+  onStop: () => void
+}) {
   const { t } = useWords()
+  const first = before?.alert
+  // The number of a flat stays on one line, hyphen and all.
+  const place = first && [first.unit, first.unitId ? first.unit : placeHi(first.unit)].map((p) => p.replaceAll('-', '-\u2060'))
+  const [title, line] = !place
+    ? [t('Nobody has been told yet', 'अभी किसी को खबर नहीं गई'), t('Call one of these now.', 'अभी फ़ोन करें।')]
+    : before!.moved
+      ? [t(`They only know of ${place[0]}`, `सबको सिर्फ़ ${place[1]} पता है`), t('Where you are now has not got through. Tell them by phone.', 'आप अब जहां हैं, वह खबर नहीं पहुंची। फ़ोन करके बताएं।')]
+      : [t('They have not been told again yet', 'दोबारा खबर अभी नहीं गई'), t('Your first alert still stands. Phone one of these as well.', 'आपका पहला अलर्ट चालू है। इनमें से किसी को फ़ोन भी करें।')]
+  // Whoever is on the way is the first who has to know.
+  const all = first?.ackPhone ? [{ label: first.ackBy!.split(' ')[0]!, phone: first.ackPhone }, ...lines] : lines
   return (
     <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-5 text-center">
       {/* Beside the way back, not below it: on a short phone every number has to be in sight. */}
       <div className="-mt-7 flex flex-col items-center" role="alert">
         <span className="grid size-[min(6rem,9.5dvh)] place-items-center rounded-full bg-white text-[#a92414]"><WifiSlash weight="bold" className="size-[54%]" aria-hidden /></span>
-        <h1 className="mt-[min(1rem,2dvh)] t-display">{t('Nobody has been told yet', 'अभी किसी को खबर नहीं गई')}</h1>
-        <p className="mt-[min(0.75rem,1.5dvh)] max-w-[32ch] text-balance text-lg leading-snug text-white/90">{why || t('There is no connection.', 'नेटवर्क नहीं है।')} {lines.length > 0 && t('Call one of these now.', 'अभी फ़ोन करें।')}</p>
+        <h1 className="mt-[min(1rem,2dvh)] t-display">{title}</h1>
+        <p className="mt-[min(0.75rem,1.5dvh)] max-w-[32ch] text-balance text-lg leading-snug text-white/90">{why || t('There is no connection.', 'नेटवर्क नहीं है।')} {all.length > 0 && line}</p>
       </div>
-      <Numbers large lines={lines} />
+      <Numbers large lines={all} />
       <div className="w-full max-w-md space-y-2.5">
         <p className="flex min-h-7 items-center justify-center gap-2.5 text-lg font-[620]" role="status"><Spinner size={22} />{t('We keep trying as well', 'हम भी भेजने की कोशिश कर रहे हैं')}</p>
         <button type="button" onClick={onStop} className="min-h-14 w-full rounded-2xl bg-white/15 font-[660]">{t('I am safe now', 'मैं अब ठीक हूं')}</button>

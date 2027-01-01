@@ -303,6 +303,7 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
               )}
             </div>
             <p className="flex items-center gap-2 t-small text-ink-3"><Phone size={16} weight="duotone" className="shrink-0" /> {t('Staff are added by the office. Ask your supervisor for a joining link.', 'स्टाफ़ को ऑफिस जोड़ता है। अपने सुपरवाइज़र से जुड़ने का लिंक मांगें।')}</p>
+            <KeptNumbers className="mt-10" />
           </motion.div>
         )}
       </AnimatePresence>

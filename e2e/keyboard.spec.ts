@@ -20,6 +20,9 @@ async function choose(page: Page, name: RegExp, key = 'Enter'): Promise<void> {
   await page.keyboard.press(key)
 }
 
+/** A panel that comes up by itself is read first. For that moment none of its buttons listens, and no key gets there. */
+const listens = (page: Page) => expect(page.locator('dialog[open] [inert]')).toHaveCount(0)
+
 /**
  * How much of the ring around what has the focus can be made out: for each pixel of the way around it, how many stand out against what is there
  * without the focus. The ring is two pixels thick. Measured in two pictures, because a ring that the edge of a card cuts off, or that is
@@ -77,6 +80,7 @@ test('the guard rings a flat and the flat answers, both with the keyboard alone'
 
   const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
   await expect(ring).toBeVisible()
+  await listens(resident.page)
   await choose(resident.page, /^Let in$/)
   const verdict = g.getByRole('dialog', { name: 'Let in' })
   // No key answers it that was meant for the page below. After a moment to read it, it is the next stop.
@@ -133,6 +137,7 @@ test('whoever goes by keyboard can see where they are: on blue, in an alarm, at 
 
   const { id } = await resident.call<{ id: string }>('care.raiseSos', { kind: 'medical' })
   await expect(guard.page.getByRole('dialog', { name: 'SOS' })).toBeVisible()
+  await listens(guard.page)
   await walk(guard.page, /^I am going$/)
   expect(await ringSeen(guard.page), 'on the red of an alarm').toBeGreaterThan(0.9)
   await guard.call('care.resolveSos', { alertId: id, outcome: 'Person is safe' })

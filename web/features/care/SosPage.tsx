@@ -1,17 +1,20 @@
-import { Check, MapPin, PhoneCall, PhoneSlash, ShieldCheck, Siren, X } from '@phosphor-icons/react'
+import { BellRinging, Check, MapPin, PhoneCall, PhoneSlash, ShieldCheck, Siren, X } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { placeHi } from '@shared/placeWords'
 import { MINUTE } from '@shared/time'
 import { SOS_KINDS, SOS_RINGS_MS, sosGoesOn, type SosKind } from '@shared/visits'
 import { useMe, type MeNow } from '@/app/me'
+import { useRinging } from '@/features/gate/ringing'
+import { visitorName } from '@/features/gate/words'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clockNow } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { useAssistedClick, useNow } from '@/lib/hooks'
+import { useAssistedClick, useNow, useWide } from '@/lib/hooks'
 import { sayHere, useWords } from '@/lib/i18n'
 import { sound } from '@/lib/sound'
 import { toast } from '@/lib/toast'
@@ -58,13 +61,16 @@ export function SosPage({ back }: { back: string }) {
   const own = ownAlert(mine.data?.open, useNow(10_000))
   const sent = call || ready ? undefined : own
   useHold('calling', ready !== null || call !== null)
-  // Whoever opens this page is about to press. A phone that is left lying on it must ring for the gate again.
+  // Whoever opens this page is about to press, and once it is out they wait here for an answer, or look for a number. A delivery must not
+  // stand in front of that. It is in the corner of this page, and answered when they want to. A phone that is left lying here rings again.
   const [fresh, setFresh] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setFresh(false), MINUTE)
     return () => clearTimeout(timer)
   }, [])
-  useHold('button', fresh && !sent)
+  useHold('button', fresh || sent !== undefined)
+  const { list: atTheGate, open } = useRinging()
+  const visitor = atTheGate.find((v) => v.status === 'waiting')
 
   const spots = mine.data?.places.length ? mine.data.places : spotsOf(me)
   const [picked, pick] = useState<{ role?: string; unitId?: string | null } | null>(null)
@@ -112,12 +118,18 @@ export function SosPage({ back }: { back: string }) {
     <div className={cx('scheme-dark -mb-[calc(var(--tabbar)+0.5rem)] flex flex-col bg-[#7c1509] pb-[var(--tabbar)] text-white min-[900px]:-mb-10 min-[900px]:min-h-[calc(100dvh-var(--strip,0px))] min-[900px]:pb-0', call?.failed ? 'min-h-[calc(100dvh-2.25rem-var(--strip,0px))]' : 'min-h-[calc(100dvh-var(--strip,0px))]')}>
       <header className="flex items-center gap-1 px-4 pt-[calc(0.75rem+var(--safe-top))]">
         {!ready && (!call || call.failed) && <span className="[&_button]:text-white [&_button:hover]:bg-white/15"><BackButton to={back} /></span>}
+        {!ready && !call && visitor && (
+          <motion.button type="button" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring.lively} onClick={() => open(visitor.id)} aria-label={t(`${visitorName(visitor)} is at the gate. Answer`, `गेट पर ${visitorName(visitor)}। जवाब दें`)} className="relative z-10 ml-auto flex min-h-11 items-center gap-2 rounded-full bg-white px-4 font-[680] text-[#14201a] active:scale-[0.97]">
+            <BellRinging size={20} weight="fill" className="shrink-0" aria-hidden />
+            {t('Gate', 'गेट')}
+          </motion.button>
+        )}
       </header>
       <AnimatePresence mode="wait" initial={false}>
         {sent ? (
           <Sent key="sent" alert={sent} lines={(spots.find((s) => s.societyId === sent.societyId) ?? spot).lines} elsewhere={spots.length > 1} onAgain={(elsewhere) => count({ elsewhere })} />
         ) : call?.failed ? (
-          <NotSent key="stuck" why={call.failed.why} lines={fitting((find(call) ?? spot).lines, call.kind)} onStop={() => stopCalling()} />
+          <NotSent key="stuck" why={call.failed.why} lines={fitting((find(call) ?? spot).lines, call.kind)} before={own && !own.drill && (own.ackBy || own.told) ? { alert: own, moved: find(call) !== undefined && !isAt(find(call)!, own) } : undefined} onStop={() => stopCalling()} />
         ) : call || ready ? (
           <Counting key="count" press={ready} kind={(ready ?? call)!.kind} byKey={byKey.current} onKind={(kind) => ready && setReady(correct(ready, { kind }))} onCancel={drop} onSend={send}>
             {where(spot, (s) => ready && setReady(correct(ready, { role: s.role, unitId: s.unitId })))}
@@ -186,6 +198,8 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
   const C = 2 * Math.PI * 132
   const offset = useTransform(p, (v) => C * (1 - v))
   const scale = useTransform(p, [0, 1], [1, 0.93])
+  // With a whole hand on it, or the thumbs of both, one finger may leave and the others still press.
+  const fingers = useRef(new Set<number>())
   const press = (byKey: boolean) => {
     haptic('light')
     run.current = animate(p, 1, { duration: HOLD_MS / 1000, ease: 'linear', onComplete: () => { haptic('heavy'); onDone(byKey) } })
@@ -193,6 +207,12 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
   const release = () => {
     run.current?.stop()
     if (p.get() < 1) animate(p, 0, spring.calm)
+  }
+  const touch = (e: PointerEvent) => {
+    if (fingers.current.add(e.pointerId).size === 1) press(false)
+  }
+  const lift = (e: PointerEvent) => {
+    if (fingers.current.delete(e.pointerId) && !fingers.current.size) release()
   }
   const assisted = useAssistedClick(() => onDone(false))
   return (
@@ -209,10 +229,10 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
             type="button"
             style={{ scale }}
             {...assisted}
-            onPointerDown={() => press(false)}
-            onPointerUp={release}
-            onPointerCancel={release}
-            onPointerLeave={release}
+            onPointerDown={touch}
+            onPointerUp={lift}
+            onPointerCancel={lift}
+            onPointerLeave={lift}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && (e.preventDefault(), press(true))}
             onKeyUp={release}
@@ -305,6 +325,7 @@ const stageOf = (a: Alert, now: number) => {
   if (a.told === 0) return 'nobody'
   if (a.onlyFamily) return 'family'
   const waited = now - a.createdAt.getTime()
+  if (a.backBy && waited < SOS_RINGS_MS) return 'back'
   return waited < MINUTE ? 'called' : waited < SOS_RINGS_MS ? 'waiting' : 'silent'
 }
 
@@ -312,6 +333,7 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
   const api = useApi()
   const { t } = useWords()
   const now = useNow(1000)
+  const wide = useWide()
   const cache = useQueryClient()
   const cancel = useAct(api.care.cancelSos.mutationOptions(), {
     touch: ['care'],
@@ -322,24 +344,28 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
   const face = sosFace[a.kind]
   const stage = stageOf(a, now)
   const who = a.ackBy?.split(' ')[0]
+  const back = a.backBy?.split(' ')[0]
+  const cannot = back && t(`${back} cannot come`, `${back} नहीं आ पा रहे`)
   const takeBack = a.cancelUntil && a.cancelUntil.getTime() > now
   const words: Record<typeof stage, [title: string, line: string]> = {
     coming: [t(`${who} is coming`, `${who} आ रहे हैं`), t('Stay where you are if it is safe.', 'सुरक्षित हों तो वहीं रुकें।')],
     called: [t('Help has been called', 'मदद बुला ली गई है'), t(`${plural(a.told ?? 0, 'person is', 'people are')} being alerted. Waiting for the first to answer.`, `${a.told} लोगों को खबर दी जा रही है। पहले जवाब का इंतज़ार है।`)],
+    back: [cannot || '', a.drill ? t('Everyone has been alerted again.', 'सबको फिर से खबर दी गई है।') : t('Everyone has been alerted again. Phone one of these as well.', 'सबको फिर से खबर दी गई है। आप भी इनमें से किसी को फ़ोन करें।')],
     waiting: [t('Nobody has answered yet', 'अभी किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones ring again every minute.', 'उनके फ़ोन हर मिनट फिर बजते हैं।') : t('Their phones ring again every minute. Phone one of these as well.', 'उनके फ़ोन हर मिनट फिर बजते हैं। आप भी इनमें से किसी को फ़ोन करें।')],
-    silent: [t('Nobody has answered', 'किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones have stopped ringing.', 'उनके फ़ोन बजने बंद हो गए हैं।') : t('Their phones have stopped ringing. Phone one of these now, or alert everyone again.', 'उनके फ़ोन बजने बंद हो गए हैं। इनमें से किसी को अभी फ़ोन करें, या सबको फिर से खबर दें।')],
+    silent: [cannot || t('Nobody has answered', 'किसी ने जवाब नहीं दिया'), a.drill ? t('Their phones have stopped ringing.', 'उनके फ़ोन बजने बंद हो गए हैं।') : t('Their phones have stopped ringing. Phone one of these now, or alert everyone again.', 'उनके फ़ोन बजने बंद हो गए हैं। इनमें से किसी को अभी फ़ोन करें, या सबको फिर से खबर दें।')],
     nobody: [t('Nobody could be told', 'किसी को खबर नहीं जा सकी'), t('Nobody here answers alerts in the app yet. Phone one of these now.', 'यहां अभी कोई ऐप पर अलर्ट नहीं देखता। इनमें से किसी को अभी फ़ोन करें।')],
     family: [t('Only your family has been told', 'सिर्फ़ आपके परिवार को खबर गई'), t('Nobody else here answers alerts in the app yet. Phone one of these now.', 'यहां और कोई अभी ऐप पर अलर्ट नहीं देखता। इनमें से किसी को अभी फ़ोन करें।')],
   }
   const [title, line] = words[stage]
   const alone = !a.drill && stage !== 'coming' && stage !== 'called'
-  const Mark = stage === 'coming' ? Check : stage === 'called' || stage === 'waiting' ? face.icon : PhoneSlash
+  const rings = stage === 'called' || stage === 'back' || stage === 'waiting'
+  const Mark = stage === 'coming' ? Check : rings ? face.icon : PhoneSlash
   return (
     <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="flex flex-1 flex-col items-center justify-between gap-4 px-6 pb-5 text-center">
       {/* Beside the way back, not below it: on a short phone the numbers and the button have to be in sight. */}
       <div className={cx('flex flex-col items-center', alone ? '-mt-7' : 'pt-1')}>
         <span className={cx('relative grid place-items-center', alone ? 'size-[min(5.5rem,10.5dvh)]' : 'size-[min(8rem,15dvh)]')} aria-hidden>
-          {(stage === 'called' || stage === 'waiting') && <span className="absolute inset-0 rounded-full bg-white/40 animate-ripple" />}
+          {rings && <span className="absolute inset-0 rounded-full bg-white/40 animate-ripple" />}
           <motion.span key={stage} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={spring.lively} className={cx('relative grid size-[88%] place-items-center rounded-full [&>svg]:size-[54%]', stage === 'coming' ? 'bg-[#1c7d48]' : 'bg-white text-[#a92414]')}>
             <Mark weight={stage === 'coming' ? 'bold' : 'fill'} />
           </motion.span>
@@ -361,7 +387,7 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
       </div>
       {alone && <Numbers large lines={fitting(lines, a.kind).slice(0, 4)} />}
       <div className="w-full max-w-md space-y-3">
-        {a.ackPhone && <a href={`tel:${a.ackPhone}`} className="flex min-h-16 items-center justify-center gap-3 rounded-[1.25rem] bg-white text-xl font-[720] text-[#14201a]"><PhoneCall size={26} weight="fill" aria-hidden />{t(`Call ${who}`, `${who} को फ़ोन करें`)}</a>}
+        {a.ackPhone && <a href={`tel:${a.ackPhone}`} className="flex min-h-16 items-center justify-center gap-3 rounded-[1.25rem] bg-white text-xl font-[720] text-[#14201a]"><PhoneCall size={26} weight="fill" aria-hidden />{t(`Call ${who}`, `${who} को फ़ोन करें`)}{wide && <span className="t-num">{fmtPhone(a.ackPhone)}</span>}</a>}
         {takeBack && (
           <button type="button" disabled={cancel.busy} onClick={() => void cancel.run({ alertId: a.id })} className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-white/15 font-[660]"><ShieldCheck size={24} weight="bold" aria-hidden />{t('I am safe. It was a mistake.', 'मैं ठीक हूं। गलती से दबा।')}</button>
         )}

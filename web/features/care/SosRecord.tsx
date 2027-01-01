@@ -70,6 +70,7 @@ function Record({ alert: a }: { alert: Alert }) {
           [t('Who', 'कौन'), a.own || a.name !== a.unit ? a.name : t(`Passed on by ${a.raisedBy}`, `${a.raisedBy} ने खबर दी`)],
           ...fact(a.note, t('Note', 'नोट')),
           [t('Answered', 'जवाब'), a.ackBy && a.respondSeconds !== null ? t(`${a.ackBy}, after ${clock(a.respondSeconds * 1000)}`, `${a.ackBy}, ${clock(a.respondSeconds * 1000)} में`) : t('Nobody yet', 'अभी किसी ने नहीं')],
+          ...fact(a.backBy !== a.ackBy && a.backBy, t('Could not go', 'नहीं जा सके')),
           [t('How it ended', 'क्या हुआ'), a.outcome || t('Still open', 'अभी जारी है')],
           ...fact(closed, t('Closed by', 'किसने बंद किया')),
         ]}

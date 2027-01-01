@@ -21,6 +21,7 @@ import { schema, type Db } from '../db/client'
 const { sosAlerts, units, towers, users, residents, societies, memberships, tickets, wellbeingChecks } = schema
 const callerUser = alias(users, 'caller_user')
 const ackUser = alias(users, 'ack_user')
+const backUser = alias(users, 'back_user')
 const endUser = alias(users, 'end_user')
 
 const OPEN: SosStatus[] = ['active', 'acknowledged']
@@ -63,7 +64,7 @@ const sosColumns = {
   name: sql<string>`case when ${forSelf} then ${callerUser.name} else ${sosAlerts.place} end`,
   forSelf, rings: sosAlerts.rings,
   userId: sosAlerts.userId, raisedBy: callerUser.name, phone: callerUser.phone,
-  ackById: sosAlerts.ackBy, ackBy: ackUser.name, ackPhone: ackUser.phone, ackAt: sosAlerts.ackAt,
+  ackById: sosAlerts.ackBy, ackBy: ackUser.name, ackPhone: ackUser.phone, ackAt: sosAlerts.ackAt, backBy: backUser.name,
   endedById: sosAlerts.endedBy, endedBy: endUser.name, endedAt: sosAlerts.endedAt, outcome: sosAlerts.outcome,
 }
 const selectSos = (db: Db) =>
@@ -75,6 +76,7 @@ const selectSos = (db: Db) =>
     .leftJoin(units, eq(units.id, sosAlerts.unitId))
     .leftJoin(towers, eq(towers.id, units.towerId))
     .leftJoin(ackUser, eq(ackUser.id, sosAlerts.ackBy))
+    .leftJoin(backUser, eq(backUser.id, sosAlerts.backBy))
     .leftJoin(endUser, eq(endUser.id, sosAlerts.endedBy))
 type SosRow = Awaited<ReturnType<typeof selectSos>>[number]
 
@@ -186,11 +188,11 @@ async function tell(s: Services, type: 'sos' | 'sos_end' | 'refresh', a: SosRow)
   touch(s, a.orgId, a.societyId, ['care', 'society', 'org'], { roles: ['hq'] })
 }
 
-/** Screens first, then phones. It carries no topic, so nobody can have muted it. */
-async function alarm(s: Services, a: SosRow, again: boolean): Promise<void> {
+/** Screens first, then phones. It carries no topic, so nobody can have muted it. `but` are those who know already, apart from the caller. */
+async function alarm(s: Services, a: SosRow, again: boolean, but: string[] = []): Promise<void> {
   await tell(s, 'sos', a)
   await notify(s, {
-    orgId: a.orgId, societyId: a.societyId, to: { ...household(a), roles: RESPONDERS, except: a.userId }, kind: 'sos', params: a, link: `/sos/${a.id}`,
+    orgId: a.orgId, societyId: a.societyId, to: { ...household(a), roles: RESPONDERS, except: [a.userId, ...but] }, kind: 'sos', params: a, link: `/sos/${a.id}`,
     urgent: true, ttlSeconds: 3600, tag: `sos-${a.id}`, transient: again, data: { id: a.id, kind: a.kind, unit: a.unit, name: a.name, drill: a.drill },
   })
 }
@@ -542,6 +544,32 @@ export const careRouter = router({
       link: `/sos/${a.id}`, urgent: true, ttlSeconds: 900, tag: `sos-${a.id}`, data: { id: a.id, drill: a.drill },
     })
     await audit(db, as, 'care.ack', 'sos', a.id, `${as.name} answered ${called(a)} at ${a.unit} in ${secondsTo(a.createdAt, a.ackAt)} seconds`)
+    return view(ctx, a, as.role)
+  }),
+
+  /**
+   * "I cannot go after all", from the one who said so. The alert stands as if nobody had answered it, its time runs on from the press, and
+   * everybody is rung once more: without a way back, one wrong tap would leave somebody waiting for help that is not on its way.
+   */
+  handBackSos: signedIn.input(z.object({ alertId: f.id })).mutation(async ({ ctx, input }) => {
+    const as = await answeringAs(ctx, input.alertId)
+    const [back] = await ctx.db
+      .update(sosAlerts)
+      .set({ status: 'active', ackBy: null, ackAt: null, backBy: as.userId, rings: sql`greatest(${sosAlerts.rings}, 1)` })
+      .where(and(eq(sosAlerts.id, input.alertId), eq(sosAlerts.status, 'acknowledged'), eq(sosAlerts.ackBy, as.userId)))
+      .returning({ id: sosAlerts.id })
+    const a = await findSos(ctx.db, input.alertId)
+    if (!back) {
+      if (!OPEN.includes(a.status)) throw conflict(...ALREADY_OVER)
+      // Everybody is being asked already, or somebody else goes by now.
+      return view(ctx, a, as.role)
+    }
+    await alarm(ctx, a, true, [as.userId])
+    await notify(ctx, {
+      orgId: a.orgId, societyId: a.societyId, to: { userIds: [a.userId], except: as.userId }, kind: 'sos_back', params: { by: as.name, drill: a.drill },
+      link: `/sos/${a.id}`, urgent: true, ttlSeconds: 900, tag: `sos-${a.id}`, data: { id: a.id, drill: a.drill },
+    })
+    await audit(ctx.db, as, 'care.back', 'sos', a.id, `${as.name} could not go to ${called(a)} at ${a.unit} after all, and everyone was alerted again`)
     return view(ctx, a, as.role)
   }),
 

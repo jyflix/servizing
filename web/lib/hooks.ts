@@ -79,19 +79,71 @@ export function toHeading(heading = document.querySelector<HTMLElement>('main h1
  * Opens a panel, and closes it before it leaves the page: only then does the browser give the focus back to whatever opened it. If that is
  * gone by now, like a case that leaves its list once it has been looked at, the focus goes to the heading of the page and not nowhere.
  */
-export function useModal(ref: RefObject<HTMLDialogElement | null>): void {
+export function useModal(ref: RefObject<HTMLDialogElement | null>, show = (d: HTMLDialogElement) => d.showModal()): void {
   useLayoutEffect(() => {
     const d = ref.current!
     const from = document.activeElement
-    d.showModal()
-    // Words too long for the screen can be scrolled, and then the browser hands the focus to them instead of to the first button.
-    if (document.activeElement !== d && !document.activeElement?.matches('a, button, input, select, textarea, [tabindex]')) d.querySelector<HTMLElement>('button, a[href]')?.focus()
+    show(d)
     return () => {
       d.close()
       // With nowhere to go back to, the focus is still inside the closed panel at this moment.
       if (!from?.isConnected && (document.activeElement === document.body || d.contains(document.activeElement))) toHeading()
     }
-  }, [ref])
+  }, [ref]) // eslint-disable-line react/exhaustive-deps
+}
+
+/** Puts a panel above everything else. The focus is on the panel itself and not on its first button, where the next space would press it. */
+export function toFront(d: HTMLDialogElement): void {
+  if (d.open) d.close()
+  d.showModal()
+  d.focus({ preventScroll: true })
+}
+
+/** Whoever is still typing has not seen it yet. That shows when the fingers go from key to key: on one spot somebody is after that button. */
+const STILL_MS = 500
+const LONGEST_MS = 4000
+const SPOT_PX = 40
+
+/**
+ * For a panel that nobody asked for: an alarm, the bell of the gate, the answer of a flat. It comes up while somebody is typing, or has the
+ * thumb on its way to something else, and the screen belongs to whoever reads it and not to that finger. So in the first moment none of its
+ * buttons listens, and a little longer while the fingers go on typing. Says whether that is over. The panel needs a `tabIndex` of -1.
+ */
+export function useTakeover(ref: RefObject<HTMLDialogElement | null>, ms = 800): boolean {
+  const [ready, setReady] = useState(ms === 0)
+  useModal(ref, toFront)
+  useEffect(() => {
+    const d = ref.current!
+    // The second Escape in a row closes a panel whatever the page says. This one goes when it has been answered.
+    const again = () => d.isConnected && !d.open && toFront(d)
+    d.addEventListener('close', again)
+    const since = performance.now()
+    const open = () => setReady(true)
+    let timer = setTimeout(open, ms)
+    const typing = () => {
+      const age = performance.now() - since
+      clearTimeout(timer)
+      timer = setTimeout(open, Math.max(ms - age, Math.min(STILL_MS, LONGEST_MS - age)))
+    }
+    let last: globalThis.PointerEvent | undefined
+    const touched = (e: globalThis.PointerEvent) => {
+      if (!last || Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) > SPOT_PX) typing()
+      last = e
+    }
+    // Letters, a space, Enter. With Tab and the arrows somebody is looking for the buttons of this very panel.
+    const pressed = (e: KeyboardEvent) => {
+      if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') typing()
+    }
+    window.addEventListener('pointerdown', touched, true)
+    window.addEventListener('keydown', pressed, true)
+    return () => {
+      d.removeEventListener('close', again)
+      window.removeEventListener('pointerdown', touched, true)
+      window.removeEventListener('keydown', pressed, true)
+      clearTimeout(timer)
+    }
+  }, [ref, ms])
+  return ready
 }
 
 /**

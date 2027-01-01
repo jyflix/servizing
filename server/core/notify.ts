@@ -21,7 +21,7 @@ export interface Audience {
   /** With `unitIds`: those who live there, and their own people elsewhere. Once the flat is let, its owner is not one of them. */
   household?: boolean
   /** Usually the person who caused it: they already know. */
-  except?: string
+  except?: string | readonly string[]
 }
 
 export interface NotifyInput<K extends MessageKind> {
@@ -92,7 +92,7 @@ export async function findRecipients(db: Db, orgId: string, societyId: string | 
       )
     for (const r of found) if (r.userId) ids.add(r.userId)
   }
-  if (to.except) ids.delete(to.except)
+  for (const id of [to.except ?? []].flat()) ids.delete(id)
   return [...ids]
 }
 

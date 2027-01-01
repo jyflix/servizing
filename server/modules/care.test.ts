@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultSettings, MUTABLE_TOPICS, type SocietySettings } from '@shared/settings'
 import { DAY, HOUR, MINUTE } from '@shared/time'
@@ -648,6 +648,40 @@ describe('answering an SOS', () => {
     // Tapping twice is not an error.
     expect((await (winner === 'Suresh' ? guard : other).api.care.ackSos({ alertId: id })).ackBy).toBe(winner)
     expect(await inbox(meera)).toHaveLength(1)
+  })
+
+  it('asks everybody again when whoever said that they go cannot', async () => {
+    await phone(meera, dev, guard, helpdesk)
+    const { id } = await meera.api.care.raiseSos({ kind: 'medical' })
+    w.later(10_000)
+    await guard.api.care.ackSos({ alertId: id })
+    w.later(30_000)
+    w.pushes.length = 0
+    w.events.length = 0
+    expect(await guard.api.care.handBackSos({ alertId: id })).toMatchObject({ id, status: 'active', ackBy: null, ackAt: null, respondSeconds: null })
+    // The one in trouble reads who it is that does not come. It rings for all the others, and not for him.
+    expect(await buzzed()).toEqual(['Dev', 'Meera', 'Pooja'])
+    expect(events('sos')[0]!.data).toMatchObject({ id, unit: 'A-101' })
+    expect((await inbox(meera))[0]).toMatchObject({ kind: 'sos_back', title: 'Suresh cannot come', body: 'Everyone has been alerted again. Please phone for help as well.', link: `/sos/${id}` })
+    expect((await meera.api.care.mySos()).open[0]).toMatchObject({ id, status: 'active', told: 3, backBy: 'Suresh' })
+    expect(await lastAudit('care.back')).toBe('Suresh could not go to an SOS (medical) at A-101 after all, and everyone was alerted again')
+
+    // Saying it twice rings nobody a second time, and the phones go on with the next round as if he had never answered.
+    w.pushes.length = 0
+    expect((await guard.api.care.handBackSos({ alertId: id })).status).toBe('active')
+    expect(await buzzed()).toEqual([])
+    w.later(MINUTE)
+    // Alerts that other tests have left open ring in this round as well.
+    await w.db.update(schema.sosAlerts).set({ status: 'resolved' }).where(ne(schema.sosAlerts.id, id))
+    await careJobs.find((j) => j.name === 'care.sos')!.run(w.services)
+    expect(await buzzed()).toEqual(['Dev', 'Pooja', 'Suresh'])
+
+    // What she has waited runs from her press. And only the one who goes can say that they do not.
+    expect(await helpdesk.api.care.ackSos({ alertId: id })).toMatchObject({ ackBy: 'Pooja', respondSeconds: 100, backBy: 'Suresh' })
+    expect(await guard.api.care.handBackSos({ alertId: id })).toMatchObject({ status: 'acknowledged', ackBy: 'Pooja' })
+    await helpdesk.api.care.resolveSos({ alertId: id, outcome: 'Helped' })
+    expect(await message(helpdesk.api.care.handBackSos({ alertId: id }))).toBe('This alert is already over.')
+    expect(await message(dev.api.care.handBackSos({ alertId: id }))).toBe('Your role does not allow this.')
   })
 
   it('ends with what happened, once, and tells everyone who was alarmed', async () => {

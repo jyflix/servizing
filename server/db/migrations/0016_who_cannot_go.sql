@@ -1,0 +1,2 @@
+ALTER TABLE "sos_alerts" ADD COLUMN "back_by" text;--> statement-breakpoint
+ALTER TABLE "sos_alerts" ADD CONSTRAINT "sos_alerts_back_by_users_id_fk" FOREIGN KEY ("back_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;

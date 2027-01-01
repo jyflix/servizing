@@ -118,7 +118,8 @@ export function Toaster() {
     if (newest) el.showPopover()
   }, [newest, host])
   return createPortal(
-    <div ref={ref} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-auto top-[calc(0.75rem+var(--safe-top))] m-0 flex h-auto w-full flex-col items-center gap-2 overflow-visible border-0 bg-transparent px-4 text-inherit">
+    // Below the strips of an SOS: they say where somebody needs help.
+    <div ref={ref} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-auto top-[calc(0.75rem+var(--safe-top)+var(--strip,0px))] m-0 flex h-auto w-full flex-col items-center gap-2 overflow-visible border-0 bg-transparent px-4 text-inherit">
       <AnimatePresence initial={false}>
         {items.map((x) => (
           <motion.div
@@ -138,7 +139,7 @@ export function Toaster() {
             {x.tone === 'bad' && <WarningCircle size={22} weight="fill" className="shrink-0" aria-hidden />}
             <span className="pt-[0.08em]">{x.text}</span>
             {x.action && (
-              <button type="button" className="relative -my-1 -mr-1.5 ml-1 min-h-9 rounded-xl bg-white/15 px-3 font-[700] before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-['']" onClick={() => { x.action!.run(); dismiss(x.id) }}>
+              <button type="button" className="relative -my-1 -mr-1.5 ml-1 min-h-9 shrink-0 whitespace-nowrap rounded-xl bg-white/15 px-3 font-[700] before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-['']" onClick={() => { x.action!.run(); dismiss(x.id) }}>
                 {x.action.label}
               </button>
             )}

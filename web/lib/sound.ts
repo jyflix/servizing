@@ -10,12 +10,15 @@ try {
 function audio(): AudioContext | null {
   try {
     ctx ??= new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume()
+    // Put to sleep by the browser, or by a phone call in between.
+    if (ctx.state !== 'running') ctx.resume().catch(() => {})
     return ctx
   } catch {
     return null
   }
 }
+/** Whether what is played just now comes out of the phone. */
+export const canBeHeard = (): boolean => ctx?.state === 'running'
 
 function note(freq: number, at: number, length: number, gain = 0.16, type: OscillatorType = 'sine'): void {
   const a = audio()

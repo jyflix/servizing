@@ -113,6 +113,13 @@
       "when": 1798779551739,
       "tag": "0015_before_the_first_day",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798781889917,
+      "tag": "0016_who_cannot_go",
+      "breakpoints": true
     }
   ]
 }

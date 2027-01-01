@@ -277,6 +277,8 @@ export const sosAlerts = pgTable(
     status: text().$type<SosStatus>().notNull().default('active'),
     ackBy: text().references(() => users.id),
     ackAt: at(),
+    /** Had said that they go, and then could not. Whoever waits has to be told so for as long as nobody else goes. */
+    backBy: text().references(() => users.id),
     endedBy: text().references(() => users.id),
     endedAt: at(),
     outcome: text().notNull().default(''),

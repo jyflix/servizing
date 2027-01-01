@@ -10,6 +10,7 @@ import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/feature
 import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
 import { ApiProvider, isSignedOut, sayError, useAct, useApi } from '@/lib/api'
+import { useSlow } from '@/lib/hooks'
 import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { inSight, roam } from '@/lib/keys'
 import { LiveProvider } from '@/lib/live'
@@ -88,13 +89,15 @@ function Gatekeeper() {
     return <Navigate to={status.data.setupNeeded ? '/setup' : status.data.demo ? '/demo' : '/login'} replace />
   }
   // Only when nothing is known yet. If the answer from before is still here, a dropped line is no reason to take away what somebody is doing.
-  if (!me.data && me.errorUpdateCount > 0 && !signedOut)
+  // Somebody who is signed out waits to hear which page that leads to.
+  if (!me.data) {
+    const asked = signedOut ? status : me
     return (
       <LangProvider lang={door.lang}>
-        <Unreachable why={me.error && sayError(me.error)} busy={me.isFetching} retry={me.refetch} />
+        <Unheard why={asked.error && sayError(asked.error)} busy={asked.isFetching} retry={asked.refetch} />
       </LangProvider>
     )
-  if (!me.data) return <Splash />
+  }
 
   const m = me.data
   const lang = door.tapped ? door.lang : m.user.lang
@@ -131,8 +134,13 @@ function Gatekeeper() {
   )
 }
 
-function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; retry: () => unknown }) {
+/** Most answers are there before anybody has read a word. */
+const SOON_MS = 4000
+
+/** The society has not answered yet. On a line that hangs nobody is told that it is dead for a long time, and somebody may need help now. */
+function Unheard({ why, busy, retry }: { why: string | null; busy: boolean; retry: () => unknown }) {
   const { t } = useWords()
+  const late = useSlow(true, SOON_MS)
   // There is no error while it asks again, and what was said about the last one stays.
   const [said, setSaid] = useState(why)
   if (why && why !== said) setSaid(why)
@@ -150,10 +158,11 @@ function Unreachable({ why, busy, retry }: { why: string | null; busy: boolean; 
         <NotSent why={call.failed?.why ?? ''} lines={lines} onStop={() => stopCalling()} />
       </main>
     )
+  if (!said && !late) return <Splash />
   return (
     <Splash>
-      <p className="max-w-[34ch] font-[600]" role="alert">{said}</p>
-      <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>
+      <p className="max-w-[34ch] font-[600]" role="alert">{said ?? t('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।')}</p>
+      {said && <Button icon={ArrowClockwise} onClick={() => void retry()} busy={busy}>{t('Try again', 'फिर से कोशिश करें')}</Button>}
       <KeptNumbers />
     </Splash>
   )

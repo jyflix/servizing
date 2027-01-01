@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useApi, useApiClient } from '@/lib/api'
+import { isSignedOut, useApi, useApiClient } from '@/lib/api'
 import { sayHere, useWords } from '@/lib/i18n'
 import { refresh } from '@/lib/refresh'
 import { toast } from '@/lib/toast'
@@ -23,7 +23,12 @@ export function useCallLine(who: string | undefined, signedOut: boolean): void {
   useEffect(
     () =>
       openLine({
-        raise: ({ kind, role, unitId, tap }) => client.care.raiseSos.mutate({ kind, role, unitId }, { context: { tap } }),
+        raise: ({ kind, role, unitId, tap }) =>
+          client.care.raiseSos.mutate({ kind, role, unitId }, { context: { tap } }).catch((e: unknown) => {
+            // Signed out from another phone. This one learns it here, and opens the page where one can sign in, with the numbers to call.
+            if (isSignedOut(e)) void cache.invalidateQueries({ queryKey: api.me.get.queryKey() })
+            throw e
+          }),
         arrived: (alert) => {
           // From the answer itself, so that it stands there even if the line is dead again before anything else can be asked. What this
           // person had called for before is over with it, wherever that was.

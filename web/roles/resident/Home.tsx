@@ -14,6 +14,7 @@ import { useMe, useSociety } from '@/app/me'
 import { usePush } from '@/app/push'
 import { TopActions } from '@/app/Shell'
 import { toVisits, useSpan, whole } from '@/features/community/words'
+import { useRinging } from '@/features/gate/ringing'
 import { visitorName } from '@/features/gate/words'
 import { toPayBy, type Part } from '@/features/money/toPay'
 import { helperWords } from '@/features/people/words'
@@ -36,7 +37,6 @@ import { Lamp } from '@/ui/Lamp'
 import { Plate } from '@/ui/Plate'
 import { Row, Rows, Section, Tile } from '@/ui/Surface'
 import { InviteSheet } from './PassSheet'
-import { useRinging } from './Ring'
 
 type Ticket = Out['tickets']['mine']['items'][number]
 

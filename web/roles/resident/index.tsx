@@ -9,10 +9,11 @@ import { BaseProvider } from '@/app/base'
 import { Shell, type NavItem } from '@/app/Shell'
 import { SosPage } from '@/features/care/SosPage'
 import { SosRecord } from '@/features/care/SosRecord'
+import { useRinging } from '@/features/gate/ringing'
 import { useApi } from '@/lib/api'
 import { GatePage } from './GatePage'
 import { Home } from './Home'
-import { RingProvider, useRinging } from './Ring'
+import { RingProvider } from './Ring'
 
 const BookAmenity = page(() => import('@/features/community/BookAmenity'), 'BookAmenity')
 const Bookings = page(() => import('@/features/community/Bookings'), 'Bookings')
