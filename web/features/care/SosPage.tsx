@@ -203,7 +203,13 @@ function Sent({ alert: a }: { alert: Alert }) {
   const api = useApi()
   const { t } = useWords()
   const now = useNow(1000)
-  const cancel = useAct(api.care.cancelSos.mutationOptions(), { touch: ['care'], done: t('Everyone has been told you are safe', 'सबको बता दिया कि आप ठीक हैं') })
+  const cache = useQueryClient()
+  const cancel = useAct(api.care.cancelSos.mutationOptions(), {
+    touch: ['care'],
+    done: t('Everyone has been told you are safe', 'सबको बता दिया कि आप ठीक हैं'),
+    // From the answer itself: with the line dead again, this would go on saying that somebody is on the way.
+    onDone: (over) => cache.setQueryData(api.care.mySos.queryKey(), (old) => old && { ...old, ended: over, open: old.open.filter((x) => x.id !== over.id) }),
+  })
   const face = sosFace[a.kind]
   const seen = a.status === 'acknowledged'
   return (

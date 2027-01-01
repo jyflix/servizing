@@ -70,8 +70,13 @@ test('an SOS whose answer gets lost is one alarm, stays taken back, and the next
   // And this is another emergency, not the first one once more.
   await press(resident.page)
   await expect(alarm(guard.page)).toBeVisible({ timeout: 12_000 })
+  // Taken back, and with the answer the line goes dead. The page must not go on saying that somebody is on the way.
+  await resident.page.route(/care\.mySos/, (route) => route.abort('connectionfailed'))
   await resident.page.getByRole('button', { name: /It was a mistake/ }).click()
   await expect(alarm(guard.page)).toBeHidden()
+  await expect(button(resident.page)).toBeVisible()
+  await resident.page.unroute(/care\.mySos/)
+  expect(resident.trouble.splice(0).filter((t) => !/ERR_CONNECTION_FAILED/.test(t))).toEqual([])
 })
 
 test('an SOS without a signal says that nobody knows, on every page, and goes out by itself when the signal is back', async ({ as }) => {
