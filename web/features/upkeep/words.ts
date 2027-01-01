@@ -1,13 +1,14 @@
 import { Barricade, Drop, Elevator, Engine, Fan, FireExtinguisher, Gauge, GearSix, Lightning, Recycle, SecurityCamera, SolarPanel, SwimmingPool, Waves, type Icon } from '@phosphor-icons/react'
 import { SKILLS, type Skill } from '@shared/catalog'
+import { placeHi } from '@shared/placeWords'
 import type { CheckItem } from '@shared/settings'
+import { itemHi, unitHi } from '@shared/storeWords'
 import { fmtDate, fmtMonth, istDay } from '@shared/time'
 import { ASSET_KINDS, rangeText, type AssetKind } from '@shared/upkeep'
-import { placeHi } from '@shared/placeWords'
+import { nameHi, phraseHi, problemHi, raisedHi } from '@shared/upkeepWords'
 import type { Out } from '@/lib/api'
 import { dateHi, useWords } from '@/lib/i18n'
 import type { Tone } from '@/ui/Lamp'
-import { itemHi, nameHi, phraseHi, problemHi, raisedHi, unitHi } from './hindi'
 
 export type Machine = Out['assets']['list']['items'][number]
 export type Detail = Out['assets']['get']

@@ -1,6 +1,7 @@
 import { clip } from './format'
 import { rupees } from './money'
 import { BACK_REASONS } from './upkeep'
+import { jobHi, nameHi as machineHi, phraseHi } from './upkeepWords'
 import { helperLabels, type HelperKind, type SosKind, type VisitKind } from './visits'
 import { placeHi } from './placeWords'
 import { inHindi } from './say'
@@ -30,6 +31,35 @@ const answeredEn = (name: string) => ({ sent: 'The guard has your answer.', lost
 const answeredHi = (name: string) => ({ sent: 'गार्ड को आपका जवाब मिल गया।', lost: `${nameHi(name)}: आपका जवाब नहीं पहुंचा`, look: 'इंटरनेट नहीं था। ऐप खोलकर जवाब दें।' })
 const sosEn: Record<SosKind, string> = { medical: 'Medical help', fire: 'Fire', security: 'Security', lift: 'Stuck in lift', other: 'Help' }
 const sosHi: Record<SosKind, string> = { medical: 'मेडिकल मदद', fire: 'आग', security: 'सुरक्षा', lift: 'लिफ्ट में फंसे', other: 'मदद' }
+
+interface Job {
+  number: number
+  title: string
+  where: string
+  /** The kind of trouble, in Hindi. */
+  kind?: string
+}
+/**
+ * For whoever goes there, or sends somebody. Most complaints are written in English and most of the crew read Hindi, so they get the kind
+ * of trouble first, and after the place what the resident wrote.
+ */
+function workHi({ title, kind }: Pick<Job, 'title' | 'kind'>): { name: string; own: string } {
+  const name = jobHi(title)
+  return kind && name === title && !/[\u0900-\u097f]/.test(title) ? { name: kind, own: ` "${title}"` } : { name, own: '' }
+}
+/** `नल या पाइप टपक रहा, B-904. "Sink is leaking"`, with what else there is to say before the resident's own words. */
+const atHi = (p: Omit<Job, 'number'>, more = ''): string => `${workHi(p).name}, ${placeHi(p.where)}.${more && ` ${more}`}${workHi(p).own}`
+
+/** What is due in the upkeep book. A round through a place has no machine. The title of a message says the one, its text the rest. */
+interface Check {
+  machine: string
+  check: string
+  place: string
+}
+const dueEn = (p: Check): string => p.machine || p.check
+const dueHi = (p: Check): string => (p.machine ? machineHi(p.machine) : phraseHi(p.check))
+const aboutEn = (p: Check): string => [p.machine && p.check, p.place].filter(Boolean).join(', ')
+const aboutHi = (p: Check): string => [p.machine && phraseHi(p.check), placeHi(p.place)].filter(Boolean).join(', ')
 
 export const messages = {
   visit_ring: (p: { kind: VisitKind; name: string; company: string; unit: string; gate: string }): Both => {
@@ -87,45 +117,45 @@ export const messages = {
     en: { title: 'Help is coming', body: `${p.by} has seen your alert and is on it.` },
     hi: { title: 'मदद आ रही है', body: `${p.by} ने आपका अलर्ट देख लिया है।` },
   }),
-  ticket_new: (p: { number: number; title: string; where: string }): Both => ({
+  ticket_new: (p: Job): Both => ({
     en: { title: `New complaint #${p.number}`, body: `${p.title}, ${p.where}` },
-    hi: { title: `नई शिकायत #${p.number}`, body: `${p.title}, ${p.where}` },
+    hi: { title: `नई शिकायत #${p.number}`, body: atHi(p) },
   }),
-  ticket_assigned: (p: { number: number; title: string; where: string }): Both => ({
+  ticket_assigned: (p: Job): Both => ({
     en: { title: `New job: ${p.title}`, body: `#${p.number} at ${p.where}` },
-    hi: { title: `नया काम: ${p.title}`, body: `#${p.number}, ${p.where}` },
+    hi: { title: `नया काम: ${workHi(p).name}`, body: `#${p.number}, ${placeHi(p.where)}.${workHi(p).own}` },
   }),
   ticket_owner: (p: { title: string; name: string }): Both => ({
     en: { title: `${p.name} will handle it`, body: p.title },
-    hi: { title: `${p.name} यह काम करेंगे`, body: p.title },
+    hi: { title: `${p.name} यह काम करेंगे`, body: jobHi(p.title) },
   }),
   ticket_on_the_way: (p: { title: string; name: string }): Both => ({
     en: { title: `${p.name} is on the way`, body: p.title },
-    hi: { title: `${p.name} रास्ते में हैं`, body: p.title },
+    hi: { title: `${p.name} रास्ते में हैं`, body: jobHi(p.title) },
   }),
-  ticket_held: (p: { title: string; reason: string }): Both => ({
+  ticket_held: (p: { title: string; reason: string; reasonHi: string }): Both => ({
     en: { title: 'Work is on hold', body: `${p.title}. ${p.reason}` },
-    hi: { title: 'काम रुका हुआ है', body: `${p.title}. ${p.reason}` },
+    hi: { title: 'काम रुका हुआ है', body: `${jobHi(p.title)}. ${p.reasonHi}` },
   }),
   ticket_resolved: (p: { title: string; name: string }): Both => ({
     en: { title: 'Is it fixed?', body: `${p.name} finished "${p.title}". Please confirm or reopen.` },
-    hi: { title: 'क्या काम ठीक हो गया?', body: `${p.name} ने "${p.title}" पूरा किया। कृपया पुष्टि करें।` },
+    hi: { title: 'क्या काम ठीक हो गया?', body: `${p.name} ने "${jobHi(p.title)}" पूरा किया। कृपया पुष्टि करें।` },
   }),
-  ticket_reopened: (p: { number: number; title: string }): Both => ({
-    en: { title: `Reopened: ${p.title}`, body: `#${p.number}. The resident says it is not fixed.` },
-    hi: { title: `दोबारा खुली: ${p.title}`, body: `#${p.number}. निवासी के अनुसार ठीक नहीं हुआ।` },
+  ticket_reopened: (p: Job): Both => ({
+    en: { title: `Reopened: ${p.title}`, body: `#${p.number}, ${p.where}. The resident says it is not fixed.` },
+    hi: { title: `दोबारा खुली: ${workHi(p).name}`, body: `#${p.number}, ${placeHi(p.where)}. निवासी के अनुसार ठीक नहीं हुआ।` },
   }),
   ticket_comment: (p: { name: string; title: string; note: string }): Both => ({
     en: { title: `${p.name} on "${p.title}"`, body: p.note.slice(0, 120) },
-    hi: { title: `${p.name}: "${p.title}"`, body: p.note.slice(0, 120) },
+    hi: { title: `${p.name}: "${jobHi(p.title)}"`, body: p.note.slice(0, 120) },
   }),
-  ticket_late: (p: { number: number; title: string; where: string; why: string }): Both => ({
+  ticket_late: (p: Job & { why: string }): Both => ({
     en: { title: `Running late: #${p.number}`, body: `${p.title}, ${p.where}. ${p.why}.` },
-    hi: { title: `देरी: #${p.number}`, body: `${p.title}, ${p.where}.` },
+    hi: { title: `देरी: #${p.number}`, body: atHi(p, inHindi(p.why) && `${inHindi(p.why)}।`) },
   }),
   bill_new: (p: { month: string; amount: number; due: string }): Both => ({
     en: { title: `${p.month} bill: ${rupees(p.amount)}`, body: `Due ${p.due}. Tap to see what it covers.` },
-    hi: { title: `${p.month} का बिल: ${rupees(p.amount)}`, body: `अंतिम तारीख ${p.due}.` },
+    hi: { title: `${dateHi(p.month)} का बिल: ${rupees(p.amount)}`, body: `अंतिम तारीख ${dateHi(p.due)}.` },
   }),
   bill_reminder: (p: { amount: number; unit: string }): Both => ({
     en: { title: `${rupees(p.amount)} is overdue`, body: `For ${p.unit}. Paying today stops more interest.` },
@@ -151,21 +181,26 @@ export const messages = {
     en: { title: 'Your flat has a vote', body: p.question },
     hi: { title: 'आपके फ्लैट का एक वोट है', body: p.question },
   }),
-  booking: (p: { amenity: string; when: string; state: 'confirmed' | 'rejected' | 'cancelled' }): Both => ({
-    en: { title: `${p.amenity} booking ${p.state === 'rejected' ? 'declined' : p.state}`, body: p.when },
-    hi: { title: `${p.amenity} बुकिंग: ${p.state === 'confirmed' ? 'पक्की' : 'रद्द'}`, body: p.when },
+  booking: (p: { amenity: string; when: string; whenHi: string; state: 'confirmed' | 'rejected' | 'cancelled'; note: string }): Both => ({
+    en: { title: `${p.amenity} booking ${p.state === 'rejected' ? 'declined' : p.state}`, body: [p.when, p.note].filter(Boolean).join('. ') },
+    hi: { title: `${placeHi(p.amenity)} बुकिंग: ${p.state === 'confirmed' ? 'पक्की' : 'रद्द'}`, body: [p.whenHi, p.note].filter(Boolean).join('. ') },
   }),
-  leave_decided: (p: { ok: boolean; when: string }): Both => ({
-    en: { title: p.ok ? 'Leave approved' : 'Leave not approved', body: p.when },
-    hi: { title: p.ok ? 'छुट्टी मंज़ूर' : 'छुट्टी मंज़ूर नहीं हुई', body: p.when },
+  leave_decided: (p: { ok: boolean; when: string; whenHi: string; note: string }): Both => ({
+    en: { title: p.ok ? 'Leave approved' : 'Leave not approved', body: [p.when, p.note].filter(Boolean).join('. ') },
+    hi: { title: p.ok ? 'छुट्टी मंज़ूर' : 'छुट्टी मंज़ूर नहीं हुई', body: [p.whenHi, p.note].filter(Boolean).join('. ') },
   }),
-  leave_asked: (p: { name: string; when: string }): Both => ({
-    en: { title: `${p.name} asked for leave`, body: p.when },
-    hi: { title: `${p.name} ने छुट्टी मांगी`, body: p.when },
+  leave_asked: (p: { name: string; when: string; whenHi: string; reason: string }): Both => ({
+    en: { title: `${p.name} asked for leave`, body: `${p.when}. ${p.reason}` },
+    hi: { title: `${p.name} ने छुट्टी मांगी`, body: `${p.whenHi}. ${p.reason}` },
   }),
   resident_waiting: (p: { name: string; unit: string }): Both => ({
     en: { title: `${p.name} wants to join ${p.unit}`, body: 'Check and approve in People.' },
     hi: { title: `${p.name}, ${p.unit}`, body: 'कृपया जांच कर मंज़ूर करें।' },
+  }),
+  /** A family has added somebody with a number, and no codes can be texted: only the office can let them in. */
+  link_wanted: (p: { name: string; unit: string; by: string }): Both => ({
+    en: { title: `${p.name} needs a joining link`, body: `${p.by} asks for it, for ${p.unit}. Open the flat and send it.` },
+    hi: { title: `${p.name} को जुड़ने का लिंक चाहिए`, body: `${p.by} ने ${p.unit} के लिए मांगा है। फ्लैट खोलकर भेजें।` },
   }),
   resident_approved: (p: { society: string }): Both => ({
     en: { title: `Welcome to ${p.society}`, body: 'Your flat is linked. Everything is open to you now.' },
@@ -203,13 +238,13 @@ export const messages = {
     en: { title: `${p.drill ? 'DRILL: ' : ''}${p.falseAlarm ? 'False alarm' : 'SOS over'} at ${p.unit}`, body: p.outcome },
     hi: { title: `${p.drill ? 'अभ्यास: ' : ''}${placeHi(p.unit)} पर ${p.falseAlarm ? 'गलत अलार्म था' : 'SOS खत्म हुआ'}`, body: inHindi(p.outcome) ?? p.outcome },
   }),
-  ticket_nobody: (p: { number: number; title: string; where: string }): Both => ({
+  ticket_nobody: (p: Job): Both => ({
     en: { title: `Nobody is free for #${p.number}`, body: `${p.title}, ${p.where}. Please assign someone now.` },
-    hi: { title: `#${p.number} के लिए अभी कोई नहीं है`, body: `${p.title}, ${p.where}. कृपया अभी किसी को भेजें।` },
+    hi: { title: `#${p.number} के लिए अभी कोई नहीं है`, body: atHi(p, 'कृपया अभी किसी को भेजें।') },
   }),
-  booking_asked: (p: { unit: string; amenity: string; when: string }): Both => ({
+  booking_asked: (p: { unit: string; amenity: string; when: string; whenHi: string }): Both => ({
     en: { title: `${p.unit} asked for ${p.amenity}`, body: `${p.when}. Confirm or decline it in Bookings.` },
-    hi: { title: `${p.unit} ने ${p.amenity} मांगा है`, body: `${p.when}. कृपया मंज़ूर या मना करें।` },
+    hi: { title: `${p.unit} ने ${placeHi(p.amenity)} मांगा है`, body: `${p.whenHi}. कृपया मंज़ूर या मना करें।` },
   }),
   licence_today: (p: { title: string }): Both => ({
     en: { title: `${p.title} expires today`, body: 'Finish the renewal today.' },
@@ -225,21 +260,21 @@ export const messages = {
   },
   asset_down: (p: { name: string; place: string; by: string; note: string }): Both => ({
     en: { title: `${p.name} is not working`, body: [p.place, p.note, `Reported by ${p.by}.`].filter(Boolean).join('. ') },
-    hi: { title: `${p.name} बंद है`, body: [p.place, p.note, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
+    hi: { title: `${machineHi(p.name)} बंद है`, body: [placeHi(p.place), p.note, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
   }),
-  /** Somebody stood before a locked door. `what` is the machine or the round, `about` the check and where it is. */
-  upkeep_back: (p: { by: string; what: string; about: string; reason: string }): Both => {
+  /** Somebody stood before a locked door. */
+  upkeep_back: (p: Check & { by: string; reason: string }): Both => {
     const reason = p.reason.replace(/[.।\s]+$/, '')
     const reasonHi = BACK_REASONS.find(([en]) => en === reason)?.[1] ?? reason
     return {
-      en: { title: `${p.by} cannot do this check: ${p.what}`, body: [reason, p.about, 'Please decide what happens now.'].filter(Boolean).join('. ') },
-      hi: { title: `${p.by} यह जांच नहीं कर पाएंगे: ${p.what}`, body: [reasonHi && `${reasonHi}।`, p.about && `${p.about}.`, 'कृपया तय करें कि अब क्या करना है।'].filter(Boolean).join(' ') },
+      en: { title: `${p.by} cannot do this check: ${dueEn(p)}`, body: [reason, aboutEn(p), 'Please decide what happens now.'].filter(Boolean).join('. ') },
+      hi: { title: `${p.by} यह जांच नहीं कर पाएंगे: ${dueHi(p)}`, body: [reasonHi && `${reasonHi}।`, aboutHi(p) && `${aboutHi(p)}.`, 'कृपया तय करें कि अब क्या करना है।'].filter(Boolean).join(' ') },
     }
   },
   /** A check that had come back is wanted after all: from whoever could not do it (`again`), or from somebody else. `on` is its day, when that is still to come. */
-  upkeep_given: (p: { by: string; what: string; about: string; again: boolean; on: string }): Both => ({
-    en: { title: p.again ? `Back on your list: ${p.what}` : `A check for you: ${p.what}`, body: [p.about, `${p.by} asks for it ${p.on ? `on ${p.on}` : 'today'}.`].filter(Boolean).join('. ') },
-    hi: { title: p.again ? `फिर आपकी सूची में: ${p.what}` : `आपके लिए जांच: ${p.what}`, body: [p.about, `${p.by} ने ${p.on ? `${dateHi(p.on)} को` : 'आज'} करने को कहा है।`].filter(Boolean).join('. ') },
+  upkeep_given: (p: Check & { by: string; again: boolean; on: string }): Both => ({
+    en: { title: p.again ? `Back on your list: ${dueEn(p)}` : `A check for you: ${dueEn(p)}`, body: [aboutEn(p), `${p.by} asks for it ${p.on ? `on ${p.on}` : 'today'}.`].filter(Boolean).join('. ') },
+    hi: { title: p.again ? `फिर आपकी सूची में: ${dueHi(p)}` : `आपके लिए जांच: ${dueHi(p)}`, body: [aboutHi(p), `${p.by} ने ${p.on ? `${dateHi(p.on)} को` : 'आज'} करने को कहा है।`].filter(Boolean).join('. ') },
   }),
   jobs_returned: (p: { name: string; count: number }): Both => ({
     en: { title: `${p.count === 1 ? '1 job needs' : `${p.count} jobs need`} someone new`, body: `${p.name} is away. Please assign ${p.count === 1 ? 'it' : 'them'} again.` },
@@ -255,19 +290,19 @@ export const messages = {
   }),
   attendance_marked: (p: { by: string; day: string; status: string; statusHi: string }): Both => ({
     en: { title: `You are marked ${p.status} for ${p.day}`, body: `By ${p.by}. Talk to them if this is not right.` },
-    hi: { title: `${p.day}: ${p.statusHi}`, body: `${p.by} ने हाज़िरी में लिखा है। गलत हो तो उनसे बात करें।` },
+    hi: { title: `${dateHi(p.day)}: ${p.statusHi}`, body: `${p.by} ने हाज़िरी में लिखा है। गलत हो तो उनसे बात करें।` },
   }),
-  permit_asked: (p: { what: string; whatHi: string; unit: string; when: string }): Both => ({
+  permit_asked: (p: { what: string; whatHi: string; unit: string; when: string; whenHi: string }): Both => ({
     en: { title: `${p.what}: ${p.unit} asks for a permit`, body: `${p.when}. Please approve or decline it.` },
-    hi: { title: `${p.whatHi}: ${p.unit}`, body: `${p.when}. कृपया मंज़ूर या मना करें।` },
+    hi: { title: `${p.whatHi}: ${p.unit}`, body: `${p.whenHi}. कृपया मंज़ूर या मना करें।` },
   }),
-  permit_decided: (p: { what: string; whatHi: string; ok: boolean; when: string; code: string; note: string }): Both => ({
+  permit_decided: (p: { what: string; whatHi: string; ok: boolean; when: string; whenHi: string; code: string; note: string }): Both => ({
     en: { title: `${p.what}: ${p.ok ? 'approved' : 'not approved'}`, body: p.ok ? [`${p.when}. Show code ${p.code} at the gate.`, p.note].filter(Boolean).join(' ') : p.note },
-    hi: { title: `${p.whatHi}: ${p.ok ? 'मंज़ूर हो गया' : 'मंज़ूर नहीं हुआ'}`, body: p.ok ? [`${p.when}. गेट पर कोड ${p.code} दिखाएं।`, p.note].filter(Boolean).join(' ') : p.note },
+    hi: { title: `${p.whatHi}: ${p.ok ? 'मंज़ूर हो गया' : 'मंज़ूर नहीं हुआ'}`, body: p.ok ? [`${p.whenHi}. गेट पर कोड ${p.code} दिखाएं।`, p.note].filter(Boolean).join(' ') : p.note },
   }),
   incident_new: (p: { kind: string; kindHi: string; title: string; place: string; by: string; high: boolean }): Both => ({
     en: { title: `${p.high ? 'Serious: ' : ''}${p.kind}. ${p.title}`, body: [p.place, `Reported by ${p.by}.`].filter(Boolean).join('. ') },
-    hi: { title: `${p.high ? 'गंभीर: ' : ''}${p.kindHi}. ${p.title}`, body: [p.place, `${p.by} ने बताया।`].filter(Boolean).join('. ') },
+    hi: { title: `${p.high ? 'गंभीर: ' : ''}${p.kindHi}. ${p.title}`, body: [placeHi(p.place), `${p.by} ने बताया।`].filter(Boolean).join('. ') },
   }),
   incident_closed: (p: { title: string; resolution: string }): Both => ({
     en: { title: `Closed: ${p.title}`, body: p.resolution },
@@ -275,48 +310,48 @@ export const messages = {
   }),
   patrol_problem: (p: { place: string; note: string; by: string }): Both => ({
     en: { title: `Problem at ${p.place}`, body: `${p.by} on patrol: ${p.note}` },
-    hi: { title: `${p.place} पर दिक्कत`, body: `गश्त पर ${p.by}: ${p.note}` },
+    hi: { title: `${placeHi(p.place)} पर दिक्कत`, body: `गश्त पर ${p.by}: ${p.note}` },
   }),
-  ticket_declined: (p: { number: number; title: string; name: string; note: string }): Both => ({
+  ticket_declined: (p: Job & { name: string; note: string }): Both => ({
     en: { title: `${p.name} cannot take #${p.number}`, body: `${p.title}. ${p.note || 'Please assign someone else.'}` },
-    hi: { title: `${p.name} #${p.number} नहीं कर पाएंगे`, body: `${p.title}. ${p.note || 'कृपया किसी और को दें।'}` },
+    hi: { title: `${p.name} #${p.number} नहीं कर पाएंगे`, body: `${workHi(p).name}. ${p.note || 'कृपया किसी और को दें।'}` },
   }),
   /** `to` is who has the job now; empty when it was cancelled. */
-  ticket_released: (p: { number: number; title: string; to: string }): Both => ({
+  ticket_released: (p: Job & { to: string }): Both => ({
     en: { title: `You need not go: ${p.title}`, body: p.to ? `#${p.number} is now with ${p.to}.` : `#${p.number} was cancelled.` },
-    hi: { title: `अब जाने की ज़रूरत नहीं: ${p.title}`, body: p.to ? `#${p.number} अब ${p.to} के पास है।` : `#${p.number} रद्द हो गई है।` },
+    hi: { title: `अब जाने की ज़रूरत नहीं: ${workHi(p).name}`, body: p.to ? `#${p.number} अब ${p.to} के पास है।` : `#${p.number} रद्द हो गई है।` },
   }),
-  ticket_resumed: (p: { number: number; title: string }): Both => ({
+  ticket_resumed: (p: Job): Both => ({
     en: { title: `Off hold: ${p.title}`, body: `#${p.number} can go on now.` },
-    hi: { title: `काम फिर शुरू करें: ${p.title}`, body: `#${p.number} अब रुकी हुई नहीं है।` },
+    hi: { title: `काम फिर शुरू करें: ${workHi(p).name}`, body: `#${p.number} अब रुकी हुई नहीं है।` },
   }),
-  ticket_urgent: (p: { number: number; title: string; where: string }): Both => ({
+  ticket_urgent: (p: Job): Both => ({
     en: { title: `Now an emergency: #${p.number}`, body: `${p.title}, ${p.where}` },
-    hi: { title: `अब इमरजेंसी: #${p.number}`, body: `${p.title}, ${p.where}` },
+    hi: { title: `अब इमरजेंसी: #${p.number}`, body: atHi(p) },
   }),
   ticket_closed: (p: { title: string; how: 'code' | 'office' | 'silence'; days: number }): Both => ({
     en: { title: `Closed: ${p.title}`, body: `${{ code: 'Closed with your code.', office: 'The office closed it.', silence: 'We did not hear from you, so it closed by itself.' }[p.how]} Not fixed? You can reopen it for ${p.days} ${p.days === 1 ? 'day' : 'days'}.` },
-    hi: { title: `शिकायत बंद: ${p.title}`, body: `${{ code: 'आपके कोड से बंद हुई।', office: 'ऑफिस ने बंद की।', silence: 'आपका जवाब नहीं मिला, इसलिए अपने आप बंद हो गई।' }[p.how]} ठीक नहीं हुआ? ${p.days} दिन तक दोबारा खोल सकते हैं।` },
+    hi: { title: `शिकायत बंद: ${jobHi(p.title)}`, body: `${{ code: 'आपके कोड से बंद हुई।', office: 'ऑफिस ने बंद की।', silence: 'आपका जवाब नहीं मिला, इसलिए अपने आप बंद हो गई।' }[p.how]} ठीक नहीं हुआ? ${p.days} दिन तक दोबारा खोल सकते हैं।` },
   }),
   ticket_cancelled: (p: { title: string; note: string }): Both => ({
     en: { title: `Cancelled: ${p.title}`, body: p.note },
-    hi: { title: `रद्द: ${p.title}`, body: p.note },
+    hi: { title: `रद्द: ${jobHi(p.title)}`, body: p.note },
   }),
   ticket_fixed: (p: { title: string; where: string }): Both => ({
     en: { title: `Fixed: ${p.title}`, body: `${p.where}. You asked to hear about this one.` },
-    hi: { title: `ठीक हो गया: ${p.title}`, body: `${p.where}. आपने इसकी खबर मांगी थी।` },
+    hi: { title: `ठीक हो गया: ${jobHi(p.title)}`, body: `${placeHi(p.where)}. आपने इसकी खबर मांगी थी।` },
   }),
-  ticket_reminder: (p: { number: number; title: string; where: string; name: string }): Both => ({
+  ticket_reminder: (p: Job & { name: string }): Both => ({
     en: { title: `Reminder: ${p.title}`, body: `${p.name} is still waiting. #${p.number}, ${p.where}.` },
-    hi: { title: `रिमाइंडर: ${p.title}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${p.where}.` },
+    hi: { title: `रिमाइंडर: ${workHi(p).name}`, body: `${p.name} अभी भी इंतज़ार में हैं। #${p.number}, ${placeHi(p.where)}.` },
   }),
   bill_covered: (p: { month: string; amount: number }): Both => ({
     en: { title: `${p.month} bill: ${rupees(p.amount)}, already paid`, body: 'We used your advance. There is nothing to pay.' },
-    hi: { title: `${p.month} का बिल: ${rupees(p.amount)}, भुगतान हो गया`, body: 'आपके एडवांस से भर दिया गया है। कुछ देना नहीं है।' },
+    hi: { title: `${dateHi(p.month)} का बिल: ${rupees(p.amount)}, भुगतान हो गया`, body: 'आपके एडवांस से भर दिया गया है। कुछ देना नहीं है।' },
   }),
   bill_cancelled: (p: { month: string; amount: number; reason: string }): Both => ({
     en: { title: `${p.month} bill of ${rupees(p.amount)} is cancelled`, body: p.reason },
-    hi: { title: `${p.month} का ${rupees(p.amount)} का बिल रद्द हो गया`, body: p.reason },
+    hi: { title: `${dateHi(p.month)} का ${rupees(p.amount)} का बिल रद्द हो गया`, body: p.reason },
   }),
   payment_reversed: (p: { amount: number; cheque: boolean; reason: string }): Both => ({
     en: { title: p.cheque ? `Your cheque for ${rupees(p.amount)} came back` : `A payment of ${rupees(p.amount)} was taken off your account`, body: p.reason },
@@ -328,7 +363,7 @@ export const messages = {
   }),
   rate_change: (p: { month: string; before: string; after: string; reason: string }): Both => ({
     en: { title: `Upkeep will be ${p.after} a sq ft from ${p.month}`, body: `It is ${p.before} now. ${p.reason}` },
-    hi: { title: `${p.month} से रखरखाव ${p.after} प्रति वर्ग फुट होगा`, body: `अभी ${p.before} है। ${p.reason}` },
+    hi: { title: `${dateHi(p.month)} से रखरखाव ${p.after} प्रति वर्ग फुट होगा`, body: `अभी ${p.before} है। ${p.reason}` },
   }),
   expense_decided: (p: { title: string; amount: number; ok: boolean; reason: string }): Both => ({
     en: { title: `${rupees(p.amount)} ${p.ok ? 'approved' : 'not approved'}`, body: [p.title, p.reason].filter(Boolean).join('. ') },

@@ -16,6 +16,8 @@ export const invoices = pgTable(
     title: text().notNull(),
     issuedOn: day().notNull(),
     dueOn: day().notNull(),
+    /** Whoever the flat's bills went to on that day. A flat changes hands and its old bills do not. Empty when nobody was on record. */
+    billedTo: text().notNull().default(''),
     lines: jsonb().$type<InvoiceLine[]>().notNull(),
     subtotalPaise: integer().notNull(),
     gstPaise: integer().notNull().default(0),
@@ -51,6 +53,8 @@ export const payments = pgTable(
     status: text({ enum: ['submitted', 'confirmed', 'rejected'] }).notNull(),
     receiptNo: text(),
     paidOn: day().notNull(),
+    /** Who the receipt is made out to, by the name they had then. Empty when nobody was on record. */
+    paidBy: text().notNull().default(''),
     submittedBy: text().references(() => users.id, { onDelete: 'set null' }),
     decidedBy: text().references(() => users.id, { onDelete: 'set null' }),
     decidedAt: at(),

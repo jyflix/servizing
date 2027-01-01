@@ -17,7 +17,7 @@ import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clockNow } from '@/lib/clock'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { toFront, useCalm, useNow, useTakeover, useWide } from '@/lib/hooks'
+import { useCalm, useNow, useTakeover, useWide } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { session } from '@/lib/session'
 import { useSilent } from '@/lib/silent'
@@ -186,10 +186,6 @@ function Alarm({ alert: a, next, responds, onTap, onQuiet }: { alert: Alert; /**
     const wail = () => {
       alarm.siren()
       haptic('no')
-      // Something that was already on its way may have opened a panel over it since.
-      const box = ref.current
-      const top = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)
-      if (box?.open && top && top !== document.documentElement && !box.contains(top)) toFront(box)
     }
     wail()
     const timer = setInterval(wail, 2600)

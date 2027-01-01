@@ -145,12 +145,12 @@ const TABLES = {
   },
   invoices: {
     needs: 'bill.view',
-    head: ['Bill number', 'For', 'Flat', 'Issued on', 'Due on', 'Before GST (₹)', 'GST (₹)', 'Total (₹)', 'Late interest (₹)', 'Paid (₹)', 'Balance (₹)', 'Status'],
+    head: ['Bill number', 'For', 'Flat', 'Billed to', 'Issued on', 'Due on', 'Before GST (₹)', 'GST (₹)', 'Total (₹)', 'Late interest (₹)', 'Paid (₹)', 'Balance (₹)', 'Status'],
     read: async ({ db, society, platform }, p) => {
       const found = await db
         .select({
           id: invoices.id, unitId: invoices.unitId, unit: units.label, number: invoices.number, title: invoices.title, period: invoices.period, issuedOn: invoices.issuedOn, dueOn: invoices.dueOn, subtotalPaise: invoices.subtotalPaise, gstPaise: invoices.gstPaise,
-          totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
+          totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct, billedTo: invoices.billedTo, createdAt: invoices.createdAt,
         })
         .from(invoices)
         .innerJoin(units, eq(units.id, invoices.unitId))
@@ -161,16 +161,16 @@ const TABLES = {
       const today = istDay(platform.now())
       return (await withMoney(db, found)).map((b) => {
         const i = asShown(b, today, society.settings.billing.lateMonthlyPct)
-        return [i.number, i.title, i.unit, i.issuedOn, i.dueOn, rs(b.subtotalPaise), rs(b.gstPaise), rs(i.totalPaise), rs(i.latePaise), rs(i.paidPaise), rs(i.outstandingPaise), i.status === 'void' ? 'Cancelled' : words(i.status)]
+        return [i.number, i.title, i.unit, i.billedTo, i.issuedOn, i.dueOn, rs(b.subtotalPaise), rs(b.gstPaise), rs(i.totalPaise), rs(i.latePaise), rs(i.paidPaise), rs(i.outstandingPaise), i.status === 'void' ? 'Cancelled' : words(i.status)]
       })
     },
   },
   payments: {
     needs: 'bill.view',
-    head: ['Receipt', 'Paid on', 'Flat', 'Amount (₹)', 'How', 'Reference', 'Status', 'Checked by', 'Checked on', 'Note'],
+    head: ['Receipt', 'Paid on', 'Flat', 'Paid by', 'Amount (₹)', 'How', 'Reference', 'Status', 'Checked by', 'Checked on', 'Note'],
     read: async ({ db, society }, p) => {
       const found = await db
-        .select({ receipt: payments.receiptNo, paidOn: payments.paidOn, unit: units.label, amount: payments.amountPaise, method: payments.method, reference: payments.reference, status: payments.status, by: decider.name, decidedAt: payments.decidedAt, note: payments.note })
+        .select({ receipt: payments.receiptNo, paidOn: payments.paidOn, unit: units.label, from: payments.paidBy, amount: payments.amountPaise, method: payments.method, reference: payments.reference, status: payments.status, by: decider.name, decidedAt: payments.decidedAt, note: payments.note })
         .from(payments)
         .innerJoin(units, eq(units.id, payments.unitId))
         .leftJoin(decider, eq(decider.id, payments.decidedBy))
@@ -179,7 +179,7 @@ const TABLES = {
         .limit(MOST_ROWS + 1)
       // With a receipt it had been accepted once: a cheque that came back, or an entry made by mistake.
       const state = { submitted: 'To be checked', confirmed: 'Confirmed', rejected: 'Not matched' }
-      return found.map((x) => [x.receipt, x.paidOn, x.unit, rs(x.amount), paymentLabels[x.method], x.reference, x.status === 'rejected' && x.receipt ? 'Taken back' : state[x.status], x.by, at(x.decidedAt), x.note])
+      return found.map((x) => [x.receipt, x.paidOn, x.unit, x.from, rs(x.amount), paymentLabels[x.method], x.reference, x.status === 'rejected' && x.receipt ? 'Taken back' : state[x.status], x.by, at(x.decidedAt), x.note])
     },
   },
   visits: {

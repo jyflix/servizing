@@ -67,7 +67,7 @@ function PayFlow({ open, data: d, start, settle, onClose, onAway }: { open: bool
   const [said, setSaid, clear] = useDraft<Telling>(`paid ${d.unitId}`, { method: d.upi ? 'upi' : 'bank', reference: '', on: istDay(), photo: [] })
   const [no, setNo] = useState<Refusal | null>(null)
   const claim = useAct(api.billing.claim.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, t)) }), {
-    touch: ['billing'], feel: 'yes', quiet: true,
+    touch: ['billing'], feel: 'yes', quiet: true, open,
     done: t('Sent. We tell you when the office has found it.', 'भेज दिया। ऑफिस को मिलते ही बताएंगे।'),
     always: () => clear(said),
     onDone: onClose,

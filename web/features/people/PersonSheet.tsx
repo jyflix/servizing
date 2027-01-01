@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fmtPhone } from '@shared/format'
 import { istDay } from '@shared/time'
+import { useCodes } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
@@ -40,6 +41,7 @@ function PersonForm({ person: p, flat, onDone }: { person: FlatPerson | null; fl
   const owner = relation === 'owner'
   const letting = relation === 'tenant' && (!p || p.relation !== 'tenant') ? flat.people.filter((x) => x.id !== p?.id && x.livesHere && x.relation !== 'tenant') : []
   const moves = letting.some((x) => x.relation === 'owner')
+  const codes = useCodes()
   const digits = f.v.phone.replace(/\D/g, '').slice(-10)
   const newNumber = Boolean(p?.phone) && digits !== p?.phone
   const livesHere = owner && (lives !== true || p) ? lives : undefined
@@ -57,7 +59,7 @@ function PersonForm({ person: p, flat, onDone }: { person: FlatPerson | null; fl
       <Choice<Relation> label="They are" columns={3} value={relation} onChange={(r) => { f.set('relation', r); if (r !== 'family') f.set('child', false); add.reset(); change.reset() }} options={(['owner', 'tenant', 'family'] as const).map((r) => ({ value: r, label: relationWords[r].en }))} />
       <Field label="Name"><Input {...f.bind('name')} autoComplete="off" autoCapitalize="words" maxLength={80} autoFocus={!p} /></Field>
       {!child && (
-        <Field label="Mobile number" optional error={error} hint={newNumber ? `${fmtPhone(p!.phone!)} stops opening ${flat.label} as soon as you save.` : 'With a number they can sign in. Leave it empty for someone who shares a phone.'}>
+        <Field label="Mobile number" optional error={error} hint={newNumber ? `${fmtPhone(p!.phone!)} stops opening ${flat.label} as soon as you save.` : `${codes ? 'With a number they can sign in.' : 'With a number you can send them a joining link.'} Leave it empty for someone who shares a phone.`}>
           <PhoneInput {...f.bind('phone')} onChange={(e) => { f.set('phone', e.target.value); add.reset(); change.reset() }} autoComplete="off" />
         </Field>
       )}

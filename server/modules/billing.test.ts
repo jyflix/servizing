@@ -1,10 +1,11 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@shared/ids'
 import type { SocietySettings } from '@shared/settings'
 import { addDays, DAY, istDay, MINUTE } from '@shared/time'
 import { runDueJobs } from '../core/jobs'
 import { schema } from '../db/client'
+import { migrations } from '../db/migrations.gen'
 import { message, World } from '../test/harness'
 import { billingJobs } from './billing'
 
@@ -33,6 +34,10 @@ async function start(tune?: (s: SocietySettings) => void) {
 
 const flat = (i: number) => soc.units[i]!.id
 const day = (n = 0) => addDays(istDay(w.clock), n)
+const leave = async (i: number, who: Person) => {
+  const [r] = await w.db.select({ id: schema.residents.id }).from(schema.residents).where(and(eq(schema.residents.unitId, flat(i)), eq(schema.residents.userId, who.userId)))
+  await farah.api.people.moveOut({ unitId: flat(i), residentIds: [r!.id] })
+}
 const issue = (month = '2026-12') => vikram.api.billing.issue({ month })
 const cash = (rupees: number, over: Partial<Parameters<Person['api']['billing']['record']>[0]> = {}) => vikram.api.billing.record({ unitId: flat(0), amountPaise: rupees * 100, method: 'cash', ...over })
 let utr = 100000000000
@@ -227,7 +232,7 @@ describe('paying', () => {
     // Still owed until the office has checked, but there is nothing more for the resident to do.
     expect(await meera.api.billing.myBills({})).toMatchObject({ outstandingPaise: 5000_00, checkingPaise: 5000_00, toPayPaise: 0, upi: { link: null }, claims: [{ reference: '612233445566', status: 'submitted', methodLabel: 'UPI' }] })
     expect(await message(meera.api.billing.receipt({ paymentId }))).toContain('still checking')
-    expect((await vikram.api.billing.payments({ status: 'submitted' })).items).toMatchObject([{ unit: 'A-101', billedTo: 'Meera', claimedBy: 'Meera', owesPaise: 5000_00 }])
+    expect((await vikram.api.billing.payments({ status: 'submitted' })).items).toMatchObject([{ unit: 'A-101', paidBy: 'Meera', claimedBy: 'Meera', owesPaise: 5000_00 }])
 
     const { receipt } = await confirm(paymentId)
     expect(receipt).toMatchObject({ receiptNo: 'GUL-R/26-27/00001', unit: 'A-101', from: 'Meera', confirmedBy: 'Vikram', inWords: 'Rupees Five Thousand only', advancePaise: 0, appliedTo: [{ number: 'GUL/26-27/00001', title: 'December 2026', amountPaise: 5000_00 }] })
@@ -766,6 +771,26 @@ describe('rates', () => {
     expect(await meera.api.billing.rates()).toMatchObject({ perSqftPaise: 210, next: null })
   })
 
+  it('is only being set up until the first bill goes out: no year to compare with, no reason, and nobody told', async () => {
+    const set = (rupees: number) => vikram.api.billing.setFirstRate({ perSqftPaise: Math.round(rupees * 100) })
+    expect(await vikram.api.billing.rates()).toMatchObject({ first: true, perSqftPaise: 200 })
+    expect(await set(3.4)).toEqual({ perSqftPaise: 340 }) // 70% more than the society began with
+    expect(await vikram.api.billing.rates()).toMatchObject({ first: true, perSqftPaise: 340, next: null, history: [] })
+    expect(await inbox(meera, 'rate_change')).toEqual([])
+    const wrote = () => w.db.select().from(auditLog).where(and(eq(auditLog.societyId, soc.id), eq(auditLog.action, 'rates.first')))
+    expect((await wrote()).map((a) => a.summary)).toEqual([expect.stringContaining('set the upkeep rate for the first bills to ₹3.40 a sq ft')])
+    await set(3.4)
+    expect(await wrote()).toHaveLength(1)
+    expect(await message(meera.api.billing.setFirstRate({ perSqftPaise: 100 }))).toBe('Your role does not allow this.')
+
+    // The month we are in goes out at it as well, and from then on every change is on the record.
+    await issue('2026-12')
+    expect((await billOf(0, '2026-12')).lines[0]).toMatchObject({ basis: '1,000 sq ft × ₹3.40', amountPaise: 3400_00 })
+    expect((await vikram.api.billing.rates()).first).toBe(false)
+    expect(await message(set(3.5))).toBe('Bills have gone out at this rate by now. To change it from a later month, give the reason.')
+    expect((await change(3.5)).risePct).toBe(2.9)
+  })
+
   it('needs the committee’s consent for more than 8% in twelve months, however it is split', async () => {
     expect(await message(change(2.17))).toBe("This is 8.5% above the ₹2.00 charged a year earlier. A rise above 8% needs the committee's consent. Write down when and how they agreed.")
     expect((await change(2.16)).risePct).toBe(8) // exactly 8% is allowed
@@ -861,7 +886,7 @@ describe('who may see and do what', () => {
     await w.db.update(residents).set({ movedInOn: '2026-12-20' }).where(eq(residents.userId, kavya.userId))
 
     const hers = await kavya.api.billing.myBills({})
-    expect(hers).toMatchObject({ billedTo: 'Arun', outstandingPaise: 4000_00, payments: [], bills: [{ title: 'December 2026', status: 'part_paid' }] })
+    expect(hers).toMatchObject({ billedTo: 'Arun', outstandingPaise: 4000_00, payments: [], bills: [{ title: 'December 2026', status: 'part_paid', billedTo: 'Arun' }] })
     // Her bill still adds up, without saying how the last tenant paid.
     expect((await kavya.api.billing.invoice({ invoiceId: hers.bills[0]!.id })).payments).toMatchObject([{ amountPaise: 1000_00, reference: '' }])
     expect(await message(kavya.api.billing.receipt({ paymentId: his }))).toBe('We could not find that payment.')
@@ -877,6 +902,66 @@ describe('who may see and do what', () => {
     }
     expect((await arun.api.billing.receipt({ paymentId: his })).from).toBe('Ravi')
     expect((await inbox(arun, 'payment_confirmed'))).toHaveLength(2)
+  })
+
+  it('leaves bills and receipts in the name they were made out to when a flat changes hands', async () => {
+    await issue('2026-11')
+    const first = await cash(5000)
+    const claimed = (await claim(2000)).paymentId
+    await confirm(claimed)
+    w.later(10 * DAY)
+    const sold = day()
+    await leave(0, meera)
+    const sanjay = await w.person('resident', soc.id, { name: 'Sanjay', unitIds: [flat(0)] })
+    w.later(MINUTE)
+    await issue('2027-01')
+
+    for (const paymentId of [first.paymentId, claimed]) expect((await vikram.api.billing.receipt({ paymentId })).from).toBe('Meera')
+    const bills = Object.fromEntries((await vikram.api.billing.invoices({ unitId: flat(0) })).items.map((b) => [b.month, b.billedTo]))
+    expect(bills).toEqual({ '2026-11': 'Meera', '2026-12': 'Meera', '2027-01': 'Sanjay' })
+    expect((await vikram.api.billing.invoice({ invoiceId: (await billOf()).id })).billedTo).toBe('Meera')
+    // Both can be found by name, and the office sees who still owes what.
+    expect((await vikram.api.billing.invoices({ search: 'meer' })).items.map((b) => b.month)).toEqual(['2026-12', '2026-11'])
+    expect((await vikram.api.billing.payments({ search: 'meer' })).items.map((p) => p.paidBy)).toEqual(['Meera', 'Meera'])
+    const left = { name: 'Meera', phone: meera.phone, leftOn: sold }
+    expect((await vikram.api.billing.dues({})).items.find((u) => u.unit === 'A-101')).toMatchObject({ billedTo: 'Sanjay', phone: sanjay.phone, left })
+    expect(await account()).toMatchObject({ billedTo: 'Sanjay', left })
+    // What she left behind is between her and the office, and over once it is paid.
+    expect(await sanjay.api.billing.myBills({})).toMatchObject({ billedTo: 'Sanjay', left: null })
+    const neighbour = await w.person('resident', soc.id, { name: 'Ritu', unitIds: [flat(4)], committee: true })
+    expect((await neighbour.api.billing.dues({})).items.find((u) => u.unit === 'A-101')!.left!.phone).toContain('xxxxxx')
+    await cash(3100)
+    expect(await account()).toMatchObject({ billedTo: 'Sanjay', left: null })
+    expect((await vikram.api.billing.payments({ unitId: flat(0) })).items[0]).toMatchObject({ paidBy: 'Sanjay' })
+
+    // Bills and receipts from before each kept its own name are given the same ones.
+    const names = async () => {
+      const { invoices, payments } = await ledger()
+      return [invoices, payments].map((list) => list.filter((x) => x.unitId === flat(0)).map((x) => ('billedTo' in x ? x.billedTo : x.paidBy)))
+    }
+    const kept = await names()
+    await w.db.update(invoices).set({ billedTo: '' })
+    await w.db.update(payments).set({ paidBy: '' })
+    for (const s of migrations.find((m) => m.id === '0018_whose_bill_it_was')!.statements) if (s.includes('UPDATE')) await w.db.execute(sql.raw(s))
+    expect(await names()).toEqual(kept)
+  })
+
+  it('remembers who owes when a family has gone and nobody has come', async () => {
+    w.later(3 * DAY)
+    await leave(0, meera)
+    expect((await vikram.api.billing.dues({})).items.find((u) => u.unit === 'A-101')).toMatchObject({ billedTo: null, phone: null, left: { name: 'Meera', phone: meera.phone } })
+    // She comes to the desk to settle it, and that is what the receipt says.
+    expect((await cash(1000)).from).toBe('Meera')
+    w.later(30 * DAY)
+    await issue('2027-01')
+    expect(await vikram.api.billing.invoice({ invoiceId: (await billOf(0, '2027-01')).id })).toMatchObject({ billedTo: null })
+    // A tenant who comes next sees what is open, and not who left it.
+    const kavya = await w.person('resident', soc.id, { name: 'Kavya', unitIds: [flat(0)], relation: 'tenant' })
+    await w.db.update(units).set({ occupancy: 'tenant' }).where(eq(units.id, flat(0)))
+    const hers = await kavya.api.billing.myBills({})
+    expect(hers.bills.map((b) => [b.title, b.billedTo])).toEqual([['January 2027', null], ['December 2026', null]])
+    expect((await kavya.api.billing.invoice({ invoiceId: hers.bills[1]!.id })).billedTo).toBeNull()
+    expect((await account()).bills.map((b) => b.billedTo)).toEqual([null, 'Meera'])
   })
 
   it('shows guards, crew and supervisors no money at all', async () => {

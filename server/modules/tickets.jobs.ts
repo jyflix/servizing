@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { SLA } from '@shared/catalog'
 import { newId } from '@shared/ids'
+import { say } from '@shared/say'
 import { serviceMinutesBetween } from '@shared/sla'
 import { clockOf } from '@shared/ticketClock'
 import { HOUR } from '@shared/time'
@@ -9,7 +10,7 @@ import type { Services, Society } from '../core/context'
 import { liveSocieties, type Job } from '../core/jobs'
 import { notify } from '../core/notify'
 import { schema } from '../db/client'
-import { linkTo, refreshScreens, whereOf } from './tickets.create'
+import { jobOf, linkTo, refreshScreens } from './tickets.create'
 import { belongs, dueAt, itemColumns, ownersOf } from './tickets.view'
 
 const { tickets, ticketEvents, units, societies } = schema
@@ -44,8 +45,14 @@ export function lateLevel(t: Lateness, now: Date): number {
   }
   return clock.used >= 0.75 || unanswered(t, now) ? 1 : 0
 }
+const WHY = {
+  nobody: say('Nobody has taken it up in time', 'समय पर किसी ने काम नहीं उठाया'),
+  nearly: say('Three quarters of its time is gone', 'तीन चौथाई समय निकल चुका है'),
+  past: say('It is past its deadline', 'समय सीमा निकल चुकी है'),
+  half: say('It has taken one and a half times as long as promised', 'तय समय से डेढ़ गुना समय लग चुका है'),
+}
 export const why = (level: number, t: Lateness, now: Date): string =>
-  level === 3 ? 'It has taken one and a half times as long as promised' : level === 2 ? 'It is past its deadline' : unanswered(t, now) ? 'Nobody has taken it up in time' : 'Three quarters of its time is gone'
+  level === 3 ? WHY.half : level === 2 ? WHY.past : unanswered(t, now) ? WHY.nobody : WHY.nearly
 
 /** Tells the next person up when a complaint is running late. Every level speaks once. */
 async function escalate(s: Services): Promise<void> {
@@ -53,7 +60,7 @@ async function escalate(s: Services): Promise<void> {
   const stamp = sql`${now.toISOString()}::timestamptz`
   const found = await s.db
     .select({
-      id: tickets.id, number: tickets.number, title: tickets.title, place: tickets.place, unit: units.label, unitId: tickets.unitId, raisedBy: tickets.raisedBy, assigneeId: tickets.assigneeId, priority: tickets.priority, status: tickets.status, escalation: tickets.escalation,
+      id: tickets.id, number: tickets.number, title: tickets.title, category: tickets.category, sub: tickets.sub, place: tickets.place, unit: units.label, unitId: tickets.unitId, raisedBy: tickets.raisedBy, assigneeId: tickets.assigneeId, priority: tickets.priority, status: tickets.status, escalation: tickets.escalation,
       clockFrom: itemColumns.clockFrom, respondBy: tickets.respondBy, respondedAt: tickets.respondedAt, resolveBy: tickets.resolveBy, heldAt: tickets.heldAt, heldMs: tickets.heldMs, resolvedAt: tickets.resolvedAt, societyId: tickets.societyId, orgId: societies.orgId,
     })
     .from(tickets)
@@ -84,7 +91,7 @@ async function escalate(s: Services): Promise<void> {
     })
     if (!claimed) continue
     for (const e of steps)
-      await notify(s, { orgId: t.orgId, societyId: t.societyId, to: { roles: [e.tell] }, kind: 'ticket_late', params: { number: t.number, title: t.title, where: whereOf(t), why: why(e.level, t, now) }, link: linkTo(t.id), tag: `ticket-${t.id}`, urgent: t.priority === 'emergency' })
+      await notify(s, { orgId: t.orgId, societyId: t.societyId, to: { roles: [e.tell] }, kind: 'ticket_late', params: { ...jobOf(t), why: why(e.level, t, now) }, link: linkTo(t.id), tag: `ticket-${t.id}`, urgent: t.priority === 'emergency' })
     refreshScreens(s, { id: t.societyId, orgId: t.orgId }, t, [t.assigneeId])
   }
 }

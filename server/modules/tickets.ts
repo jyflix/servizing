@@ -15,7 +15,7 @@ import { allow, conflict, forbid, member, mustBeGrown, notFound, refuse, router 
 import { schema } from '../db/client'
 import { flatLike } from '../db/flatLike'
 import { act, actInput, addEvent, addPhotos, assign, ownPhotos, photoIds, setPriority, tell } from './tickets.act'
-import { createTicket, rankCrew, refreshScreens, whereOf } from './tickets.create'
+import { createTicket, jobOf, rankCrew, refreshScreens } from './tickets.create'
 import { addLabour, addPart, removePart, setDefect } from './tickets.parts'
 import { actorsOf, assigneeUser, canRate, dueAt, findTicket, isMine, isMyFlat, isShared, itemColumns, ownersOf, present, REMIND_EVERY, selectItems, selectJobs, someone, ticketDetail, type Ticket } from './tickets.view'
 
@@ -363,7 +363,7 @@ export const ticketsRouter = router({
       if (last && platform.now().getTime() - last.at.getTime() < REMIND_EVERY) throw refuse(`A reminder went out at ${fmtTime(last.at)}. You can send the next one after ${fmtTime(last.at.getTime() + REMIND_EVERY)}.`, `${fmtTime(last.at)} पर याद दिला चुके हैं। अगली बार ${fmtTime(last.at.getTime() + REMIND_EVERY)} के बाद याद दिला सकते हैं।`)
       await addEvent(ctx, tx, t.id, 'reminded')
     })
-    await tell(ctx, t, t.assigneeId ? { staffIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { number: t.number, title: t.title, where: whereOf(t), name: me.name }, { must: true })
+    await tell(ctx, t, t.assigneeId ? { staffIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { ...jobOf(t), name: me.name }, { must: true })
     refreshScreens(ctx, ctx.society, t, [t.assigneeId])
     return ticketDetail(ctx, t.id)
   }),

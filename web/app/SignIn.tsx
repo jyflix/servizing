@@ -121,6 +121,8 @@ export function Login() {
     setShake((n) => n + 1)
     setCode((is) => (is === typed ? '' : is))
   }
+  // It stands below the button that was tapped. Without it people wait for a code that nobody has sent.
+  const notSent = ask.error && <p role="alert" className="mt-4 text-center t-label text-stop-text">{ask.error}</p>
 
   return (
     <Door note={byCode ? t('New here? Sign in with your mobile number and ask to join your flat, or use the joining link from your society office.', 'पहली बार आए हैं? अपने मोबाइल नंबर से साइन इन करके अपना फ्लैट जोड़ें, या सोसाइटी ऑफिस से मिला लिंक खोलें।') : t('New here, or forgot your PIN? Ask your society office for a joining link.', 'पहली बार आए हैं, या PIN भूल गए? सोसाइटी ऑफिस से जुड़ने का लिंक मांगें।')}>
@@ -157,11 +159,12 @@ export function Login() {
                 </button>
               )}
               <div className="mt-7 grid grid-cols-2 gap-2.5">
-                <Button tone="slab" onClick={() => { setSent(null); setStep('phone') }}>{t('Change number', 'नंबर बदलें')}</Button>
+                <Button tone="slab" onClick={() => { setSent(null); ask.reset(); setStep('phone') }}>{t('Change number', 'नंबर बदलें')}</Button>
                 <Button tone="slab" busy={ask.busy} disabled={again > 0} onClick={() => { setPhone(target); sendCode(target) }}>
                   {again > 0 ? t(`Send again in ${again}`, `फिर भेजें (${again})`) : t('Send again', 'फिर भेजें')}
                 </Button>
               </div>
+              {notSent}
             </div>
           )}
           {step === 'pin' && (
@@ -172,9 +175,10 @@ export function Login() {
               </p>
               <CodeInput label={t('Four digits', 'चार अंक')} length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad(v))} />
               <div className="mt-7 grid grid-cols-2 gap-2.5">
-                <Button tone="slab" onClick={() => setStep('phone')}>{t('Go back', 'वापस')}</Button>
+                <Button tone="slab" onClick={() => { ask.reset(); setStep('phone') }}>{t('Go back', 'वापस')}</Button>
                 {byCode && <Button tone="slab" busy={ask.busy} onClick={() => sendCode(phone)}>{t('Send a code', 'कोड भेजें')}</Button>}
               </div>
+              {notSent}
             </div>
           )}
         </motion.div>

@@ -6,7 +6,7 @@ import { useAct, useApi, type In } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { Choice, Field, Input, Select, Textarea } from '@/ui/Form'
 import { Facts } from '@/ui/Surface'
-import { Changes, Group, useDraft, type Saved } from './frame'
+import { Changes, Group, useDraft, useKeep, type Saved } from './frame'
 
 const kinds = { family: 'Family living', senior: 'Senior living', premium: 'Premium homes' } as const
 
@@ -37,7 +37,14 @@ const labels: Record<string, string> = { name: 'Name', kind: 'Kind', tree: 'Tree
 function Edit({ saved: { society: s, settings } }: { saved: Saved }) {
   const api = useApi()
   const d = useDraft({ name: s.name, kind: s.kind, tree: s.tree as TreeId, address: s.address, city: s.city, state: s.state, pincode: s.pincode })
-  const save = useAct(api.org.updateSociety.mutationOptions(), { touch: ['society', 'me', 'org'], quiet: true, feel: 'yes', done: 'Saved', always: () => d.undo() })
+  const keep = useKeep()
+  const save = useAct(api.org.updateSociety.mutationOptions(), {
+    touch: ['society', 'me', 'org'], quiet: true, feel: 'yes', done: 'Saved',
+    always: (_, { societyId: _id, ...changed }) => {
+      keep((now) => ({ ...now, society: { ...now.society, ...changed } }))
+      d.undo()
+    },
+  })
   const { v, set } = d
   const say = (key: string, value: string) => (key === 'kind' ? kinds[value as keyof typeof kinds] : key === 'tree' ? TREES[value as TreeId].name : value || 'none')
   const keys = (Object.keys(v) as (keyof typeof v)[]).filter((k) => d.changed(k))
@@ -72,7 +79,7 @@ function Edit({ saved: { society: s, settings } }: { saved: Saved }) {
         <Field label="PIN code"><Input value={v.pincode} inputMode="numeric" maxLength={6} onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} className="t-num" /></Field>
         <Field label="State"><Select value={v.state} onChange={(e) => set('state', e.target.value)}>{!STATES.includes(v.state as never) && <option value={v.state}>{v.state || 'Choose'}</option>}{STATES.map((x) => <option key={x}>{x}</option>)}</Select></Field>
       </div>
-      <Field label="Kind of living"><Choice label="Kind of living" columns={3} value={v.kind} onChange={(k) => set('kind', k)} options={(Object.keys(kinds) as (keyof typeof kinds)[]).map((k) => ({ value: k, label: kinds[k] }))} /></Field>
+      <Field label="Kind of living"><Choice label="Kind of living" columns={3} least="5.6rem" value={v.kind} onChange={(k) => set('kind', k)} options={(Object.keys(kinds) as (keyof typeof kinds)[]).map((k) => ({ value: k, label: kinds[k] }))} /></Field>
       <div>
         <p className="mb-2 t-label">Its tree, which gives the society its colour</p>
         <div role="radiogroup" aria-label="Tree" className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(4.75rem,1fr))]">

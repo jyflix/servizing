@@ -122,10 +122,11 @@ function Booker({ place: a }: { place: Place }) {
       </p>
     </div>
   )
+  // The times go beside the calendar where there is room for both, and below it where there is not.
   const beside = wide && a.advanceDays > 13
   const times = (
-    <div className={beside ? 'grid grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] items-start gap-7' : 'space-y-5'}>
-      {homes.length > 1 && <FlatChoice className={beside ? 'col-span-2' : undefined} label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => { setUnitId(id); setPicked([]) }} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
+    <div className={cx('space-y-5', beside && '@min-[40rem]:grid @min-[40rem]:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] @min-[40rem]:items-start @min-[40rem]:gap-7 @min-[40rem]:space-y-0')}>
+      {homes.length > 1 && <FlatChoice className={beside ? '@min-[40rem]:col-span-2' : undefined} label={t('Which flat', 'कौन सा फ्लैट')} value={unitId} onChange={(id) => { setUnitId(id); setPicked([]) }} flats={homes.map((h) => ({ unitId: h.unitId, unit: h.label }))} />}
       <Days place={a} day={day} today={today} lastDay={lastDay} onPick={pickDay} marked={new Set(mine?.upcoming.filter((b) => b.amenityId === a.id).map((b) => istDay(b.startsAt)))} />
       {q.isError && !d ? (
         <Trouble error={q.error} retry={() => void q.refetch()} compact />
@@ -157,14 +158,14 @@ function Booker({ place: a }: { place: Place }) {
     <>
       {wide ? (
         <Page wide>
-          <div className="grid grid-cols-[minmax(18rem,24rem)_minmax(0,46rem)] items-start gap-9 pt-4">
+          <div className="grid grid-cols-[minmax(0,min(24rem,40%))_minmax(0,46rem)] items-start gap-9 pt-4">
             <div className="sticky top-6 space-y-5">
               <BackButton to={`${here}/bookings`} />
               <Hero place={a} still={Boolean(torn)} className="rounded-card" />
               {facts}
               <Rules rules={a.rules} open />
             </div>
-            <div className="space-y-6 pt-14">{times}{booking}</div>
+            <div className="@container space-y-6 pt-14">{times}{booking}</div>
           </div>
         </Page>
       ) : (

@@ -4,17 +4,18 @@ import { useEffect, type ComponentType } from 'react'
 import { fmtPhone } from '@shared/format'
 import { count, plural, rupees } from '@shared/money'
 import { useBase } from '@/app/base'
+import { useMe } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useWide } from '@/lib/hooks'
+import { useMedia, useWide } from '@/lib/hooks'
 import { useGo, useParam } from '@/lib/nav'
 import { Await, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { About } from './settings/About'
 import { Bills, nth } from './settings/Bills'
 import { Extras } from './settings/Extras'
-import type { Saved } from './settings/frame'
+import { Beside, type Saved } from './settings/frame'
 import { Gate } from './settings/Gate'
 import { Numbers } from './settings/Numbers'
 import { Pay } from './settings/Pay'
@@ -45,7 +46,10 @@ const groups: GroupInfo[] = [
 export function Settings() {
   const api = useApi()
   const base = useBase()
-  const wide = useWide()
+  // With large letters the menu and the list leave the form on a small desk less room than a phone does.
+  const { largeText } = useMe().user
+  const roomy = useMedia('(min-width: 1040px)')
+  const wide = useWide() && (roomy || !largeText)
   const q = useQuery(api.society.settings.queryOptions())
   const go = useGo()
   const [asked, swap] = useParam('group')
@@ -87,7 +91,7 @@ export function Settings() {
         {(saved) => (
           <div className={wide ? cx('grid items-start gap-6', BESIDE) : 'max-w-2xl'}>
             {!alone && list(saved)}
-            {group && <div className={cx(wide && 'card p-7')}><group.Body key={group.id} saved={saved} /></div>}
+            {group && <div className={cx(wide && 'card p-7')}><Beside value={wide}><group.Body key={group.id} saved={saved} /></Beside></div>}
           </div>
         )}
       </Await>

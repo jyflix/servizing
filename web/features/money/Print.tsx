@@ -33,7 +33,7 @@ type Doc = { kind: 'bill'; bill: Invoice } | { kind: 'receipt'; receipt: Receipt
 /** The PDF, made on this device the first time it is asked for. */
 async function make(doc: Doc): Promise<{ name: string; file: Blob }> {
   const pdf = await import('./pdf')
-  return doc.kind === 'bill' ? { name: pdf.billFile(doc.bill), file: pdf.billPdf(doc.bill) } : { name: pdf.receiptFile(doc.receipt), file: pdf.receiptPdf(doc.receipt) }
+  return doc.kind === 'bill' ? { name: pdf.billFile(doc.bill), file: await pdf.billPdf(doc.bill) } : { name: pdf.receiptFile(doc.receipt), file: await pdf.receiptPdf(doc.receipt) }
 }
 
 /** Words to go with a receipt, for a chat. */

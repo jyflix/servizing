@@ -183,7 +183,7 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
       <div className="space-y-6">
         <header className="flex items-center gap-4">
           <Plate label={a.unit} size="l" />
-          <p className="min-w-0 flex-1 leading-snug"><span className="line-clamp-2 text-lg font-[700] [overflow-wrap:anywhere]">{a.billedTo ?? 'Nobody on record'}</span><span className="t-label text-ink-2">{a.layout}, Tower {a.tower}</span></p>
+          <p className="min-w-0 flex-1 leading-snug"><span className="line-clamp-2 text-lg font-[700] [overflow-wrap:anywhere]">{a.billedTo ?? a.left?.name ?? 'Nobody on record'}</span><span className="t-label text-ink-2">{a.layout}, Tower {a.tower}{!a.billedTo && a.left && '. Has moved out'}</span></p>
           <Button tone="slab" size="s" onClick={onChange}>Change<Kbd>Esc</Kbd></Button>
         </header>
         <Claims account={a} />
@@ -284,7 +284,7 @@ function Done({ receipt: r, onNext }: { receipt: Receipt; onNext: () => void }) 
         <div role="status">
           <p className="flex items-center gap-2.5 text-xl font-[720] text-go-text"><CheckCircle size={28} weight="fill" aria-hidden />Received</p>
           <p className="mt-3 text-[3.25rem] t-figure t-num">{rupees(r.amountPaise)}</p>
-          <p className="mt-2.5 text-ink-2">{left && !left.outstandingPaise ? `${r.unit} owes nothing now.` : left ? `${r.unit} still owes ${rupees(left.outstandingPaise)}.` : ' '} The receipt is in their app too.</p>
+          <p className="mt-2.5 text-ink-2">{left && !left.outstandingPaise ? `${r.unit} owes nothing now.` : left ? `${r.unit} still owes ${rupees(left.outstandingPaise)}.` : ' '}{Boolean(flat?.people.length) && ' The receipt is in their app too.'}</p>
         </div>
         <DocActions doc={{ kind: 'receipt', receipt: r }} phone={phone} />
         <Button size="l" full autoFocus onClick={onNext}>Next person<Kbd>Enter</Kbd></Button>

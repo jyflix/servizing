@@ -60,6 +60,43 @@ test('what somebody has answered does not ring a second time, however long the l
   await guard.page.getByRole('article').filter({ hasText: 'Swiggy' }).getByRole('button', { name: 'Let in' }).click()
 })
 
+test('a no that is long on its way still counts, though somebody else at home has said yes meanwhile', async ({ as, stranger }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  const husband = await stranger()
+  const dev = { phone: '5000000011' }
+  const { shown } = await husband.call<{ shown: string }>('auth.requestCode', dev)
+  await husband.call('auth.verifyCode', { ...dev, code: shown })
+  await resident.open('/resident')
+  await guard.open('/guard')
+  await ringFlat(guard.page, 'B-904', 'Myntra')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await expect(ring).toContainText('Myntra')
+  const [visit] = await resident.read<{ id: string }[]>('gate.ringing')
+
+  let arrive = () => {}
+  const back = new Promise<void>((resolve) => (arrive = resolve))
+  await resident.page.route('**/api/trpc/gate.decide', async (route) => {
+    await back
+    await route.continue()
+  }, { times: 1 })
+  await ring.getByRole('button', { name: 'No', exact: true }).click()
+  await husband.call('gate.decide', { visitId: visit!.id, answer: 'approve' })
+  const yes = guard.page.getByRole('dialog', { name: 'Let in', exact: true })
+  await expect(yes).toContainText('Myntra')
+  // Her phone has heard of the yes. Until the line has carried her no, it has nothing to say about it.
+  await resident.page.waitForTimeout(700)
+  await expect(ring).not.toContainText('Dev')
+
+  arrive()
+  const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  await expect(no).toContainText('Myntra')
+  await expect(yes).toBeHidden()
+  await no.getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(ring).toBeHidden()
+  expect((await husband.read<{ items: { id: string; status: string }[] }>('gate.history', {})).items.find((v) => v.id === visit!.id)).toMatchObject({ status: 'denied' })
+})
+
 test('an answer that hangs holds up neither the screen nor the next visitor', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')

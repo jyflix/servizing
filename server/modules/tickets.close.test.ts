@@ -106,6 +106,16 @@ describe('the closing code', () => {
     expect((await inbox(meera)).at(-1)).toMatchObject({ kind: 'ticket_closed', body: 'Closed with your code. Not fixed? You can reopen it for 7 days.' })
   })
 
+  it('tells "fixed" before "closed", also when the clock runs on in between', async () => {
+    const t = await raise()
+    await start(t.id)
+    const code = (await meera.api.tickets.get({ ticketId: t.id })).closeCode!
+    const photoIds = [await photo(raju)]
+    w.platform.now = () => (w.later(5), new Date(w.clock))
+    const done = await act(raju, t.id, 'resolve', { note: 'New washer', photoIds, code })
+    expect(done.events.slice(-2).map((e) => e.kind)).toEqual(['resolved', 'closed'])
+  })
+
   it('changes nothing when it is wrong, stops guessing, and leaves another way to finish', async () => {
     const t = await raise()
     await start(t.id)

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { ageBucket, allocate, lateInterest } from '@shared/billing'
 import { newId } from '@shared/ids'
 import type { Paise } from '@shared/money'
@@ -8,7 +8,7 @@ import type { Society } from '../core/context'
 import { refuse } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
-const { allocations, invoices, payments, societies, units } = schema
+const { allocations, invoices, payments, residents, societies, units } = schema
 
 /**
  * How a flat's money is kept.
@@ -128,7 +128,7 @@ export const selectBills = (db: Db) =>
   db
     .select({
       id: invoices.id, unitId: invoices.unitId, unit: units.label, number: invoices.number, title: invoices.title, period: invoices.period, issuedOn: invoices.issuedOn, dueOn: invoices.dueOn,
-      totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct,
+      totalPaise: invoices.totalPaise, latePaise: invoices.latePaise, paidPaise: invoices.paidPaise, status: invoices.status, lateMonthlyPct: invoices.lateMonthlyPct, billedTo: invoices.billedTo, createdAt: invoices.createdAt,
     })
     .from(invoices)
     .innerJoin(units, eq(units.id, invoices.unitId))
@@ -159,11 +159,12 @@ export async function openBills(db: Db, societyId: string, unitIds?: readonly st
 }
 
 /** A bill as every screen shows it, with interest up to today. A paid bill keeps the interest it had. */
-export function asShown({ applied, period, ...bill }: BillRow & { applied: readonly Money[] }, today: string, monthlyPct: number) {
+export function asShown({ applied, period, createdAt: _createdAt, ...bill }: BillRow & { applied: readonly Money[] }, today: string, monthlyPct: number) {
   const open = bill.status === 'due' || bill.status === 'part_paid'
   const now = open ? standing({ ...bill, applied }, today, monthlyPct) : { ...bill, lateOwedPaise: 0, owedPaise: 0 }
   return {
     ...bill,
+    billedTo: bill.billedTo || null,
     /** The month billed, `2026-12`; for a one-off bill, the month it went out. */
     month: (/^\d{4}-\d{2}/.test(period) ? period : bill.issuedOn).slice(0, 7),
     latePaise: now.latePaise,
@@ -213,6 +214,38 @@ export async function flatsOwing(db: Db, society: Pick<Society, 'id' | 'settings
       bucket: ageBucket(oldest.dueOn, today),
     }
   })
+}
+
+/** Who each flat's bills go to: its owner, even one who has let it, or else whoever heads the home. */
+export async function contacts(db: Db, societyId: string, unitIds?: readonly string[]) {
+  if (unitIds && !unitIds.length) return new Map<string, { name: string; phone: string | null }>()
+  const list = await db
+    .selectDistinctOn([residents.unitId], { unitId: residents.unitId, name: residents.name, phone: residents.phone })
+    .from(residents)
+    .where(and(eq(residents.societyId, societyId), unitIds ? inArray(residents.unitId, [...unitIds]) : undefined, eq(residents.status, 'active'), eq(residents.child, false)))
+    .orderBy(residents.unitId, desc(sql`${residents.relation} = 'owner'`), desc(residents.primary), asc(residents.createdAt), asc(residents.id))
+  return new Map(list.map((r) => [r.unitId, r]))
+}
+
+/**
+ * Whom to ask for a flat's money: whoever its bills go to, and whoever has moved out with a bill of their own unpaid. Of several who
+ * have, the last one.
+ */
+export async function whoOwes(db: Db, societyId: string, unitIds: readonly string[]) {
+  const here = await contacts(db, societyId, unitIds)
+  const away = await db
+    .selectDistinctOn([invoices.unitId], { unitId: invoices.unitId, name: residents.name, phone: residents.phone, leftOn: residents.movedOutOn })
+    .from(invoices)
+    .innerJoin(residents, and(eq(residents.unitId, invoices.unitId), eq(residents.name, invoices.billedTo), eq(residents.status, 'moved_out')))
+    .where(and(eq(invoices.societyId, societyId), inArray(invoices.unitId, [...unitIds]), inArray(invoices.status, OPEN_BILL)))
+    .orderBy(invoices.unitId, desc(invoices.issuedOn), desc(residents.movedOutOn), desc(residents.createdAt), asc(residents.id))
+  const gone = new Map(away.map(({ unitId, ...who }) => [unitId, who]))
+  return (unitId: string) => {
+    const now = here.get(unitId)
+    const left = gone.get(unitId)
+    // Somebody who left and came back is not two people.
+    return { billedTo: now?.name ?? null, phone: now?.phone ?? null, left: left && left.name !== now?.name ? left : null }
+  }
 }
 
 /** Confirmed money on no bill, by flat. */

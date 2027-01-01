@@ -1,9 +1,8 @@
-import { BACK_REASONS } from '@shared/upkeep'
-
-export { itemHi, unitHi } from '@shared/storeWords'
+import { kindHi } from './catalog'
+import { BACK_REASONS } from './upkeep'
 
 /**
- * Check lists, machines and what is on the shelves are written once, in English, by the office. Most of the crew read Hindi. Everything
+ * Check lists and machines are written once, in English, by the office. Most of the crew read Hindi. Everything
  * a ready list can hold is here in both, and what somebody typed by hand stays as it was written.
  */
 type Phrase = readonly [en: string, hi: string]
@@ -177,3 +176,6 @@ export function raisedHi(text: string): string {
   const hi = title && problemHi(title[3]!)
   return title && hi !== title[3] ? `${nameHi(phraseHi(title[1]!))}${title[2]}${hi}` : text
 }
+
+/** What a complaint is called. The name of its kind is ours, and so is what a check has written. What people wrote themselves stays. */
+export const jobHi = (title: string): string => kindHi(title) ?? raisedHi(title)

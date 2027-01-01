@@ -1,12 +1,11 @@
 import { ArrowClockwise, Bell, DotsThreeCircle, WarningOctagon, type Icon } from '@phosphor-icons/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { TREES } from '@shared/catalog'
 import { roleInfo } from '@shared/roles'
 import { Mark, Wordmark } from '@/art/Logo'
-import { useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { toHeading, useWide } from '@/lib/hooks'
@@ -21,7 +20,7 @@ import { Sheet } from '@/ui/Sheet'
 import { AccountSheet, PinSheet } from './Account'
 import { useArrival } from './arrive'
 import { InboxSheet } from './Inbox'
-import { useMe } from './me'
+import { useCodes, useMe } from './me'
 import { fetchAhead } from './page'
 
 export interface NavItem {
@@ -78,15 +77,14 @@ export function Shell({ nav, tabs = 5, children, banner }: { nav: NavItem[]; tab
 
 /** Without a text service a PIN is the only way back in after signing out, so people who came by a joining link are asked for one. */
 function FirstPin() {
-  const api = useApi()
   const me = useMe()
-  const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
+  const codes = useCodes()
   const [asked, setAsked] = useState(false)
   // It can wait: until somebody is done with an emergency, their own or another's.
   const sos = useLocation().pathname.endsWith('/sos')
   const alarm = useHeld('alarm')
   // With a second role since then the server would not take one: a PIN opens everything, and the link was for one of them.
-  if (!status.data || status.data.canSendCodes || me.user.hasPin || (me.viaLink && me.hats.length > 1)) return null
+  if (codes || me.user.hasPin || (me.viaLink && me.hats.length > 1)) return null
   return <PinSheet open={!asked && !sos && !alarm} onClose={() => setAsked(true)} />
 }
 
@@ -188,7 +186,7 @@ function TabFace({ icon: I, label, on, badge }: { icon: Icon; label: string; on:
         <I size={25} weight={on ? 'fill' : 'regular'} className="relative z-[1]" aria-hidden />
         {badge ? <Badge n={badge} className="absolute -top-1 right-1 z-[1]" /> : null}
       </span>
-      <span className={cx('max-w-full truncate px-0.5 text-[0.75rem] leading-none', on ? 'font-[680]' : 'font-[540]')}>{label}</span>
+      <span className={cx('max-w-full truncate px-0.5 text-[length:min(0.75rem,3.4375vw)] leading-none', on ? 'font-[680]' : 'font-[540]')}>{label}</span>
     </span>
   )
 }

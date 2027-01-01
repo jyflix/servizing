@@ -23,7 +23,7 @@ const VISIT_FLOW: Record<VisitAction, { from: readonly VisitStatus[]; to: VisitS
   // What was to be kept here as well: some riders do not leave it. Once the parcel is written down it is too late, see `cancel` in gate.ts.
   cancel: { from: ['waiting', 'no_reply', 'approved', 'leave_at_gate'], to: 'cancelled' },
 }
-/** So long somebody the flat was asked about stays on the guard's list. Whoever has not come through by then has gone. */
+/** So long after the last ring somebody the flat was asked about stays on the guard's list. Whoever has not come through by then has gone. */
 export const AT_GATE_MS = 6 * HOUR
 
 /** The next status, or null when the action makes no sense from here. */

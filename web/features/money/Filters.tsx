@@ -47,7 +47,7 @@ export function Filters({ text, onText, placeholder, children }: { text: string;
         <SearchInput value={text} onChange={onText} placeholder={placeholder} />
         {!text && <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-3"><Kbd>/</Kbd></span>}
       </div>
-      {children && <div className="grid grid-cols-2 gap-2.5 min-[700px]:flex">{children}</div>}
+      {children && <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-2.5 min-[700px]:flex">{children}</div>}
     </div>
   )
 }

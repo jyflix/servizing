@@ -7,7 +7,7 @@ export function FirstSteps({ societyId, flush }: { societyId: string; flush?: bo
   return (
     <Rows flush={flush}>
       <Row className={flush ? '!px-0' : ''} lead={<Tile icon={UserPlus} tone="enamel" />} title="Bring in the owners" sub="Paste their names and numbers from a sheet" to={`${inside}/people/import`} />
-      <Row className={flush ? '!px-0' : ''} lead={<Tile icon={Scales} tone="enamel" />} title="Set the monthly rate" sub="Before the first bills go out" to={`${inside}/rates`} />
+      <Row className={flush ? '!px-0' : ''} lead={<Tile icon={Scales} tone="enamel" />} title="Set the monthly rate" sub="Before the first bills go out" to={`${inside}/settings?group=bills`} />
       <Row className={flush ? '!px-0' : ''} lead={<Tile icon={Key} tone="enamel" />} title="Plan the handovers" sub="A checklist for every flat, up to the keys and after" to={`/hq/handovers?plan=${societyId}`} />
     </Rows>
   )

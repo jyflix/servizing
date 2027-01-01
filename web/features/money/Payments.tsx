@@ -29,7 +29,7 @@ const en = (s: string) => s
 const columns: Column<OfficePayment>[] = [
   { key: 'on', head: 'Paid on', sort: (p) => p.paidOn, cell: (p) => <span className="whitespace-nowrap t-num">{fmtDate(p.paidOn)}</span> },
   { key: 'unit', head: 'Flat', sort: (p) => p.unit, cell: (p) => <Plate label={p.unit} size="s" />, phone: 'title' },
-  { key: 'from', head: 'From', sort: (p) => p.claimedBy ?? p.billedTo, cell: (p) => <span className="[overflow-wrap:anywhere] min-[900px]:block min-[900px]:min-w-32">{p.claimedBy ?? p.billedTo ?? ''}</span> },
+  { key: 'from', head: 'From', sort: (p) => p.paidBy, cell: (p) => <span className="[overflow-wrap:anywhere] min-[900px]:block min-[900px]:min-w-32">{p.paidBy ?? ''}</span> },
   { key: 'amount', head: 'Amount', align: 'right', sort: (p) => p.amountPaise, cell: (p) => <span className={p.status === 'rejected' ? 'text-ink-3 line-through decoration-1' : 'font-[660] t-num'}>{rupees(p.amountPaise)}</span>, phone: 'end' },
   { key: 'how', head: 'How', sort: (p) => p.method, cell: (p) => paymentLabels[p.method] },
   { key: 'ref', head: 'Reference', room: 60, cell: (p) => <span className="text-ink-2 [overflow-wrap:anywhere] t-num">{readable(p.reference)}</span>, phone: 'hide' },
@@ -89,7 +89,7 @@ function All({ onOpen, selected }: { onOpen: (p: OfficePayment) => void; selecte
   return (
     <Section title="All payments" action={q.data && <Sum items={q.data.items} count={q.data.count} more={q.data.more} />}>
       <div className="space-y-3.5">
-        <Filters text={text} onText={setText} placeholder="Flat, receipt or reference">
+        <Filters text={text} onText={setText} placeholder="Flat, name or number">
           <MonthPick value={month.value} onChange={month.set} />
           <Pick label="How it was paid" value={method ?? 'any'} onChange={(v) => setMethod(v === 'any' ? null : v)} options={[{ value: 'any', label: 'Any way' }, ...Object.entries(paymentLabels).map(([value, label]) => ({ value, label: label as string }))]} />
           <Pick<State> label="State" value={(state as State | null) ?? 'all'} onChange={(v) => setState(v === 'all' ? null : v)} options={[{ value: 'all', label: 'Any state' }, { value: 'confirmed', label: 'Received' }, { value: 'rejected', label: 'Did not count' }]} />

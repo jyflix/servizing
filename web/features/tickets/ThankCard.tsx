@@ -2,6 +2,7 @@ import { fmtDate } from '@shared/time'
 import { cx } from '@/lib/cx'
 import { dateHi, useWords } from '@/lib/i18n'
 import { Plate } from '@/ui/Plate'
+import { asWritten } from './jobWords'
 import { ThankArt } from './ThankArt'
 import { thanksFace, type Thanks } from './words'
 
@@ -29,8 +30,8 @@ export function ThankCard({ card: c, className }: { card: Card; className?: stri
         <p className="flex-1 text-[1.1875rem] font-[620] leading-[1.3] [font-stretch:94%] [overflow-wrap:anywhere]" style={{ color: f.ink }}>{c.note || t(f.line.en, f.line.hi)}</p>
         <div className="mt-4 flex items-end justify-between gap-3 border-t-2 border-dotted border-[#c9d2c7] pt-3">
           <p className="min-w-0 leading-tight">
-            <span className="block truncate font-[700]">{c.from}</span>
-            <span className="mt-0.5 line-clamp-2 text-[0.8125rem] font-[500] text-[#47564d]">{c.title ? `${c.title}, ` : ''}<span className="whitespace-nowrap">{t(fmtDate(c.createdAt), dateHi(fmtDate(c.createdAt)))}</span></span>
+            <span className="block font-[700] [overflow-wrap:anywhere]">{c.from}</span>
+            <span className="mt-0.5 line-clamp-2 text-[0.8125rem] font-[500] text-[#47564d]">{c.title ? `${asWritten(c.title, t)}, ` : ''}<span className="whitespace-nowrap">{t(fmtDate(c.createdAt), dateHi(fmtDate(c.createdAt)))}</span></span>
           </p>
           {c.unit && <Plate label={c.unit} size="s" />}
         </div>

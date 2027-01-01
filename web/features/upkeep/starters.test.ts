@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { placeHi } from '@shared/placeWords'
 import { dialFor } from './dial'
-import { nameHi, phraseHi, problemHi } from './hindi'
+import { nameHi, phraseHi, problemHi } from '@shared/upkeepWords'
 import { forTowers, STARTERS } from './starters'
 
 const hindi = /[\u0900-\u097f]/

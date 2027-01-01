@@ -1,11 +1,12 @@
 import { ArrowRight, HouseLine, PaperPlaneRight } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
+import { useSideways } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Chips, Field, Textarea } from '@/ui/Form'
-import { CodeWindows, Keypad } from '@/ui/Keypad'
+import { CodeDesk, CodeWindows, Keypad } from '@/ui/Keypad'
 import { Stamp, Tick } from '@/ui/Moments'
 import { PhotoPicker } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
@@ -22,6 +23,7 @@ export function Finish({ ticket: x, open, onClose, onNext }: { ticket: Detail; o
   const { t } = useWords()
   const [at, setAt] = useState<At>('photo')
   const [closed, setClosed] = useState(false)
+  const sideways = useSideways()
   const done = at === 'done'
   const titles: Record<At, string> = {
     photo: t('Show the finished work', 'पूरा काम दिखाएं'),
@@ -35,7 +37,7 @@ export function Finish({ ticket: x, open, onClose, onNext }: { ticket: Detail; o
     else setTimeout(() => setAt('photo'), 300)
   }
   return (
-    <Sheet open={open} onClose={leave} title={done ? undefined : titles[at]} label={titles[at]} sub={at === 'code' ? t('It is in the resident’s app, on this complaint.', 'यह निवासी के ऐप में, इसी शिकायत पर है।') : undefined}>
+    <Sheet open={open} onClose={leave} title={done ? undefined : titles[at]} label={titles[at]} sub={at === 'code' ? t('It is in the resident’s app, on this complaint.', 'यह निवासी के ऐप में, इसी शिकायत पर है।') : undefined} width={sideways && at === 'code' ? 720 : undefined}>
       <Steps ticket={x} at={at} onStep={setAt} closed={closed} onFinished={(withCode) => { setClosed(withCode); setAt('done') }} onNext={leave} />
     </Sheet>
   )
@@ -93,13 +95,13 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
           </div>
         )}
         {at === 'code' && (
-          <div className="space-y-5">
+          <CodeDesk>
             <CodeWindows value={code} length={4} shake={shake} wrong={step.busy ? null : step.error} />
             <Keypad size="l" value={code} onChange={(v) => !step.busy && setCode(v)} length={4} onFull={(v) => void finish(v)} />
             <Button size="l" tone="slab" full icon={HouseLine} busy={step.busy} onClick={() => void finish()}>
               {t('Nobody at home, finish without it', 'घर पर कोई नहीं, बिना कोड के पूरा करें')}
             </Button>
-          </div>
+          </CodeDesk>
         )}
         {at === 'done' && (
           <div className="flex flex-col items-center gap-5 pt-2 text-center" role="status">

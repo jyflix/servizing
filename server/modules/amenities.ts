@@ -12,7 +12,7 @@ import { notify, touch } from '../core/notify'
 import { allow, conflict, member, mustBeGrown, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 
-const { amenities, bookings, charges, invoices, units, users } = schema
+const { amenities, bookings, charges, invoices, residents, units, users } = schema
 const decider = alias(users, 'decider')
 
 type Amenity = typeof amenities.$inferSelect
@@ -56,9 +56,10 @@ const dayName = (at: Date | string): string => fmtDate(at, { weekday: true, year
 const dayNameHi = (at: Date | string): string => dateHi(dayName(at))
 
 /** `7:00 am to 8:00 am`, with the second day named when it runs into one. */
-const times = (b: Slot): string => `${fmtTime(b.startsAt)} to ${istDay(b.endsAt.getTime() - 1) === istDay(b.startsAt) ? '' : `${dayName(b.endsAt)}, `}${fmtTime(b.endsAt)}`
+const times = (b: Slot, to = 'to'): string => `${fmtTime(b.startsAt)} ${to} ${istDay(b.endsAt.getTime() - 1) === istDay(b.startsAt) ? '' : `${dayName(b.endsAt)}, `}${fmtTime(b.endsAt)}`
 /** `Thu, 31 Dec, 7:00 am to 8:00 am` */
 const when = (b: Slot): string => `${dayName(b.startsAt)}, ${times(b)}`
+const whenHi = (b: Slot): string => dateHi(`${dayName(b.startsAt)}, ${times(b, 'से')}`)
 
 /** The Monday of the week an IST day falls in. */
 const mondayOf = (day: string): string => addDays(day, -((istWeekday(startOfDay(day)) + 6) % 7))
@@ -220,9 +221,11 @@ function tellScreens(ctx: InSociety, unitIds: string[], money: boolean) {
 const about = (ctx: InSociety, bookingId: string) => ({ orgId: ctx.society.orgId, societyId: ctx.society.id, link: `/bookings?id=${bookingId}`, data: { bookingId } })
 const theOffice: Role[] = ['helpdesk', 'admin']
 
-/** Tells whoever asked, and the people living in the flat. */
-const tellFlat = (ctx: InSociety, b: Slot & Pick<Booking, 'id' | 'unitId' | 'userId'>, amenity: string, state: 'confirmed' | 'rejected' | 'cancelled', reason = '') =>
-  notify(ctx, { ...about(ctx, b.id), to: { userIds: [b.userId], unitIds: [b.unitId], livingThere: true, except: ctx.me.userId }, kind: 'booking', params: { amenity, when: [when(b), reason].filter(Boolean).join('. '), state } })
+/** Tells whoever asked, and the people living in the flat. Where the office has asked for them, whoever did that at their desk. */
+async function tellFlat(ctx: InSociety, b: Slot & Pick<Booking, 'id' | 'unitId' | 'userId'>, amenity: string, state: 'confirmed' | 'rejected' | 'cancelled', note = ''): Promise<void> {
+  const [family] = await ctx.db.select({ id: residents.id }).from(residents).where(and(eq(residents.unitId, b.unitId), eq(residents.userId, b.userId), eq(residents.status, 'active'))).limit(1)
+  await notify(ctx, { ...about(ctx, b.id), to: { [family ? 'residentIds' : 'userIds']: [b.userId], unitIds: [b.unitId], livingThere: true, except: ctx.me.userId }, kind: 'booking', params: { amenity, when: when(b), whenHi: whenHi(b), state, note } })
+}
 
 const bookingInput = z.object({ amenityId: f.id, unitId: f.id, startsAt: z.date(), people: z.number().int().min(1, say('At least one person has to come.', 'कम से कम एक व्यक्ति होना चाहिए।')).max(500, say('Five hundred people at most.', 'पांच सौ लोगों तक लिख सकते हैं।')).default(1), note: f.line(200).default('') })
 
@@ -353,7 +356,7 @@ export const amenitiesRouter = router({
   book: allow('booking.own').input(bookingInput).mutation(async ({ ctx, input }) => {
     mustBeGrown(ctx.me)
     const b = await makeBooking(ctx, input, false)
-    if (b.status === 'pending') await notify(ctx, { ...about(ctx, b.id), to: { roles: theOffice }, kind: 'booking_asked', params: { unit: b.unit, amenity: b.amenity, when: when(b) } })
+    if (b.status === 'pending') await notify(ctx, { ...about(ctx, b.id), to: { roles: theOffice }, kind: 'booking_asked', params: { unit: b.unit, amenity: b.amenity, when: when(b), whenHi: whenHi(b) } })
     return show(ctx, b)
   }),
 
@@ -377,7 +380,7 @@ export const amenitiesRouter = router({
     if (office || b.amountPaise) await audit(db, me, 'booking.cancel', 'booking', b.id, `${me.name} cancelled ${b.unit}'s booking of ${b.amenity} on ${when(b)}${input.reason ? `: ${input.reason}` : ''}${billNote}`)
     if (office) await tellFlat(ctx, b, b.amenity, 'cancelled', input.reason)
     // Someone in the office said yes to this one and may already be getting the place ready.
-    else if (b.deciderId) await notify(ctx, { ...about(ctx, b.id), to: { roles: theOffice }, kind: 'booking', params: { amenity: `${b.unit}, ${b.amenity}`, when: when(b), state: 'cancelled' } })
+    else if (b.deciderId) await notify(ctx, { ...about(ctx, b.id), to: { roles: theOffice }, kind: 'booking', params: { amenity: `${b.unit}, ${b.amenity}`, when: when(b), whenHi: whenHi(b), state: 'cancelled', note: '' } })
     tellScreens(ctx, [b.unitId], b.amountPaise > 0)
     // `onBill` names the bill when it was too late to take the charge off.
     return { ok: true, onBill }

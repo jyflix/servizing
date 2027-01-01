@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
 import { plural } from '@shared/money'
 import { DAY } from '@shared/time'
+import { useCodes } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { cx } from '@/lib/cx'
@@ -113,7 +114,7 @@ function Admin({ person: a, society, onLink }: { person: Person; society: { id: 
   // The old link dies when a new one is made, so this is a button to press and not something a page does by itself.
   const renew = useAct(api.org.inviteAdmin.mutationOptions(), { touch: ['org'], onDone: onLink })
   // Where no codes are sent, a forgotten PIN leaves no other way in.
-  const codes = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity })).data?.canSendCodes ?? true
+  const codes = useCodes()
   const link = <Button size="s" tone="ghost" className="max-[480px]:-ml-3.5 min-[481px]:-mr-3.5" icon={a.joining === 'invited' ? LinkSimple : ArrowsClockwise} busy={renew.busy} onClick={() => void renew.run({ societyId: society.id, name: a.name, phone: a.phone })}>Make a new link</Button>
   const away = a.lastSeenAt ? Math.floor((now - a.lastSeenAt.getTime()) / DAY) : null
   const gone = a.status === 'suspended'

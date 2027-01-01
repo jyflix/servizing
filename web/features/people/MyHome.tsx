@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { fmtPhone } from '@shared/format'
 import { count } from '@shared/money'
 import { fmtDate } from '@shared/time'
-import { useMe, useSociety } from '@/app/me'
+import { useCodes, useMe, useSociety } from '@/app/me'
 import { useApi, type Out } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { goto, useParam } from '@/lib/nav'
@@ -66,6 +66,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
   const [adding, setAdding] = useState(false)
   const [person, setPerson] = useState<string | null>(null)
   const [car, setCar] = useState<VehicleLine | 'new' | null>(null)
+  const codes = useCodes()
   const me = flat.people.find((p) => p.isMe)
   const live = flat.livesHere
   // A child with a phone may look. Who belongs to the flat is for the grown-ups to say.
@@ -87,7 +88,7 @@ function OneFlat({ flat, onAnother }: { flat: MyFlat; onAnother: () => void }) {
                 lead={<Avatar name={p.name} size={46} />}
                 title={<>{p.name}{p.isMe && <span className="font-[500] text-ink-3"> {t('(you)', '(आप)')}</span>}</>}
                 sub={personLine(p, t)}
-                end={grown && p.phone && !p.onApp && !p.isMe ? <span className="t-label text-enamel-text">{t('Send the link', 'लिंक भेजें')}</span> : undefined}
+                end={grown && p.phone && !p.onApp && !p.isMe ? <span className="t-label text-enamel-text">{codes ? t('Send the link', 'लिंक भेजें') : t('Needs a link', 'लिंक चाहिए')}</span> : undefined}
                 onClick={() => setPerson(p.id)}
                 chevron
               />

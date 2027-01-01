@@ -1,13 +1,14 @@
 import { alias } from 'drizzle-orm/pg-core'
-import { and, asc, desc, eq, exists, gte, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, lt, ne, or } from 'drizzle-orm'
 import { paymentLabels, upiLink, type InvoiceLine } from '@shared/billing'
 import { rupeesInWords, type Paise } from '@shared/money'
+import { maskPhone } from '@shared/forms'
 import type { Permission } from '@shared/roles'
 import { fmtDate, istDay } from '@shared/time'
 import type { Society } from '../core/context'
 import { notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { advances, asShown, looseMoney, OPEN_BILL, openBills, selectBills, spread, standing, sumOf } from './billing.books'
+import { advances, asShown, looseMoney, OPEN_BILL, openBills, selectBills, spread, standing, sumOf, whoOwes } from './billing.books'
 import { chargeBasis, waitingCharges } from './billing.monthly'
 
 const { allocations, charges, invoices, payments, residents, towers, units, users } = schema
@@ -19,7 +20,7 @@ export const selectPayments = (db: Db) =>
   db
     .select({
       id: payments.id, unitId: payments.unitId, unit: units.label, amountPaise: payments.amountPaise, method: payments.method, reference: payments.reference, status: payments.status, receiptNo: payments.receiptNo,
-      paidOn: payments.paidOn, note: payments.note, claimedBy: claimant.name, decidedBy: decider.name, decidedAt: payments.decidedAt, createdAt: payments.createdAt, photoId: payments.photoId,
+      paidOn: payments.paidOn, paidBy: payments.paidBy, note: payments.note, claimedBy: claimant.name, decidedBy: decider.name, decidedAt: payments.decidedAt, createdAt: payments.createdAt, photoId: payments.photoId,
     })
     .from(payments)
     .innerJoin(units, eq(units.id, payments.unitId))
@@ -28,7 +29,7 @@ export const selectPayments = (db: Db) =>
 export type PaymentRow = Awaited<ReturnType<typeof selectPayments>>[number]
 
 /** `reversed` is money we had receipted and then lost: a cheque that came back, or an entry made by mistake. */
-export const asPayment = (p: PaymentRow) => ({ ...p, methodLabel: paymentLabels[p.method], reversed: p.status === 'rejected' && p.receiptNo !== null })
+export const asPayment = (p: PaymentRow) => ({ ...p, paidBy: p.paidBy || null, methodLabel: paymentLabels[p.method], reversed: p.status === 'rejected' && p.receiptNo !== null })
 
 const mayOpen = (ctx: InSociety, unitId: string, ...staff: Permission[]) => ctx.me.unitIds.includes(unitId) || staff.some((p) => ctx.me.can(p))
 
@@ -59,6 +60,8 @@ const billsSince = (db: Db, since: Date | null) =>
         exists(db.select({ id: allocations.id }).from(allocations).innerJoin(payments, eq(payments.id, allocations.paymentId)).where(and(eq(allocations.invoiceId, invoices.id), paidSince(since)))),
       )
     : undefined
+/** A bill from before a tenant's time does not tell them who lived there. `now` is whoever the bills go to today. */
+export const asSeen = <B extends { billedTo: string; createdAt: Date }>(since: Date | null, b: B, now: string | null | undefined): B => (since && b.createdAt < since && b.billedTo !== now ? { ...b, billedTo: '' } : b)
 /** What the flat still has to pay from the time of the household before, as one sum. What they did is not told. */
 const fromBefore = (old: readonly { amountPaise: Paise; createdAt: Date }[]) => ({
   label: 'From before you moved in', amountPaise: sumOf(old, (c) => c.amountPaise), basis: `Added on ${[...new Set(old.map((c) => fmtDate(c.createdAt)))].join(', ')}`,
@@ -96,16 +99,8 @@ export async function findFlat(ctx: InSociety, unitId: string) {
   return flat
 }
 
-/** Who each flat's bills are addressed to: its owner, even one who has let it, or else whoever heads the home. */
-export async function contacts(db: Db, societyId: string, unitIds: string[]) {
-  if (!unitIds.length) return new Map<string, { name: string; phone: string | null }>()
-  const list = await db
-    .selectDistinctOn([residents.unitId], { unitId: residents.unitId, name: residents.name, phone: residents.phone })
-    .from(residents)
-    .where(and(eq(residents.societyId, societyId), inArray(residents.unitId, unitIds), eq(residents.status, 'active'), eq(residents.child, false)))
-    .orderBy(residents.unitId, desc(sql`${residents.relation} = 'owner'`), desc(residents.primary), asc(residents.createdAt), asc(residents.id))
-  return new Map(list.map((r) => [r.unitId, r]))
-}
+/** Committee members are neighbours: they see what is owed, not each other's numbers. */
+export const forDesk = <P extends { phone: string | null }>(ctx: InSociety, who: P): P => (ctx.me.role === 'resident' && who.phone ? { ...who, phone: maskPhone(who.phone) } : who)
 
 export const letterhead = (s: Society) => ({ name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode })
 
@@ -119,12 +114,13 @@ export function payBy(society: Society, amountPaise: Paise, unit: string, number
 
 /** Everything about one flat's money, for the people who answer for it and the office that serves them. */
 export async function accountOf(ctx: InSociety, unitId: string) {
-  const { db, society, platform } = ctx
+  const { db, society, me, platform } = ctx
   const today = istDay(platform.now())
   const pct = society.settings.billing.lateMonthlyPct
   const flat = await findFlat(ctx, unitId)
   const since = await sinceFor(ctx, unitId)
-  const unpaid = await openBills(db, society.id, [unitId])
+  const { billedTo, left } = (await whoOwes(db, society.id, [unitId]))(unitId)
+  const unpaid = (await openBills(db, society.id, [unitId])).map((b) => asSeen(since, b, billedTo))
   const closed = await selectBills(db).where(and(eq(invoices.unitId, unitId), inArray(invoices.status, ['paid', 'void']), billsSince(db, since))).orderBy(desc(invoices.issuedOn), desc(invoices.number)).limit(HISTORY + 1)
   const settled = await selectPayments(db).where(and(eq(payments.unitId, unitId), ne(payments.status, 'submitted'), paidSince(since))).orderBy(desc(payments.paidOn), desc(payments.createdAt)).limit(HISTORY + 1)
   const claims = await selectPayments(db).where(and(eq(payments.unitId, unitId), eq(payments.status, 'submitted'))).orderBy(asc(payments.paidOn), asc(payments.createdAt))
@@ -142,7 +138,10 @@ export async function accountOf(ctx: InSociety, unitId: string) {
   }
   return {
     ...flat,
-    billedTo: (await contacts(db, society.id, [unitId])).get(unitId)?.name ?? null,
+    /** Who the next bill goes to. Each bill says for itself whose it was. */
+    billedTo,
+    /** For the office alone: whoever has moved out with a bill of their own unpaid. */
+    left: left && (me.can('bill.view') || me.can('payment.record')) ? forDesk(ctx, left) : null,
     today,
     outstandingPaise,
     overduePaise: sumOf(owing, (b) => (b.daysLate > 0 ? b.outstandingPaise : 0)),
@@ -154,7 +153,7 @@ export async function accountOf(ctx: InSociety, unitId: string) {
     advancePaise: advance.get(unitId) ?? 0,
     checkingPaise: sumOf(claims, (c) => c.amountPaise),
     toPayPaise,
-    bills: [...owing, ...closed.slice(0, HISTORY).map((b) => asShown({ ...b, applied: [] }, today, pct))].sort((a, b) => b.issuedOn.localeCompare(a.issuedOn) || b.number.localeCompare(a.number)),
+    bills: [...owing, ...closed.slice(0, HISTORY).map((b) => asShown({ ...asSeen(since, b, billedTo), applied: [] }, today, pct))].sort((a, b) => b.issuedOn.localeCompare(a.issuedOn) || b.number.localeCompare(a.number)),
     moreBills: closed.length > HISTORY,
     payments: settled.slice(0, HISTORY).map(asPayment),
     morePayments: settled.length > HISTORY,
@@ -180,9 +179,8 @@ export async function receiptOf(ctx: InSociety, paymentId: string) {
     .innerJoin(invoices, eq(invoices.id, allocations.invoiceId))
     .where(eq(allocations.paymentId, p.id))
     .orderBy(asc(invoices.dueOn), asc(invoices.number))
-  const billed = (await contacts(db, society.id, [p.unitId])).get(p.unitId)
   return {
-    paymentId: p.id, receiptNo: p.receiptNo!, unitId: p.unitId, unit: p.unit, from: p.claimedBy ?? billed?.name ?? p.unit,
+    paymentId: p.id, receiptNo: p.receiptNo!, unitId: p.unitId, unit: p.unit, from: p.paidBy || p.unit,
     amountPaise: p.amountPaise, inWords: rupeesInWords(p.amountPaise), method: p.method, methodLabel: paymentLabels[p.method], reference: p.reference, paidOn: p.paidOn, note: p.note,
     confirmedBy: p.decidedBy, confirmedAt: p.decidedAt, appliedTo, advancePaise: p.amountPaise - sumOf(appliedTo, (a) => a.amountPaise), society: letterhead(society),
   }

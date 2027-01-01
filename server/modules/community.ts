@@ -59,10 +59,21 @@ export async function meantForMe(ctx: InSociety): Promise<SQL> {
   )
 }
 
-/** Everyone in this society a notice or poll is for, once each, with the flat or job that makes them part of it. */
-async function peopleFor(ctx: InSociety, to: { audience: Audience; towerId: string | null }): Promise<{ userId: string; name: string; phone: string; place: string }[]> {
+interface Reader {
+  userId: string
+  name: string
+  phone: string
+  /** The flat or job that makes them part of it. */
+  place: string
+  lives: boolean
+  works: boolean
+}
+/** As what each of them is told. What is for everyone is for whoever lives and works here in both roles. */
+const asReaders = (people: readonly Reader[]) => ({ residentIds: people.filter((p) => p.lives).map((p) => p.userId), staffIds: people.filter((p) => p.works).map((p) => p.userId) })
+/** Everyone in this society a notice or poll is for, once each. */
+async function peopleFor(ctx: InSociety, to: { audience: Audience; towerId: string | null }): Promise<Reader[]> {
   const { db, society } = ctx
-  const found = new Map<string, { userId: string; name: string; phone: string; place: string }>()
+  const found = new Map<string, Reader>()
   if (to.audience !== 'staff') {
     const relation = to.audience === 'owners' ? 'owner' : to.audience === 'tenants' ? 'tenant' : undefined
     const list = await db
@@ -72,7 +83,7 @@ async function peopleFor(ctx: InSociety, to: { audience: Audience; towerId: stri
       .innerJoin(units, eq(units.id, residents.unitId))
       .where(and(eq(residents.societyId, society.id), eq(residents.status, 'active'), eq(residents.child, false), relation && eq(residents.relation, relation), to.towerId ? eq(units.towerId, to.towerId) : undefined))
       .orderBy(asc(units.label), asc(users.name))
-    for (const p of list) if (!found.has(p.userId)) found.set(p.userId, p)
+    for (const p of list) if (!found.has(p.userId)) found.set(p.userId, { ...p, lives: true, works: false })
   }
   if (to.audience === 'everyone' || to.audience === 'staff') {
     const list = await db
@@ -81,7 +92,7 @@ async function peopleFor(ctx: InSociety, to: { audience: Audience; towerId: stri
       .innerJoin(users, eq(users.id, memberships.userId))
       .where(and(eq(memberships.societyId, society.id), eq(memberships.status, 'active'), inArray(memberships.role, [...STAFF_ROLES])))
       .orderBy(asc(users.name))
-    for (const { title, role, ...p } of list) if (!found.has(p.userId)) found.set(p.userId, { ...p, place: title || roleInfo[role].label })
+    for (const { title, role, ...p } of list) found.set(p.userId, { ...p, place: title || roleInfo[role].label, lives: false, ...found.get(p.userId), works: true })
   }
   return [...found.values()]
 }
@@ -335,7 +346,7 @@ export const communityRouter = router({
       const people = await peopleFor(ctx, { audience, towerId: tower?.id ?? null })
       const urgent = input.kind === 'urgent'
       // Muting notices quietens the everyday ones. An urgent one still gets through.
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: people.map((p) => p.userId), except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/notices/${id}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId: id } })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { ...asReaders(people), except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/notices/${id}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId: id } })
       await audit(db, me, 'notice.publish', 'notice', id, `${me.name} published "${input.title}" for ${midSentence(sentTo({ audience, tower: tower?.name ?? null }))}`)
       touch(ctx, society.orgId, society.id, ['community', 'society'])
       return { id, reach: people.length }
@@ -424,7 +435,7 @@ export const communityRouter = router({
       const id = newId('pol')
       await db.insert(polls).values({ ...input, id, societyId: society.id, options: input.options.map((label, i) => ({ id: `o${i + 1}`, label })), createdBy: me.userId, createdAt: now })
       const people = await peopleFor(ctx, { audience: input.ownersOnly ? 'owners' : 'residents', towerId: null })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: people.map((p) => p.userId), except: me.userId }, kind: 'poll_new', params: { question: input.question }, link: `/polls?id=${id}`, topic: 'notices', data: { pollId: id } })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { ...asReaders(people), except: me.userId }, kind: 'poll_new', params: { question: input.question }, link: `/polls?id=${id}`, topic: 'notices', data: { pollId: id } })
       await audit(db, me, 'poll.create', 'poll', id, `${me.name} opened a poll${input.ownersOnly ? ' for owners' : ''}: ${input.question}`)
       tellVoters(ctx)
       return { id, reach: people.length }

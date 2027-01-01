@@ -17,7 +17,7 @@ import { useRound } from './hooks'
 import { PhoneNote } from './PhoneNote'
 import { monthlyFor, newestRate, rateAt, riseOver, type RatesData } from './rates'
 
-type Flat = Out['people']['flats'][number]
+export type Flat = Out['people']['flats'][number]
 const perFoot = (p: Paise) => rupees(p, { always2: true })
 
 interface ChangeProps {
@@ -25,6 +25,18 @@ interface ChangeProps {
   onClose: () => void
   rates: RatesData
   flats: readonly Flat[]
+}
+
+/** `3.25`, in paise. Null for what is no rate yet. */
+export const toPaise = (text: string): Paise | null => (/^\d+(\.\d{0,2})?$/.test(text) && Number(text) > 0 ? Math.round(Number(text) * 100) : null)
+
+export function RateInput({ value, onChange, now }: { value: string; onChange: (v: string) => void; now: Paise }) {
+  return (
+    <span className="relative block">
+      <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] text-lg font-[700] text-ink-3">₹</span>
+      <Input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6))} placeholder={(now / 100).toFixed(2)} autoFocus autoComplete="off" className="pl-9 text-lg font-[700] t-num" />
+    </span>
+  )
 }
 
 /** A new upkeep rate. How far it may go, what each size of flat will pay and what every resident will read are all here before it is sent. */
@@ -44,7 +56,7 @@ function Change({ open, onClose, rates: r, flats }: ChangeProps) {
   const { text, picked, reason, consent } = d
   const month = months.includes(picked) ? picked : (months.find((m) => m > now) ?? months[0]!)
   const [sure, setSure] = useState(false)
-  const after = /^\d+(\.\d{0,2})?$/.test(text) ? Math.round(Number(text) * 100) : null
+  const after = toPaise(text)
   const from = `${month}-01`
   const rise = after ? riseOver(r, after, from) : null
   const change = useAct(api.billing.changeRates.mutationOptions(), { touch: ['billing'], feel: 'yes', done: (x) => `Agreed. The ${x.firstBill} bill is the first at the new rate.`, always: () => clear(d), onDone: () => { setSure(false); onClose() } })
@@ -67,10 +79,7 @@ function Change({ open, onClose, rates: r, flats }: ChangeProps) {
         <div className="space-y-6 pb-3">
           <div className="grid gap-4 min-[520px]:grid-cols-2">
             <Field label="New rate, for each square foot" error={same ? 'That is the rate already.' : null}>
-              <span className="relative block">
-                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 pt-[0.1em] text-lg font-[700] text-ink-3">₹</span>
-                <Input inputMode="decimal" value={text} onChange={(e) => set({ text: e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6) })} placeholder={(newest / 100).toFixed(2)} autoFocus autoComplete="off" className="pl-9 text-lg font-[700] t-num" />
-              </span>
+              <RateInput value={text} onChange={(v) => set({ text: v })} now={newest} />
             </Field>
             <Field label="From which month's bill"><Select value={month} onChange={(e) => set({ picked: e.target.value })}>{months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}</Select></Field>
           </div>
@@ -119,7 +128,7 @@ function Change({ open, onClose, rates: r, flats }: ChangeProps) {
 }
 
 /** The rate is a few paise. What people feel is the bill, so this shows it for the sizes of flat this society has. */
-export function Effect({ rates: r, flats, from, to }: { rates: RatesData; flats: readonly Flat[]; from: Paise; to: Paise }) {
+export function Effect({ rates: r, flats, from, to }: { rates: RatesData; flats: readonly Flat[]; /** Left out before the first bills: nobody has paid anything else. */ from?: Paise; to: Paise }) {
   const sizes = new Map<string, { layout: string; area: number; count: number }>()
   for (const f of flats) {
     if (!f.areaSqft) continue
@@ -132,15 +141,14 @@ export function Effect({ rates: r, flats, from, to }: { rates: RatesData; flats:
   if (!list.length) return null
   return (
     <section>
-      <h3 className="mb-1.5 font-[660]">What a month's bill becomes</h3>
+      <h3 className="mb-1.5 font-[660]">{from === undefined ? 'What a month comes to' : "What a month's bill becomes"}</h3>
       <ul>
         {list.map((s) => {
-          const before = monthlyFor(r, s.area, from)
           const next = monthlyFor(r, s.area, to)
           return (
             <li key={`${s.layout}${s.area}`} className="flex items-baseline justify-between gap-4 border-b border-line py-2.5">
               <span><span className="font-[620]">{s.layout}</span> <span className="t-small text-ink-3">{s.area} sq ft</span></span>
-              <span className="text-right t-num"><b className="font-[680]">{rupees(next)}</b> <span className="ml-1.5 t-label text-ink-2">{rupees(next - before, { sign: true })}</span></span>
+              <span className="text-right t-num"><b className="font-[680]">{rupees(next)}</b> {from !== undefined && <span className="ml-1.5 t-label text-ink-2">{rupees(next - monthlyFor(r, s.area, from), { sign: true })}</span>}</span>
             </li>
           )
         })}

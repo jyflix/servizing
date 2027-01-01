@@ -28,17 +28,19 @@ export interface LedgerRow {
  */
 export function ledgerOf(a: Account, details: readonly Invoice[]): { rows: LedgerRow[]; before: Paise } {
   const steps = new Map(details.map((d) => [d.id, d.late]))
+  /** Only who it was when it was somebody else: the name of whoever gets the bills now stands above the book. */
+  const of = (name: string | null) => name !== null && name !== a.billedTo
   const bill = (b: Bill): LedgerRow[] => {
     const void_ = b.status === 'void'
     const late = void_ ? [] : (steps.get(b.id) ?? []).filter((s) => s.amountPaise > 0)
     return [
-      { key: b.id, on: b.issuedOn, what: `Bill for ${b.title}`, sub: void_ ? `${b.number}, cancelled` : b.number, billed: void_ ? 0 : b.totalPaise, paid: 0, balance: 0, struck: void_, opens: { bill: b.id } },
+      { key: b.id, on: b.issuedOn, what: `Bill for ${b.title}`, sub: [b.number, void_ && 'cancelled', of(b.billedTo) && `for ${b.billedTo}`].filter(Boolean).join(', '), billed: void_ ? 0 : b.totalPaise, paid: 0, balance: 0, struck: void_, opens: { bill: b.id } },
       ...late.map((s): LedgerRow => ({ key: `${b.id}-${s.from}`, on: s.to, what: `Late charge on ${b.title}`, sub: lateBasis(s.basis, en), billed: s.amountPaise, paid: 0, balance: 0, struck: false, opens: { bill: b.id } })),
     ]
   }
   const payment = (p: Payment): LedgerRow => ({
     key: p.id, on: p.paidOn, what: `Paid ${paidBy(p.method, en)}`,
-    sub: [p.receiptNo && `Receipt ${p.receiptNo}`, p.reference && readable(p.reference), p.reversed && p.note].filter(Boolean).join(', '),
+    sub: [of(p.paidBy) && `By ${p.paidBy}`, p.receiptNo && `Receipt ${p.receiptNo}`, p.reference && readable(p.reference), p.reversed && p.note].filter(Boolean).join(', '),
     billed: 0, paid: p.status === 'confirmed' ? p.amountPaise : 0, balance: 0, struck: p.status !== 'confirmed', opens: { payment: p.id },
   })
   // Late charges still running all reach today. Side by side they bury the last real entry, so they share one line.

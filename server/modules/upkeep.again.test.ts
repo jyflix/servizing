@@ -130,7 +130,7 @@ describe('a check that was handed back', () => {
     await back(raju, workId)
     await anil.api.assets.putBack({ workId, assigneeId: asha.userId })
     expect(await given(asha)).toEqual([expect.stringMatching(/^A check for you: Lift check\. Anil asks for it on Mon, 4 Jan( 2027)?\.$/)])
-    expect(messages.upkeep_given({ by: 'Anil', what: 'Lift', about: '', again: false, on: 'Mon, 4 Jan' }).hi.body).toBe('Anil ने सोम, 4 जनवरी को करने को कहा है।')
+    expect(messages.upkeep_given({ by: 'Anil', machine: 'Lift', check: '', place: '', again: false, on: 'Mon, 4 Jan' }).hi.body).toBe('Anil ने सोम, 4 जनवरी को करने को कहा है।')
     w.later(7 * DAY)
     await back(asha, workId)
     await anil.api.assets.putBack({ workId, assigneeId: raju.userId })

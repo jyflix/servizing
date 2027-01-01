@@ -1,4 +1,4 @@
-import { expect, follow, movesIn, test } from './people'
+import { expect, follow, movesIn, settled, test } from './people'
 
 /*
  * Several roles are told the same, and one person can have two of them. A message opens in the one it is for, and the app changes its role
@@ -21,6 +21,8 @@ test('a message about work, opened while the app is on the flat, says whose it i
   await desk.page.getByRole('button', { name: 'Switch', exact: true }).click()
   await expect(desk.page).toHaveURL(new RegExp(`/desk/complaints/${first.id}$`))
   await expect(desk.page.getByText('Lobby floor is wet').first()).toBeVisible()
+  // What the page still asks for as the office, it must not ask for as somebody at home.
+  await settled(desk.page)
 
   // The same from the alert on a locked phone, which opens an address. Here the flat has a page of that name too, and it would be the wrong one.
   await desk.call('me.switchTo', { membershipId: home })

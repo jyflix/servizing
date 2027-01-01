@@ -123,11 +123,11 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, className
   )
 }
 
-/** One of a few, as tappable tiles. */
-export function Choice<T extends string>({ value, onChange, options, columns = 2, label, size = 'm' }: { value: T | null; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; sub?: ReactNode; icon?: Icon; disabled?: boolean }[]; columns?: number; label: string; size?: 'm' | 'l' }) {
+/** One of a few, as tappable tiles. With `least`, no tile gets narrower than that: with large letters on a small phone fewer stand beside each other. */
+export function Choice<T extends string>({ value, onChange, options, columns = 2, least, label, size = 'm' }: { value: T | null; onChange: (v: T) => void; options: readonly { value: T; label: ReactNode; sub?: ReactNode; icon?: Icon; disabled?: boolean }[]; columns?: number; least?: string; label: string; size?: 'm' | 'l' }) {
   const anyOn = options.some((o) => o.value === value)
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={arrowKeys} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} onKeyDown={arrowKeys} className="grid gap-2" style={{ gridTemplateColumns: least ? `repeat(auto-fit, minmax(max(${least}, (100% - ${(columns - 1) / 2}rem - 1px) / ${columns}), 1fr))` : `repeat(${columns}, minmax(0, 1fr))` }}>
       {options.map((o, i) => {
         const on = o.value === value
         return (

@@ -1,5 +1,5 @@
 import { and, asc, count, eq, inArray, isNotNull } from 'drizzle-orm'
-import { categoryOf, SKILLS, subOf, type Skill } from '@shared/catalog'
+import { categoryOf, SKILLS, subOf, troubleHi, type Skill } from '@shared/catalog'
 import { currentDuty, dutyState, type Duty, type DutyState, type Shift } from '@shared/duty'
 import { newId, numericCode } from '@shared/ids'
 import { plural } from '@shared/money'
@@ -21,6 +21,8 @@ export const WORKERS: Role[] = [...PERMISSIONS['ticket.work']]
 /** Every message about a complaint opens this address. The app puts the reader's own area in front of it. */
 export const linkTo = (ticketId: string): string => `/complaints/${ticketId}`
 export const whereOf = (t: { unit: string | null; place: string }): string => [t.unit, t.place].filter(Boolean).join(', ') || 'Common area'
+/** What a message says about a job. The kind is for those who read only Hindi: what the resident wrote is mostly in English. */
+export const jobOf = (t: Parameters<typeof whereOf>[0] & { number: number; title: string; category: string; sub: string }) => ({ number: t.number, title: t.title, where: whereOf(t), kind: troubleHi(t.category, t.sub) })
 
 const ON_DUTY: Record<DutyState, string> = { on_duty: 'here now', expected: 'shift not started', missing: 'not in yet', finished: 'gone for the day', leave: 'on leave today', absent: 'absent today', week_off: 'day off today' }
 
@@ -144,7 +146,7 @@ async function announce(services: Services, t: NewTicket, made: { id: string; nu
   const { best } = made
   const emergency = t.priority === 'emergency'
   const nobody = !best && (emergency || t.priority === 'high')
-  const params = { number: made.number, title: t.title, where: whereOf({ unit: t.unit?.label ?? null, place: t.place }) }
+  const params = jobOf({ ...t, number: made.number, unit: t.unit?.label ?? null })
   // People may mute the everyday flow of complaints, but not the ones that cannot wait.
   const base = { orgId: t.society.orgId, societyId: t.society.id, link: linkTo(made.id), tag: `ticket-${made.id}`, urgent: emergency, topic: emergency || nobody ? undefined : ('tickets' as const) }
   const office: Role[] = emergency ? ['supervisor', 'helpdesk', 'admin'] : ['supervisor', 'helpdesk']

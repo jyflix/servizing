@@ -55,7 +55,7 @@ export function OtherRole() {
     if (visit && list.some((v) => v.id === visit)) return open(visit)
     const { others = [] } = leads(link, me)
     const [hat] = others
-    if (!hat) return
+    if (!hat) return void toast(t('That was for a role you no longer have.', 'यह उस भूमिका के लिए था जो अब आपके पास नहीं है।'))
     // From an address alone nobody can tell which of two societies it was. A message says so.
     if (others.length > 1 && !splitHats(link).hats.length) return void toast(t('That is in another role of yours. You can switch the role in your account.', 'यह आपकी दूसरी भूमिका में है। अपने अकाउंट में भूमिका बदल सकते हैं।'), { ms: 9000 })
     const { label, labelHi } = roleInfo[hat.role]

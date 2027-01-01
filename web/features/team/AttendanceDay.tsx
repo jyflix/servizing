@@ -147,10 +147,11 @@ function Book({ book, onDay }: { book: DayView; onDay: (day: string) => void }) 
 const named = (list: readonly string[], and: string, more: string): string =>
   list.length > 3 ? `${list.slice(0, 2).join(', ')} ${and} ${list.length - 2} ${more}` : [list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(` ${and} `)
 
-/** With less room, when they left stands under when they came. */
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_5.25rem_4.75rem_17rem_2.75rem] items-center gap-3 @min-[62rem]:grid-cols-[minmax(0,1fr)_8rem_5.5rem_5.5rem_21rem_2.75rem]'
+/** With less room, when they left stands under when they came, and with less still, as with large letters on a tablet, the four answers under the name. */
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_5.25rem_4.75rem_2.75rem] items-center gap-x-3 gap-y-2 @min-[43rem]:grid-cols-[minmax(0,1fr)_5.25rem_4.75rem_17rem_2.75rem] @min-[62rem]:grid-cols-[minmax(0,1fr)_8rem_5.5rem_5.5rem_21rem_2.75rem]'
 const UNDER = '@min-[62rem]:hidden'
 const BESIDE = 'hidden @min-[62rem]:block'
+const ANSWERS = 'col-span-full row-start-2 @min-[43rem]:col-auto @min-[43rem]:row-auto'
 
 function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; needs?: boolean; onOpen: () => void }) {
   const wide = useSheet()
@@ -189,7 +190,7 @@ function BookRow({ row: r, marks, needs, onOpen }: { row: DayRow; marks: Marks; 
         <span className="t-label text-ink-2">{plan}{starts && <span className="block t-small text-ink-3">{t(`from ${starts}`, `${starts} से`)}</span>}</span>
         <span className="t-label t-num">{r.inAt && time(r.inAt)}{r.lateBy > 0 && <span className="block t-small text-bay-text">+{mins(r.lateBy)}</span>}{r.outAt && <span className={cx('block text-ink-3', UNDER)}>{time(r.outAt)}</span>}</span>
         <span className={cx('t-label t-num', BESIDE)}>{r.outAt && time(r.outAt)}</span>
-        {said || (mine ? <span className="t-small text-ink-3">{t(`${boss} keeps yours`, `आपकी ${boss} लिखते हैं`)}</span> : <Quick value={status} onPick={tap} name={r.name} quiet={!needs} />)}
+        <div className={ANSWERS}>{said || (mine ? <span className="t-small text-ink-3">{t(`${boss} keeps yours`, `आपकी ${boss} लिखते हैं`)}</span> : <Quick value={status} onPick={tap} name={r.name} quiet={!needs} />)}</div>
         {!mine && <IconButton icon={PencilSimple} label={t(`Times and note for ${r.name}`, `${r.name} का समय और नोट`)} onClick={onOpen} className="text-ink-3 hover:text-ink" />}
         {burn}
       </div>

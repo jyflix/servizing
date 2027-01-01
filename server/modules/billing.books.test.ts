@@ -47,7 +47,7 @@ async function disagreements(): Promise<string[]> {
   const accounts = await Promise.all(soc.units.map((u) => vikram!.api.billing.account({ unitId: u.id })))
   const flats = await Promise.all(soc.units.map((u) => farah!.api.people.flat({ unitId: u.id })))
   const own = await Promise.all(homes.map((h) => h.api.billing.myBills({})))
-  const csv = (await farah!.api.reports.csv({ report: 'invoices', from: '2026-08-01', to: istDay(w.clock) })).text.split('\r\n').slice(1, -1).map((line) => Number(line.split(',')[10]))
+  const csv = (await farah!.api.reports.csv({ report: 'invoices', from: '2026-08-01', to: istDay(w.clock) })).text.split('\r\n').slice(1, -1).map((line) => Number(line.split(',')[11]))
   const month = await vikram!.api.billing.invoices({ month: books.month })
   const says: [where: string, figure: number, books: number][] = [
     ['the list of dues', dues.outstandingPaise, books.outstandingPaise],

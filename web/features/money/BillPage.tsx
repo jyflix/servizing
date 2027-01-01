@@ -111,7 +111,7 @@ function OfficeMenu({ bill: b }: { bill: Invoice }) {
         }
         yes="Cancel bill"
         busy={cancel.busy}
-        hint={`${b.billedTo ?? b.unit} reads this.`}
+        hint={`Everyone in ${b.unit} reads this.`}
         most={200}
         onYes={(reason) => void cancel.run({ invoiceId: b.id, reason })}
       />

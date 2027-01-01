@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, ringFlat, test } from './people'
+import { expect, follow, ringFlat, test } from './people'
 
 /** Servers of their own: no sample data, nobody in them. The way every real installation begins. */
 const PORT = Number(process.env.E2E_PORT ?? 8797) + 1
@@ -171,14 +171,16 @@ test('an empty installation becomes a society with a guard, a family and its fir
 test('where no codes are sent, neither signing out nor a second role shuts anybody out', async ({ browser }) => {
   await start()
   const office = await browser.newContext({ baseURL: URL_, ...DESK })
-  const { societyId } = await test.step('a builder with one society', async () => {
+  const { societyId, admin } = await test.step('a builder with one society', async () => {
     await asking(office)('auth.setup', { setupKey: KEY, orgName: 'Saral Homes', name: 'Anita Rao', phone: '5000000001', pin: '4826' })
-    return asking(office)<{ societyId: string }>('org.createSociety', {
+    return asking(office)<{ societyId: string; admin: { token: string } }>('org.createSociety', {
       name: 'Neem Court', code: 'NEE', kind: 'family', tree: 'neem', city: 'Jaipur', state: 'Rajasthan',
       towers: [{ name: 'A', floors: 4, perFloor: 2, layout: '2 BHK', area: 1100 }], admin: { name: 'Asha Verma', phone: '5000000002' },
     })
   })
   const call = asking(office, { 'x-society': societyId })
+  const flats = await (await office.request.get(`/api/trpc/people.flats?input=${encodeURIComponent('{"json":{}}')}`, { headers: { 'x-society': societyId } })).text()
+  const [hisFlat, hers] = [...flats.matchAll(/"id":"(unt_\w+)"/g)].map((m) => m[1]!)
   const ram = { name: 'Ram Singh', phone: '5000000011' }
   const { id, token } = await call<{ id: string; token: string }>('team.invite', { ...ram, role: 'guard' })
   const first = await come(browser, `${URL_}/join/${token}`, PHONE)
@@ -195,8 +197,7 @@ test('where no codes are sent, neither signing out nor a second role shuts anybo
   })
 
   await test.step('he moves in as well, and what he came in with is for the gate alone', async () => {
-    const flats = await (await office.request.get(`/api/trpc/people.flats?input=${encodeURIComponent('{"json":{}}')}`, { headers: { 'x-society': societyId } })).text()
-    await call('people.addResident', { ...ram, unitId: /"id":"(unt_\w+)"/.exec(flats)![1], relation: 'owner' })
+    await call('people.addResident', { ...ram, unitId: hisFlat, relation: 'owner' })
     await first.reload()
     await first.getByRole('button', { name: 'Your account' }).click()
     await first.getByRole('button', { name: /^Set a 4-digit PIN/ }).click()
@@ -214,6 +215,26 @@ test('where no codes are sent, neither signing out nor a second role shuts anybo
     await second.getByRole('button', { name: 'Sign out', exact: true }).click()
     await second.getByLabel('Mobile number').fill(ram.phone)
     await expect(second.getByRole('button', { name: /PIN/ }).first()).toBeVisible()
+  })
+
+  await test.step('a family adds somebody, the office hears that they need a link and sends it, and they are in', async () => {
+    const meera = await call<{ id: string }>('people.addResident', { name: 'Meera Rao', phone: '5000000021', unitId: hers, relation: 'owner' })
+    const home = await join(browser, `${URL_}/join/${(await call<{ token: string }>('people.inviteResident', { residentId: meera.id })).token}`, PHONE)
+    await home.goto('/resident/home')
+    await home.getByRole('button', { name: 'Add', exact: true }).first().click()
+    const sheet = home.getByRole('dialog')
+    await sheet.getByLabel('Their name').fill('Dev Rao')
+    await sheet.getByLabel(/^Their mobile number/).fill('5000000022')
+    await sheet.getByRole('button', { name: /^Add to / }).click()
+    await expect(home.getByRole('dialog', { name: 'Dev is added' })).toContainText('The office has been told, and sends Dev a joining link.')
+
+    const desk = await join(browser, `${URL_}/join/${admin.token}`, DESK)
+    await follow(desk, /^Dev Rao needs a joining link/)
+    await desk.getByRole('button', { name: 'Joining link' }).click()
+    await expect(desk.getByRole('dialog', { name: 'Send this to Dev' })).toBeVisible()
+    const dev = await join(browser, await linkIn(desk), PHONE)
+    await dev.goto('/resident/home')
+    await expect(dev.getByText('Dev Rao (you)')).toBeVisible()
   })
 })
 

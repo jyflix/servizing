@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { desc, eq, inArray } from 'drizzle-orm'
 import { parseAst } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import { inHindi } from '@shared/say'
-import { HOUR, istDay } from '@shared/time'
+import { atTime, HOUR, istDay, MINUTE } from '@shared/time'
 import { createApp } from '../app'
 import { schema } from '../db/client'
 import { appRouter } from '../router'
@@ -212,6 +213,50 @@ describe('somebody who reads Hindi', () => {
     expect([await look('en'), await look('hi')]).toEqual(['This pass is for later.', 'यह पास बाद के लिए है।'])
     const send = async (lang: string) => ((await (await app.request('http://test/api/files?kind=avatar', { method: 'POST', headers: headersOf(guard, lang), body: 'not a picture' })).json()) as { message: string }).message
     expect([await send('en'), await send('hi')]).toEqual(['Please use a JPG, PNG or WebP photo, or a PDF.', 'JPG, PNG या WebP फ़ोटो चुनें, या PDF।'])
+  })
+
+  it('gets messages with the names of jobs, the days and the places in Hindi', async () => {
+    const here = await w.society('HIN')
+    const unitId = here.units[0]!.id
+    const meera = await w.person('resident', here.id, { unitIds: [unitId] })
+    const raju = await w.person('technician', here.id, { name: 'राजू', skills: ['plumber'] })
+    const anil = await w.person('supervisor', here.id, { name: 'अनिल' })
+    const farah = await w.person('admin', here.id, { name: 'फ़राह' })
+    await w.db.update(schema.users).set({ lang: 'hi' }).where(inArray(schema.users.id, [meera, raju, anil, farah].map((p) => p.userId)))
+    const last = async (who: { userId: string }) => {
+      const [n] = await w.db.select().from(schema.notifications).where(eq(schema.notifications.userId, who.userId)).orderBy(desc(schema.notifications.createdAt)).limit(1)
+      w.later(MINUTE)
+      return [n?.title, n?.body]
+    }
+
+    const { id: ticketId } = await meera.api.tickets.raise({ category: 'plumbing', sub: 'leak', unitId, title: 'Water under the sink' })
+    expect(await last(anil)).toEqual(['नई शिकायत #1', 'नल या पाइप टपक रहा, A-101. "Water under the sink"'])
+    await anil.api.tickets.assign({ ticketId, userId: raju.userId })
+    expect(await last(raju)).toEqual(['नया काम: नल या पाइप टपक रहा', '#1, A-101. "Water under the sink"'])
+    await raju.api.tickets.act({ ticketId, action: 'travel' })
+    await raju.api.tickets.act({ ticketId, action: 'start' })
+    w.later(MINUTE)
+    await raju.api.tickets.act({ ticketId, action: 'hold', holdReason: 'part', until: atTime('2026-12-31', '11:00') })
+    expect(await last(meera)).toEqual(['काम रुका हुआ है', 'Water under the sink. पुर्ज़ा आना बाकी है, कल 11:00 am तक।'])
+
+    const leave = await raju.api.team.askLeave({ fromDay: '2027-01-04', toDay: '2027-01-06', reason: 'घर पर काम है' })
+    expect(await last(anil)).toEqual(['राजू ने छुट्टी मांगी', 'सोम, 4 जनवरी से बुध, 6 जनवरी. घर पर काम है'])
+    await anil.api.team.decideLeave({ leaveId: leave.id, approve: true })
+    expect(await last(raju)).toEqual(['छुट्टी मंज़ूर', 'सोम, 4 जनवरी से बुध, 6 जनवरी'])
+    await anil.api.team.markFor({ userId: raju.userId, day: '2026-12-30', status: 'absent' })
+    expect((await last(raju))[0]).toBe('बुध, 30 दिसंबर: गैरहाज़िर')
+
+    const { id: amenityId } = await farah.api.amenities.save({ name: 'Party hall', kind: 'hall', capacity: 1, shared: false, slotMinutes: 240, opensAt: '10:00', closesAt: '22:00', pricePaise: 0, weeklyLimit: 4, advanceDays: 90, needsApproval: true })
+    const { slots } = await meera.api.amenities.slots({ amenityId, day: '2027-01-02' })
+    const { id: bookingId } = await meera.api.amenities.book({ amenityId, unitId, startsAt: slots[0]!.startsAt, people: 1 })
+    expect(await last(farah)).toEqual(['A-101 ने पार्टी हॉल मांगा है', 'शनि, 2 जनवरी, 10:00 am से 2:00 pm. कृपया मंज़ूर या मना करें।'])
+    await farah.api.amenities.cancel({ bookingId, reason: 'छत टपक रही है' })
+    expect(await last(meera)).toEqual(['पार्टी हॉल बुकिंग: रद्द', 'शनि, 2 जनवरी, 10:00 am से 2:00 pm. छत टपक रही है'])
+
+    const { id: permitId } = await meera.api.security.askPermit({ unitId, kind: 'goods_out', fromDay: '2026-12-31', toDay: '2027-01-02', detail: 'एक मेज़' })
+    expect(await last(farah)).toEqual(['सामान बाहर ले जाना: A-101', 'गुरु, 31 दिसंबर से शनि, 2 जनवरी. कृपया मंज़ूर या मना करें।'])
+    await farah.api.security.decidePermit({ permitId, approve: true })
+    expect((await last(meera))[1]).toMatch(/^गुरु, 31 दिसंबर से शनि, 2 जनवरी\. गेट पर कोड \d{6} दिखाएं।$/)
   })
 
   it('reads what the app has written by itself, which stays in English on record', async () => {

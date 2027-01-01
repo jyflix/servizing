@@ -148,6 +148,7 @@ function Account({ onClose }: { onClose: () => void }) {
           <Setting icon={Translate} label={t('Language', 'भाषा')}>
             <Segmented label={t('Language', 'भाषा')} value={lang} onChange={(v) => void update.run({ lang: v })} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिन्दी' }]} />
           </Setting>
+          {lang === 'hi' && roleInfo[me.active.role].group === 'office' && <p className="px-1 t-small text-ink-3">{t('Most office pages are in English.', 'ऑफिस के ज़्यादातर पेज अंग्रेज़ी में हैं।')}</p>}
           <Setting icon={theme === 'dark' ? MoonStars : theme === 'light' ? Sun : SunHorizon} label={t('Light or dark', 'रोशनी')}>
             <Segmented<Theme> label={t('Light or dark', 'रोशनी')} value={theme} onChange={setTheme} options={[{ value: 'auto', label: t('Auto', 'ऑटो') }, { value: 'light', label: t('Light', 'दिन') }, { value: 'dark', label: t('Dark', 'रात') }]} />
           </Setting>

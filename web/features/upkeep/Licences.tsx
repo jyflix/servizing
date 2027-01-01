@@ -86,10 +86,10 @@ function Papers({ items, onOpen }: { items: Licence[]; onOpen: (id: string) => v
   const wide = useWide()
   const today = istDay(useNow(60_000))
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [{ width, letter }, setSize] = useState({ width: 0, letter: 16 })
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setWidth(el.clientWidth)
+    const measure = () => setSize({ width: el.clientWidth, letter: parseFloat(getComputedStyle(document.documentElement).fontSize) })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -98,7 +98,8 @@ function Papers({ items, onOpen }: { items: Licence[]; onOpen: (id: string) => v
   const pad = wide ? 24 : 14
   const inner = Math.max(0, width - pad * 2)
   const gap = wide ? 22 : 14
-  const cols = wide ? Math.max(3, Math.min(6, Math.floor((inner + gap) / (172 + gap)))) : 2
+  // Two beside each other on a phone, unless large letters leave no room for the words of one.
+  const cols = wide ? Math.max(3, Math.min(6, Math.floor((inner + gap) / (172 + gap)))) : inner - gap < 15.2 * letter ? 1 : 2
   const row = items.slice(0, wide ? cols : items.length)
   const slot = (inner - gap * (cols - 1)) / cols
   return (
@@ -108,7 +109,7 @@ function Papers({ items, onOpen }: { items: Licence[]; onOpen: (id: string) => v
           <ExpiryLine list={row} today={today} width={inner} slots={wide ? row.map((_, i) => i * (slot + gap) + slot / 2) : null} height={wide ? 118 : 62} todayWord={t('Today', 'आज')} />
           <ul className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: wide ? `26px ${gap}px` : gap }}>
             {items.map((l, i) => (
-              <motion.li key={l.id} layout transition={spring.calm} className={!wide && i === 0 ? 'col-span-2' : undefined}>
+              <motion.li key={l.id} layout transition={spring.calm} className={cols === 2 && i === 0 ? 'col-span-2' : undefined}>
                 <Certificate licence={l} pinned={wide && i < cols} tilt={wide ? TILTS[i % TILTS.length] : 0} large={!wide && i === 0} onOpen={() => onOpen(l.id)} />
               </motion.li>
             ))}

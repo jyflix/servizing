@@ -2,11 +2,13 @@ import { jsPDF } from 'jspdf'
 import { encode } from 'uqr'
 import { count, rupees, rupeesInWords, type Paise } from '@shared/money'
 import { fmtDate } from '@shared/time'
+import { isLatin, RS, tidy, wrap } from './letters'
 import { addressOf, lateBasis, lineBasis, methodName, readable, type Invoice, type Receipt } from './words'
 
 /**
  * Bills and receipts on real paper sizes, drawn line by line so the text stays text: it can be searched, copied and read aloud.
- * Only loaded when somebody asks for a file.
+ * Only a name in Hindi cannot, because no PDF reader has letters for it: that is set down as a picture. Only loaded when somebody asks
+ * for a file.
  */
 const INK = '#14201a'
 const SOFT = '#55635a'
@@ -16,19 +18,34 @@ const GREEN = '#12613a'
 const RED = '#a92414'
 
 const en = (text: string) => text
-/** The fonts inside every PDF reader know Latin letters and no rupee sign. A sum keeps its `Rs.` with it at the end of a line. */
-const RS = 'Rs.\xa0'
-const plain = (s: string): string =>
-  s
-    .replace(/₹\s?/g, RS)
-    .replace(/[−–—]/g, '-')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[^\x20-\x7e\xa0-\xff]/g, '')
-    .trim()
 /** `5,801.00` for a column that already says it is in rupees. */
 const sum = (paise: Paise) => rupees(paise, { always2: true }).replace('₹', '')
 const day = (d: string | Date) => fmtDate(d, { year: true })
+
+/** Pictures of words are as fine as a good printer: 300 dots to the inch, of which a point is the 72nd part. */
+const DOTS = 300 / 72
+const DOT = 25.4 / 300
+let desk: CanvasRenderingContext2D | null = null
+/** For measuring and drawing in the app's own letters, which are a little smaller than those of the reader at the same size. */
+function pen(size: number, bold: boolean | undefined, on = (desk ??= document.createElement('canvas').getContext('2d')!)) {
+  on.font = `${bold ? 700 : 400} ${size * 1.1 * DOTS}px Anek, system-ui, sans-serif`
+  return on
+}
+/** Until its letters are here, a browser measures and draws a name with whatever else it has. */
+async function fetchLetters(what: Invoice | Receipt) {
+  const text = JSON.stringify(what)
+  if (!isLatin(text)) await Promise.all([400, 700].map((weight) => document.fonts.load(`${weight} 40px Anek`, text))).catch(() => {})
+}
+
+interface Look {
+  size?: number
+  bold?: boolean
+  colour?: string
+  align?: 'right' | 'center'
+  max?: number
+  /** As a picture. All lines of one text are drawn the same way, as they were measured. */
+  drawn?: boolean
+}
 
 class Sheet {
   y = 0
@@ -42,12 +59,35 @@ class Sheet {
   get bottom() {
     return this.doc.internal.pageSize.getHeight() - 20
   }
-  text(s: string, x: number, y: number, { size = 10, bold, colour = INK, align, max }: { size?: number; bold?: boolean; colour?: string; align?: 'right' | 'center'; max?: number } = {}): number {
-    const { doc } = this
-    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(colour)
-    const lines: string[] = max ? doc.splitTextToSize(plain(s), max) : [plain(s)]
-    doc.text(lines, x, y, { align, lineHeightFactor: 1.25 })
-    return lines.length * size * 0.3528 * 1.25
+  private type(size: number, bold?: boolean) {
+    return this.doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size)
+  }
+  widthOf(s: string, size: number, bold?: boolean): number {
+    return isLatin(s) ? this.type(size, bold).getTextWidth(tidy(s)) : pen(size, bold).measureText(tidy(s)).width * DOT
+  }
+  lines(s: string, max: number, size = 10, bold?: boolean): string[] {
+    if (isLatin(s)) return this.type(size, bold).splitTextToSize(tidy(s), max) as string[]
+    const by = pen(size, bold)
+    return wrap(tidy(s), max / DOT, (part) => by.measureText(part).width)
+  }
+  text(s: string, x: number, y: number, { size = 10, bold, colour = INK, align, max, drawn = !isLatin(s) }: Look = {}): number {
+    const lines = max ? this.lines(s, max, size, bold) : [tidy(s)]
+    const step = size * 0.3528 * 1.25
+    if (drawn) lines.forEach((line, i) => this.draw(line, x, y + i * step, { size, bold, colour, align }))
+    else this.type(size, bold).setTextColor(colour).text(lines, x, y, { align, lineHeightFactor: 1.25 })
+    return lines.length * step
+  }
+  private draw(line: string, x: number, y: number, { size = 10, bold, colour = INK, align }: Look) {
+    const at = pen(size, bold).measureText(line)
+    const [up, down, edge] = [Math.ceil(at.actualBoundingBoxAscent) + 2, Math.ceil(at.actualBoundingBoxDescent) + 2, 4]
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.ceil(at.width) + 2 * edge
+    canvas.height = up + down
+    const on = pen(size, bold, canvas.getContext('2d')!)
+    on.fillStyle = colour
+    on.fillText(line, edge, up)
+    const start = x - (align === 'right' ? at.width : align === 'center' ? at.width / 2 : 0) * DOT
+    this.doc.addImage(canvas, 'PNG', start - edge * DOT, y - up * DOT, canvas.width * DOT, canvas.height * DOT, undefined, 'FAST')
   }
   rule(y: number, weight = 0.2, colour = LINE) {
     this.doc.setDrawColor(colour).setLineWidth(weight).line(this.left, y, this.right, y)
@@ -63,12 +103,11 @@ class Sheet {
     this.text(society.name, this.left, this.y, { size: 18, bold: true })
     this.text(addressOf(society), this.left, this.y + 5.6, { size: 9, colour: SOFT, max: this.width - 46 })
     // The enamel plate from the flat's own door.
-    doc.setFont('helvetica', 'bold').setFontSize(15)
-    const w = doc.getTextWidth(unit) + 9
+    const w = this.widthOf(unit, 15, true) + 9
     const x = this.right - w
     doc.setFillColor(ENAMEL).roundedRect(x, this.y - 6.6, w, 10.4, 1.7, 1.7, 'F')
     doc.setDrawColor('#ffffff').setLineWidth(0.4).roundedRect(x + 0.9, this.y - 5.7, w - 1.8, 8.6, 1.1, 1.1, 'S')
-    doc.setTextColor('#ffffff').text(plain(unit), x + w / 2, this.y + 0.6, { align: 'center' })
+    this.text(unit, x + w / 2, this.y + 0.6, { size: 15, bold: true, colour: '#ffffff', align: 'center' })
     this.y += 11
     this.rule(this.y, 0.7, INK)
     this.rule(this.y + 1.1, 0.2, INK)
@@ -144,7 +183,8 @@ class Sheet {
 
 const NO_SIGN = 'Made by computer, so it carries no signature.'
 
-export function billPdf(b: Invoice): Blob {
+export async function billPdf(b: Invoice): Promise<Blob> {
+  await fetchLetters(b)
   const s = new Sheet(new jsPDF({ unit: 'mm', format: 'a4' }), 18, NO_SIGN)
   const { doc, left, right, width } = s
   s.y = 24
@@ -156,7 +196,7 @@ export function billPdf(b: Invoice): Blob {
   if (b.status === 'void') s.stamp('CANCELLED', right - 34, s.y + 4.5, RED)
   s.y += 23
   s.facts([
-    ['Billed to', plain(b.billedTo ?? '') || b.unit],
+    ['Billed to', b.billedTo || b.unit],
     ['Flat', [b.flat.layout, b.flat.areaSqft ? `${count(b.flat.areaSqft)} sq ft` : ''].filter(Boolean).join(', ')],
     ['Sent on', day(b.issuedOn)],
     ['Pay by', day(b.dueOn)],
@@ -173,7 +213,7 @@ export function billPdf(b: Invoice): Blob {
     s.rule(s.y)
   }
   const row = (what: string, how: string, amount: string, colour = INK) => {
-    const lines = Math.max((doc.setFont('helvetica', 'bold').setFontSize(10).splitTextToSize(plain(what), mid - left - 4) as string[]).length, (doc.setFont('helvetica', 'normal').setFontSize(9.5).splitTextToSize(plain(how), right - mid - 30) as string[]).length)
+    const lines = Math.max(s.lines(what, mid - left - 4, 10, true).length, s.lines(how, right - mid - 30, 9.5).length)
     const tall = 3.4 + lines * 4.5
     s.need(tall)
     s.y += 5.2
@@ -242,7 +282,8 @@ export function billPdf(b: Invoice): Blob {
   return s.end(`Bill ${b.number}`)
 }
 
-export function receiptPdf(r: Receipt): Blob {
+export async function receiptPdf(r: Receipt): Promise<Blob> {
+  await fetchLetters(r)
   const s = new Sheet(new jsPDF({ unit: 'mm', format: 'a5', orientation: 'landscape' }), 15, NO_SIGN)
   const { doc, left, right, width } = s
   // The frame every receipt book has.
@@ -259,15 +300,15 @@ export function receiptPdf(r: Receipt): Blob {
     doc.setFont('helvetica', 'normal').setFontSize(9.5)
     const x = left + doc.getTextWidth(label) + 3
     s.text(label, left, s.y, { size: 9.5, colour: SOFT })
-    const lines: string[] = doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(11).splitTextToSize(plain(value), right - x)
+    const lines = s.lines(value, right - x, 11, bold)
     for (const [i, line] of lines.entries()) {
-      s.text(line, x, s.y, { size: 11, bold })
+      s.text(line, x, s.y, { size: 11, bold, drawn: !isLatin(value) })
       doc.setDrawColor(SOFT).setLineWidth(0.15).setLineDashPattern([0.4, 0.7], 0).line(x, s.y + 1.4, right, s.y + 1.4).setLineDashPattern([], 0)
       if (i < lines.length - 1) s.y += 6.4
     }
     s.y += 8.2
   }
-  written('Received with thanks from', `${plain(r.from) || r.unit}, ${r.unit}`)
+  written('Received with thanks from', `${r.from || r.unit}, ${r.unit}`)
   written('the sum of', r.inWords)
   written('by', [methodName(r.method, en), r.reference && `reference ${readable(r.reference)}`].filter(Boolean).join(', '))
   const towards = [...r.appliedTo.map((a) => `${a.title} (${a.number}) ${RS}${sum(a.amountPaise)}`), ...(r.advancePaise > 0 ? [`advance ${RS}${sum(r.advancePaise)}`] : [])]
@@ -282,7 +323,7 @@ export function receiptPdf(r: Receipt): Blob {
   s.text(amount, left + 6, box + 9.4, { size: 18, bold: true })
   s.stamp('PAID', right - 70, box + 6.5, GREEN)
   if (r.confirmedBy) {
-    s.text(plain(r.confirmedBy), right, box + 7, { bold: true, align: 'right' })
+    s.text(r.confirmedBy, right, box + 7, { bold: true, align: 'right' })
     s.text(`Accounts, ${r.confirmedAt ? day(r.confirmedAt) : ''}`, right, box + 12, { size: 8.5, colour: SOFT, align: 'right' })
   }
   return s.end(`Receipt ${r.receiptNo}`)

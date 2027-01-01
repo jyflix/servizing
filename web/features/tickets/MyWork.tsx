@@ -12,6 +12,7 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Ticker } from '@/ui/Moments'
 import { Page } from '@/ui/Page'
 import { Row, Rows, Section } from '@/ui/Surface'
+import { asWritten } from './jobWords'
 import { Stars } from './Rating'
 import { ThankCard } from './ThankCard'
 
@@ -38,7 +39,7 @@ export function MyWork() {
               <Section title={t('Thank-you cards', 'धन्यवाद कार्ड')} count={cards.data?.items.length || undefined}>
                 <Await query={cards} isEmpty={(d) => !d.items.length} skeleton={<Skeleton className="h-64 w-72" />} empty={<div className="card"><Empty compact icon={HandHeart} title={t('Your first card will hang here', 'आपका पहला कार्ड यहां लगेगा')}>{t('Residents can send one when a job is closed.', 'काम बंद होने पर निवासी कार्ड भेज सकते हैं।')}</Empty></div>}>
                   {(d) => (
-                    <ul tabIndex={wide ? undefined : 0} aria-label={t('Thank-you cards', 'धन्यवाद कार्ड')} className={wide ? 'grid grid-cols-2 gap-4' : 'scroll-x -mx-4 flex snap-x snap-mandatory gap-3.5 px-4 pb-5'}>
+                    <ul tabIndex={wide ? undefined : 0} aria-label={t('Thank-you cards', 'धन्यवाद कार्ड')} className={wide ? 'grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4' : 'scroll-x -mx-4 flex snap-x snap-mandatory gap-3.5 px-4 pb-5'}>
                       {d.items.slice(0, 24).map((c) => <li key={c.id} className={cx('flex', !wide && 'w-[17.5rem] shrink-0 snap-center')}><ThankCard card={c} className="w-full" /></li>)}
                     </ul>
                   )}
@@ -120,7 +121,7 @@ function Said({ stats: s }: { stats: Stats }) {
   return (
     <Section title={t('What people said', 'लोगों ने क्या कहा')}>
       <Rows>
-        {s.latestRatings.map((r) => <Row key={r.ticketId} to={`${base}/complaints/${r.ticketId}`} chevron={false} title={<span className="flex items-center justify-between gap-3"><Stars value={r.stars} size={18} label={t(`${r.stars} of 5 stars`, `5 में से ${r.stars} स्टार`)} /><span className="t-small text-ink-3">{r.resolvedAt && day(r.resolvedAt)}</span></span>} sub={<>{r.note && <span className="mb-0.5 block text-base text-ink">{r.note}</span>}{r.title}</>} />)}
+        {s.latestRatings.map((r) => <Row key={r.ticketId} to={`${base}/complaints/${r.ticketId}`} chevron={false} title={<span className="flex items-center justify-between gap-3"><Stars value={r.stars} size={18} label={t(`${r.stars} of 5 stars`, `5 में से ${r.stars} स्टार`)} /><span className="t-small text-ink-3">{r.resolvedAt && day(r.resolvedAt)}</span></span>} sub={<>{r.note && <span className="mb-0.5 block text-base text-ink">{r.note}</span>}{asWritten(r.title, t)}</>} />)}
       </Rows>
     </Section>
   )

@@ -1,6 +1,6 @@
-import { CATEGORIES } from '@shared/catalog'
+import { kindHi } from '@shared/catalog'
 import { placeHi } from '@shared/placeWords'
-import { itemHi, unitHi } from '@/features/upkeep/hindi'
+import { itemHi, unitHi } from '@shared/storeWords'
 
 /**
  * What a charge is for. The server writes it once, in English, when the work is done: `Geyser thermostat, 1 pc × ₹340, complaint #104`.
@@ -8,7 +8,6 @@ import { itemHi, unitHi } from '@/features/upkeep/hindi'
  */
 type Say = (en: string, hi: string) => string
 
-const subHi = new Map(CATEGORIES.flatMap((c) => c.subs.map((s) => [s.en, s.hi] as const)))
 const DAYS: Record<string, string> = { Sun: 'रवि', Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि' }
 const MONTHS: Record<string, string> = { Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर' }
 
@@ -17,7 +16,7 @@ export const partHi = (text: string): string => text.replace(/^(.+), ([\d.]+) (\
 
 function inHindi(what: string): string {
   const labour = /^Labour for "(.+)"$/.exec(what)
-  if (labour) return `मज़दूरी, ${subHi.get(labour[1]!) ?? labour[1]}`
+  if (labour) return `मज़दूरी, ${kindHi(labour[1]!) ?? labour[1]}`
   const cheque = /^Bank charge for returned cheque (.+)$/.exec(what)
   if (cheque) return `लौटे चेक ${cheque[1]} पर बैंक का शुल्क`
   if (what === 'From before you moved in') return 'आपके आने से पहले का'

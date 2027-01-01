@@ -256,7 +256,7 @@ export const gateRouter = router({
         and(
           eq(visits.societyId, society.id), inArray(visits.status, ['waiting', 'no_reply', 'approved', 'denied', 'leave_at_gate']), isNull(visits.enteredAt), isNull(visits.leftAt),
           // A "no" comes however late it is given. The guard may have read "let in" about this very visitor.
-          or(gte(visits.createdAt, since), and(eq(visits.status, 'denied'), gte(visits.decidedAt, since))),
+          or(gte(visits.createdAt, since), gte(visits.askedAt, since), and(eq(visits.status, 'denied'), gte(visits.decidedAt, since))),
         ),
       )
       // On a busy evening those who are still to be let in come before those who have been sent away.
@@ -515,10 +515,18 @@ export const gateRouter = router({
     const ctx = await atHome(asked, input.visitId)
     const v = await myVisit(ctx, input.visitId)
     if (input.answer === 'leave_at_gate' && v.kind !== 'delivery') throw refuse('Only deliveries can be left at the gate.', 'गेट पर सिर्फ़ डिलीवरी रखी जा सकती है।')
-    // An alert can lie on a phone for days, and its buttons with it. By then nobody is there to be let in, and no guard would read it.
-    if (input.answer !== 'deny' && !v.enteredAt && ctx.platform.now().getTime() - v.createdAt.getTime() > AT_GATE_MS) throw conflict('Nobody is waiting for you at the gate now.', 'अभी गेट पर कोई आपका इंतज़ार नहीं कर रहा।')
+    // An alert can lie on a phone for days, and its buttons with it. By then nobody is there any more, to be let in or to be sent away. Only
+    // where the flat had said yes may a guard still go by that, so then a no still counts.
+    const toldToGoIn = input.answer === 'deny' && v.status !== 'waiting' && v.status !== 'no_reply'
+    if (!toldToGoIn && !v.enteredAt && ctx.platform.now().getTime() - (v.askedAt ?? v.createdAt).getTime() > AT_GATE_MS) throw conflict('Nobody is waiting for you at the gate now.', 'अभी गेट पर कोई आपका इंतज़ार नहीं कर रहा।')
     if (await stands(ctx, v, input.answer)) return v
-    return move(ctx, v.id, input.answer, { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app', ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' } : {}) })
+    const said = { decidedAt: ctx.platform.now(), decidedBy: ctx.me.userId, decidedVia: 'app' as const, ringUntil: null, ...(input.note ? { note: input.note } : {}), ...(input.answer === 'leave_at_gate' ? { dropAt: 'gate' as const } : {}) }
+    return move(ctx, v.id, input.answer, said).catch(async (error: unknown) => {
+      // Two taps of one person in the same instant, on the alert and in the app: the second finds what the first has just said.
+      const now = await myVisit(ctx, v.id)
+      if (await stands(ctx, now, input.answer)) return now
+      throw error
+    })
   }),
   history: member.input(z.object({ before: z.date().optional() })).query(async ({ ctx, input }) => {
     if (!ctx.me.lives.length) return { items: [], more: false }

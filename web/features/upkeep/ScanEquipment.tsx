@@ -78,7 +78,7 @@ export function ScanEquipment() {
         </>
       ) : (
         kinds.length > 0 && (
-          <div className="grid grid-cols-3 gap-2.5 min-[560px]:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-2.5">
             {kinds.map((k) => (
               <button key={k.kind} type="button" onClick={() => { haptic('tap'); if (k.n === 1) go(`${base}/equipment/${machines.find((m) => m.kind === k.kind)!.id}`); else setKind(k.kind) }} className="card flex min-h-[7.25rem] flex-col items-center justify-end gap-1.5 px-1.5 pb-2.5 pt-3 text-center transition-transform duration-100 active:scale-95">
                 <MachinePicture kind={k.kind} height={52} className="max-w-full" />
@@ -92,7 +92,7 @@ export function ScanEquipment() {
   )
   return (
     <Page title={t('Scan a machine', 'मशीन स्कैन करें')} back={`${base}/upkeep`} className="min-[900px]:!max-w-[66rem]">
-      <div className={cx(wide ? 'grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] items-start gap-8' : 'space-y-4')}>
+      <div className={cx(wide ? 'grid grid-cols-[minmax(0,min(24rem,42%))_minmax(0,1fr)] items-start gap-8' : 'space-y-4')}>
         {error && !error.typed ? <NotThis why={error.why} onAgain={() => setError(null)} /> : <Scan auto className="aspect-[4/3]" onRead={(s) => void read(s, false)} />}
         {look}
       </div>

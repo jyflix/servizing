@@ -53,7 +53,7 @@ export function Invoices() {
   const issue = me.can('bill.manage')
   return (
     <Page title="Bills" wide actions={<>{issue && <HeadAction to={`${base}/bills/new`} icon={PaperPlaneTilt} label="Send bills" />}<TopActions /></>}>
-      <Filters text={text} onText={setText} placeholder="Flat or bill number">
+      <Filters text={text} onText={setText} placeholder="Flat, name or number">
         <MonthPick value={month.value} onChange={month.set} />
         <Pick<State> label="State" value={state} onChange={(v) => setState(v === 'all' ? null : v)} options={[{ value: 'all', label: 'Every bill' }, { value: 'open', label: 'Not fully paid' }, { value: 'overdue', label: 'Late' }, { value: 'paid', label: 'Paid' }, { value: 'void', label: 'Cancelled' }]} />
       </Filters>

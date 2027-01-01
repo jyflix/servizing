@@ -362,4 +362,10 @@ export const migrations: { id: string; statements: string[] }[] = [
     "ALTER TABLE \"notifications\" ADD COLUMN \"hats\" text[] DEFAULT '{}' NOT NULL;",
     "CREATE INDEX \"visits_pass\" ON \"visits\" USING btree (\"pass_id\");"
   ] },
+  { id: "0018_whose_bill_it_was", statements: [
+    "ALTER TABLE \"invoices\" ADD COLUMN \"billed_to\" text DEFAULT '' NOT NULL;",
+    "ALTER TABLE \"payments\" ADD COLUMN \"paid_by\" text DEFAULT '' NOT NULL;",
+    "-- Until now bills and receipts were shown with the name of whoever is in the flat today. Those that are out get the name of whoever the flat's bills went to on their day.\nUPDATE \"invoices\" SET \"billed_to\" = coalesce((\n  SELECT r.\"name\" FROM \"residents\" r\n  WHERE r.\"unit_id\" = \"invoices\".\"unit_id\" AND r.\"status\" <> 'pending' AND NOT r.\"child\"\n    AND CASE WHEN r.\"moved_in_on\" IS NULL THEN r.\"created_at\" <= \"invoices\".\"created_at\" ELSE r.\"moved_in_on\" <= \"invoices\".\"issued_on\" END\n    AND (r.\"status\" = 'active' OR r.\"moved_out_on\" >= \"invoices\".\"issued_on\")\n  ORDER BY (r.\"relation\" = 'owner') DESC, (r.\"created_at\" <= \"invoices\".\"created_at\") DESC, r.\"primary\" DESC, r.\"created_at\", r.\"id\"\n  LIMIT 1\n), '');",
+    "UPDATE \"payments\" SET \"paid_by\" = coalesce((SELECT u.\"name\" FROM \"users\" u WHERE u.\"id\" = \"payments\".\"submitted_by\"), (\n  SELECT r.\"name\" FROM \"residents\" r\n  WHERE r.\"unit_id\" = \"payments\".\"unit_id\" AND r.\"status\" <> 'pending' AND NOT r.\"child\"\n    AND CASE WHEN r.\"moved_in_on\" IS NULL THEN r.\"created_at\" <= \"payments\".\"created_at\" ELSE r.\"moved_in_on\" <= \"payments\".\"paid_on\" END\n    AND (r.\"status\" = 'active' OR r.\"moved_out_on\" >= \"payments\".\"paid_on\")\n  ORDER BY (r.\"relation\" = 'owner') DESC, (r.\"created_at\" <= \"payments\".\"created_at\") DESC, r.\"primary\" DESC, r.\"created_at\", r.\"id\"\n  LIMIT 1\n), '');"
+  ] },
 ]

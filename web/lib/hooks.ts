@@ -143,7 +143,18 @@ const SPOT_PX = 40
  */
 export function useTakeover(ref: RefObject<HTMLDialogElement | null>, ms = 800): boolean {
   const [ready, setReady] = useState(ms === 0)
+  const here = useIsPresent()
   useModal(ref, toFront)
+  // Something that was on its way already, like the receipt from a message tapped a moment ago, may still open a panel. It waits behind this one.
+  useEffect(() => {
+    if (!here) return
+    const d = ref.current!
+    const watch = new MutationObserver((changes) => {
+      if (changes.some(({ target: x }) => x instanceof HTMLDialogElement && x.open && x.dataset.byItself === undefined)) toFront(d)
+    })
+    watch.observe(document.body, { subtree: true, attributeFilter: ['open'] })
+    return () => watch.disconnect()
+  }, [ref, here])
   useEffect(() => {
     const d = ref.current!
     // For `useLeft`: nobody has gone on to this, it has come to them.

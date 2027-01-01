@@ -1,5 +1,5 @@
 import { subOf } from '@shared/catalog'
-import { raisedHi } from '@/features/upkeep/hindi'
+import { jobHi, raisedHi } from '@shared/upkeepWords'
 import { titleOf, type Named, type T } from './words'
 
 /**
@@ -13,5 +13,5 @@ export function jobTitle(x: Named, t: T): { main: string; more: string | null } 
   if (!hindi || !s || s.id === 'other' || /[\u0900-\u097f]/.test(x.title)) return { main: titleOf(x, t), more: null }
   return { main: s.hi, more: s.en === x.title ? null : raisedHi(x.title) }
 }
-/** A title or a text as it was written, and in Hindi where a check of a machine wrote it. */
-export const asWritten = (text: string, t: T): string => t(text, raisedHi(text))
+/** A title or a text as it was written, and in Hindi where the app wrote it by itself. */
+export const asWritten = (text: string, t: T): string => t(text, jobHi(text))

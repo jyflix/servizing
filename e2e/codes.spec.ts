@@ -88,6 +88,25 @@ test('on a slow line the box answers for the code that was typed last', async ({
   for (const p of [first, second]) await resident.call('gate.cancelPass', { passId: p.id })
 })
 
+test('whoever is putting a digit right hears nothing more about the code that was wrong', async ({ as }) => {
+  const resident = await as('resident')
+  const pass = await invite(resident, 'Farida Khan')
+  const last = pass.code.slice(5)
+  const guard = await as('guard')
+  await guard.open('/guard')
+  await guard.page.getByRole('button', { name: 'Pass code' }).click()
+  const arrive = await guard.holdAnswer('gate.checkCode')
+  await type(guard, pass.code.slice(0, 5) + ((Number(last) + 1) % 10))
+  await box(guard).getByRole('button', { name: 'Delete' }).click()
+  await arrive()
+  await guard.refused()
+  await expect(box(guard)).not.toContainText('No pass has this code.')
+  // The five digits that were right are still there, so the sixth is enough.
+  await type(guard, last)
+  await expect(box(guard)).toContainText('Farida Khan')
+  await resident.call('gate.cancelPass', { passId: pass.id })
+})
+
 test('a code nobody could look up is tried again with one tap', async ({ as }) => {
   const resident = await as('resident')
   const pass = await invite(resident, 'Naseem Khan')

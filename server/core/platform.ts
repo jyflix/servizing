@@ -30,6 +30,9 @@ export interface Platform {
   now: () => Date
 }
 
+/** Whether a number alone lets somebody in. Without a text service only their own PIN or a joining link does. */
+export const canSendCodes = (p: Platform): boolean => Boolean(p.sendSms) || p.revealCodes || p.demo
+
 export const basePlatform = (over: Partial<Platform> = {}): Platform => ({
   demo: false,
   revealCodes: false,

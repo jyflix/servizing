@@ -66,7 +66,7 @@ function Book({ account: a }: { account: Account }) {
         <Charges unitId={a.unitId} unit={a.unit} mayEdit={me.can('bill.manage')} />
         <Reach account={a} />
       </aside>
-      <PaymentSheet id={open} known={known && { ...known, billedTo: a.billedTo, owesPaise: null }} onClose={() => setOpen(null)} />
+      <PaymentSheet id={open} known={known && { ...known, owesPaise: null }} onClose={() => setOpen(null)} />
     </div>
   )
 }
@@ -178,16 +178,17 @@ const Forward = ({ paise, wide }: { paise: number; wide: boolean }) =>
     <li className="flex justify-between gap-4 px-4 py-3 text-ink-2"><span>Brought forward from before</span><span className="font-[660] t-num"><Balance paise={paise} /></span></li>
   )
 
-/** Who to ring. The owner is billed even when somebody else lives there, so both are here. */
+/** Who to ring. The owner is billed even when somebody else lives there, so both are here, and whoever has left with a bill unpaid. */
 function Reach({ account: a }: { account: Account }) {
   const api = useApi()
   const q = useQuery(api.people.flat.queryOptions({ unitId: a.unitId }))
   // Accounts see whole numbers only for whoever gets the bill, and only while something is owed.
   const due = useQuery(api.billing.dues.queryOptions({ search: a.unit }, { enabled: a.outstandingPaise > 0 })).data?.items.find((u) => u.unitId === a.unitId)
   const people = (q.data?.people.filter((p) => !p.child).slice(0, 4) ?? []).map((p) => ({ ...p, phone: dialable(p.phone) ?? (p.name === due?.billedTo ? dialable(due.phone) : null) }))
-  if (!people.length) return null
+  const { left } = a
+  if (!people.length && !left) return null
   return (
-    <Section title="People in the flat">
+    <Section title={people.length ? 'People in the flat' : 'Nobody lives there now'}>
       <ul className="card ruled px-4">
         {people.map((p) => (
           <li key={p.id} className="flex min-h-[3.75rem] items-center gap-3 py-2.5">
@@ -199,6 +200,16 @@ function Reach({ account: a }: { account: Account }) {
             <CallButton phone={p.phone} name={p.name} />
           </li>
         ))}
+        {left && (
+          <li className="flex min-h-[3.75rem] items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block font-[620] leading-snug [overflow-wrap:anywhere]">{left.name}</span>
+              <span className="mt-0.5 block t-small text-ink-2">Left{left.leftOn && ` on ${fmtDate(left.leftOn)}`}, with a bill unpaid</span>
+              {left.phone && <span className="mt-0.5 block t-label text-ink-2 t-num">{fmtPhone(left.phone)}</span>}
+            </span>
+            <CallButton phone={dialable(left.phone)} name={left.name} />
+          </li>
+        )}
       </ul>
     </Section>
   )

@@ -29,7 +29,7 @@ const days = (ms: number) => (ms >= DAY ? plural(Math.floor(ms / DAY), 'day') : 
 
 /** What an admin acts on today, heaviest first. Everything else is on the pages behind it. */
 export function needsOf(o: Overview, base: string, d: Details): Need[] {
-  const { complaints: c, staff, upkeep, licences, requests, money } = o
+  const { complaints: c, staff, upkeep, licences, requests, decide, money } = o
   const list: (Need | false)[] = []
 
   list.push(c.emergencies > 0 && { id: 'emergency', weight: 100, figure: c.emergencies, text: `${c.emergencies === 1 ? 'emergency' : 'emergencies'} ${is(c.emergencies)} open`, sub: 'Somebody has to be there within ten minutes', to: `${base}/complaints` })
@@ -44,6 +44,11 @@ export function needsOf(o: Overview, base: string, d: Details): Need[] {
   const [first] = d.asked ?? []
   list.push(requests > 0 && { id: 'requests', weight: 66, figure: requests, text: `${requests === 1 ? 'person is' : 'people are'} waiting to join`, sub: first && <>{first.name} asked {days(first.waitingMs)} ago, for <Plate label={first.unit} size="s" className="relative -top-px align-middle" /></>, to: `${base}/requests` })
   list.push(Boolean(money?.toCheck) && { id: 'payments', weight: 62, figure: money!.toCheck, text: `${money!.toCheck === 1 ? 'payment' : 'payments'} to check`, sub: d.claims && `${rupees(d.claims.amountPaise)}${money!.toCheck > 1 ? ' in all' : ''}${d.claims.oldest ? `, ${money!.toCheck > 1 ? 'the oldest reported' : 'reported'} ${fmtAgo(d.claims.oldest).replace(/^T/, 't').replace(/^Y/, 'y')}` : ''}`, to: `${base}/payments` })
+
+  const { spending, leave, bookings } = decide
+  list.push(spending.count > 0 && { id: 'spending', weight: 60, figure: spending.count, text: `${spending.count === 1 ? 'bill' : 'bills'} to approve`, sub: `${rupees(spending.paise)}${spending.count > 1 ? ' in all' : ''}`, to: `${base}/expenses?tab=pending` })
+  list.push(leave > 0 && { id: 'leave', weight: 57, figure: leave, text: `${leave === 1 ? 'request' : 'requests'} for leave to answer`, to: `${base}/leaves` })
+  list.push(bookings > 0 && { id: 'bookings', weight: 52, figure: bookings, text: `${bookings === 1 ? 'booking' : 'bookings'} to answer`, to: `${base}/bookings` })
 
   const away = staff.expected - staff.present
   list.push(away > 0 && { id: 'staff', weight: 58 + Math.min(10, away * 2), figure: away, text: `of ${count(staff.expected)} staff ${has(away)} not come in`, sub: d.missing?.length ? names(d.missing) : undefined, to: `${base}/attendance` })

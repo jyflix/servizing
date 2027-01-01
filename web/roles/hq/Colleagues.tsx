@@ -104,7 +104,7 @@ export function AddColleague({ open, onClose, people }: { open: boolean; onClose
   const [seat, setSeat] = useState<Seat | null>(null)
   const [tried, setTried] = useState(false)
   const f = useFields({ name: '', phone: '' })
-  const invite = useAct(api.org.inviteColleague.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true })
+  const invite = useAct(api.org.inviteColleague.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true, open })
   const digits = phoneRule.safeParse(f.v.phone).data
   const here = people.find((p) => p.phone === digits)
   const known = useKnownPhone(f.v.phone)

@@ -163,7 +163,7 @@ const SAY_WHY: Pair = ['Say why, so the family knows what to do next.', 'का�
 const tellFlat = (ctx: InSociety, p: PermitRow, ok: boolean, note: string) =>
   notify(ctx, {
     orgId: ctx.society.orgId, societyId: ctx.society.id, to: { unitIds: p.fromHome === null ? [] : [p.unitId], except: ctx.me.userId }, kind: 'permit_decided',
-    params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), code: p.code, note }, link: `/permits?id=${p.id}`, data: { permitId: p.id },
+    params: { what: PERMIT_KINDS[p.kind].en, whatHi: PERMIT_KINDS[p.kind].hi, ok, when: fmtSpan(p.fromDay, p.toDay), whenHi: spanHi(p.fromDay, p.toDay), code: p.code, note }, link: `/permits?id=${p.id}`, data: { permitId: p.id },
   })
 
 /** Whoever runs the place sees every incident, a guard the ones they reported. Newest first, sixty at a time. */
@@ -486,7 +486,7 @@ export const securityRouter = router({
         await tx.insert(permits).values({ id, societyId: society.id, ...input, contractorPhone: input.contractorPhone ?? '', code: await freshGateCode(tx, society.id, now), askedBy: me.userId, createdAt: now })
         return unit
       })
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'], except: me.userId }, kind: 'permit_asked', params: { what: rule.en, whatHi: rule.hi, unit: unit.label, when: fmtSpan(fromDay, toDay) }, link: `/permits?id=${id}`, data: { permitId: id } })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['helpdesk', 'admin'], except: me.userId }, kind: 'permit_asked', params: { what: rule.en, whatHi: rule.hi, unit: unit.label, when: fmtSpan(fromDay, toDay), whenHi: spanHi(fromDay, toDay) }, link: `/permits?id=${id}`, data: { permitId: id } })
       refresh(ctx, { unitIds: [unitId] })
       return { id }
     }),

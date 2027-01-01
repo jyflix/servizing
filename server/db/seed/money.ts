@@ -28,6 +28,8 @@ interface Coming {
 
 /** Bills go out on the last afternoon of the month before, so that they are there on the first. */
 const issuedAt = (soc: Soc, month: string): Date => soc.clock.at(daysBetween(soc.clock.today, `${month}-01`) - 1, '17:30')
+/** The owner pays, wherever they live. For flats it still holds, the builder does. */
+const payerOf = (flat: Flat) => flat.people.find((x) => x.relation === 'owner') ?? flat.people[0]
 
 /** Every bill, payment and receipt of a society, worked out flat by flat in the order things happened. */
 export function keepBooks(soc: Soc): void {
@@ -147,7 +149,7 @@ class Books {
         counts.set(year, n)
         const id = `inv_${soc.p.code.toLowerCase()}_${month}_${flat.label.toLowerCase()}`
         for (const c of added) c.invoiceId = id
-        const row = { id, societyId: soc.id, unitId: flat.id, number: `${billing.prefix}/${year}/${String(n).padStart(5, '0')}`, period: month, title: fmtMonth(month), issuedOn, dueOn, ...buildBill({ ...billing, fixedPaisePerSqft: rateFor(month) }, flat.area, lines), lateMonthlyPct: this.pct, createdBy: accounts, createdAt }
+        const row = { id, societyId: soc.id, unitId: flat.id, number: `${billing.prefix}/${year}/${String(n).padStart(5, '0')}`, period: month, title: fmtMonth(month), issuedOn, dueOn, billedTo: payerOf(flat)?.name ?? '', ...buildBill({ ...billing, fixedPaisePerSqft: rateFor(month) }, flat.area, lines), lateMonthlyPct: this.pct, createdBy: accounts, createdAt }
         rows.invoices.push(row)
         byFlat.get(flat.id)!.push({ id, dueOn, totalPaise: row.totalPaise, applied: [], row })
       }
@@ -180,8 +182,7 @@ class Books {
     const { soc } = this
     const { d, clock } = soc
     const accounts = soc.office('accountant')
-    // The owner pays, wherever they live. For flats it still holds, the builder does.
-    const owner = flat.people.find((x) => x.relation === 'owner') ?? flat.people[0]
+    const owner = payerOf(flat)
     const method = c.method ?? (owner ? d.draw<PaymentMethod>([['upi', 72], ['bank', 13], ['cheque', 8], ['cash', 5], ['card', 2]]) : 'bank')
     const atDesk = method === 'cash' || method === 'cheque' || !owner
     const at = atDesk ? clock.atWork(c.at, '10:15', '17:20') : c.at
@@ -190,7 +191,7 @@ class Books {
     if (decidedAt > clock.now) return null
     const by = method === 'cash' && d.chance(0.5) ? soc.office('helpdesk') : accounts
     return {
-      id: soc.newId('pay'), societyId: soc.id, unitId: flat.id, amountPaise: 0, method, reference: this.reference(method), status: 'confirmed', receiptNo: null, paidOn: clock.day(clock.offset(at)), submittedBy: atDesk ? null : (owner?.userId ?? null), decidedBy: by.userId, decidedAt, note: owner ? '' : 'Paid by the builder for a flat that is not sold yet', createdAt: at,
+      id: soc.newId('pay'), societyId: soc.id, unitId: flat.id, amountPaise: 0, method, reference: this.reference(method), status: 'confirmed', receiptNo: null, paidOn: clock.day(clock.offset(at)), paidBy: owner?.name ?? '', submittedBy: atDesk ? null : (owner?.userId ?? null), decidedBy: by.userId, decidedAt, note: owner ? '' : 'Paid by the builder for a flat that is not sold yet', createdAt: at,
     }
   }
   private reference(method: PaymentMethod): string {
@@ -211,7 +212,7 @@ class Books {
     const owing = soc.livedIn.filter((u) => u.label !== 'B-904' && byFlat.get(u.id)!.some((b) => standing(b, clock.today, pct).owedPaise > 0))
     const times = [clock.awake(75), clock.awake(190), clock.last('21:20', 240)]
     const claim = (flat: Flat, at: Date, amountPaise: Paise): Payment => ({
-      id: soc.newId('pay'), societyId: soc.id, unitId: flat.id, amountPaise, method: 'upi', reference: this.reference('upi'), status: 'submitted', receiptNo: null, paidOn: clock.day(clock.offset(at)), submittedBy: (flat.people.find((x) => x.relation === 'owner') ?? flat.people[0]!).userId, decidedBy: null, decidedAt: null, note: '', createdAt: at,
+      id: soc.newId('pay'), societyId: soc.id, unitId: flat.id, amountPaise, method: 'upi', reference: this.reference('upi'), status: 'submitted', receiptNo: null, paidOn: clock.day(clock.offset(at)), paidBy: payerOf(flat)!.name, submittedBy: payerOf(flat)!.userId, decidedBy: null, decidedAt: null, note: '', createdAt: at,
     })
     const chosen = d.some(owing, n + 1)
     for (const [i, flat] of chosen.slice(0, n).entries()) rows.payments.push(claim(flat, times[i]!, sumOf(byFlat.get(flat.id)!, (b) => standing(b, clock.day(clock.offset(times[i]!)), pct).owedPaise)))

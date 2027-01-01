@@ -205,18 +205,18 @@ describe('files to download', () => {
   it('gives bills, payments and spending in rupees', async () => {
     const unitId = soc.units[1]!.id
     const [invoiceId, paymentId] = [newId('inv'), newId('pay')]
-    await w.db.insert(schema.invoices).values({ id: invoiceId, societyId: soc.id, unitId, number: 'GUL/26-27/00042', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', lines: [], subtotalPaise: 4000_00, gstPaise: 720_00, latePaise: 12_00, totalPaise: 4720_00, paidPaise: 720_50, status: 'part_paid' })
+    await w.db.insert(schema.invoices).values({ id: invoiceId, societyId: soc.id, unitId, number: 'GUL/26-27/00042', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', billedTo: 'Arun Verma', lines: [], subtotalPaise: 4000_00, gstPaise: 720_00, latePaise: 12_00, totalPaise: 4720_00, paidPaise: 720_50, status: 'part_paid' })
     await w.db.insert(schema.invoices).values({ id: newId('inv'), societyId: soc.id, unitId: soc.units[2]!.id, number: 'GUL/26-27/00043', period: '2026-12', title: 'December 2026', issuedOn: '2026-12-01', dueOn: '2026-12-11', lines: [], subtotalPaise: 100_00, totalPaise: 100_00, status: 'void' })
-    await w.db.insert(schema.payments).values({ id: paymentId, societyId: soc.id, unitId, amountPaise: 720_50, method: 'upi', reference: '426912345678', status: 'confirmed', receiptNo: 'GUL-R/26-27/00007', paidOn: '2026-12-09', decidedBy: admin.userId, decidedAt: dec(10) })
+    await w.db.insert(schema.payments).values({ id: paymentId, societyId: soc.id, unitId, amountPaise: 720_50, method: 'upi', reference: '426912345678', status: 'confirmed', receiptNo: 'GUL-R/26-27/00007', paidOn: '2026-12-09', paidBy: 'Neha Verma', decidedBy: admin.userId, decidedAt: dec(10) })
     await w.db.insert(schema.allocations).values({ id: newId('alc'), paymentId, invoiceId, amountPaise: 720_50 })
     await w.db.insert(schema.payments).values({ id: newId('pay'), societyId: soc.id, unitId, amountPaise: 100_00, method: 'cheque', reference: '000245', status: 'rejected', receiptNo: 'GUL-R/26-27/00008', paidOn: '2026-12-10', decidedBy: admin.userId, decidedAt: dec(14), note: 'Funds insufficient' })
     await w.db.insert(schema.expenses).values({ id: newId('exp'), societyId: soc.id, category: 'diesel', title: 'Diesel for the generator', amountPaise: 18_500_00, on: '2026-12-04', status: 'paid', createdBy: admin.userId, decidedBy: admin.userId })
     const get = async (report: 'invoices' | 'payments' | 'expenses') => lines((await admin.api.reports.csv({ report, ...DECEMBER })).text).slice(1)
     // ₹12 of interest was written down a while ago. By today it is ₹38, and that is what every screen says.
-    expect(await get('invoices')).toEqual(['GUL/26-27/00042,December 2026,A-102,2026-12-01,2026-12-11,4000.00,720.00,4720.00,38.00,720.50,4037.50,Part paid', 'GUL/26-27/00043,December 2026,A-201,2026-12-01,2026-12-11,100.00,0.00,100.00,0.00,0.00,0.00,Cancelled'])
+    expect(await get('invoices')).toEqual(['GUL/26-27/00042,December 2026,A-102,Arun Verma,2026-12-01,2026-12-11,4000.00,720.00,4720.00,38.00,720.50,4037.50,Part paid', 'GUL/26-27/00043,December 2026,A-201,,2026-12-01,2026-12-11,100.00,0.00,100.00,0.00,0.00,0.00,Cancelled'])
     expect(await get('payments')).toEqual([
-      'GUL-R/26-27/00007,2026-12-09,A-102,720.50,UPI,426912345678,Confirmed,Farah,2026-12-10 10:00,',
-      'GUL-R/26-27/00008,2026-12-10,A-102,100.00,Cheque,000245,Taken back,Farah,2026-12-14 10:00,Funds insufficient',
+      'GUL-R/26-27/00007,2026-12-09,A-102,Neha Verma,720.50,UPI,426912345678,Confirmed,Farah,2026-12-10 10:00,',
+      'GUL-R/26-27/00008,2026-12-10,A-102,,100.00,Cheque,000245,Taken back,Farah,2026-12-14 10:00,Funds insufficient',
     ])
     expect(await get('expenses')).toEqual(['2026-12-04,Diesel,Diesel for the generator,,18500.00,Paid,Farah,'])
   })

@@ -36,7 +36,7 @@ export function Certificate({ licence: l, tilt = 0, large, pinned, onOpen }: { l
   const left = useLeft()
   const over = l.state === 'expired'
   return (
-    <motion.button type="button" onClick={onOpen} initial={{ rotate: tilt * 4 }} animate={{ rotate: tilt }} transition={spring.barrier} style={{ originX: 0.5, originY: 0 }} className={cx('group relative flex w-full flex-col rounded-[5px] text-left shadow-[0_1px_2px_rgb(0_0_0/0.18),0_10px_22px_-12px_rgb(0_0_0/0.5)] transition-[filter] duration-100 hover:brightness-[1.03]', large ? '' : 'h-full')}>
+    <motion.button type="button" onClick={onOpen} initial={{ rotate: tilt * 4 }} animate={{ rotate: tilt }} transition={spring.barrier} style={{ originX: 0.5, originY: 0 }} className={cx('group @container relative flex w-full flex-col rounded-[5px] text-left shadow-[0_1px_2px_rgb(0_0_0/0.18),0_10px_22px_-12px_rgb(0_0_0/0.5)] transition-[filter] duration-100 hover:brightness-[1.03]', large ? '' : 'h-full')}>
       {pinned && <span className={cx('absolute -top-1.5 left-1/2 z-10 size-4 -translate-x-1/2 rounded-full shadow-[inset_-1px_-2px_2px_rgb(0_0_0/0.3),0_2px_2px_rgb(0_0_0/0.3)]', over ? 'bg-stop' : l.state === 'soon' ? 'bg-bay' : 'bg-go')} aria-hidden />}
       <span className={cx('relative flex flex-1 flex-col items-center rounded-t-[5px] bg-[light-dark(#fffdf6,#2b2d27)] px-3.5 text-center', large ? 'pb-5 pt-7' : 'pb-4 pt-6')}>
         <span className="pointer-events-none absolute inset-[7px] rounded-[2px] border border-[light-dark(#c9b98d,#6d6750)]" aria-hidden />
@@ -47,7 +47,8 @@ export function Certificate({ licence: l, tilt = 0, large, pinned, onOpen }: { l
         {l.number && (!over || large) && <span className="mt-1.5 max-w-full truncate text-ink-3 t-small t-num">{l.number}</span>}
         <span className="mt-auto flex w-full items-end justify-between gap-2 pt-4">
           <span className="text-left leading-tight"><span className="block text-ink-3 t-small">{t('Valid till', 'कब तक')}</span><span className={cx('block font-[720]', 'whitespace-nowrap', large ? 'text-lg' : 'text-[0.875rem]')}>{dated(l.expiresOn)}</span></span>
-          <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[light-dark(#b23a2a,#8f3a2e)] text-[#ffe9d8] shadow-[0_0_0_3px_light-dark(#d9786a55,#5b2b24)]" aria-hidden>{createElement(sealOf(l.title), { size: 22, weight: 'duotone' })}</span>
+          {/* On the smallest phones the day needs the place of the seal. */}
+          <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[light-dark(#b23a2a,#8f3a2e)] @max-[8.5rem]:hidden text-[#ffe9d8] shadow-[0_0_0_3px_light-dark(#d9786a55,#5b2b24)]" aria-hidden>{createElement(sealOf(l.title), { size: 22, weight: 'duotone' })}</span>
         </span>
         {over && <span className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2', large ? 'top-[76%]' : 'top-[61%]')} aria-hidden><Stamp tone="stop" size="m" land={false} className={large ? '!text-[2rem]' : '!text-[1.375rem]'}>{t('Over', 'खत्म')}</Stamp></span>}
       </span>

@@ -1,9 +1,9 @@
-import { Trash } from '@phosphor-icons/react'
+import { Link as LinkIcon, Trash } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { fmtPhone } from '@shared/format'
 import { fmtDate } from '@shared/time'
-import { useMe, useSociety } from '@/app/me'
+import { useCodes, useMe, useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
@@ -19,6 +19,12 @@ import { appAddress, SendMessage } from './share'
 import { dated, first, relationWords } from './words'
 
 type Age = 'adult' | 'senior' | 'child'
+/** Somebody who has just been added. `needsLink` where a number alone opens nothing: then only the office can let them in, and has been told. */
+interface Made {
+  name: string
+  phone: string
+  needsLink: boolean
+}
 
 /** What the new person gets on WhatsApp. Their own number is the key, so the link works for nobody else. */
 function useInvitation() {
@@ -34,17 +40,17 @@ function useInvitation() {
 
 export function AddFamily({ open, onClose, flat, person }: { open: boolean; onClose: () => void; flat: MyFlat; person?: MyPerson }) {
   const { t } = useWords()
-  const [made, setMade] = useState<{ name: string; phone: string } | null>(null)
+  const [made, setMade] = useState<Made | null>(null)
   const close = () => {
     onClose()
     setTimeout(() => setMade(null), 300)
   }
   return (
-    <Sheet open={open} onClose={close} title={made ? t(`${first(made.name)} is added`, `${first(made.name)} जुड़ गए`) : person ? t(`A number for ${first(person.name)}`, `${first(person.name)} का नंबर`) : t('Add to the family', 'परिवार में जोड़ें')} sub={made ? t('Send them the link, so they can answer the gate too.', 'उन्हें लिंक भेजें, ताकि वे भी गेट पर जवाब दे सकें।') : undefined} width={460}>
+    <Sheet open={open} onClose={close} title={made ? t(`${first(made.name)} is added`, `${first(made.name)} जुड़ गए`) : person ? t(`A number for ${first(person.name)}`, `${first(person.name)} का नंबर`) : t('Add to the family', 'परिवार में जोड़ें')} sub={made ? (made.needsLink ? t('Once they are in, they can answer the gate too.', 'ऐप में आने के बाद वे भी गेट पर जवाब दे सकेंगे।') : t('Send them the link, so they can answer the gate too.', 'उन्हें लिंक भेजें, ताकि वे भी गेट पर जवाब दे सकें।')) : undefined} width={460}>
       <AnimatePresence mode="wait" initial={false}>
         {made ? (
           <motion.div key="made" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.calm} className="pb-2">
-            <Send person={made} flat={flat.label} />
+            {made.needsLink ? <p className="rounded-control bg-slab p-4 leading-snug" role="status">{t(`The office has been told, and sends ${first(made.name)} a joining link. It opens the app once, on their own phone.`, `ऑफिस को बता दिया गया है। वे ${first(made.name)} को जुड़ने का लिंक भेजेंगे, जो उनके अपने फ़ोन पर एक बार खुलेगा।`)}</p> : <Send person={made} flat={flat.label} />}
             <Button tone="ghost" full className="mt-3" onClick={close}>{t('Done', 'हो गया')}</Button>
           </motion.div>
         ) : (
@@ -62,7 +68,7 @@ const Send = ({ person, flat }: { person: { name: string; phone: string }; flat:
   return <SendMessage text={invitation(person, flat)} phone={person.phone} copy={appAddress()} />
 }
 
-function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson; onDone: (p: { name: string; phone: string }) => void }) {
+function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson; onDone: (p: Made) => void }) {
   const api = useApi()
   const society = useSociety()
   const { t } = useWords()
@@ -76,7 +82,7 @@ function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson;
     const phone = child ? '' : f.v.phone
     const out = await add.run({ unitId: flat.id, name: f.v.name, phone, child, senior: age === 'senior' })
     if (!out) return
-    const made = { name: f.v.name.trim(), phone: child ? '' : digits }
+    const made = { name: f.v.name.trim(), phone: child ? '' : digits, needsLink: out.needsLink }
     f.sent()
     if (!add.left()) onDone(made)
   }
@@ -96,6 +102,23 @@ function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson;
       {age === 'senior' && society.features.wellbeing && <p className="t-small text-ink-3">{t('They get a morning check-in in the app. If they do not tap it, the office calls.', 'उन्हें ऐप पर रोज़ सुबह हालचाल पूछा जाएगा। जवाब न मिले तो ऑफिस फ़ोन करेगा।')}</p>}
       <Button type="submit" size="l" full busy={add.busy} disabled={!ready}>{person ? t('Save the number', 'नंबर सेव करें') : t(`Add to ${flat.label}`, `${flat.label} में जोड़ें`)}</Button>
     </form>
+  )
+}
+
+/** Where no codes can be texted, whoever has not got in yet needs a link that only the office can make. */
+function AskForLink({ person: p }: { person: MyPerson }) {
+  const api = useApi()
+  const { t } = useWords()
+  const [asked, setAsked] = useState(false)
+  const ask = useAct(api.people.askForLink.mutationOptions(), { feel: 'yes', onDone: () => setAsked(true) })
+  const name = first(p.name)
+  return asked ? (
+    <p className="rounded-control bg-go-soft p-4 leading-snug text-go-text" role="status">{t(`The office has been told, and sends ${name} a joining link.`, `ऑफिस को बता दिया गया है। वे ${name} को जुड़ने का लिंक भेजेंगे।`)}</p>
+  ) : (
+    <div>
+      <p className="mb-3 leading-snug text-ink-2">{t(`${name} has not been in the app yet. To get in the first time, they need a joining link from the office.`, `${name} अभी ऐप में नहीं आए हैं। पहली बार आने के लिए उन्हें ऑफिस से जुड़ने का लिंक चाहिए।`)}</p>
+      <Button full tone="slab" icon={LinkIcon} busy={ask.busy} onClick={() => void ask.run({ residentId: p.id })}>{t('Ask the office for a link', 'ऑफिस से लिंक मांगें')}</Button>
+    </div>
   )
 }
 
@@ -121,6 +144,7 @@ function Member({ person: p, flat, onClose }: { person: MyPerson; flat: MyFlat; 
   const list = useAct(api.people.setListed.mutationOptions(), { touch: ['people'] })
   const remove = useAct(api.people.removeFamily.mutationOptions(), { touch: ['people', 'gate'], done: t(`${first(p.name)} is no longer in ${flat.label}`, `${first(p.name)} अब ${flat.label} में नहीं हैं`), onDone: () => { setAsk(false); onClose() } })
   const grown = !p.child
+  const codes = useCodes()
   const may = useMe().can('gate.approve')
   return (
     <div className="space-y-5 pb-2">
@@ -129,7 +153,7 @@ function Member({ person: p, flat, onClose }: { person: MyPerson; flat: MyFlat; 
         <Facts className="min-w-0 flex-1 gap-x-3" items={[[t('Mobile', 'मोबाइल'), p.phone ? <span className="whitespace-nowrap">{fmtPhone(p.phone)}</span> : grown ? t('Not added', 'नहीं जोड़ा') : null], [t('App', 'ऐप'), grown ? (p.onApp ? t('Signed in', 'साइन इन है') : t('Not signed in', 'साइन इन नहीं')) : null], [t('Here since', 'कब से'), p.movedInOn && dated(fmtDate(p.movedInOn, { year: true }), t)]]} />
         {!p.isMe && <CallButton phone={p.phone} name={p.name} />}
       </div>
-      {may && !p.isMe && p.phone && !p.onApp && <Send person={{ name: p.name, phone: p.phone }} flat={flat.label} />}
+      {may && !p.isMe && p.phone && !p.onApp && (codes ? <Send person={{ name: p.name, phone: p.phone }} flat={flat.label} /> : <AskForLink person={p} />)}
       {may && grown && !p.phone && <Button full onClick={() => setNumber(true)}>{t('Add their mobile number', 'मोबाइल नंबर जोड़ें')}</Button>}
       {may && grown && flat.livesHere && (
         <div className="card px-4 py-2">

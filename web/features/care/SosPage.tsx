@@ -135,17 +135,20 @@ export function SosPage({ back }: { back: string }) {
             {where(spot, (s) => ready && setReady(correct(ready, { role: s.role, unitId: s.unitId })))}
           </Counting>
         ) : (
-          <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center px-6 pb-6 text-center">
-            <h1 className="mt-2 t-display">{t('Need help now?', 'अभी मदद चाहिए?')}</h1>
-            {/* Whoever has just been helped has read that before. What counts now is how it was closed. */}
-            {!closed && <p className="mx-auto mt-2 max-w-[32ch] text-balance text-lg leading-snug text-white/85">{family ? t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।') : t('The guards, the supervisor and the office are told at once.', 'गार्ड, सुपरवाइज़र और ऑफिस को तुरंत खबर जाएगी।')}</p>}
-            <div className="mt-3 flex w-full flex-col items-center gap-3">
-              {where(spot, pick)}
-              {closed && (
-                <p className="w-full max-w-md rounded-2xl bg-white/15 px-4 py-3 text-left leading-snug" role="status">
-                  {closed.endedBy ? t(`${closed.endedBy} closed your alert: ${closed.outcome.replace(/[.।]$/, '')}.`, `${closed.endedBy} ने आपका अलर्ट बंद किया: ${closed.outcome.replace(/[.।]$/, '')}।`) : t('Your alert was closed.', 'आपका अलर्ट बंद हुआ।')} <span className="font-[680]">{t('If you still need help, hold the button again.', 'अब भी मदद चाहिए तो बटन फिर से दबाकर रखें।')}</span>
-                </p>
-              )}
+          // On its side the phone has no room for the words above the button, so they stand beside it. It stays in sight when they are longer than the screen.
+          <motion.div key="idle" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex flex-1 flex-col items-center px-6 pb-6 text-center sideways:grid sideways:grid-cols-2 sideways:grid-rows-[auto_1fr] sideways:items-start sideways:gap-x-6 sideways:gap-y-4 sideways:pb-3">
+            <div className="flex w-full flex-col items-center">
+              <h1 className="mt-2 t-display sideways:mt-0 sideways:text-[length:min(1.75rem,3.6vw)]">{t('Need help now?', 'अभी मदद चाहिए?')}</h1>
+              {/* Whoever has just been helped has read that before. What counts now is how it was closed. */}
+              {!closed && <p className="mx-auto mt-2 max-w-[32ch] text-balance text-lg leading-snug text-white/85">{family ? t('Guards, the supervisor, the office and your family are told at once.', 'गार्ड, सुपरवाइज़र, ऑफिस और आपके परिवार को तुरंत खबर जाएगी।') : t('The guards, the supervisor and the office are told at once.', 'गार्ड, सुपरवाइज़र और ऑफिस को तुरंत खबर जाएगी।')}</p>}
+              <div className="mt-3 flex w-full flex-col items-center gap-3">
+                {where(spot, pick)}
+                {closed && (
+                  <p className="w-full max-w-md rounded-2xl bg-white/15 px-4 py-3 text-left leading-snug" role="status">
+                    {closed.endedBy ? t(`${closed.endedBy} closed your alert: ${closed.outcome.replace(/[.।]$/, '')}.`, `${closed.endedBy} ने आपका अलर्ट बंद किया: ${closed.outcome.replace(/[.।]$/, '')}।`) : t('Your alert was closed.', 'आपका अलर्ट बंद हुआ।')} <span className="font-[680]">{t('If you still need help, hold the button again.', 'अब भी मदद चाहिए तो बटन फिर से दबाकर रखें।')}</span>
+                  </p>
+                )}
+              </div>
             </div>
             <HoldButton onDone={(key) => count({ key })} />
             <Numbers lines={spot.lines} />
@@ -222,7 +225,7 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
   const assisted = useAssistedClick(() => onDone(false))
   return (
     // It takes the room that is left: on a short phone, or with large letters, the numbers to call below it must stay in sight.
-    <div className="relative my-3 min-h-[12rem] w-full flex-1">
+    <div className="relative my-3 min-h-[12rem] w-full flex-1 sideways:sticky sideways:top-[var(--strip,0px)] sideways:col-start-2 sideways:row-span-2 sideways:row-start-1 sideways:my-0 sideways:h-[calc(100dvh-4.25rem-var(--tabbar)-var(--strip,0px)-var(--safe-top))] min-[900px]:sideways:h-[calc(100dvh-4.25rem-var(--strip,0px))] sideways:min-h-[9rem]">
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className="relative aspect-square max-h-[min(17.5rem,74vw)] min-h-0 flex-1">
           {[0, 0.9].map((d) => <span key={d} className="absolute inset-[8.5%] rounded-full bg-white/25 animate-ripple" style={{ animationDelay: `${d}s` }} aria-hidden />)}

@@ -14,9 +14,9 @@ import { notify, touch } from '../core/notify'
 import { allow, conflict, mustBeGrown, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { flatLike } from '../db/flatLike'
-import { advances, asShown, checkPastDay, chunks, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, withMoney } from './billing.books'
-import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn } from './billing.monthly'
-import { accountOf, asPayment, contacts, findBill, findFlat, findPayment, isPaidBefore, letterhead, linesFor, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
+import { advances, asShown, checkPastDay, chunks, contacts, flatsOwing, groupBy, keepLowerInterest, lockFlats, lockSociety, OPEN_BILL, openBills, selectBills, settle, settleLate, standing, sumOf, takeNumbers, unpaidPart, whoOwes, withMoney } from './billing.books'
+import { chargeBasis, checkMonth, firstMonthFrom, freeCharges, issueMonth, monthInput, previewMonth, rateHistory, rateOn, ratesLocked } from './billing.monthly'
+import { accountOf, asPayment, asSeen, findBill, findFlat, findPayment, forDesk, isPaidBefore, letterhead, linesFor, payBy, receiptOf, selectPayments, type PaymentRow } from './billing.view'
 
 const { allocations, appState, auditLog, charges, files, invoices, notifications, payments, rateChanges, residents, societies, units, users } = schema
 const waiver = alias(users, 'waiver')
@@ -120,6 +120,8 @@ async function claimed(db: Db, societyId: string, unitIds: string[]) {
 }
 
 /** The same date last year. Compared as text, so 29 February needs no special care. */
+const withRate = (paise: Paise) => sql`jsonb_set(${societies.settings}, '{billing,fixedPaisePerSqft}', to_jsonb(${paise}::int))`
+const aRate = z.number().int(say('Enter the rate in whole paise.', 'रेट पूरे पैसों में लिखें।')).min(1, say('Enter the new rate.', 'नया रेट लिखें।')).max(100_00, say('Enter a rate up to ₹100 a square foot.', '₹100 प्रति वर्ग फुट तक का रेट लिखें।'))
 const aYearBefore = (day: string) => `${addMonths(day.slice(0, 7), -12)}${day.slice(7)}`
 const risePct = (before: Paise, after: Paise) => (before ? Math.round((after / before - 1) * 1000) / 10 : 100)
 
@@ -152,9 +154,9 @@ export const billingRouter = router({
       .innerJoin(payments, eq(payments.id, allocations.paymentId))
       .where(eq(allocations.invoiceId, row.id))
       .orderBy(asc(payments.paidOn), asc(payments.createdAt))
-    const bill = asShown({ ...row, applied }, today, lateMonthlyPct)
+    const now = since && (await contacts(db, society.id, [row.unitId])).get(row.unitId)?.name
+    const bill = asShown({ ...asSeen(since, row, now), applied }, today, lateMonthlyPct)
     const flat = await findFlat(ctx, row.unitId)
-    const billed = (await contacts(db, society.id, [row.unitId])).get(row.unitId)
 
     const until = bill.outstandingPaise > 0 ? today : (applied.at(-1)?.paidOn ?? row.dueOn)
     // A paid bill was worked out at the interest of its time, which may since have been lowered.
@@ -177,7 +179,6 @@ export const billingRouter = router({
     return {
       ...bill,
       flat,
-      billedTo: billed?.name ?? null,
       lines: await linesFor(db, row.id, lines, since),
       subtotalPaise,
       gstPaise,
@@ -211,7 +212,7 @@ export const billingRouter = router({
     const id = newId('pay')
     await db.transaction(async (tx) => {
       await refuseRepeat(tx, ctx, input.method, reference)
-      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'submitted', paidOn: input.paidOn, submittedBy: me.userId, photoId: input.photoId, createdAt: now })
+      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'submitted', paidOn: input.paidOn, paidBy: me.name, submittedBy: me.userId, photoId: input.photoId, createdAt: now })
       // They paid what the app asked for. It must still be enough when we get round to checking it.
       await lockFlats(tx, society.id, [unitId])
       await keepLowerInterest(tx, society.id, [unitId])
@@ -234,6 +235,8 @@ export const billingRouter = router({
     const yearAgoPaise = rateOn(history, newest, aYearBefore(today))
     return {
       perSqftPaise: rateOn(history, newest, today),
+      /** Nothing has gone out yet, so the rate is still being set up. */
+      first: !(await ratesLocked(db, society.id)),
       next: later ? { perSqftPaise: rateOn(history, newest, later), effectiveOn: later, firstBill: fmtMonth(firstMonthFrom(later)) } : null,
       yearAgoPaise,
       capPct: YEARLY_RISE_CAP_PCT,
@@ -318,13 +321,12 @@ export const billingRouter = router({
         input.unitId ? eq(invoices.unitId, input.unitId) : undefined,
         input.status === 'open' || input.status === 'overdue' ? inArray(invoices.status, OPEN_BILL) : input.status === 'all' ? undefined : eq(invoices.status, input.status),
         input.status === 'overdue' ? lt(invoices.dueOn, today) : undefined,
-        input.search ? or(flatLike(input.search), ilike(invoices.number, q)) : undefined,
+        input.search ? or(flatLike(input.search), ilike(invoices.number, q), ilike(invoices.billedTo, q)) : undefined,
       )
       // Newest first, and each batch in the order of the building.
       const page = await selectBills(db).where(where).orderBy(desc(invoices.issuedOn), asc(invoices.number)).limit(PAGE + 1).offset(input.offset)
       const bills = await withMoney(db, page.slice(0, PAGE))
       const shown = (b: (typeof bills)[number]) => asShown(b, today, society.settings.billing.lateMonthlyPct)
-      const billed = await contacts(db, society.id, bills.map((b) => b.unitId))
       const [all] = await db
         .select({ count: count(), totalPaise: sql<number>`coalesce(sum(${invoices.totalPaise}) filter (where ${invoices.status} <> 'void'), 0)::float8`, paidPaise: sql<number>`coalesce(sum(${invoices.totalPaise}) filter (where ${invoices.status} = 'paid'), 0)::float8` })
         .from(invoices)
@@ -332,7 +334,7 @@ export const billingRouter = router({
         .where(where)
       const partly = await withMoney(db, await selectBills(db).where(and(where, eq(invoices.status, 'part_paid'))))
       return {
-        items: bills.map((b) => ({ ...shown(b), billedTo: billed.get(b.unitId)?.name ?? null })),
+        items: bills.map(shown),
         more: page.length > PAGE,
         /** Over everything that matches, not only this page. Cancelled bills are left out of the amount, and interest out of what is paid of it. */
         count: all?.count ?? 0,
@@ -352,19 +354,18 @@ export const billingRouter = router({
         input.method ? eq(payments.method, input.method) : undefined,
         input.month ? like(payments.paidOn, `${input.month}-%`) : undefined,
         input.unitId ? eq(payments.unitId, input.unitId) : undefined,
-        words ? or(flatLike(words), ilike(payments.receiptNo, `%${words}%`), ilike(payments.reference, `%${words.replace(/[^a-zA-Z0-9]/g, '') || words}%`)) : undefined,
+        words ? or(flatLike(words), ilike(payments.paidBy, `%${words}%`), ilike(payments.receiptNo, `%${words}%`), ilike(payments.reference, `%${words.replace(/[^a-zA-Z0-9]/g, '') || words}%`)) : undefined,
       )
       // Whoever has waited longest is checked first.
       const order = input.status === 'submitted' ? [asc(payments.createdAt), asc(payments.id)] : [desc(payments.createdAt), desc(payments.id)]
       const page = await selectPayments(db).where(where).orderBy(...order).limit(PAGE + 1).offset(input.offset)
       const items = page.slice(0, PAGE)
-      const billed = await contacts(db, society.id, items.map((p) => p.unitId))
       const waiting = items.filter((p) => p.status === 'submitted').map((p) => p.unitId)
       const owed = new Map(waiting.length ? (await flatsOwing(db, society, istDay(platform.now()), waiting)).map((u) => [u.unitId, u.outstandingPaise]) : [])
       const [all] = await db.select({ count: count(), paise: sql<number>`coalesce(sum(${payments.amountPaise}), 0)::float8` }).from(payments).innerJoin(units, eq(units.id, payments.unitId)).where(where)
       return {
         /** `owesPaise` is what the flat owes today, to compare with a claim before confirming it. */
-        items: items.map((p) => ({ ...asPayment(p), billedTo: billed.get(p.unitId)?.name ?? null, owesPaise: p.status === 'submitted' ? (owed.get(p.unitId) ?? 0) : null })),
+        items: items.map((p) => ({ ...asPayment(p), owesPaise: p.status === 'submitted' ? (owed.get(p.unitId) ?? 0) : null })),
         more: page.length > PAGE,
         count: all?.count ?? 0,
         amountPaise: all?.paise ?? 0,
@@ -375,19 +376,19 @@ export const billingRouter = router({
   dues: allow('bill.view')
     .input(z.object({ bucket: z.number().int().min(0).max(AGE_BUCKETS.length - 1).optional(), search: z.string().trim().max(60).default('') }))
     .query(async ({ ctx, input }) => {
-      const { db, society, me, platform } = ctx
+      const { db, society, platform } = ctx
       const words = input.search.toLowerCase()
       const list = (await flatsOwing(db, society, istDay(platform.now()))).filter((u) => (input.bucket === undefined || u.bucket === input.bucket) && u.unit.toLowerCase().includes(words))
       const page = list.slice(0, 300)
       const ids = page.map((u) => u.unitId)
-      const billed = await contacts(db, society.id, ids)
+      const who = await whoOwes(db, society.id, ids)
       const reminded = await lastReminded(db, society.id, ids)
       const checking = await claimed(db, society.id, ids)
       return {
         items: page.map((u) => {
-          const phone = billed.get(u.unitId)?.phone ?? null
-          // Committee members are neighbours: they see what is owed, not each other's numbers.
-          return { ...u, bucketLabel: AGE_BUCKETS[u.bucket]!, billedTo: billed.get(u.unitId)?.name ?? null, phone: phone && me.role === 'resident' ? f.maskPhone(phone) : phone, checkingPaise: checking.get(u.unitId) ?? 0, remindedAt: reminded.get(u.unitId) ?? null }
+          const { left, ...now } = who(u.unitId)
+          /** `left` has moved out with a bill of their own unpaid. */
+          return { ...u, bucketLabel: AGE_BUCKETS[u.bucket]!, ...forDesk(ctx, now), left: left && forDesk(ctx, left), checkingPaise: checking.get(u.unitId) ?? 0, remindedAt: reminded.get(u.unitId) ?? null }
         }),
         more: list.length > page.length,
         flats: list.length,
@@ -481,7 +482,9 @@ export const billingRouter = router({
         if (twin) throw conflict(`You have just recorded ${rupees(input.amountPaise)} in cash from ${unit}. If they paid twice, wait half a minute and record it again.`, `आपने अभी ${unit} के ${rupees(input.amountPaise)} नकद दर्ज किए हैं। उन्होंने दो बार दिए हैं तो आधा मिनट रुककर फिर दर्ज करें।`)
       }
       const [receiptNo] = await takeNumbers(tx, society, 'receipt', today)
-      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'confirmed', receiptNo: receiptNo!, paidOn, decidedBy: me.userId, decidedAt: now, note: input.note, createdAt: now })
+      // In an empty flat it is the last family that still pays.
+      const { billedTo, left } = (await whoOwes(tx, society.id, [unitId]))(unitId)
+      await tx.insert(payments).values({ id, societyId: society.id, unitId, amountPaise: input.amountPaise, method: input.method, reference, status: 'confirmed', receiptNo: receiptNo!, paidOn, paidBy: billedTo ?? left?.name ?? '', decidedBy: me.userId, decidedAt: now, note: input.note, createdAt: now })
       await settle(tx, society, now, [unitId])
       await audit(tx, me, 'payment.record', 'payment', id, `${me.name} recorded ${inWords({ ...input, unit, paidOn })}, receipt ${receiptNo}`)
     })
@@ -619,9 +622,24 @@ export const billingRouter = router({
     return { ok: true }
   }),
 
+  /** The upkeep rate that the first bills go out at. Nobody has been charged anything yet, so there is nothing to compare it with and nobody to tell. */
+  setFirstRate: allow('bill.manage').input(z.object({ perSqftPaise: aRate })).mutation(async ({ ctx, input: { perSqftPaise } }) => {
+    await ctx.db.transaction(async (tx) => {
+      // The same lock as issuing bills: the first month goes out wholly at this rate, or has gone out already.
+      const society = await lockSociety(tx, ctx.society.id)
+      if (await ratesLocked(tx, society.id)) throw conflict('Bills have gone out at this rate by now. To change it from a later month, give the reason.', 'इस रेट पर बिल जा चुके हैं। आगे के महीने से बदलने के लिए कारण लिखें।')
+      const before = society.settings.billing.fixedPaisePerSqft
+      if (perSqftPaise === before) return
+      await tx.update(societies).set({ settings: withRate(perSqftPaise) }).where(eq(societies.id, society.id))
+      await audit(tx, ctx.me, 'rates.first', 'society', society.id, `${ctx.me.name} set the upkeep rate for the first bills to ${rupees(perSqftPaise, { always2: true })} a sq ft`, { before, after: perSqftPaise })
+    })
+    tellEveryone(ctx)
+    return { perSqftPaise }
+  }),
+
   /** A new upkeep rate, on the record. A rise above the yearly cap needs the committee's consent in writing. */
   changeRates: allow('bill.manage')
-    .input(z.object({ perSqftPaise: z.number().int(say('Enter the rate in whole paise.', 'रेट पूरे पैसों में लिखें।')).min(1, say('Enter the new rate.', 'नया रेट लिखें।')).max(100_00, say('Enter a rate up to ₹100 a square foot.', '₹100 प्रति वर्ग फुट तक का रेट लिखें।')), effectiveOn: f.day, reason: f.need('the reason', 'कारण लिखें।', 300), consentNote: f.line(500).default('') }))
+    .input(z.object({ perSqftPaise: aRate, effectiveOn: f.day, reason: f.need('the reason', 'कारण लिखें।', 300), consentNote: f.line(500).default('') }))
     .mutation(async ({ ctx, input }) => {
       const { db, me, platform } = ctx
       const now = platform.now()
@@ -651,7 +669,7 @@ export const billingRouter = router({
             `यह एक साल पहले के ${rupees(yearAgo, { always2: true })} से ${rise}% ज़्यादा है। ${YEARLY_RISE_CAP_PCT}% से ज़्यादा बढ़ाने के लिए कमेटी की सहमति चाहिए। लिखें कि वे कब और कैसे माने।`,
           )
         await tx.insert(rateChanges).values({ id: newId('rat'), societyId: society.id, effectiveOn, beforePaisePerSqft: newest, afterPaisePerSqft: after, reason: input.reason, consentNote: input.consentNote, createdBy: me.userId, createdAt: now })
-        await tx.update(societies).set({ settings: sql`jsonb_set(${societies.settings}, '{billing,fixedPaisePerSqft}', to_jsonb(${after}::int))` }).where(eq(societies.id, society.id))
+        await tx.update(societies).set({ settings: withRate(after) }).where(eq(societies.id, society.id))
         await audit(tx, me, 'rates.change', 'society', society.id, `${me.name} changed the upkeep rate from ${rupees(newest)} to ${rupees(after)} a sq ft from ${fmtDate(effectiveOn, { year: true })}: ${input.reason}`, { before: newest, after, effectiveOn, consentNote: input.consentNote })
         return { rise, inForce: rateOn(history, newest, today) }
       })

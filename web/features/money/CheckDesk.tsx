@@ -92,7 +92,7 @@ export function CheckDesk({ claims, selected, onSelect, mayDecide }: { claims: r
           <motion.div key={c.id} initial={{ opacity: 0.4, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={spring.quick}>
             <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Plate label={c.unit} size="l" />
-              <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.claimedBy ?? c.billedTo ?? c.unit}</span><span className="t-small text-ink-3">told us {ago(c.createdAt, now)}</span></p>
+              <p className="min-w-0 flex-1 leading-tight"><span className="block font-[680] [overflow-wrap:anywhere]">{c.paidBy ?? c.unit}</span><span className="t-small text-ink-3">told us {ago(c.createdAt, now)}</span></p>
             </header>
             <Compare c={c} />
             <Proof c={c} />

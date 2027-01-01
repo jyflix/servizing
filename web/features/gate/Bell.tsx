@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MINUTE } from '@shared/time'
+import { nextVisitStatus, type VisitStatus } from '@shared/visits'
 import type { GateScene } from '@/art/GateScene'
 import { useMe } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
@@ -109,19 +110,23 @@ export function Bell({ children }: { children: ReactNode }) {
   }
   const decide = useAct(api.gate.decide.mutationOptions(), { touch: ['gate'], feel: 'yes', done: () => null, about: ({ visitId }) => nameOf(visitId) })
   const release = (id: string) => setHeld((v) => (v?.id === id ? null : v))
-  /** What became of it is known: from the answer to the tap or from the news, whichever is here first. */
-  const known = useRef(new Set<string>())
+  /** What became of it, as it was said here: from the answer to the tap or from the news, whichever is here first. */
+  const known = useRef(new Map<string, Ended>())
   const finish = (e: Ended, answered: boolean) => {
     const { id } = e.visit
-    if (known.current.has(id)) return
-    known.current.add(id)
+    const said = known.current.get(id)
+    // A yes is not the last word: somebody else at home can still say no to it. Then every phone that has shown the yes says that too.
+    if (said && (said.state !== 'allowed' || e.state === 'allowed')) return
+    known.current.set(id, e)
     setOver((o) => new Set(o).add(id))
     release(id)
     if (before.current === id) setEnded(e)
     // They have put it away since, or somebody else is asked about by now.
-    else if (answered) toast(`${visitorName(e.visit)}: ${sayEnded(e, t)}`, { tone: 'good' })
+    else if (answered || said) toast(`${visitorName(e.visit)}: ${sayEnded(e, t)}`, { tone: answered ? 'good' : 'plain' })
   }
   const sending = useRef(new Set<string>())
+  /** A yes that somebody else has given while the no of this phone was on its way. The no still counts, so this is only told when that gets lost. */
+  const meanwhile = useRef(new Map<string, Ended>())
   const reply = async (visit: Ringing, answer: Answer) => {
     const { id } = visit
     if (sending.current.has(id)) return
@@ -134,7 +139,10 @@ export function Bell({ children }: { children: ReactNode }) {
     sending.current.delete(id)
     setGoing((g) => new Map([...g].filter(([of]) => of !== id)))
     release(id)
+    const other = meanwhile.current.get(id)
+    meanwhile.current.delete(id)
     if (done) finish({ visit, state: sceneOf(done.status), by: null }, true)
+    else if (other) finish(other, true)
   }
   useEffect(() => {
     if (!ended) return
@@ -151,20 +159,21 @@ export function Bell({ children }: { children: ReactNode }) {
   useLive('ring_end', (e) => {
     const id = String(e.data?.visitId)
     takeDown(id)
-    const status = String(e.data?.status)
+    const status = e.data?.status as VisitStatus
     // The ring has stopped, and it can still be answered.
     if (status === 'no_reply') return
     const own = going.get(id)
-    if (own) decide.heard({ visitId: id, answer: own.answer })
-    const visit = own?.visit ?? (shown?.id === id ? shown : list.find((v) => v.id === id))
+    const visit = own?.visit ?? (shown?.id === id ? shown : (list.find((v) => v.id === id) ?? known.current.get(id)?.visit))
     const by = e.data?.decidedBy as string | null
+    let became: Ended | null = null
     // Nobody here has answered, and the guard did not wait any longer.
-    if (visit && status === 'inside') finish({ visit, state: 'allowed', by: null, unasked: true }, Boolean(own))
-    else if (visit && (status === 'approved' || status === 'denied' || status === 'leave_at_gate')) finish({ visit, state: sceneOf(status), by: by && by !== mine ? by.split(' ')[0]! : null }, Boolean(own))
-    else {
-      setOver((o) => new Set(o).add(id))
-      release(id)
-    }
+    if (visit && status === 'inside') became = { visit, state: 'allowed', by: null, unasked: true }
+    else if (visit && (status === 'approved' || status === 'denied' || status === 'leave_at_gate')) became = { visit, state: sceneOf(status), by: by && by !== mine ? by.split(' ')[0]! : null }
+    if (own && became && nextVisitStatus(status, own.answer)) return void meanwhile.current.set(id, became)
+    if (own) decide.heard({ visitId: id, answer: own.answer })
+    if (became) return finish(became, Boolean(own))
+    setOver((o) => new Set(o).add(id))
+    release(id)
   })
 
   const open = useCallback((id: string) => {

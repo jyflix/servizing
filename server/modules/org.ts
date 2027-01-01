@@ -13,7 +13,7 @@ import { lateInterestCap, STATES } from '@shared/states'
 import { addDays, DAY, daysBetween, endOfDay, fmtDate, fmtDuration, fmtMonth, istDay, istMonth } from '@shared/time'
 import { audit } from '../core/audit'
 import type { Me } from '../core/context'
-import { endLinks, makeLink } from '../core/invites'
+import { endLinks, endLinksBy, makeLink } from '../core/invites'
 import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, notAllowed, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -232,7 +232,7 @@ const selectSeats = (db: Db, where: SQL | undefined) =>
       membershipId: memberships.id, societyId: memberships.societyId, userId: users.id, name: users.name, phone: users.phone, title: memberships.title, status: memberships.status, since: memberships.createdAt,
       lastSeenAt: sql<Date | null>`(select max(${sessions.lastSeenAt}) from ${sessions} where ${sessions.userId} = ${users.id})`.mapWith(sessions.lastSeenAt),
       seenBefore: users.lastSeenAt,
-      inviteEnds: sql<Date | null>`(select max(${invites.expiresAt}) from ${invites} where ${invites.membershipId} = ${memberships.id} and ${invites.usedAt} is null)`.mapWith(invites.expiresAt),
+      inviteEnds: sql<Date | null>`(select max(${invites.expiresAt}) from ${invites} where ${invites.userId} = ${users.id} and ${invites.usedAt} is null)`.mapWith(invites.expiresAt),
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
@@ -255,8 +255,8 @@ const tellHeadOffice = (ctx: InOrg) => touch(ctx, ctx.me.orgId, null, ['org'], {
 // ── Notices to many societies ────────────────────────────────────────
 type Audience = (typeof notices.$inferSelect)['audience']
 
-/** Everyone a notice is for, by society. Somebody who lives in one society and works in another is told once. */
-async function readersOf(db: Db, societyIds: string[], audience: Audience): Promise<Map<string, string[]>> {
+/** Everyone a notice is for, by society and as what. Somebody who lives in one society and works in another is told once. */
+async function readersOf(db: Db, societyIds: string[], audience: Audience): Promise<Map<string, { residentIds: string[]; staffIds: string[] }>> {
   const relation = audience === 'owners' ? eq(residents.relation, 'owner') : audience === 'tenants' ? eq(residents.relation, 'tenant') : undefined
   const living =
     audience === 'staff'
@@ -272,13 +272,14 @@ async function readersOf(db: Db, societyIds: string[], audience: Audience): Prom
           .from(memberships)
           .where(and(inArray(memberships.societyId, societyIds), eq(memberships.status, 'active'), inArray(memberships.role, [...STAFF_ROLES])))
       : []
-  const told = new Set<string>()
-  const out = new Map<string, string[]>(societyIds.map((id) => [id, []]))
-  for (const { societyId, userId } of [...living, ...working]) {
-    if (!userId || told.has(userId)) continue
-    told.add(userId)
-    out.get(societyId!)!.push(userId)
-  }
+  const told = new Map<string, string>()
+  const out = new Map(societyIds.map((id) => [id, { residentIds: [] as string[], staffIds: [] as string[] }]))
+  for (const [as, people] of [['residentIds', living], ['staffIds', working]] as const)
+    for (const { societyId, userId } of people) {
+      if (!userId || (told.get(userId) ?? societyId) !== societyId) continue
+      told.set(userId, societyId!)
+      out.get(societyId!)![as].push(userId)
+    }
   return out
 }
 
@@ -518,10 +519,10 @@ export const orgRouter = router({
 
       const urgent = input.kind === 'urgent'
       let reach = 0
-      for (const [societyId, userIds] of await readersOf(db, to.map((s) => s.id), input.audience)) {
+      for (const [societyId, readers] of await readersOf(db, to.map((s) => s.id), input.audience)) {
         const noticeId = (copies.find((c) => c.societyId === societyId) ?? copies[0]!).id
-        await notify(ctx, { orgId: me.orgId, societyId, to: { userIds, except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/notices/${noticeId}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId } })
-        reach += userIds.length
+        await notify(ctx, { orgId: me.orgId, societyId, to: { ...readers, except: me.userId }, kind: 'notice', params: { title: input.title, body: input.body }, link: `/notices/${noticeId}`, topic: urgent ? undefined : 'notices', urgent, data: { noticeId } })
+        reach += new Set([...readers.residentIds, ...readers.staffIds]).size
       }
       for (const { societyId } of copies) touch(ctx, me.orgId, societyId, ['community', 'society'])
       return { noticeIds: copies.map((c) => c.id), societies: to.length, reach }
@@ -564,7 +565,7 @@ export const orgRouter = router({
     return invite
   }),
 
-  /** Ends somebody's access to head office. Whatever else they are, in any of the societies, stays as it is. */
+  /** Ends somebody's access to head office, and the links they have made. Whatever else they are, in any of the societies, stays as it is. */
   removeColleague: allowOrg('org.manage').input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
     const { me, platform } = ctx
     const gone = await ctx.db.transaction(async (tx) => {
@@ -577,7 +578,8 @@ export const orgRouter = router({
       const [person] = await tx.select({ name: users.name }).from(users).where(eq(users.id, seat.userId))
       await tx.update(memberships).set({ status: 'suspended' }).where(eq(memberships.id, seat.id))
       await tx.delete(sessions).where(eq(sessions.membershipId, seat.id))
-      await endLinks(tx, seat.id, platform.now())
+      await endLinks(tx, seat.userId, platform.now())
+      await endLinksBy(tx, seat.userId, platform.now())
       await audit(tx, { ...me, societyId: null }, 'hq.remove', 'membership', seat.id, `${me.name} took ${person!.name} off head office`)
       return seat
     })

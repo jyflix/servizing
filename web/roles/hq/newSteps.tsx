@@ -51,7 +51,7 @@ export function PlaceStep({ d, set, bad, taken }: StepProps) {
       </div>
 
       <Field label="Way of living" hint={kinds[d.kind].about}>
-        <Choice label="Way of living" columns={3} value={d.kind} onChange={(kind) => set({ kind })} options={(Object.keys(kinds) as (keyof typeof kinds)[]).map((k) => ({ value: k, label: kinds[k].short, icon: kinds[k].icon }))} />
+        <Choice label="Way of living" columns={3} least="5.6rem" value={d.kind} onChange={(kind) => set({ kind })} options={(Object.keys(kinds) as (keyof typeof kinds)[]).map((k) => ({ value: k, label: kinds[k].short, icon: kinds[k].icon }))} />
       </Field>
 
       <Field label="Tree" error={bad('tree')} hint={d.tree && taken.trees[d.tree] ? `${taken.trees[d.tree]} stands under ${TREES[d.tree].name} too. Another tree is easier to tell apart.` : undefined}>

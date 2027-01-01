@@ -4,7 +4,8 @@ One live app for housing societies, made for a builder who runs many of them. Re
 helpdesk, accounts, society admins and head office all work on the same data at the same moment: a guard rings a flat, every phone in it
 rings, and the gate opens on the guard's screen when somebody says yes.
 
-It installs on a phone from the browser, works in English and Hindi, and runs on one small server.
+It installs on a phone from the browser and runs on one small server. Residents, guards, crew and supervisors can have it in Hindi; the office
+pages are in English.
 
 ![A delivery for B-904: the guard rings the flat, Meera says yes on her phone, and the guard can open the gate](docs/pictures/gate.png)
 

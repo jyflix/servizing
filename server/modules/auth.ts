@@ -9,11 +9,13 @@ import { personaById } from '@shared/personas'
 import { roleInfo } from '@shared/roles'
 import { say, type Pair } from '@shared/say'
 import { DAY, MINUTE } from '@shared/time'
+import { endLinks } from '../core/invites'
 import { isFull, limit, TOO_MANY } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { checkPin, hashPin, isEasyPin } from '../core/pin'
+import { canSendCodes } from '../core/platform'
 import { tooMany } from '../core/refuse'
-import { endCookie, otherRoles, runsAll, signOutEverywhere, startSession, staysInOne } from '../core/session'
+import { activeRoles, endCookie, otherRoles, runsAll, signOutEverywhere, startSession, staysInOne } from '../core/session'
 import type { Ctx } from '../core/context'
 import { conflict, forbid, notFound, open, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
@@ -84,7 +86,7 @@ export const authRouter = router({
       app: brand.name,
       setupNeeded: !org,
       demo: ctx.platform.demo,
-      canSendCodes: Boolean(ctx.platform.sendSms) || ctx.platform.revealCodes || ctx.platform.demo,
+      canSendCodes: canSendCodes(ctx.platform),
       pushKey: ctx.platform.pushKey ?? null,
     }
   }),
@@ -145,7 +147,8 @@ export const authRouter = router({
    * Turns a joining link into a session. Where codes can be texted, the link alone is not enough: the first call sends a code to
    * the person's own number and the second one brings it back. Without a text service the link has to be trusted, so the session
    * it gives stays in the one role it was made for. Somebody with more than one is let in when whoever made the link runs all of
-   * it, and then to all of it: otherwise nobody could help them who has lost their phone, or has no PIN.
+   * it, and then to all of it: otherwise nobody could help them who has lost their phone, or has no PIN. What was made by somebody
+   * who has gone since opens nothing, and once the person is in, every other link to them is dead.
    */
   acceptInvite: open.input(z.object({ token: z.string().min(10).max(80), code: sixDigits.optional() })).mutation(async ({ ctx, input }) => {
     limit(`invite:${ctx.ip}`, 30, 3600, ...TOO_MANY)
@@ -156,12 +159,18 @@ export const authRouter = router({
     if (!found) throw over()
     const byText = Boolean(ctx.platform.sendSms)
     if (byText && !input.code) return { token: null, sentTo: maskPhone(found.phone), shown: (await sendCode(ctx, found.phone)).shown }
-    const others = await otherRoles(ctx.db, found.userId, found.membershipId)
+    const roles = await activeRoles(ctx.db, found.userId)
+    // The role it was made for may have ended since.
+    if (!roles.some((r) => r.id === found.membershipId)) throw over()
+    const others = roles.filter((r) => r.id !== found.membershipId)
     if (byText) await spendCode(ctx, found.phone, input.code!)
-    else if (!(await runsAll(ctx.db, found.madeBy, others)))
+    else if (!(await runsAll(ctx.db, { makerId: found.madeBy, madeFor: found.membershipId, roles }))) {
+      if (!others.length) throw over()
       throw refuse('You already use the app. Sign in with your mobile number and PIN, and your new role will be there. If you have no PIN, ask head office for a link.', 'आप पहले से ऐप चलाते हैं। अपने मोबाइल नंबर और PIN से साइन इन करें, नई भूमिका वहीं मिलेगी। PIN नहीं है, तो मुख्यालय से लिंक मांगें।')
+    }
     const [used] = await ctx.db.update(invites).set({ usedAt: now }).where(live).returning({ id: invites.id })
     if (!used) throw over()
+    await endLinks(ctx.db, found.userId, now)
     // The office makes a second link when the first went to the wrong chat, or the phone is lost. Whoever came in before is out
     // from here on. A code proves the person, so then only what a link had opened is closed.
     if (!byText) await signOutEverywhere(ctx.db, found.userId)

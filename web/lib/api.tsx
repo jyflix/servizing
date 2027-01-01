@@ -160,7 +160,8 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
     })
     try {
       const out = await m.mutateAsync(input)
-      rest = 350
+      // A question can be asked again at once: that changes nothing.
+      rest = extra.question ? 0 : 350
       if (extra.feel !== 'none') haptic(extra.feel ?? 'light')
       refresh(queryClient, extra.touch ?? [])
       const here = !left()

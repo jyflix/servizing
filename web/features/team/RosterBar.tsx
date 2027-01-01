@@ -38,7 +38,7 @@ export function Palette({ brush, onBrush, compact }: { brush: Brush; onBrush: (b
           >
             <f.icon size={compact ? 20 : 22} weight="fill" className="shrink-0" aria-hidden />
             <span className="min-w-0 max-w-full">
-              <span className={cx('block truncate font-[680]', compact ? 'text-[0.8125rem]' : 'max-[1180px]:text-[0.875rem]')}>{pick(f)}</span>
+              <span className={cx('block truncate font-[680]', compact ? 'text-[length:min(0.8125rem,3.4375vw)]' : 'max-[1180px]:text-[0.875rem]')}>{pick(f)}</span>
               {!compact && <span className="block truncate t-small max-[1180px]:hidden">{s === 'OFF' ? t('No work', 'काम नहीं') : hoursShort(s, lang)}</span>}
               {compact && s !== 'OFF' && <span className="sr-only">{startsAt(s)}</span>}
             </span>

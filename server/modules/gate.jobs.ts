@@ -38,7 +38,7 @@ export const gateJobs: Job[] = [
       await s.db.update(visits).set(close).where(and(eq(visits.status, 'inside'), lt(visits.enteredAt, new Date(now.getTime() - 36 * HOUR))))
       // Allowed in and never seen to come through, or a parcel to be kept here that was never written down. It has left the guard's list,
       // so nobody can end it any more, and for the family it would be on its way for ever.
-      await s.db.update(visits).set({ status: 'cancelled', leftVia: 'system' }).where(and(inArray(visits.status, ['approved', 'leave_at_gate']), isNull(visits.enteredAt), isNull(visits.leftAt), lt(visits.createdAt, new Date(now.getTime() - AT_GATE_MS))))
+      await s.db.update(visits).set({ status: 'cancelled', leftVia: 'system' }).where(and(inArray(visits.status, ['approved', 'leave_at_gate']), isNull(visits.enteredAt), isNull(visits.leftAt), lt(sql`coalesce(${visits.askedAt}, ${visits.createdAt})`, new Date(now.getTime() - AT_GATE_MS))))
     },
   },
   {

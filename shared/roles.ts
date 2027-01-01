@@ -88,3 +88,12 @@ export const COMMITTEE_PERMISSIONS: readonly Permission[] = ['bill.view', 'expen
 
 export const can = (role: Role, permission: Permission, committee = false): boolean =>
   (PERMISSIONS[permission] as readonly Role[]).includes(role) || (committee && role === 'resident' && COMMITTEE_PERMISSIONS.includes(permission))
+
+/** Whom a supervisor leads. */
+export const LED: readonly Role[] = ['technician', 'guard']
+/** The leave of supervisors and of the office is for the admin, and an admin's for a second one or for head office. Nobody decides their own. */
+export function mayDecideLeave(me: { userId: string; role: Role }, asker: { userId: string; role: Role | null | undefined }): boolean {
+  if (asker.userId === me.userId || !can(me.role, 'leave.decide')) return false
+  if (me.role === 'admin') return true
+  return asker.role != null && (me.role === 'hq' ? asker.role === 'admin' : LED.includes(asker.role))
+}

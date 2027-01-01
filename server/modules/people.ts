@@ -13,6 +13,7 @@ import type { Ctx } from '../core/context'
 import { makeLink } from '../core/invites'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
+import { canSendCodes } from '../core/platform'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { flatLike } from '../db/flatLike'
@@ -348,6 +349,16 @@ async function greet(ctx: InSociety, userIds: (string | null)[], lettings: Letti
   await notify(ctx, { orgId, societyId, to: { userIds: real(userIds) }, kind: 'resident_approved', params: { society: name }, link: '/resident' })
   for (const l of lettings) await notify(ctx, { orgId, societyId, to: { userIds: real(accountsOf([l])) }, kind: 'flat_let', params: { unit: l.unit, tenant: l.tenant }, link: '/resident' })
 }
+
+/** Whether only a joining link lets somebody in: no codes can be texted here, and they have neither a PIN nor a phone that is signed in. */
+async function needsLink(ctx: InSociety, userId: string | null): Promise<boolean> {
+  if (!userId || canSendCodes(ctx.platform)) return false
+  const [account] = await ctx.db.select({ pin: users.pinHash, session: sessions.id }).from(users).leftJoin(sessions, eq(sessions.userId, users.id)).where(eq(users.id, userId)).limit(1)
+  return account !== undefined && !account.pin && !account.session
+}
+/** The office makes the link, never the family: it opens an account, and with it whatever that person is given later. */
+const askOffice = (ctx: InSociety, name: string, unit: { id: string; label: string }) =>
+  notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { roles: ['helpdesk', 'admin'] }, kind: 'link_wanted', params: { name, unit: unit.label, by: ctx.me.name }, link: `/people/${unit.id}` })
 
 const changeWords = {
   name: 'name', phone: 'mobile number', relation: 'relation', child: 'child', senior: 'senior', livesHere: 'whether they live there', inDirectory: 'neighbours’ list', movedInOn: 'moving-in day', primary: 'main contact',
@@ -748,8 +759,8 @@ export const peopleRouter = router({
       const others = hats.filter((h) => h.id !== mine.id)
       const tooMuch = me.can('staff.manage') ? others.some((h) => h.role === 'hq' || h.orgId !== society.orgId || (me.role !== 'hq' && h.societyId !== society.id)) : others.length > 0 || mine.committee
       if (tooMuch) {
-        const [who, whoHi] = me.can('staff.manage') ? ['head office', 'मुख्यालय'] : ['the society admin', 'सोसाइटी एडमिन']
-        throw refuse(`${name}'s sign-in opens more than this flat. Ask them to sign in with their own number, or ask ${who} to make the link.`, `${name} के अकाउंट से इस फ्लैट के अलावा और भी खुलता है। उनसे अपने नंबर से साइन इन करने को कहें, या लिंक ${whoHi} से बनवाएं।`)
+        const [or, orHi] = me.role === 'hq' ? ['', ''] : me.can('staff.manage') ? [', or ask head office to make the link', ', या लिंक मुख्यालय से बनवाएं'] : [', or ask the society admin to make the link', ', या लिंक सोसाइटी एडमिन से बनवाएं']
+        throw refuse(`${name}'s sign-in opens more than this flat. Ask them to sign in with their own number${or}.`, `${name} के अकाउंट से इस फ्लैट के अलावा और भी खुलता है। उनसे अपने नंबर से साइन इन करने को कहें${orHi}।`)
       }
       const link = await makeLink(tx, { userId, membershipId: mine.id }, me.userId, platform.now())
       const unit = flats[0]!.label
@@ -845,7 +856,21 @@ export const peopleRouter = router({
     })
     tell(ctx, [input.unitId], [joined.userId])
     await greet(ctx, [joined.userId], [])
-    return { id: joined.id, name: input.name, already: joined.already }
+    const byLink = await needsLink(ctx, joined.userId)
+    if (byLink) await askOffice(ctx, input.name, { id: input.unitId, label: joined.unit })
+    return { id: joined.id, name: input.name, already: joined.already, needsLink: byLink }
+  }),
+  /** For somebody at home who was added long ago and has never got in. */
+  askForLink: allow('gate.approve').input(z.object({ residentId: f.id })).mutation(async ({ ctx, input }) => {
+    const person = await findPerson(ctx, input.residentId)
+    if (!ctx.me.unitIds.includes(person.unitId)) throw notFound('person')
+    const { household } = householdOf(ctx, await rollOf(ctx.db, [person.unitId]))
+    if (!household.some((r) => r.id === person.id)) throw notFound('person')
+    if (!person.phone) throw refuse(`Add a mobile number for ${person.name} first.`, `पहले ${person.name} का मोबाइल नंबर जोड़ें।`)
+    if (!(await needsLink(ctx, person.userId))) throw conflict(`${person.name} can sign in with their own number.`, `${person.name} अपने नंबर से साइन इन कर सकते हैं।`)
+    limit(`link-wanted:${person.id}`, 2, 24 * 3600, 'The office has been asked twice today. Please call them.', 'आज ऑफिस से दो बार कहा जा चुका है। कृपया उन्हें फ़ोन करें।')
+    await askOffice(ctx, person.name, { id: person.unitId, label: person.unit })
+    return { ok: true }
   }),
   removeFamily: allow('gate.approve').input(z.object({ residentId: f.id })).mutation(async ({ ctx, input }) => {
     const { me, platform } = ctx

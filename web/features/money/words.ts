@@ -14,6 +14,8 @@ export type Receipt = Out['billing']['receipt']
 export type OfficePayment = Out['billing']['payments']['items'][number]
 export type OfficeBill = Out['billing']['invoices']['items'][number]
 export type Owing = Out['billing']['dues']['items'][number]
+/** Whoever the bills go to. In an empty flat, whoever has left with one unpaid. */
+export const whomToAsk = (u: Pick<Owing, 'billedTo' | 'phone' | 'left'>): { name: string; phone: string | null } | null => (u.billedTo ? { name: u.billedTo, phone: u.phone } : u.left)
 export type Expense = Out['expenses']['list']['items'][number]
 type Say = (en: string, hi: string) => string
 

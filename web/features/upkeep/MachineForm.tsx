@@ -54,7 +54,7 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
       }}
     >
       <Field label={t('What is it?', 'क्या है?')}>
-        <div role="radiogroup" aria-label={t('Kind of machine', 'मशीन की तरह')} onKeyDown={arrowKeys} className="grid grid-cols-4 gap-2 min-[560px]:grid-cols-5">
+        <div role="radiogroup" aria-label={t('Kind of machine', 'मशीन की तरह')} onKeyDown={arrowKeys} className="grid grid-cols-[repeat(auto-fill,minmax(min(6.25rem,100%),1fr))] gap-2">
           {KINDS.map((k, i) => {
             const on = kind === k
             return (

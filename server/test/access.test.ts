@@ -69,6 +69,7 @@ class Undo extends Error {}
 async function trial<T>(work: () => Promise<T>): Promise<T> {
   const { w } = h
   const real = w.db
+  const { revealCodes } = w.platform
   let out!: T
   resetLimits()
   try {
@@ -81,6 +82,7 @@ async function trial<T>(work: () => Promise<T>): Promise<T> {
     if (!(e instanceof Undo)) throw e
   } finally {
     w.db = real
+    w.platform.revealCodes = revealCodes
   }
   return out
 }

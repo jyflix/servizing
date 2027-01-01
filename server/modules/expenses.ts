@@ -130,7 +130,7 @@ export const expensesRouter = router({
         await audit(tx, me, 'expense.add', 'expense', id, `${me.name} added ${rupees(input.amountPaise)} for ${input.title} (${expenseLabels[input.category]})`)
       })
       // Both the admin and the committee may say yes, so both hear that something waits.
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['admin'], userIds: await committeeOf(ctx), except: me.userId }, kind: 'expense_waiting', params: { title: input.title, amount: input.amountPaise }, link: `/expenses?id=${id}`, data: { expenseId: id } })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: ['admin'], residentIds: await committeeOf(ctx), except: me.userId }, kind: 'expense_waiting', params: { title: input.title, amount: input.amountPaise }, link: `/expenses?id=${id}`, data: { expenseId: id } })
       await tell(ctx)
       return { id }
     }),

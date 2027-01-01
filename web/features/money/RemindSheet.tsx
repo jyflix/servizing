@@ -11,10 +11,10 @@ import { Segmented } from '@/ui/Segmented'
 import { Sheet } from '@/ui/Sheet'
 import { useKept, useRound } from './hooks'
 import { PhoneNote } from './PhoneNote'
-import type { Owing } from './words'
+import { whomToAsk, type Owing } from './words'
 
 type Result = Out['billing']['remind']
-export type ToRemind = Pick<Owing, 'unitId' | 'unit' | 'overduePaise' | 'checkingPaise' | 'remindedAt' | 'billedTo' | 'phone'>
+export type ToRemind = Pick<Owing, 'unitId' | 'unit' | 'overduePaise' | 'checkingPaise' | 'remindedAt' | 'billedTo' | 'phone' | 'left'>
 
 const heardToday = (f: ToRemind) => f.remindedAt !== null && istDay(f.remindedAt) === istDay()
 /** Late, not reminded today, and not waiting for us to check what they paid. The server decides the same way; this only says it first. */
@@ -92,13 +92,16 @@ function Outcome({ result: r, flats }: { result: Result; flats: readonly ToRemin
         <section>
           <h3 className="mb-2 t-heading">Not on the app, or have turned bill messages off</h3>
           <ul className="card ruled px-4">
-            {missed.map((f) => (
-              <li key={f.unitId} className="flex min-h-14 items-center gap-3 py-2.5">
-                <Plate label={f.unit} size="s" />
-                <span className="min-w-0 flex-1 truncate font-[600]">{f.billedTo}</span>
-                {f.phone && <a href={`tel:+91${f.phone}`} className="font-[640] text-enamel-text t-num">{fmtPhone(f.phone)}</a>}
-              </li>
-            ))}
+            {missed.map((f) => {
+              const who = whomToAsk(f)
+              return (
+                <li key={f.unitId} className="flex min-h-14 items-center gap-3 py-2.5">
+                  <Plate label={f.unit} size="s" />
+                  <span className="min-w-0 flex-1 truncate font-[600]">{who?.name}</span>
+                  {who?.phone && <a href={`tel:+91${who.phone}`} className="font-[640] text-enamel-text t-num">{fmtPhone(who.phone)}</a>}
+                </li>
+              )
+            })}
           </ul>
         </section>
       )}

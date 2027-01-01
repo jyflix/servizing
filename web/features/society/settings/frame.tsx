@@ -1,5 +1,6 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { createContext, use, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useBlocker } from 'react-router'
 import { same, together } from '@shared/together'
 import { useAct, useApi, type In, type Out } from '@/lib/api'
@@ -39,11 +40,23 @@ export function useDraft<T extends object>(saved: T) {
   }
 }
 
+/** Puts what has just been saved into the page. Reading it again takes a while on a slow line, and next to "Saved" the old value would stand there again meanwhile. */
+export function useKeep() {
+  const api = useApi()
+  const cache = useQueryClient()
+  return (change: (now: Saved) => Saved) => void cache.setQueryData(api.society.settings.queryKey(), (now) => now && change(now))
+}
+
 /** Saves one part of the settings and says in words what is different now. `was` is what the form began with, for the server to tell its changes from those of others. */
 export function useSave(was: All, onSaved: () => void) {
   const api = useApi()
+  const keep = useKeep()
   const save = useAct(api.society.saveSettings.mutationOptions(), {
-    touch: ['society', 'me'], quiet: true, feel: 'yes', always: () => onSaved(),
+    touch: ['society', 'me'], quiet: true, feel: 'yes',
+    always: ({ settings }) => {
+      keep((now) => ({ ...now, settings }))
+      onSaved()
+    },
     done: ({ changes }) => {
       const [one] = changes
       if (!one) return 'That is what it was already'
@@ -62,9 +75,13 @@ interface Review {
   blocked?: boolean
 }
 
+/** Whether the form stands beside the list. Alone it has the page's own heading above it, on a phone as well as on a small desk with large letters. */
+export const Beside = createContext(true)
+
 /** One group of settings: what it is, one plain line on what it changes for people, its fields, and a way to save or take it back. */
 export function Group({ title, line, dirty, busy, error, onUndo, onSave, review, children, ready = true }: { title: string; line: string; dirty: boolean; busy: boolean; error: string | null; onUndo: () => void; onSave: () => Promise<unknown>; review?: Review | null; children: ReactNode; ready?: boolean }) {
   const wide = useWide()
+  const beside = use(Beside)
   const [ask, setAsk] = useState(false)
   const [tried, setTried] = useState(false)
   // Leaving with changes nobody saved is nearly always a mistake.
@@ -94,8 +111,8 @@ export function Group({ title, line, dirty, busy, error, onUndo, onSave, review,
   )
   return (
     <form onSubmit={submit} noValidate>
-      {wide && <h2 className="t-title">{title}</h2>}
-      <p className={cx('max-w-[60ch] text-ink-2', wide && 'mt-1.5')}>{line}</p>
+      {beside && <h2 className="t-title">{title}</h2>}
+      <p className={cx('max-w-[60ch] text-ink-2', beside && 'mt-1.5')}>{line}</p>
       {/* On a desk the menu and the list of groups stand beside it, so the fields go by the room that is left here and not by the window. */}
       <fieldset disabled={busy} className="@container mt-6 min-w-0 space-y-7">{children}</fieldset>
       {wide ? <div className="mt-7 border-t border-line pt-5">{alarm}{buttons}</div> : dirty && <ActionBar className="mt-4">{alarm}{buttons}</ActionBar>}

@@ -15,6 +15,8 @@ export interface Audience {
   evenGone?: boolean
   /** By name, for the work they do there. Somebody who also lives there opens it in the role they work in. */
   staffIds?: string[]
+  /** By name, as the residents they are there. Somebody who also works there opens it on the pages of their flat. */
+  residentIds?: string[]
   /** Active members with these roles in the society: of the residents, those the office has confirmed. `hq` reaches head office. */
   roles?: Role[]
   /** Adults linked to these flats who have the app. */
@@ -46,29 +48,29 @@ export interface NotifyInput<K extends MessageKind> {
   transient?: boolean
 }
 
-/** Of these people, the ones who still have a role in this society or at head office. With `staff`, one they work in. */
-async function stillHere(db: Db, orgId: string, societyId: string, userIds: string[], staff: boolean): Promise<string[]> {
+/** As what somebody was found. Of several roles it is this one that the message is for. */
+type As = Role | 'named' | 'staff'
+
+/** Of these people, the ones who still have a role in this society or at head office: any, one they work in, or that of a resident. */
+async function stillHere(db: Db, orgId: string, societyId: string, userIds: string[], as: As): Promise<string[]> {
   const { memberships: m } = schema
   const found = await db
     .select({ userId: m.userId })
     .from(m)
-    .where(and(inArray(m.userId, userIds), eq(m.orgId, orgId), eq(m.status, 'active'), or(eq(m.societyId, societyId), isNull(m.societyId)), staff ? ne(m.role, 'resident') : undefined))
+    .where(and(inArray(m.userId, userIds), eq(m.orgId, orgId), eq(m.status, 'active'), or(eq(m.societyId, societyId), isNull(m.societyId)), as === 'named' ? undefined : as === 'staff' ? ne(m.role, 'resident') : eq(m.role, as)))
   return found.map((x) => x.userId)
 }
 
 /** Whether a tenant lives in this flat. */
 export const isLet = (unitId: AnyColumn) => sql<boolean>`exists (select 1 from residents tenant where tenant.unit_id = ${unitId} and tenant.status = 'active' and tenant.lives_here and tenant.relation = 'tenant')`
 
-/** As what somebody was found. Of several roles it is this one that the message is for. */
-type As = Role | 'named' | 'staff'
-
 /** Everyone the audience describes, once each. */
 export const findRecipients = async (db: Db, orgId: string, societyId: string | null, to: Audience): Promise<string[]> => [...(await find(db, orgId, societyId, to)).keys()]
 async function find(db: Db, orgId: string, societyId: string | null, to: Audience): Promise<Map<string, Set<As>>> {
   const all = new Map<string, Set<As>>()
   const add = (userId: string, as: As) => void all.set(userId, (all.get(userId) ?? new Set()).add(as))
-  for (const [as, ids] of [['named', to.userIds ?? []], ['staff', to.staffIds ?? []]] as const)
-    if (ids.length) for (const id of societyId && !to.evenGone ? await stillHere(db, orgId, societyId, ids, as === 'staff') : ids) add(id, as)
+  for (const [as, ids] of [['named', to.userIds ?? []], ['staff', to.staffIds ?? []], ['resident', to.residentIds ?? []]] as const)
+    if (ids.length) for (const id of societyId && !to.evenGone ? await stillHere(db, orgId, societyId, ids, as) : ids) add(id, as)
   if (to.roles?.length) {
     // Anybody can sign up and say which flat is theirs. Until the office agrees, what is said to residents is not for them.
     const confirmed = db
@@ -130,11 +132,13 @@ async function linksFor(db: Db, { orgId, societyId, link }: { orgId: string; soc
   }
 }
 
-/** What is for the person, on whatever phone they are: that they have a new role, which a sign-in for one role would otherwise never say, and every emergency. */
-const forThePerson = (kind: string): boolean => kind === 'role_added' || kind.startsWith('sos')
+/** That they have a new role, or a flat. A sign-in for one role would otherwise never say so. */
+const NEW_ROLE: readonly MessageKind[] = ['role_added', 'resident_approved']
+/** What is for the person, on whatever phone they are: a new role, and every emergency. */
+const forThePerson = (kind: MessageKind): boolean => NEW_ROLE.includes(kind) || kind.startsWith('sos')
 /** What a sign-in from a joining link shows of somebody's messages. It is for one role, so what is for another one stays out of it. */
 export const inOneRole = (membershipId: string | null): SQL =>
-  or(sql`cardinality(${schema.notifications.hats}) = 0`, arrayContains(schema.notifications.hats, [membershipId ?? '-']), eq(schema.notifications.kind, 'role_added'), like(schema.notifications.kind, 'sos%'))!
+  or(sql`cardinality(${schema.notifications.hats}) = 0`, arrayContains(schema.notifications.hats, [membershipId ?? '-']), inArray(schema.notifications.kind, [...NEW_ROLE]), like(schema.notifications.kind, 'sos%'))!
 
 /** Writes the inbox, tells open screens, and pushes to phones. Never throws: a failed push must not undo the work it reports. */
 export async function notify<K extends MessageKind>(services: Services, input: NotifyInput<K>): Promise<number> {

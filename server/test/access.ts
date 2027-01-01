@@ -272,6 +272,8 @@ export const TABLE: Table = {
   'people.myHome': { may: 'members' },
   'people.addFamily': { may: FLAT, ask: (h) => ({ unitId: h.units.home.id, name: 'Tara Rao' }) },
   'people.removeFamily': { may: 'tenant', ask: (h) => ({ residentId: h.rows.family }) },
+  // Where codes can be texted nobody needs one.
+  'people.askForLink': { may: 'tenant', ask: async (h) => { h.w.platform.revealCodes = false; await h.w.db.delete(schema.sessions).where(eq(schema.sessions.userId, h.people.family.userId)); return { residentId: h.rows.family } } },
   'people.setListed': { may: 'tenant', ask: (h) => ({ residentId: h.rows.family, listed: false }) },
   'people.saveMyVehicle': { may: 'tenant', ask: (h) => ({ unitId: h.units.home.id, kind: 'bike', number: 'RJ14AB1234' }) },
   'people.removeMyVehicle': { may: 'tenant', ask: (h) => ({ vehicleId: h.ids.vehicle }) },
@@ -302,6 +304,8 @@ export const TABLE: Table = {
   'billing.charges': { may: MONEY, ask: () => ({}) },
   'billing.addCharge': { may: 'accountant admin', ask: (h) => ({ unitId: h.units.home.id, label: 'A new key', amountPaise: 50_00 }) },
   'billing.waiveCharge': { may: 'accountant admin', ask: (h) => ({ chargeId: h.ids.charge, reason: 'A mistake' }) },
+  // Only until the first bill is out.
+  'billing.setFirstRate': { may: 'accountant admin', ask: async (h) => { for (const t of [schema.rateChanges, schema.invoices]) await h.w.db.delete(t).where(eq(t.societyId, h.soc.id)); return { perSqftPaise: 205 } } },
   'billing.changeRates': { may: 'accountant admin', ask: (h) => ({ perSqftPaise: 205, effectiveOn: addDays(h.today, 40), reason: 'Diesel costs more' }) },
 
   'expenses.list': { may: `supervisor ${MONEY}`, ask: () => ({}) },

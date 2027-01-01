@@ -37,6 +37,8 @@ export async function compose(now: Date): Promise<Rows> {
     keepRecord(soc)
   }
   doneForToday(rows, clock)
+  // They all have one role. Whoever is given another one while looking around still opens what they have in the one it was for.
+  for (const n of rows.notifications) n.hats = rows.memberships.filter((m) => m.userId === n.userId).map((m) => m.id!)
   return rows
 }
 

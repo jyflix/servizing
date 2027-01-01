@@ -6,7 +6,7 @@ import type { Pair } from '@shared/say'
 import { DAY } from '@shared/time'
 import { schema, type Db } from '../db/client'
 import { sessionCookie, SESSION_DAYS, type Ctx } from './context'
-import type { Platform } from './platform'
+import { canSendCodes, type Platform } from './platform'
 
 export { newId }
 
@@ -39,27 +39,28 @@ export async function startSession(ctx: Ctx, userId: string, membershipId?: stri
   return token
 }
 
-type Seat = Pick<typeof schema.memberships.$inferSelect, 'role' | 'orgId' | 'societyId'>
-const activeRoles = (db: Db, userId: string): Promise<(Seat & { id: string })[]> => {
+type Seat = Pick<typeof schema.memberships.$inferSelect, 'id' | 'role' | 'orgId' | 'societyId' | 'committee'>
+export const activeRoles = (db: Db, userId: string): Promise<Seat[]> => {
   const { memberships: m } = schema
-  return db.select({ id: m.id, role: m.role, orgId: m.orgId, societyId: m.societyId }).from(m).where(and(eq(m.userId, userId), eq(m.status, 'active')))
+  return db.select({ id: m.id, role: m.role, orgId: m.orgId, societyId: m.societyId, committee: m.committee }).from(m).where(and(eq(m.userId, userId), eq(m.status, 'active')))
 }
 /** What else this person is, besides this role. Somebody else has held a joining link before it reaches its owner, so by itself it leads to none of it. */
 export const otherRoles = async (db: Db, userId: string, membershipId: string | null): Promise<Seat[]> => (await activeRoles(db, userId)).filter((m) => m.id !== membershipId)
 
 /**
- * Whether whoever made a joining link runs everything else this person is as well: head office all of its societies, an admin their own.
- * They could make a link for each of these roles, so one may open them all. Into head office it leads only when it was made for that.
+ * Whether whoever made a joining link could make it now. It opens everything this person is, so they have to run all of that: head office its
+ * societies, an admin their own, the helpdesk nobody but residents. Somebody whose own role has ended since runs nothing, and may have kept
+ * it. Into head office it leads only when it was made for that.
  */
-export async function runsAll(db: Db, makerId: string | null, roles: Seat[]): Promise<boolean> {
-  if (!roles.length) return true
-  if (!makerId || roles.some((r) => r.role === 'hq')) return false
+export async function runsAll(db: Db, { makerId, madeFor, roles }: { makerId: string | null; madeFor: string; roles: Seat[] }): Promise<boolean> {
+  if (!makerId || roles.some((r) => r.role === 'hq' && r.id !== madeFor)) return false
   const makers = await activeRoles(db, makerId)
-  return roles.every((r) => makers.some((m) => m.orgId === r.orgId && (m.role === 'hq' || (can(m.role, 'staff.manage') && m.societyId === r.societyId))))
+  const needs = roles.length === 1 && roles[0]!.role === 'resident' && !roles[0]!.committee ? 'people.manage' : 'staff.manage'
+  return roles.every((r) => makers.some((m) => m.orgId === r.orgId && (m.role === 'hq' || (can(m.role, needs) && m.societyId === r.societyId))))
 }
 
 /** Whether somebody can sign in again once they are out. Without a PIN, and where no codes are sent, only a new joining link brings them back. */
-const canComeBack = (platform: Platform, user: { pinHash: string | null }): boolean => Boolean(user.pinHash || platform.sendSms || platform.revealCodes || platform.demo)
+const canComeBack = (platform: Platform, user: { pinHash: string | null }): boolean => user.pinHash !== null || canSendCodes(platform)
 /** Nobody is sent out through a door that closes behind them. */
 export const staysInOne = (ctx: { platform: Platform; user: { pinHash: string | null } }): Pair => oneRoleOnly(canComeBack(ctx.platform, ctx.user))
 

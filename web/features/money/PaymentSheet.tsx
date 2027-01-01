@@ -77,7 +77,7 @@ function Confirmed({ id, known, onClose }: { id: string; known: OfficePayment | 
             open={ask === 'cancel'}
             onClose={() => setAsk(null)}
             title="Cancel this receipt?"
-            body={`${rupees(r.amountPaise)} comes off ${r.unit}, and the bills it paid are open again. The number ${r.receiptNo} stays used, and ${r.from} is told why.`}
+            body={`${rupees(r.amountPaise)} comes off ${r.unit}, and the bills it paid are open again. The number ${r.receiptNo} stays used, and the flat is told why.`}
             yes="Cancel receipt"
             busy={cancel.busy}
             usual={['Wrong flat', 'Wrong amount', 'Entered twice']}

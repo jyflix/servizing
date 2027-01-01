@@ -1,6 +1,6 @@
 import { ArrowClockwise, Backspace, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
@@ -57,10 +57,16 @@ export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: {
  */
 export function CodeWindows({ value, length, shake = 0, wrong, tone, className }: { value: string; length: number; shake?: number; wrong?: string | null; tone?: 'plain' | 'good'; className?: string }) {
   const { t } = useWords()
+  const line = useRef<HTMLParagraphElement>(null)
+  const says = !value && wrong
+  // Whoever moved the list to reach the lowest keys has to see what came of the code: on a phone on its side it would be above the edge.
+  useLayoutEffect(() => {
+    if (says) line.current!.scrollIntoView({ block: 'nearest' })
+  }, [says, shake])
   const moves = { initial: false as const, animate: shake ? { x: [0, -10, 9, -7, 5, 0] } : { x: 0 }, transition: { duration: 0.36 } }
-  if (wrong && !value)
+  if (says)
     return (
-      <motion.p key={shake} {...moves} role="alert" className="flex min-h-14 items-center gap-3 rounded-control bg-stop px-4 py-2 font-[680] leading-snug text-white">
+      <motion.p ref={line} key={shake} {...moves} role="alert" className="flex min-h-14 items-center gap-3 rounded-control bg-stop px-4 py-2 font-[680] leading-snug text-white">
         <WarningCircle size={26} weight="fill" className="shrink-0" aria-hidden />
         {wrong}
       </motion.p>
@@ -97,11 +103,14 @@ export function AgainButton({ code, busy, why, onClick, className }: { code: str
   )
 }
 
-/** Windows and keys under each other, and side by side where a phone lies on its side: the lowest keys would be below the edge. */
+/**
+ * Windows and keys under each other, and side by side where a phone lies on its side: the lowest keys would be below the edge. What comes
+ * third, another way to go on, stands below both of them, or below the windows.
+ */
 export function CodeDesk({ children }: { children: ReactNode }) {
   return (
     <div className="@container">
-      <div className="space-y-5 sideways:@min-[36rem]:grid sideways:@min-[36rem]:grid-cols-2 sideways:@min-[36rem]:items-start sideways:@min-[36rem]:gap-x-6 sideways:@min-[36rem]:space-y-0">{children}</div>
+      <div className="space-y-5 sideways:@min-[27rem]:grid sideways:@min-[27rem]:grid-cols-2 sideways:@min-[27rem]:grid-rows-[auto_1fr] sideways:@min-[27rem]:items-start sideways:@min-[27rem]:gap-x-6 sideways:@min-[27rem]:gap-y-4 sideways:@min-[27rem]:space-y-0 sideways:@min-[27rem]:[&>:nth-child(2)]:row-span-2">{children}</div>
     </div>
   )
 }

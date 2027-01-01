@@ -31,13 +31,15 @@ export function useSociety(): Society {
   return me.society
 }
 
+/** Whether a number alone lets somebody in. Without a text service it does not: they need a joining link, and later their PIN. */
+export const useCodes = (): boolean => useQuery(useApi().auth.status.queryOptions(undefined, { staleTime: Infinity })).data?.canSendCodes ?? true
+
 /** For somebody who came in with a joining link and has another role by now: what opens that, and a PIN. Null for everybody else. */
 export function useOneRoleOnly(): string | null {
-  const api = useApi()
   const me = useMe()
+  const codes = useCodes()
   const { t } = useWords()
-  const { data } = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
-  return me.viaLink && me.hats.length > 1 ? t(...oneRoleOnly(me.user.hasPin || data?.canSendCodes !== false)) : null
+  return me.viaLink && me.hats.length > 1 ? t(...oneRoleOnly(me.user.hasPin || codes)) : null
 }
 
 export function useMeQuery() {

@@ -6,7 +6,7 @@ import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
 import { plural, share } from '@shared/money'
-import { can, roleInfo, STAFF_ROLES, type Role } from '@shared/roles'
+import { can, LED, mayDecideLeave, roleInfo, STAFF_ROLES, type Role } from '@shared/roles'
 import { inEnglish, inHindi, say } from '@shared/say'
 import { heldAfterResume } from '@shared/sla'
 import { addDays, atTime, DAY, daysBetween, daysInMonth, fmtTime, HOUR, istDay, istMonth, MINUTE, startOfDay } from '@shared/time'
@@ -14,7 +14,7 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { audit } from '../core/audit'
 import type { Services, Society } from '../core/context'
 import type { Job } from '../core/jobs'
-import { endLinks, makeLink } from '../core/invites'
+import { endLinks, endLinksBy, makeLink } from '../core/invites'
 import { notify, touch } from '../core/notify'
 import { signOutEverywhere } from '../core/session'
 import type { InSociety } from '../core/trpc'
@@ -288,13 +288,6 @@ const selectLeaves = (ctx: InSociety, where?: SQL) =>
 type LeaveRow = Awaited<ReturnType<typeof selectLeaves>>[number]
 const showLeave = (l: LeaveRow) => ({ ...l, days: daysBetween(l.fromDay, l.toDay) + 1 })
 
-/** Supervisors lead the crew and the guards. The leave of other supervisors and of the office is for the admin, and an admin's for a second one or for head office. */
-const LED: readonly Role[] = ['technician', 'guard']
-function mayDecideLeave({ me }: InSociety, userId: string, role: Role | null | undefined): boolean {
-  if (userId === me.userId) return false
-  if (me.role === 'admin') return true
-  return role != null && (me.role === 'hq' ? role === 'admin' : LED.includes(role))
-}
 /** Who hears of my own request. */
 async function whoAnswers({ db, me, member, society }: InSociety): Promise<Role[]> {
   if (LED.includes(me.role)) return ['supervisor', 'admin']
@@ -420,8 +413,9 @@ export const teamRouter = router({
         await tx.update(users).set({ name: to.name, phone: to.phone }).where(eq(users.id, p.userId))
         if (to.phone !== p.phone && !isMe) {
           await signOutEverywhere(tx, p.userId)
-          await endLinks(tx, p.id, platform.now())
+          await endLinks(tx, p.userId, platform.now())
         }
+        if (newRole) await endLinksBy(tx, p.userId, platform.now())
         await audit(tx, ctx.me, 'staff.update', 'membership', p.id, `${ctx.me.name} changed ${p.name}: ${changes.join('; ')}`)
         if (newRole && !can(to.role, 'upkeep.work')) await leaveUpkeep(tx, society.id, p.userId)
         return newRole && !can(to.role, 'ticket.work') ? returnJobs(tx, { ...p, societyId: society.id }, ctx.me, platform.now()) : []
@@ -433,7 +427,7 @@ export const teamRouter = router({
       return { jobsReturned: jobs.length }
     }),
 
-  /** Shuts the door at once: signed out everywhere in this role, unused links dead, and their work given to others. */
+  /** Shuts the door at once: signed out everywhere in this role, unused links dead, also those they made, and their work given to others. */
   suspend: allow('staff.manage').input(z.object({ id: f.id, reason: f.line(160).default('') })).mutation(async ({ ctx, input }) => {
     const { db, society, platform } = ctx
     const now = platform.now()
@@ -443,7 +437,8 @@ export const teamRouter = router({
       const [done] = await tx.update(memberships).set({ status: 'suspended' }).where(and(eq(memberships.id, p.id), eq(memberships.status, 'active'))).returning({ id: memberships.id })
       if (!done) throw conflict(`${p.name} is already suspended.`, `${p.name} पहले से निलंबित हैं।`)
       await tx.delete(sessions).where(eq(sessions.membershipId, p.id))
-      await endLinks(tx, p.id, now)
+      await endLinks(tx, p.userId, now)
+      await endLinksBy(tx, p.userId, now)
       await leaveUpkeep(tx, society.id, p.userId)
       await audit(tx, ctx.me, 'staff.suspend', 'membership', p.id, `${ctx.me.name} suspended ${p.name}${input.reason ? `: ${input.reason}` : ''}`)
       return returnJobs(tx, { ...p, societyId: society.id }, ctx.me, now)
@@ -701,7 +696,7 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`, `${spanHi(clash.fromDay, clash.toDay)} की छुट्टी आप पहले ही मांग चुके हैं।`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: await whoAnswers(ctx), except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `/leaves?id=${id}` })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: await whoAnswers(ctx), except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: fmtSpan(fromDay, toDay), whenHi: spanHi(fromDay, toDay), reason: input.reason }, link: `/leaves?id=${id}` })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),
@@ -736,7 +731,7 @@ export const teamRouter = router({
           ...showLeave(l), role, title: people.get(l.userId)?.title ?? (everyone ? '' : ctx.member.title),
           alsoAway: pending ? [...new Set(agreed.filter((a) => a.userId !== l.userId && people.get(a.userId)?.role === role && a.fromDay <= l.toDay && a.toDay >= l.fromDay).map((a) => a.name))] : [],
           openJobs: pending ? work(l.userId).openJobs : 0,
-          canDecide: pending && mayDecideLeave(ctx, l.userId, role),
+          canDecide: pending && mayDecideLeave(ctx.me, { userId: l.userId, role }),
         }
       }),
       more: found.length === 100,
@@ -752,7 +747,7 @@ export const teamRouter = router({
     if (leave.status !== 'pending') throw conflict(`${leave.decidedBy ?? 'Someone'} has already decided this leave.`, `${leave.decidedBy ?? 'किसी'} ने इस छुट्टी का जवाब पहले ही दे दिया है।`)
     if (leave.userId === ctx.me.userId) throw ctx.me.role === 'admin' ? refuse('You cannot decide your own leave. Another admin does, or head office.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। दूसरे एडमिन या मुख्यालय करेंगे।') : refuse('You cannot decide your own leave. Ask the admin.', 'अपनी छुट्टी आप खुद मंज़ूर नहीं कर सकते। एडमिन से कहें।')
     const asker = once(await selectStaff(ctx, eq(memberships.userId, leave.userId)))[0]
-    if (!mayDecideLeave(ctx, leave.userId, asker?.role)) throw refuse('The admin decides on this leave.', 'इस छुट्टी का जवाब एडमिन देंगे।')
+    if (!mayDecideLeave(ctx.me, { userId: leave.userId, role: asker?.role })) throw refuse('The admin decides on this leave.', 'इस छुट्टी का जवाब एडमिन देंगे।')
     if (!input.approve && !input.note) throw refuse('Say why, so they can plan around it.', 'कारण लिखें, ताकि वे योजना बना सकें।')
     const when = fmtSpan(leave.fromDay, leave.toDay)
     const startsNow = leave.fromDay <= today && today <= leave.toDay
@@ -771,7 +766,7 @@ export const teamRouter = router({
       return startsNow ? returnJobs(tx, { ...leave, societyId: society.id }, ctx.me, now) : []
     })
     await announceReturned(ctx, society, leave.name, jobs, ctx.me.userId)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when: input.note ? `${when}. ${input.note}` : when }, link: '/duty' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when, whenHi: spanHi(leave.fromDay, leave.toDay), note: input.note }, link: '/duty' })
     tellTeam(ctx, [leave.userId])
     return { status: input.approve ? ('approved' as const) : ('rejected' as const), jobsReturned: jobs.length }
   }),

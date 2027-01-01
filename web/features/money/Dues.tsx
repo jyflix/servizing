@@ -23,13 +23,25 @@ import { Table, type Column } from '@/ui/Table'
 import { Filters } from './Filters'
 import { canRemind, RemindSheet } from './RemindSheet'
 import { Walk } from './Walk'
-import type { Owing } from './words'
+import { whomToAsk, type Owing } from './words'
 
 const tones = ['plain', 'bay', 'bay', 'stop', 'stop'] as const
 
+/** A flat may have changed hands with a bill open. Whoever had it then is the one who owes it. */
+function Whom({ owing: u }: { owing: Owing }) {
+  const who = whomToAsk(u)
+  return (
+    <span className="block leading-snug min-[900px]:min-w-44">
+      <span className="[overflow-wrap:anywhere]">{who?.name ?? <span className="text-ink-3">Nobody on record</span>}</span>
+      {who?.phone && <span className="block t-small text-ink-3 t-num max-[899px]:hidden">{fmtPhone(who.phone)}</span>}
+      {u.left && <span className="block t-small text-ink-3 [overflow-wrap:anywhere]">{u.billedTo ? `Before them: ${u.left.name}` : u.left.leftOn ? `Left on ${fmtDate(u.left.leftOn)}` : 'Has left'}</span>}
+    </span>
+  )
+}
+
 const columns: Column<Owing>[] = [
   { key: 'unit', head: 'Flat', sort: (u) => u.unit, cell: (u) => <Plate label={u.unit} size="s" />, phone: 'title' },
-  { key: 'to', head: 'Billed to', sort: (u) => u.billedTo, cell: (u) => <span className="block leading-snug min-[900px]:min-w-44"><span className="[overflow-wrap:anywhere]">{u.billedTo ?? <span className="text-ink-3">Nobody on record</span>}</span>{u.phone && <span className="block t-small text-ink-3 t-num max-[899px]:hidden">{fmtPhone(u.phone)}</span>}</span> },
+  { key: 'to', head: 'Billed to', sort: (u) => whomToAsk(u)?.name ?? null, cell: (u) => <Whom owing={u} /> },
   { key: 'owes', head: 'Owes', align: 'right', sort: (u) => u.outstandingPaise, cell: (u) => <span className="font-[680] t-num">{rupees(u.outstandingPaise)}</span>, phone: 'end' },
   {
     key: 'age', head: 'How old', sort: (u) => u.daysLate,
@@ -67,7 +79,7 @@ function List({ items, flats, owed, late, more, mayRemind }: { items: Owing[]; f
   // under, and then the whole list, oldest first, is a better answer than none.
   const bucket = asked !== null && ages[Number(asked)]?.count ? Number(asked) : null
   const s = query.toUpperCase().replace(/[\s-]/g, '')
-  const shown = items.filter((u) => (bucket === null || u.bucket === bucket) && (!s || u.unit.toUpperCase().replace('-', '').includes(s) || (u.billedTo ?? '').toUpperCase().includes(query.toUpperCase())))
+  const shown = items.filter((u) => (bucket === null || u.bucket === bucket) && (!s || u.unit.toUpperCase().replace('-', '').includes(s) || [u.billedTo, u.left?.name].some((n) => n?.toUpperCase().includes(query.toUpperCase()))))
   const overdue = shown.filter((u) => u.overduePaise > 0)
   const ready = overdue.filter(canRemind).length
   const pick = (i: number) => setBucket(bucket === i ? null : String(i))

@@ -181,6 +181,29 @@ describe('the dashboard', () => {
     expect(o.requests).toBe(1)
   })
 
+  it('counts what waits for a yes or a no, and only for those who can give it', async () => {
+    const day = '2027-01-10'
+    const starts = new Date(w.clock.getTime() + DAY)
+    const people = { guard: await w.person('guard', soc.id), supervisor: await w.person('supervisor', soc.id), helpdesk: await w.person('helpdesk', soc.id), resident: await w.person('resident', soc.id, { unitIds: [flat(0)] }), committee: await w.person('resident', soc.id, { committee: true, unitIds: [flat(1)] }) }
+    const gone = await w.person('technician', soc.id)
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, gone.membershipId))
+    for (const [amountPaise, status] of [[1000_00, 'pending'], [500_00, 'pending'], [9000_00, 'approved']] as const) await w.db.insert(schema.expenses).values({ id: newId('exp'), societyId: soc.id, category: 'repairs', title: 'Pump', amountPaise, on: '2026-12-29', status, createdBy: people.supervisor.userId })
+    for (const [who, status] of [[people.guard, 'pending'], [people.guard, 'approved'], [people.supervisor, 'pending'], [admin, 'pending'], [gone, 'pending']] as const) await w.db.insert(schema.leaves).values({ id: newId('lea'), societyId: soc.id, userId: who.userId, fromDay: day, toDay: day, reason: 'A wedding', status })
+    // Somebody with two roles here has still asked once.
+    await w.hat(people.guard, 'technician', soc.id)
+    const amenityId = newId('ame')
+    await w.db.insert(schema.amenities).values({ id: amenityId, societyId: soc.id, name: 'Hall', kind: 'hall' })
+    for (const [startsAt, status] of [[starts, 'pending'], [starts, 'confirmed'], [ago(HOUR), 'pending']] as const) await w.db.insert(schema.bookings).values({ id: newId('bkg'), societyId: soc.id, amenityId, unitId: flat(0), userId: people.resident.userId, startsAt, endsAt: new Date(startsAt.getTime() + HOUR), status })
+
+    const decide = async (p: Person) => (await p.api.society.overview()).decide
+    expect(await decide(admin)).toEqual({ spending: { count: 2, paise: 1500_00 }, leave: 2, bookings: 1 })
+    expect(await decide(people.supervisor)).toEqual({ spending: { count: 0, paise: 0 }, leave: 1, bookings: 0 })
+    expect(await decide(people.helpdesk)).toEqual({ spending: { count: 0, paise: 0 }, leave: 0, bookings: 1 })
+    expect(await decide(people.committee)).toEqual({ spending: { count: 2, paise: 1500_00 }, leave: 0, bookings: 0 })
+    // The page each of them is led to says the same.
+    for (const p of [admin, people.supervisor]) expect((await p.api.team.leaves({})).items.filter((l) => l.canDecide)).toHaveLength((await decide(p)).leave)
+  })
+
   it('counts how often flats answered their gate, and how often guards decided for them', async () => {
     const rang = { rings: 1, createdAt: ago(3 * DAY) }
     await visit({ ...rang, status: 'left', decidedVia: 'app' })
@@ -455,8 +478,8 @@ describe('settings', () => {
   })
 
   it('takes every setting back as it was, and writes nothing when nothing changed', async () => {
-    expect(await admin.api.society.saveSettings(await read())).toEqual({ changes: [] })
-    expect(await admin.api.society.saveSettings({ gate: undefined })).toEqual({ changes: [] })
+    expect(await admin.api.society.saveSettings(await read())).toEqual({ changes: [], settings: await read() })
+    expect(await admin.api.society.saveSettings({ gate: undefined })).toEqual({ changes: [], settings: await read() })
     expect((await admin.api.society.audit({})).items).toHaveLength(0)
   })
 
@@ -545,11 +568,13 @@ describe('settings', () => {
     const mine = (over: Partial<SocietySettings['gate']>) => ({ gate: { ...was.gate, ...over }, was })
     await admin.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, delivery: 90 }, gates: [...was.gate.gates, 'School gate'] }))
     // Gita opened the page before that, and has not heard of it.
-    const { changes } = await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 }, gates: [...was.gate.gates, 'North gate'] }))
+    const { changes, settings } = await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 }, gates: [...was.gate.gates, 'North gate'] }))
     expect(changes.map((c) => c.label)).toEqual(['gates', 'cab overstay'])
+    // The page goes on from what is on record now, and that has the other change in it.
+    expect(settings).toEqual(await read())
     expect((await read()).gate).toEqual({ ...was.gate, overstay: { ...was.gate.overstay, delivery: 90, cab: 45 }, gates: ['Main gate', 'North gate', 'School gate'] })
     // Pressed once more, with the same page still open: nothing of this is new any more.
-    expect(await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 } }))).toEqual({ changes: [] })
+    expect((await second.api.society.saveSettings(mine({ overstay: { ...was.gate.overstay, cab: 45 } }))).changes).toEqual([])
     // Each kind of complaint has its own time. One is taken off the list while another is put on it.
     const walls = { civil: { respond: 480, resolve: 7200 } }
     await admin.api.society.saveSettings({ helpdesk: { ...was.helpdesk, sla: walls }, was })

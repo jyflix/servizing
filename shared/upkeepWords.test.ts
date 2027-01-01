@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compose } from '@server/db/seed/index'
-import { placeHi } from '@shared/placeWords'
-import { itemHi, nameHi, phraseHi, raisedHi, unitHi } from './hindi'
+import { placeHi } from './placeWords'
+import { itemHi, unitHi } from './storeWords'
+import { nameHi, phraseHi, raisedHi } from './upkeepWords'
 
 /** A word of English that nobody who only reads Hindi would know. What is printed on the thing itself stays. */
 const english = (s: string) => /[a-z]{3,}/i.test(s.replace(/\b(LED|MCB)\b/g, ''))

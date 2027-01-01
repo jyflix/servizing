@@ -1,9 +1,9 @@
 import { useState } from 'react'
+import { WHY_SKIP } from '@shared/upkeepWords'
 import { useAct, useApi } from '@/lib/api'
 import { Button } from '@/ui/Button'
 import { Choice, Input } from '@/ui/Form'
 import { Sheet } from '@/ui/Sheet'
-import { WHY_SKIP } from './hindi'
 import { nameOf, useUpkeepWords } from './words'
 
 /** Leaving one check out. It is allowed, it needs a reason, and the reason stays with the machine. */

@@ -153,6 +153,11 @@ export const CATEGORIES: Category[] = [
 const byId = new Map(CATEGORIES.map((c) => [c.id, c]))
 export const categoryOf = (id: string): Category => byId.get(id) ?? byId.get('other')!
 export const subOf = (category: string, sub: string): SubCategory | undefined => categoryOf(category).subs.find((x) => x.id === sub)
+const kinds = new Map(CATEGORIES.flatMap((c) => c.subs.map((x) => [x.en, x.hi])))
+/** A complaint that was never given a name of its own goes by its kind, and that name has a Hindi side. Nothing for what people wrote themselves. */
+export const kindHi = (title: string): string | undefined => kinds.get(title)
+/** What kind of trouble it is, in Hindi, whatever its name. "Anything else" would say nothing. */
+export const troubleHi = (category: string, sub: string): string | undefined => (sub === 'other' ? undefined : subOf(category, sub)?.hi)
 
 /** Minutes. `always` runs round the clock; the rest only counts between 8 am and 8 pm. */
 export const SLA: Record<Priority, { respond: number; resolve: number; always: boolean }> = {

@@ -171,8 +171,7 @@ async function inFull(ctx: InSociety, w: WorkRow) {
   const [ticket] = w.ticketId ? await ctx.db.select({ id: tickets.id, number: tickets.number }).from(workOrders).innerJoin(tickets, eq(tickets.id, workOrders.ticketId)).where(and(eq(workOrders.id, w.id), mayReadTicket(ctx))) : []
   return full(ctx, w, ticket)
 }
-/** The check and where it is, for a message whose title already says which machine. */
-const about = (w: WorkRow) => [w.asset && w.title, w.place].filter(Boolean).join(', ')
+const checkOf = (w: WorkRow) => ({ machine: w.asset ?? '', check: w.title, place: w.place ?? '' })
 
 async function findWork(ctx: InSociety, id: string) {
   const [w] = await selectWork(ctx).where(and(eq(workOrders.id, id), eq(workOrders.societyId, ctx.society.id)))
@@ -654,7 +653,7 @@ export const assetsRouter = router({
     const after = await findWork(ctx, w.id)
     if (back) {
       await audit(db, me, 'upkeep.handed_back', 'work_order', w.id, `${me.name} could not do "${w.title}"${w.asset ? ` on ${w.asset}` : ''}, due ${fmtDate(w.dueOn)}: ${input.reason}`)
-      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: OFFICE, except: me.userId }, kind: 'upkeep_back', params: { by: me.name, what: w.asset ?? w.title, about: about(w), reason: input.reason }, link: `/upkeep/${w.id}` })
+      await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: OFFICE, except: me.userId }, kind: 'upkeep_back', params: { by: me.name, ...checkOf(w), reason: input.reason }, link: `/upkeep/${w.id}` })
       refresh(ctx, society)
     } else if (after.status !== 'due' || !after.handedBackAt) throw takenBy(after)
     return full(ctx, after)
@@ -680,7 +679,7 @@ export const assetsRouter = router({
       // Whoever has it now. When that is anybody of the trade: the one who could not do it, if it is their trade.
       const [theirs] = !after.assigneeId && w.handedBackBy ? await db.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.userId, w.handedBackBy), eq(memberships.societyId, society.id), arrayContains(memberships.skills, [skillOf(w)]))) : []
       const who = after.assigneeId ?? theirs?.userId
-      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy, on: w.dueOn > istDay(platform.now()) ? fmtDate(w.dueOn, { weekday: true }) : '' }, link: `/upkeep/${w.id}` })
+      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, ...checkOf(w), again: who === w.handedBackBy, on: w.dueOn > istDay(platform.now()) ? fmtDate(w.dueOn, { weekday: true }) : '' }, link: `/upkeep/${w.id}` })
       refresh(ctx, society)
     } else if (after.status !== 'due') throw takenBy(after)
     // Two people deciding at once: the first answer stands, and the other one learns what it was.

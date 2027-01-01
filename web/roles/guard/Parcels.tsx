@@ -4,12 +4,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { TopActions } from '@/app/Shell'
 import { useAct, useApi, type Out } from '@/lib/api'
+import { useSideways } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
 import { Field, Input, SearchInput } from '@/ui/Form'
-import { CodeWindows, Keypad } from '@/ui/Keypad'
+import { CodeDesk, CodeWindows, Keypad } from '@/ui/Keypad'
 import { Page } from '@/ui/Page'
 import { Photo } from '@/ui/Photo'
 import { Plate } from '@/ui/Plate'
@@ -62,10 +63,11 @@ export function Parcels() {
 
 function HandOver({ parcel, onClose }: { parcel: Parcel | null; onClose: () => void }) {
   const { t } = useWords()
+  const sideways = useSideways()
   const [kept, setKept] = useState(parcel)
   if (parcel && parcel !== kept) setKept(parcel)
   return (
-    <Sheet open={Boolean(parcel)} onClose={onClose} title={kept ? t(`Parcel for ${kept.unit}`, `${kept.unit} का पार्सल`) : ''} sub={t('Ask for the 4-digit code in their app.', 'उनके ऐप का 4 अंकों का कोड पूछें।')} width={440}>
+    <Sheet open={Boolean(parcel)} onClose={onClose} title={kept ? t(`Parcel for ${kept.unit}`, `${kept.unit} का पार्सल`) : ''} sub={t('Ask for the 4-digit code in their app.', 'उनके ऐप का 4 अंकों का कोड पूछें।')} width={sideways ? 720 : 440}>
       {kept && <HandOverForm key={kept.id} parcel={kept} onDone={onClose} />}
     </Sheet>
   )
@@ -88,11 +90,11 @@ function HandOverForm({ parcel, onDone }: { parcel: Parcel; onDone: () => void }
           <Button tone="ghost" full onClick={() => { give.reset(); setNoCode(false) }}>{t('They have the code', 'उनके पास कोड है')}</Button>
         </>
       ) : (
-        <>
+        <CodeDesk>
           <CodeWindows value={code} length={4} shake={shake} wrong={give.error} />
           <Keypad value={code} onChange={(v) => { setCode(v); if (give.error) give.reset() }} length={4} onFull={(v) => void give.run({ parcelId: parcel.id, code: v, collectedBy: t('Household', 'घर के सदस्य') }).then((ok) => { if (!ok) { setShake((n) => n + 1); setCode((now) => (now === v ? '' : now)) } })} />
           <Button tone="ghost" full onClick={() => { give.reset(); setNoCode(true) }}>{t('They do not have the code', 'उनके पास कोड नहीं है')}</Button>
-        </>
+        </CodeDesk>
       )}
       {give.busy && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={spring.base} className="flex items-center justify-center gap-2 t-label text-ink-2"><CheckCircle size={18} />{t('Checking', 'जांच रहे हैं')}</motion.p>}
     </div>

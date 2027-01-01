@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { count, plural } from '@shared/money'
 import { useBase } from '@/app/base'
-import { useSociety } from '@/app/me'
+import { useCodes, useSociety } from '@/app/me'
 import { sayError, useApi, useApiClient, type Out } from '@/lib/api'
 import { download } from '@/lib/download'
 import { haptic } from '@/lib/haptics'
@@ -190,6 +190,7 @@ function Import({ flats }: { flats: FlatLine[] }) {
 /** What went in, to the last person, and what did not. */
 function Summary({ added, listed, left, waiting, busy, flats, onAgain }: { added: Result['added']; listed: Result['rejected']; left: number; waiting: number; busy: boolean; flats: FlatLine[]; onAgain: () => void }) {
   const base = useBase()
+  const codes = useCodes()
   const [all, setAll] = useState(false)
   const fresh = added.filter((a) => !a.already)
   const numbered = added.length - fresh.length
@@ -208,7 +209,7 @@ function Summary({ added, listed, left, waiting, busy, flats, onAgain }: { added
             {waiting > 0 && !busy && <li className="font-[640] text-bay-text">{plural(waiting, 'row has', 'rows have')} not been sent yet. {waiting === 1 ? 'It is' : 'They are'} below, ready to add.</li>}
             {left > 0 && <li className="font-[640] text-bay-text">{plural(left, 'row', 'rows')} could not be added. {left === 1 ? 'It is' : 'They are'} below with the reason: put {left === 1 ? 'it' : 'them'} right here and add again, or save {left === 1 ? 'it' : 'them'} as a file.</li>}
             {!left && !waiting && !busy && <li>Nothing was left out.</li>}
-            {fresh.length > 0 && <li>Everyone with a number can sign in with it now. Send joining links from a flat’s page to those who need one.</li>}
+            {fresh.length > 0 && <li>{codes ? 'Everyone with a number can sign in with it now. Send joining links from a flat’s page to those who need one.' : 'Codes cannot be texted here, so a number alone lets nobody in. Open a flat to send each person a joining link of their own.'}</li>}
           </ul>
         </div>
         <span className="flex flex-wrap gap-2.5"><Button tone="slab" icon={ArrowCounterClockwise} onClick={onAgain}>Another sheet</Button><ButtonLink to={`${base}/people`} tone={left || waiting ? 'slab' : 'enamel'}>See the flats</ButtonLink></span>
@@ -225,6 +226,7 @@ function Summary({ added, listed, left, waiting, busy, flats, onAgain }: { added
 
 function PasteHere({ flats, onText }: { flats: FlatLine[]; onText: (text: string) => void }) {
   const society = useSociety()
+  const codes = useCodes()
   const wide = useWide()
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -277,7 +279,7 @@ function PasteHere({ flats, onText }: { flats: FlatLine[]; onText: (text: string
           <h2 className="mb-2 t-heading">What happens</h2>
           <ol className="list-decimal space-y-2 pl-5 t-label text-ink-2 marker:font-[700] marker:text-ink-3">
             <li>You see every row first, and can put mistakes right on the spot.</li>
-            <li>People with a mobile number can sign in with it at once. The others are listed as part of the household.</li>
+            <li>{codes ? 'People with a mobile number can sign in with it at once.' : 'People with a mobile number can use the app once you have sent them a joining link from their flat’s page.'} The others are listed as part of the household.</li>
             <li>A row is added whole or not at all, and you get the rest back with the reason. Importing the same sheet again adds nobody twice.</li>
           </ol>
         </section>

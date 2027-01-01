@@ -7,14 +7,14 @@ import { newId, numericCode } from '@shared/ids'
 import type { MessageKind, MessageParams } from '@shared/messages'
 import { say, type Pair } from '@shared/say'
 import { heldAfterResume } from '@shared/sla'
-import { DAY, fmtDayName, fmtTime } from '@shared/time'
+import { dateHi, DAY, fmtDayName, fmtTime } from '@shared/time'
 import { isOpen, TICKET_FLOW, type Priority, type TicketAction, type TicketStatus } from '@shared/tickets'
 import { audit } from '../core/audit'
 import { limit } from '../core/limit'
 import { notify, type Audience } from '../core/notify'
 import { conflict, notFound, refuse, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { linkTo, promisedTimes, rankCrew, refreshScreens, whereOf, WORKERS } from './tickets.create'
+import { jobOf, linkTo, promisedTimes, rankCrew, refreshScreens, whereOf, WORKERS } from './tickets.create'
 import { lateLevel } from './tickets.jobs'
 import { actorsOf, findTicket, isServed, mustAllow, ownersOf, waitsOf, type Ticket } from './tickets.view'
 
@@ -107,7 +107,8 @@ async function move(ctx: InSociety, t: Ticket, m: Move): Promise<void> {
       .where(and(unchanged(ctx, t), inArray(tickets.status, [...TICKET_FLOW[m.action].from])))
       .returning({ id: tickets.id })
     if (!moved) throw conflict(...CHANGED)
-    await addEvent(ctx, tx, t.id, STORY[m.action], { note: m.note, data: m.data })
+    // Both lines are timed from the same moment: read afresh, the clock could put the first one after the second.
+    await addEvent(ctx, tx, t.id, STORY[m.action], { note: m.note, data: m.data, createdAt: now })
     if (m.closes) await addEvent(ctx, tx, t.id, 'closed', { data: { withCode: true }, createdAt: new Date(now.getTime() + 1) })
     if (m.photos) await addPhotos(ctx, tx, t.id, m.photos.ids, m.photos.stage)
     if (m.audit) await audit(tx, ctx.me, `ticket.${m.action}`, 'ticket', t.id, m.audit)
@@ -196,7 +197,7 @@ async function tellAbout(ctx: InSociety, t: Ticket, input: ActInput): Promise<vo
   const { me, society, platform } = ctx
   const owners = ownersOf(t)
   const crew = t.assigneeId ? [t.assigneeId] : []
-  const job = { number: t.number, title: t.title, where: whereOf(t) }
+  const job = jobOf(t)
   const days = society.settings.helpdesk.reopenDays
   switch (input.action) {
     case 'decline':
@@ -204,9 +205,11 @@ async function tellAbout(ctx: InSociety, t: Ticket, input: ActInput): Promise<vo
     case 'travel':
       return void (await tell(ctx, t, owners, 'ticket_on_the_way', { title: t.title, name: me.name }))
     case 'hold': {
-      const day = input.until && fmtDayName(input.until, platform.now()).replace(/^To/, 'to')
-      const reason = `${HOLD_REASONS.find((r) => r.id === input.holdReason)!.en}${input.until ? ` until ${day}, ${fmtTime(input.until)}` : ''}.`
-      return void (await tell(ctx, t, { ...owners, staffIds: crew }, 'ticket_held', { title: t.title, reason }))
+      const why = HOLD_REASONS.find((r) => r.id === input.holdReason)!
+      const day = input.until ? fmtDayName(input.until, platform.now()) : ''
+      const reason = `${why.en}${input.until ? ` until ${day.replace(/^To/, 'to')}, ${fmtTime(input.until)}` : ''}.`
+      const reasonHi = `${why.hi}${input.until ? `, ${dateHi(day)} ${fmtTime(input.until)} तक` : ''}।`
+      return void (await tell(ctx, t, { ...owners, staffIds: crew }, 'ticket_held', { title: t.title, reason, reasonHi }))
     }
     case 'resume':
       return void (await tell(ctx, t, { staffIds: crew }, 'ticket_resumed', job, work(t)))
@@ -214,8 +217,10 @@ async function tellAbout(ctx: InSociety, t: Ticket, input: ActInput): Promise<vo
       if (input.code) await tell(ctx, t, owners, 'ticket_closed', { title: t.title, how: 'code', days })
       // Nobody lives in a shared area, so the office is asked to look at it too.
       else await tell(ctx, t, t.unitId ? owners : { ...owners, roles: ['supervisor', 'helpdesk'] }, 'ticket_resolved', { title: t.title, name: t.assignee?.name ?? me.name })
-      const followers = await ctx.db.select({ userId: ticketFollowers.userId }).from(ticketFollowers).where(and(eq(ticketFollowers.ticketId, t.id), ne(ticketFollowers.userId, t.raisedBy)))
-      return void (await tell(ctx, t, { userIds: followers.map((x) => x.userId) }, 'ticket_fixed', job))
+      // "Me too" is mostly said at home, and not every role has a page for complaints. So a neighbour who also works here hears it as one.
+      const home = and(eq(memberships.userId, ticketFollowers.userId), eq(memberships.societyId, society.id), eq(memberships.role, 'resident'), eq(memberships.status, 'active'))
+      const followers = await ctx.db.select({ userId: ticketFollowers.userId, home: memberships.id }).from(ticketFollowers).leftJoin(memberships, home).where(and(eq(ticketFollowers.ticketId, t.id), ne(ticketFollowers.userId, t.raisedBy)))
+      return void (await tell(ctx, t, { residentIds: followers.filter((x) => x.home).map((x) => x.userId), staffIds: followers.filter((x) => !x.home).map((x) => x.userId) }, 'ticket_fixed', job))
     }
     case 'close':
       if (!isServed(ctx, t)) await tell(ctx, t, owners, 'ticket_closed', { title: t.title, how: 'office', days })
@@ -254,7 +259,7 @@ export async function assign(ctx: InSociety, input: { ticketId: string; userId: 
   if (!person) throw notFound('crew member')
   if (person.id === t.assigneeId) throw conflict(`${person.name} already has this job.`, `यह काम पहले से ${person.name} के पास है।`)
   await move(ctx, t, { action: 'assign', to, note: input.note, set: { ...offHold(t, platform.now()), assigneeId: person.id }, data: { to: person.name, toUserId: person.id } })
-  const job = { number: t.number, title: t.title, where: whereOf(t) }
+  const job = jobOf(t)
   await tell(ctx, t, { staffIds: [person.id] }, 'ticket_assigned', job, work(t))
   await tell(ctx, t, ownersOf(t), 'ticket_owner', { title: t.title, name: person.name })
   if (t.assigneeId) await tell(ctx, t, { staffIds: [t.assigneeId] }, 'ticket_released', { ...job, to: person.name }, work(t))
@@ -293,7 +298,7 @@ export async function setPriority(ctx: InSociety, input: { ticketId: string; pri
   })
   if (priority === 'emergency') {
     const onDuty = (await rankCrew(db, society.id, t.category, now)).filter((c) => c.fits).map((c) => c.userId)
-    await tell(ctx, t, { roles: ['supervisor', 'helpdesk', 'admin'], staffIds: t.assigneeId ? [...onDuty, t.assigneeId] : onDuty }, 'ticket_urgent', { number: t.number, title: t.title, where: whereOf(t) }, { must: true, urgent: true })
+    await tell(ctx, t, { roles: ['supervisor', 'helpdesk', 'admin'], staffIds: t.assigneeId ? [...onDuty, t.assigneeId] : onDuty }, 'ticket_urgent', jobOf(t), { must: true, urgent: true })
   }
   refreshScreens(ctx, society, t, [t.assigneeId])
 }

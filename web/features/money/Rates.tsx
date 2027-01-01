@@ -12,6 +12,7 @@ import { Await, Empty, Skeleton } from '@/ui/Feedback'
 import { Page } from '@/ui/Page'
 import { Section } from '@/ui/Surface'
 import { ChangeRate } from './ChangeRate'
+import { FirstRate } from './FirstRate'
 import { monthlyFor, newestRate, rateLine, riseOver, type RatesData } from './rates'
 
 const perFoot = (p: number) => rupees(p, { always2: true })
@@ -50,14 +51,14 @@ function Sheet({ r }: { r: RatesData }) {
         <section>
           <p className="font-[620]">Upkeep, for each square foot every month</p>
           <p className="mt-2 text-[clamp(4rem,19vw,6.5rem)] font-[790] leading-[0.95] tracking-[-0.03em] t-num">{perFoot(r.perSqftPaise)}</p>
-          <p className="mt-3 text-ink-2">{last ? `Since ${fmtDate(last.effectiveOn, { year: true })}, when it was ${perFoot(last.beforePaisePerSqft)}.` : 'It has not changed since the society began.'}</p>
+          <p className="mt-3 text-ink-2">{r.first ? 'No bill has gone out yet. The first ones go out at this rate.' : last ? `Since ${fmtDate(last.effectiveOn, { year: true })}, when it was ${perFoot(last.beforePaisePerSqft)}.` : 'It has not changed since the society began.'}</p>
           {ahead.map((c) => <p key={c.id} className="mt-3 w-fit rounded-control bg-enamel-soft px-4 py-3 font-[620] text-enamel-text">Agreed: {perFoot(c.afterPaisePerSqft)} from the {fmtMonth(c.effectiveOn.slice(0, 7))} bill.</p>)}
-          {me.can('bill.manage') && <Button size="l" icon={Scales} className="mt-6" onClick={() => setOpen(true)}>Change the rate</Button>}
+          {me.can('bill.manage') && <Button size="l" icon={Scales} className="mt-6" onClick={() => setOpen(true)}>{r.first ? 'Set the rate' : 'Change the rate'}</Button>}
         </section>
         {r.history.length > 0 && <ChartCard title="How it has changed" sub="The rate on the first day of each month" table={{ head: ['Month', 'Rate'], rows: line.months.map((m, i) => [fmtMonth(m, false), perFoot(line.values[i]!)]).toReversed() }}>
           <Lines height={210} min0={false} labels={line.months.map((m) => fmtMonth(m, false).replace(/ 20/, ' '))} fullLabels={line.months.map((m) => fmtMonth(m))} lines={[{ name: 'a square foot', values: line.values }]} format={onAxis} />
         </ChartCard>}
-        <Section title="Every change">
+        {!r.first && <Section title="Every change">
           {r.history.length ? (
             <ol className="px-1">
               {r.history.map((c) => (
@@ -72,16 +73,16 @@ function Sheet({ r }: { r: RatesData }) {
           ) : (
             <Empty compact icon={Scales} title="No change yet">The first one is written here, with its reason.</Empty>
           )}
-        </Section>
+        </Section>}
       </div>
 
       <aside className="min-w-0 space-y-9">
-        <section className="rounded-card bg-slab/70 p-5">
+        {!r.first && <section className="rounded-card bg-slab/70 p-5">
           <h2 className="t-heading">How far it can go up</h2>
           <p className="mt-2 leading-snug text-ink-2">Up to <b className="font-[700] text-ink">{perFoot(Math.floor((rise.yearAgo * (100 + r.capPct)) / 100))}</b> the office can decide: that is {r.capPct}% above the {perFoot(rise.yearAgo)} charged a year ago. Above it, the committee has to agree first, and when and how they agreed is written down here for everyone.</p>
           <Meter value={Math.max(0, rise.pct)} max={r.capPct} tone={rise.pct > r.capPct ? 'bay' : 'go'} label="Rise in the last year" className="mt-4" />
           <p className="mt-2 t-small text-ink-2">{rise.pct > r.capPct ? `Up ${rise.pct}% on a year earlier, past the ${r.capPct}%. The committee agreed to it.` : rise.pct > 0 ? `Up ${rise.pct}% on a year earlier, of the ${r.capPct}% allowed` : 'Not raised in the last year'}</p>
-        </section>
+        </section>}
         <Section title="What a bill is made of">
           <ul className="px-1">
             <Head k="Upkeep" v={`${perFoot(r.perSqftPaise)} a sq ft`} />
@@ -96,7 +97,8 @@ function Sheet({ r }: { r: RatesData }) {
           {area > 0 && <p className="mt-4 px-1 text-ink-2">A flat of {count(area)} sq ft pays <b className="font-[700] text-ink t-num">{rupees(monthlyFor(r, area, r.perSqftPaise))}</b> a month.</p>}
         </Section>
       </aside>
-      <ChangeRate open={open} onClose={() => setOpen(false)} rates={r} flats={flats.data ?? []} />
+      <FirstRate open={open && r.first} onClose={() => setOpen(false)} rates={r} flats={flats.data ?? []} />
+      <ChangeRate open={open && !r.first} onClose={() => setOpen(false)} rates={r} flats={flats.data ?? []} />
     </div>
   )
 }

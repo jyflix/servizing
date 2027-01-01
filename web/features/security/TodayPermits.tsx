@@ -46,7 +46,7 @@ export function TodayPermits() {
     toast(t(`The permit for ${asking.unit} has just been closed`, `${asking.unit} का परमिट अभी बंद हो गया`))
   }, [data, asking]) // eslint-disable-line react/exhaustive-deps
   const group = (list: Permit[]) => (
-    <ul className="grid items-start gap-3 min-[900px]:grid-cols-2 min-[900px]:gap-4">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] items-start gap-3 min-[900px]:gap-4">
       <AnimatePresence initial={false} mode="popLayout">
         {list.map((p) => (
           <motion.li key={p.id} layout exit={{ opacity: 0, x: 80, transition: { duration: 0.18 } }} transition={spring.calm} className="card p-4">
@@ -137,7 +137,7 @@ function PermitCard({ permit: p, today, checkedAt, onCheck, onFinish }: { permit
           {t(`Code checked at ${time(checkedAt)}`, `${time(checkedAt)} पर कोड देख लिया`)}
         </p>
       )}
-      <div className="mt-4 grid grid-cols-2 gap-2.5">
+      <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(8.75rem,1fr))] gap-2.5">
         <Button size="l" tone={checkedAt ? 'slab' : 'enamel'} icon={Hash} className="!gap-2 !px-2.5 whitespace-nowrap" onClick={onCheck}>
           {checkedAt ? t('Check again', 'फिर जांचें') : t('Check code', 'कोड जांचें')}
         </Button>

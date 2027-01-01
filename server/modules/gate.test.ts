@@ -97,7 +97,8 @@ describe('asking a flat', () => {
     const late = await ask({ kind: 'delivery', name: '', company: 'Amazon' })
     for (const again of [open, yes]) expect(await message(meera.api.gate.decide({ visitId: again.id, answer: 'approve' }))).toBe('Nobody is waiting for you at the gate now.')
     w.later(7 * HOUR)
-    for (const answer of ['approve', 'leave_at_gate'] as const) expect(await message(meera.api.gate.decide({ visitId: late.id, answer }))).toBe('Nobody is waiting for you at the gate now.')
+    // Nobody has been told to let him in either, so a no has nothing to put right. It would fill the screen of the morning's guard with somebody who left last night.
+    for (const answer of ['approve', 'leave_at_gate', 'deny'] as const) expect(await message(meera.api.gate.decide({ visitId: late.id, answer }))).toBe('Nobody is waiting for you at the gate now.')
     expect(await seen()).toEqual([])
     // Whoever is inside by then is inside.
     const inside = await ask()
@@ -107,11 +108,26 @@ describe('asking a flat', () => {
     expect(await message(meera.api.gate.decide({ visitId: inside.id, answer: 'deny' }))).toBe('They are already through the gate.')
   })
 
+  it('counts from the last ring for somebody who has come back', async () => {
+    const v = await ask()
+    w.later(5 * HOUR + 50 * MINUTE)
+    await guard.api.gate.ringAgain({ visitId: v.id })
+    w.later(15 * MINUTE)
+    expect((await guard.api.gate.board()).waiting.map((x) => x.id)).toEqual([v.id])
+    expect((await meera.api.gate.decide({ visitId: v.id, answer: 'approve' })).status).toBe('approved')
+  })
+
   it('settles a race: one of two simultaneous answers wins', async () => {
     const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
     const v = await ask()
     const results = await Promise.allSettled([meera.api.gate.decide({ visitId: v.id, answer: 'approve' }), dev.api.gate.decide({ visitId: v.id, answer: 'approve' })])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    // The same person on the alert and in the app at once is one answer, and is not told that somebody has been quicker.
+    for (let i = 0; i < 5; i++) {
+      const again = await ask()
+      const both = await Promise.all([1, 2].map(() => meera.api.gate.decide({ visitId: again.id, answer: 'deny' })))
+      expect(both.map((x) => [x.status, x.decidedBy])).toEqual([['denied', 'Meera'], ['denied', 'Meera']])
+    }
   })
 
   it('stops ringing after a minute, still takes a late answer, and can ring again', async () => {

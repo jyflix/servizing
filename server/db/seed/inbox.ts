@@ -1,6 +1,8 @@
+import { troubleHi } from '@shared/catalog'
+import { fmtSpan, spanHi } from '@shared/duty'
 import { messages, type MessageKind, type MessageParams } from '@shared/messages'
 import { isOpen } from '@shared/tickets'
-import { fmtDate, fmtMonth } from '@shared/time'
+import { dateHi, fmtDate, fmtMonth } from '@shared/time'
 import type { Draft } from './complaints'
 import type { GulmoharStory } from './gulmohar'
 import { ORG_ID, type Soc } from './people'
@@ -33,7 +35,8 @@ export function fillInboxes(soc: Soc, story: GulmoharStory, drafts: Map<Draft, R
   const id = (key: string) => soc.worker(key).userId
   const home = ['usr_meera', 'usr_dev']
   const letter = <K extends MessageKind>(l: Letter<K>) => l.at <= clock.now && send(soc, rows, l)
-  const job = (draft: Draft) => ({ number: row(draft).number, title: row(draft).title, where: draft.start.flat?.label ?? draft.start.place! })
+  const jobOf = (t: Row<'tickets'>) => ({ number: t.number, title: t.title, where: soc.flats.find((u) => u.id === t.unitId)?.label ?? t.place!, kind: troubleHi(t.category, t.sub ?? '') })
+  const job = (draft: Draft) => jobOf(row(draft))
   const toComplaint = (draft: Draft) => `/complaints/${row(draft).id}`
 
   // ── Meera and Dev ──────────────────────────────────────────────────
@@ -56,21 +59,22 @@ export function fillInboxes(soc: Soc, story: GulmoharStory, drafts: Map<Draft, R
   letter({ to: [id('ramesh')], kind: 'ticket_assigned', params: job(leak), link: toComplaint(leak), at: later(row(leak).createdAt!, 0.02) })
   for (const card of rows.kudos.filter((k) => k.toUserId === id('ramesh')).slice(-3)) letter({ to: [id('ramesh')], kind: 'kudos', params: { name: rows.users.find((u) => u.id === card.fromUserId)!.name, note: card.note! }, link: `/complaints/${card.ticketId}`, at: card.createdAt!, read: card.createdAt! < clock.ago(2 * 1440) })
   const leave = rows.leaves.find((l) => l.status === 'pending')!
-  letter({ to: [id('anil'), id('farah')], kind: 'leave_asked', params: { name: 'Rafiq Mansuri', when: `${fmtDate(leave.fromDay, { weekday: true, year: false })} to ${fmtDate(leave.toDay, { weekday: true, year: false })}. ${leave.reason}` }, link: `/leaves?id=${leave.id}`, at: leave.createdAt! })
+  letter({ to: [id('anil'), id('farah')], kind: 'leave_asked', params: { name: 'Rafiq Mansuri', when: fmtSpan(leave.fromDay, leave.toDay), whenHi: spanHi(leave.fromDay, leave.toDay), reason: leave.reason }, link: `/leaves?id=${leave.id}`, at: leave.createdAt! })
   for (const draft of [pump, lift]) letter({ to: [id('anil'), id('pooja')], kind: 'ticket_new', params: job(draft), link: toComplaint(draft), at: later(row(draft).createdAt!, 0.02), read: draft === pump })
   // Whoever a complaint that is still open says was told that it runs late has that message.
   const told = { supervisor: 'anil', admin: 'farah' } as Record<string, string>
   for (const e of rows.ticketEvents.filter((x) => x.kind === 'escalated')) {
     const t = rows.tickets.find((x) => x.id === e.ticketId && x.societyId === soc.id && isOpen(x.status!))
     const who = told[(e.data as { tell: string }).tell]
-    if (t && who) letter({ to: [id(who)], kind: 'ticket_late', params: { number: t.number, title: t.title, where: soc.flats.find((u) => u.id === t.unitId)?.label ?? t.place!, why: e.note! }, link: `/complaints/${t.id}`, at: e.createdAt! })
+    if (t && who) letter({ to: [id(who)], kind: 'ticket_late', params: { ...jobOf(t), why: e.note! }, link: `/complaints/${t.id}`, at: e.createdAt! })
   }
 
   // ── The office ─────────────────────────────────────────────────────
   const labels = new Map(soc.flats.map((u) => [u.id, u.label]))
   for (const r of rows.residents.filter((x) => x.societyId === soc.id && x.status === 'pending')) letter({ to: [id('pooja'), id('farah')], kind: 'resident_waiting', params: { name: r.name, unit: labels.get(r.unitId)! }, link: '/people/requests', at: r.createdAt! })
   const { hall } = found
-  letter({ to: [id('pooja'), id('farah')], kind: 'booking_asked', params: { unit: 'A-1203', amenity: 'Party hall', when: fmtDate(hall.startsAt, { weekday: true, year: false }) }, link: `/bookings?id=${hall.id}`, at: hall.createdAt!, data: { bookingId: hall.id } })
+  const asked = fmtDate(hall.startsAt, { weekday: true, year: false })
+  letter({ to: [id('pooja'), id('farah')], kind: 'booking_asked', params: { unit: 'A-1203', amenity: 'Party hall', when: asked, whenHi: dateHi(asked) }, link: `/bookings?id=${hall.id}`, at: hall.createdAt!, data: { bookingId: hall.id } })
   for (const p of rows.payments.filter((x) => x.societyId === soc.id && x.status === 'submitted')) letter({ to: [id('vikram'), id('farah')], kind: 'payment_to_check', params: { amount: p.amountPaise, unit: labels.get(p.unitId)! }, link: `/payments?id=${p.id}`, at: p.createdAt!, data: { paymentId: p.id } })
   for (const e of rows.expenses.filter((x) => x.societyId === soc.id && x.status === 'pending')) letter({ to: [id('farah')], kind: 'expense_waiting', params: { title: e.title, amount: e.amountPaise }, link: `/expenses?id=${e.id}`, at: e.createdAt!, data: { expenseId: e.id } })
   const { title: licence } = rows.compliances.find((c) => c.societyId === soc.id)!

@@ -8,13 +8,19 @@ import { addDays, addMonths, daysInMonth, fmtDate, fmtMonth, istDay } from '@sha
 import type { Society } from '../core/context'
 import { refuse } from '../core/trpc'
 import { schema, type Db } from '../db/client'
-import { advances, chunks, groupBy, lockFlats, lockSociety, settle, sumOf, takeNumbers } from './billing.books'
+import { advances, chunks, contacts, groupBy, lockFlats, lockSociety, settle, sumOf, takeNumbers } from './billing.books'
 import { keepWaived } from './tickets.parts'
 
 const { bookings, charges, invoices, rateChanges, tickets, towers, units, users } = schema
 
 export const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, say('Pick a month.', 'महीना चुनें।'))
 
+/** Whether the rates are out in the open: bills have gone out at them, or a change has been announced. Until then they are only being set up. */
+export async function ratesLocked(db: Db, societyId: string): Promise<boolean> {
+  const [bill] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.societyId, societyId)).limit(1)
+  const [change] = await db.select({ id: rateChanges.id }).from(rateChanges).where(eq(rateChanges.societyId, societyId)).limit(1)
+  return Boolean(bill ?? change)
+}
 /** Every change to the upkeep rate, oldest first. */
 export const rateHistory = (db: Db, societyId: string) =>
   db
@@ -191,12 +197,13 @@ export async function issueMonth(tx: Db, societyId: string, month: string, now: 
   if (problem) throw refuse(...problem)
   await lockFlats(tx, societyId)
   const plan = await planMonth(tx, society, month, today, true)
+  const names = await contacts(tx, societyId)
   const missing = plan.flats.flatMap(({ unitId, unit, draft }) => {
     if (!draft) return []
     // One slip of the finger would otherwise stop everybody's bills with an error that names no flat.
     if (draft.totalPaise > LARGEST_BILL) throw refuse(`The bill for ${unit} would come to ${rupees(draft.totalPaise)}. Check the one-off amounts for this flat first.`, `${unit} का बिल ${rupees(draft.totalPaise)} का बनेगा। पहले इस फ्लैट में अलग से जोड़ी गई रकम देखें।`)
     const { chargeIds, ...bill } = draft
-    return [{ chargeIds, bill: { ...bill, id: newId('inv'), unitId } }]
+    return [{ chargeIds, bill: { ...bill, id: newId('inv'), unitId, billedTo: names.get(unitId)?.name ?? '' } }]
   })
   if (missing.length) {
     const numbers = await takeNumbers(tx, society, 'invoice', today, missing.length)

@@ -96,19 +96,20 @@ export function mayRead(ctx: InSociety): SQL | undefined {
 }
 
 /**
- * What `ownersOf` needs to know: whether anyone lives in the flat, and whether whoever raised it belongs there.
+ * What `ownersOf` needs to know: whether anyone lives in the flat, whether whoever raised it belongs there, and whether they did so as a resident.
  * Only for queries that join other tables: alone, the column names would not say whose they are.
  */
 export const belongs = {
   occupied: sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.status} = 'active' and ${residents.livesHere})`,
   raisedFromFlat: sql<boolean>`exists (select 1 from ${residents} where ${residents.unitId} = ${tickets.unitId} and ${residents.status} = 'active' and ${residents.userId} = ${tickets.raisedBy})`,
+  byResident: sql<boolean>`exists (select 1 from ${ticketEvents} where ${ticketEvents.ticketId} = ${tickets.id} and ${ticketEvents.kind} = 'created' and ${ticketEvents.actorRole} = 'resident')`,
 }
 /**
  * Whose complaint it is: whoever reported a shared area, or else the people living in the flat. While nobody does, it is
  * its owner's. An owner who has let the flat only hears about what they raised themselves.
  */
-export const ownersOf = (t: { unitId: string | null; raisedBy: string; occupied: boolean; raisedFromFlat: boolean }): { userIds: string[] } & Audience =>
-  t.unitId ? { unitIds: [t.unitId], livingThere: t.occupied, userIds: t.raisedFromFlat ? [t.raisedBy] : [] } : { userIds: [t.raisedBy] }
+export const ownersOf = (t: { unitId: string | null; raisedBy: string; occupied: boolean; raisedFromFlat: boolean; byResident: boolean }): Audience =>
+  t.unitId ? { unitIds: [t.unitId], livingThere: t.occupied, residentIds: t.raisedFromFlat ? [t.raisedBy] : [] } : t.byResident ? { residentIds: [t.raisedBy] } : { userIds: [t.raisedBy] }
 
 /** A complaint with everything the rules look at. Only ever returned through `ticketDetail`: it holds the closing code. */
 export async function findTicket(ctx: InSociety, id: string) {
@@ -215,7 +216,7 @@ export async function ticketDetail(ctx: InSociety, id: string) {
   const { db, me, society, platform } = ctx
   const now = platform.now()
   const t = await findTicket(ctx, id)
-  const { closeCode, raisedBy, raiser: raisedByName, shared, mine: _mine, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, occupied: _occupied, ...shown } = t
+  const { closeCode, raisedBy, raiser: raisedByName, shared, mine: _mine, handsOn: _handsOn, assigneeId: _assigneeId, raisedFromFlat: _raisedFromFlat, byResident: _byResident, occupied: _occupied, ...shown } = t
   const actors = actorsOf(ctx, t)
   const oversees = me.can('ticket.viewAll') || me.can('ticket.work')
   const insider = actors.length > 0 || oversees || isMyFlat(ctx, t)

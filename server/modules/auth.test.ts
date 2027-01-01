@@ -128,11 +128,17 @@ describe('PIN', () => {
 })
 
 describe('joining links', () => {
+  /** One that lies somewhere, whatever has become of it or of whoever made it since. */
+  const link = async (to: { userId: string; membershipId: string }, by?: { userId: string }) => {
+    const token = secretToken()
+    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: to.userId, membershipId: to.membershipId, createdBy: by?.userId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
+    return token
+  }
+  const OVER = 'This joining link has already been used or has expired.'
   it('signs the right person in once', async () => {
     const soc = await w.society()
     const p = await w.person('technician', soc.id, { name: 'Ramesh' })
-    const token = secretToken()
-    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: p.userId, membershipId: p.membershipId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
+    const token = await link(p, await w.person('admin', soc.id))
     const api = await anyone()
     expect(await api.auth.invite({ token })).toMatchObject({ state: 'open', name: 'Ramesh', role: 'Maintenance crew', society: 'GUL Greens' })
     const session = await api.auth.acceptInvite({ token })
@@ -140,12 +146,6 @@ describe('joining links', () => {
     expect(await message(api.auth.acceptInvite({ token }))).toContain('already been used')
     expect((await api.auth.invite({ token })).state).toBe('used')
   })
-
-  const link = async (to: { userId: string; membershipId: string }, by?: { userId: string }) => {
-    const token = secretToken()
-    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: to.userId, membershipId: to.membershipId, createdBy: by?.userId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
-    return token
-  }
   it('asks for a code from the person\'s own phone wherever codes can be texted', async () => {
     const soc = await w.society()
     const p = await w.person('guard', soc.id)
@@ -163,15 +163,15 @@ describe('joining links', () => {
   })
   it('never leads into another role when the link itself is all there is to trust', async () => {
     const a = await w.society('ONE')
-    const p = await w.person('guard', a.id)
-    const session = await (await anyone()).auth.acceptInvite({ token: await link(p) })
+    const [p, admin] = [await w.person('guard', a.id), await w.person('admin', a.id)]
+    const session = await (await anyone()).auth.acceptInvite({ token: await link(p, admin) })
     const me = await w.as(session.token)
     // Head office is added later. Whoever holds the first session must not be able to walk in.
     const hq = newId('mem')
     await w.db.insert(schema.memberships).values({ id: hq, userId: p.userId, orgId: w.orgId, societyId: null, role: 'hq' })
     expect(await message(me.me.switchTo({ membershipId: hq }))).toContain('sign in with your mobile number')
     expect(await message(me.auth.setPin({ pin: '4826' }))).toContain('sign in with your mobile number')
-    expect(await message((await anyone()).auth.acceptInvite({ token: await link(p) }))).toContain('You already use the app')
+    expect(await message((await anyone()).auth.acceptInvite({ token: await link(p, admin) }))).toContain('You already use the app')
   })
   it('lets nobody be shut out: whoever runs all that somebody is can make a link that opens all of it', async () => {
     // As it is once the app is set up and no codes are sent: a link, and later a PIN, are the only ways in.
@@ -221,11 +221,62 @@ describe('joining links', () => {
     await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, admin.membershipId))
     expect(await message(api.auth.acceptInvite({ token: late }))).toContain('You already use the app')
   })
+  it('dies with the first of them that is used, with a newer one and with a wrong number, whichever role it was made for', async () => {
+    const soc = await w.society()
+    const admin = await w.person('admin', soc.id)
+    const api = await anyone()
+    const raju = { name: 'Raju Kumar', phone: '9811100078' }
+    const work = await admin.api.team.invite({ ...raju, role: 'guard' })
+    const { id: residentId } = await admin.api.people.addResident({ ...raju, unitId: soc.units[0]!.id, relation: 'owner' })
+    // The second opens his work as well, so nobody needs the first any more. It may have gone to the wrong chat.
+    const home = await admin.api.people.inviteResident({ residentId })
+    expect(await message(api.auth.acceptInvite({ token: work.token! }))).toContain(OVER)
+    // So may both, when the number was wrong from the start.
+    await admin.api.team.update({ id: work.id, phone: '9811100079' })
+    expect(await message(api.auth.acceptInvite({ token: home.token }))).toContain(OVER)
+    // Two that were made in the same moment are both good, until he is in.
+    const [stray, his] = [await link({ userId: work.userId, membershipId: work.id }, admin), await link({ userId: work.userId, membershipId: work.id }, admin)]
+    const me = await w.as((await api.auth.acceptInvite({ token: his })).token)
+    expect(await message(api.auth.acceptInvite({ token: stray }))).toContain(OVER)
+    expect((await me.me.get()).hats).toHaveLength(2)
+  })
+  it('opens nothing any more once whoever made it has gone, or may not make it now', async () => {
+    const soc = await w.society()
+    const [dev, neha, hq, desk] = [await w.person('admin', soc.id, { name: 'Dev' }), await w.person('admin', soc.id, { name: 'Neha' }), await w.person('hq', null), await w.person('helpdesk', soc.id)]
+    const meera = await w.person('resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const api = await anyone()
+    const kept = await dev.api.team.reinvite({ id: neha.membershipId })
+    const inSociety = await w.as(hq.token, soc.id)
+    await inSociety.team.suspend({ id: dev.membershipId })
+    expect((await api.auth.invite({ token: kept.token })).state).toBe('expired')
+    expect(await message(api.auth.acceptInvite({ token: kept.token }))).toContain(OVER)
+    // Nor one that he made in the very moment in which his role ended.
+    expect(await message(api.auth.acceptInvite({ token: await link(neha, dev) }))).toContain(OVER)
+    expect((await neha.api.me.get()).active!.role).toBe('admin')
+    // The helpdesk looks after residents, not after the committee or the team.
+    for (const who of [neha, desk]) expect(await message(api.auth.acceptInvite({ token: await link(who, desk) }))).toContain(OVER)
+    const hers = await link(meera, desk)
+    await w.db.update(schema.memberships).set({ committee: true }).where(eq(schema.memberships.id, meera.membershipId))
+    expect(await message(api.auth.acceptInvite({ token: hers }))).toContain(OVER)
+    await w.db.update(schema.memberships).set({ committee: false }).where(eq(schema.memberships.id, meera.membershipId))
+    expect((await api.auth.acceptInvite({ token: hers })).token).toBeTruthy()
+    // What an admin made is over as soon as they are one no more.
+    const before = await neha.api.team.reinvite({ id: desk.membershipId })
+    await inSociety.team.update({ id: neha.membershipId, role: 'supervisor' })
+    expect((await api.auth.invite({ token: before.token })).state).toBe('expired')
+  })
+  it('opens nothing for a role that has ended since', async () => {
+    const soc = await w.society()
+    const [p, admin] = [await w.person('guard', soc.id), await w.person('admin', soc.id)]
+    const token = await link(p, admin)
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, p.membershipId))
+    expect(await message((await anyone()).auth.acceptInvite({ token }))).toContain(OVER)
+  })
   it('cannot be turned into a flat somewhere else by asking to join one', async () => {
     const work = await w.society('ONE')
     const home = await w.society('TWO')
     const p = await w.person('guard', work.id)
-    const me = await w.as((await (await anyone()).auth.acceptInvite({ token: await link(p) })).token)
+    const me = await w.as((await (await anyone()).auth.acceptInvite({ token: await link(p, await w.person('admin', work.id)) })).token)
     // The same person lives in another society, and is a resident there by now.
     await w.db.insert(schema.memberships).values({ id: newId('mem'), userId: p.userId, orgId: w.orgId, societyId: home.id, role: 'resident' })
     await w.db.insert(schema.residents).values({ id: newId('res'), societyId: home.id, unitId: home.units[0]!.id, userId: p.userId, name: p.name, relation: 'owner' })

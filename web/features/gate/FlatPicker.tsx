@@ -96,7 +96,7 @@ function Facade({ towers, picked, onPick, many, rings }: { towers: Tower[]; pick
                     )}
                   >
                     <span className="text-xl font-[720] leading-none [font-stretch:86%] t-num">{f.number}</span>
-                    <span className={cx('mt-1 w-full truncate text-center text-[0.75rem] leading-none', on ? 'text-white/85' : 'text-ink-3')}>{empty ? t('empty', 'खाली') : (f.names[0]?.split(' ')[0] ?? '')}</span>
+                    <span className={cx('mt-1 w-full truncate text-center text-[length:min(0.75rem,3.4375vw)] leading-none', on ? 'text-white/85' : 'text-ink-3')}>{empty ? t('empty', 'खाली') : (f.names[0]?.split(' ')[0] ?? '')}</span>
                     {rings && !empty && !on && (f.callFirst ? <PhoneCall size={13} weight="fill" className="absolute right-1 top-1 text-enamel-text" aria-label={t('Call this flat', 'फ़ोन करें')} /> : !f.reach && <WifiSlash size={12} weight="bold" className="absolute right-1 top-1 text-ink-3" aria-label={t('App alerts are off', 'ऐप अलर्ट बंद')} />)}
                   </button>
                 )

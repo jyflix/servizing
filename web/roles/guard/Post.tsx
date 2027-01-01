@@ -50,7 +50,7 @@ export function Post() {
         <Await query={q} skeleton={<span />}>
           {(b) => <Queue board={b} />}
         </Await>
-        <div className={cx('space-y-4', wide ? 'row-start-1' : 'mt-4')}>
+        <div className={cx('@container space-y-4', wide ? 'row-start-1' : 'mt-4')}>
           {wide && <DutyFirst />}
           <Pad />
           <div className="grid grid-cols-[1fr_auto] gap-3">
@@ -124,7 +124,7 @@ function Pad() {
   const navigate = useNavigate()
   const society = useSociety()
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[900px]:grid-cols-2">
+    <div className="grid grid-cols-2 gap-3 @min-[27rem]:grid-cols-3">
       {pad
         .filter((p) => p.id !== 'child_exit' || society.features.childExit)
         .map((p, i) => (

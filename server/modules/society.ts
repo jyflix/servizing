@@ -9,7 +9,7 @@ import { currentDuty, dutyState, type Duty } from '@shared/duty'
 import { plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
 import { plural, rupees, share } from '@shared/money'
-import { roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
+import { mayDecideLeave, roleInfo, STAFF_ROLES, type Permission } from '@shared/roles'
 import { say } from '@shared/say'
 import type { SocietySettings } from '@shared/settings'
 import { PULSE_COUNTS_FROM, quarterOf } from '@shared/sla'
@@ -20,13 +20,14 @@ import { together } from '@shared/together'
 import { audit } from '../core/audit'
 import type { Me, Society } from '../core/context'
 import { touch } from '../core/notify'
-import { allow, notAllowed, refuse, router } from '../core/trpc'
+import { allow, notAllowed, refuse, router, type InSociety } from '../core/trpc'
 import { schema, type Db } from '../db/client'
 import { meantForMe } from './community'
 import { billsInArrears, flatsOwing, settleLate, standing, unpaidPart } from './billing.books'
+import { ratesLocked } from './billing.monthly'
 import { ofWaits } from './tickets.view'
 
-const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, rateChanges } = schema
+const { societies, towers, units, users, memberships, residents, auditLog, roster, attendance, workOrders, compliances, tickets, ticketEvents, visits, parcels, sosAlerts, notices, pulses, invoices, payments, expenses, leaves, bookings } = schema
 const responder = alias(users, 'responder')
 
 // ── Counting ─────────────────────────────────────────────────────────
@@ -702,11 +703,22 @@ function checkBilling(before: BillingRules, after: BillingRules, state: string, 
     throw refuse("A higher management fee or repairs reserve needs the committee's consent. Note when they agreed.", 'मैनेजमेंट फ़ीस या मरम्मत फंड बढ़ाने के लिए कमेटी की सहमति चाहिए। लिखें कि वे कब माने।')
 }
 
-/** Whether the rates are out in the open: bills have gone out at them, or a change has been announced. */
-async function ratesLocked(db: Db, societyId: string): Promise<boolean> {
-  const [bill] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.societyId, societyId)).limit(1)
-  const [change] = await db.select({ id: rateChanges.id }).from(rateChanges).where(eq(rateChanges.societyId, societyId)).limit(1)
-  return Boolean(bill ?? change)
+/** What waits for a yes or a no that this person can give. */
+async function toDecide({ db, me, society }: InSociety, now: Date) {
+  const [[spending], asked, [places]] = await Promise.all([
+    me.can('expense.approve')
+      ? db.select({ count: count(), paise: sql<number>`coalesce(sum(${expenses.amountPaise}), 0)`.mapWith(Number) }).from(expenses).where(and(eq(expenses.societyId, society.id), eq(expenses.status, 'pending')))
+      : [],
+    me.can('leave.decide')
+      ? db
+          .select({ id: leaves.id, userId: leaves.userId, role: memberships.role })
+          .from(leaves)
+          .innerJoin(memberships, and(eq(memberships.societyId, leaves.societyId), eq(memberships.userId, leaves.userId), eq(memberships.status, 'active'), inArray(memberships.role, [...STAFF_ROLES])))
+          .where(and(eq(leaves.societyId, society.id), eq(leaves.status, 'pending')))
+      : [],
+    me.can('booking.manage') ? db.select({ n: count() }).from(bookings).where(and(eq(bookings.societyId, society.id), eq(bookings.status, 'pending'), gt(bookings.startsAt, now))) : [],
+  ])
+  return { spending: spending ?? { count: 0, paise: 0 }, leave: new Set(asked.filter((l) => mayDecideLeave(me, l)).map((l) => l.id)).size, bookings: places?.n ?? 0 }
 }
 
 export const societyRouter = router({
@@ -715,7 +727,7 @@ export const societyRouter = router({
     const { db, society, me, platform } = ctx
     const now = platform.now()
     const today = istDay(now)
-    const [tallies, [gate], [held], staff, [upkeep], licences, [waiting], [claims]] = await Promise.all([
+    const [tallies, [gate], [held], staff, [upkeep], licences, [waiting], [claims], decide] = await Promise.all([
       tally(db, [society.id], now),
       db
         .select({ inside: countIf(and(eq(visits.status, 'inside'), ne(visits.kind, 'child_exit'))), ringing: countIf(and(eq(visits.status, 'waiting'), gte(visits.ringUntil, now))) })
@@ -735,6 +747,7 @@ export const societyRouter = router({
         .limit(20),
       db.select({ n: count() }).from(residents).where(and(eq(residents.societyId, society.id), eq(residents.status, 'pending'))),
       db.select({ n: count() }).from(payments).where(and(eq(payments.societyId, society.id), eq(payments.status, 'submitted'))),
+      toDecide(ctx, now),
     ])
     const n = figures(tallies.get(society.id)!, now)
     const b = n.before
@@ -749,6 +762,7 @@ export const societyRouter = router({
       upkeep: upkeep!,
       licences: licences.map((l) => ({ ...l, daysLeft: daysBetween(today, l.expiresOn) })),
       requests: waiting!.n,
+      decide,
       nps: { score: n.nps, answers: n.npsAnswers, quarter: n.npsQuarter, before: b.nps },
       money: me.can('bill.view')
         ? {
@@ -818,22 +832,22 @@ export const societyRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { db, society, me, platform } = ctx
       const { consentNote = '', was, ...given } = input
-      const changes = await db.transaction(async (tx) => {
+      const saved = await db.transaction(async (tx) => {
         const [row] = await tx.select({ settings: societies.settings }).from(societies).where(eq(societies.id, society.id)).for('no key update')
         const before = row!.settings
         const after = besideOthers(before, given, was)
         if (given.billing) checkBilling(before.billing, after.billing, society.state, await ratesLocked(tx, society.id), consentNote)
-        const changed = settingChanges(before, after)
-        if (!changed.length) return changed
+        const changes = settingChanges(before, after)
+        if (!changes.length) return { changes, settings: before }
         await tx.update(societies).set({ settings: after }).where(eq(societies.id, society.id))
         // Lower interest reaches back to bills that are already late, and what somebody has paid above it moves to their next bill.
         if (after.billing.lateMonthlyPct < before.billing.lateMonthlyPct) await settleLate(tx, society, platform.now())
-        const words = changed.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ')
-        await audit(tx, me, 'settings.save', 'society', society.id, `${me.name} changed ${words}${consentNote ? `. Consent: ${consentNote}` : ''}`, { changes: changed, consentNote })
-        return changed
+        const words = changes.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ')
+        await audit(tx, me, 'settings.save', 'society', society.id, `${me.name} changed ${words}${consentNote ? `. Consent: ${consentNote}` : ''}`, { changes, consentNote })
+        return { changes, settings: after }
       })
-      if (changes.length) touch(ctx, society.orgId, society.id, ['society', 'me', 'gate', 'tickets', 'billing', 'amenities', 'care'])
-      return { changes }
+      if (saved.changes.length) touch(ctx, society.orgId, society.id, ['society', 'me', 'gate', 'tickets', 'billing', 'amenities', 'care'])
+      return saved
     }),
 
   audit: allow('audit.view').input(auditInput).query(({ ctx, input }) => auditTrail(ctx.db, eq(auditLog.societyId, ctx.society.id), input)),

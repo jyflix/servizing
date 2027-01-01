@@ -3,9 +3,9 @@ import { ledgerOf } from './ledger'
 import type { Bill, Invoice, Payment } from './words'
 
 type Account = Parameters<typeof ledgerOf>[0]
-const bill = (id: string, issuedOn: string, totalPaise: number, over: Partial<Bill> = {}): Bill => ({ id, unitId: 'u', unit: 'A-101', number: id, title: id, issuedOn, dueOn: issuedOn, totalPaise, status: 'paid', lateMonthlyPct: 1.5, month: issuedOn.slice(0, 7), latePaise: 0, lateOwedPaise: 0, paidPaise: 0, outstandingPaise: 0, daysLate: 0, ...over })
-const paid = (id: string, paidOn: string, amountPaise: number, over: Partial<Payment> = {}): Payment => ({ id, unitId: 'u', unit: 'A-101', amountPaise, method: 'upi', reference: '', status: 'confirmed', receiptNo: id, paidOn, note: '', claimedBy: null, decidedBy: null, decidedAt: null, createdAt: new Date(0), photoId: null, methodLabel: 'UPI', reversed: false, ...over })
-const account = (over: Partial<Account>): Account => ({ bills: [], payments: [], moreBills: false, morePayments: false, outstandingPaise: 0, advancePaise: 0, ...over }) as Account
+const bill = (id: string, issuedOn: string, totalPaise: number, over: Partial<Bill> = {}): Bill => ({ id, unitId: 'u', unit: 'A-101', number: id, title: id, issuedOn, dueOn: issuedOn, totalPaise, status: 'paid', lateMonthlyPct: 1.5, month: issuedOn.slice(0, 7), latePaise: 0, lateOwedPaise: 0, paidPaise: 0, outstandingPaise: 0, daysLate: 0, billedTo: 'Meera', ...over })
+const paid = (id: string, paidOn: string, amountPaise: number, over: Partial<Payment> = {}): Payment => ({ id, unitId: 'u', unit: 'A-101', amountPaise, method: 'upi', reference: '', status: 'confirmed', receiptNo: id, paidOn, paidBy: 'Meera', note: '', claimedBy: null, decidedBy: null, decidedAt: null, createdAt: new Date(0), photoId: null, methodLabel: 'UPI', reversed: false, ...over })
+const account = (over: Partial<Account>): Account => ({ billedTo: 'Meera', bills: [], payments: [], moreBills: false, morePayments: false, outstandingPaise: 0, advancePaise: 0, ...over }) as Account
 
 describe('a flat’s ledger', () => {
   it('ends on what is owed today and starts from nothing', () => {

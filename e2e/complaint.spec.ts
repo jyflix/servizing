@@ -69,7 +69,7 @@ test('a complaint goes from a photo to the rating, and once back to the office b
   await expect(heading).toHaveText(`Complaint #${number}`)
 
   await office.getByRole('button', { name: 'Back', exact: true }).click()
-  await follow(office, new RegExp(`^Reopened: Leaking tap or pipe.*#${number}\\.`))
+  await follow(office, new RegExp(`^Reopened: Leaking tap or pipe.*#${number}, B-904\\.`))
   await expect(office.getByText('It still drips at night.')).toBeVisible()
   await giveToRamesh(office)
   await expect(mine.getByRole('heading', { name: 'Ramesh has this' })).toBeVisible()

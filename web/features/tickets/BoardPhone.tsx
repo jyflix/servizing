@@ -24,7 +24,7 @@ export function BoardPhone({ lanes, lane, onLane, onOpen, onGive }: { lanes: Rec
   const info = LANES.find((l) => l.id === lane)!
   return (
     <div className="relative -mx-4 space-y-4 overflow-x-clip px-4">
-      <Segmented<Lane> className="[&_button]:!px-1.5" label={t('Show', 'दिखाएं')} value={lane} onChange={onLane} options={LANES.map((l) => ({ value: l.id, label: t(l.short.en, l.short.hi), count: lanes[l.id].length }))} />
+      <Segmented<Lane> className="[&_button]:!px-1.5 max-[359px]:[&_button]:!px-0.5" label={t('Show', 'दिखाएं')} value={lane} onChange={onLane} options={LANES.map((l) => ({ value: l.id, label: t(l.short.en, l.short.hi), count: lanes[l.id].length }))} />
       {list.length ? (
         <ul className="space-y-2.5">
           <AnimatePresence initial={false} mode="popLayout">

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBase } from '@/app/base'
-import { useMe, useSociety } from '@/app/me'
+import { useCodes, useMe, useSociety } from '@/app/me'
 import { TopActions } from '@/app/Shell'
 import { useApi, type Out } from '@/lib/api'
 import { useParam } from '@/lib/nav'
@@ -42,6 +42,7 @@ export function Requests() {
     return [...now.filter((r) => !welcomed.some((w) => w.id === r.id)), ...welcomed].sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime())
   }, [q.data, welcomed])
   const waiting = list.length - welcomed.length
+  const codes = useCodes()
   const importing = me.active.role === 'admin' || me.active.role === 'hq'
   const known = !asked || !q.isSuccess || list.some((r) => r.id === asked)
   return (
@@ -53,7 +54,9 @@ export function Requests() {
         isEmpty={() => !list.length}
         empty={
           <Empty icon={UsersThree} title="Nobody is waiting" action={<span className="flex flex-wrap justify-center gap-2.5"><ButtonLink to={`${base}/people`} tone="slab">Add someone to a flat</ButtonLink>{importing && <ButtonLink to={`${base}/people/import`} tone="slab" icon={FileArrowUp}>Import a sheet</ButtonLink>}</span>}>
-            {`New residents sign in with their number, search for ${society.name} or its code ${society.code}, and name their flat. Their request lands here.`}
+            {codes
+              ? `New residents sign in with their number, search for ${society.name} or its code ${society.code}, and name their flat. Their request lands here.`
+              : 'Codes cannot be texted here, so a number alone lets nobody in. Add new residents to their flat and send each of them a joining link. Requests from people who are in the app already land here.'}
           </Empty>
         }
       >

@@ -59,6 +59,9 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
   }
   // Until its answer is here. One that comes when another has been typed since, or the box was closed, is about somebody else.
   const asked = useRef('')
+  /** What stands in the windows. Somebody who is putting a digit right is typing the code of the next visitor, or this one again. */
+  const typed = useRef(code)
+  typed.current = code
   // A code that is wrong is told where the digits were, and gone with the next one. As a message on top of the screen it would still be
   // there when the right code has been typed.
   const check = useAct(api.gate.checkCode.mutationOptions(), {
@@ -67,7 +70,7 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
     question: true,
     open: mode !== null,
     onDone: (f, { code: of }) => {
-      if (of !== asked.current) return
+      if (of !== asked.current || of !== typed.current) return
       if (f.problem) {
         sound.no()
         haptic('no')
@@ -93,7 +96,7 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
     const ok = await check.run({ code: digits })
     if (asked.current !== digits) return
     asked.current = ''
-    if (!ok) {
+    if (!ok && typed.current === digits) {
       setShake((n) => n + 1)
       setCode('')
     }

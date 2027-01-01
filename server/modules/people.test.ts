@@ -651,6 +651,47 @@ describe('my own flat', () => {
     expect((await meera.api.people.myHome())[0]!.people[1]).toMatchObject({ name: 'Dev Krishnan', phone: null })
   })
 
+  it('has the office send a joining link to whoever cannot come in by themselves', async () => {
+    const wanted = async (p = desk) => (await p.api.me.notifications({})).items.filter((n) => n.kind === 'link_wanted').map((n) => [n.title, n.body, n.link])
+    const row = async (name: string) => (await meera.api.people.myHome())[0]!.people.find((p) => p.name === name)!
+    // Nobody texts codes here, so his number alone opens nothing.
+    const dev = await meera.api.people.addFamily({ unitId: a101, name: 'Dev Krishnan', phone: newPhone() })
+    expect(dev).toMatchObject({ already: false, needsLink: true })
+    const words = ['Dev Krishnan needs a joining link', 'Meera Krishnan asks for it, for A-101. Open the flat and send it.', `/people/${a101}`]
+    for (const p of [desk, admin]) expect(await wanted(p)).toEqual([words])
+    // Nor does anybody need one who has no number of their own, and a child never does.
+    expect(await meera.api.people.addFamily({ unitId: a101, name: 'Kamla', senior: true })).toMatchObject({ needsLink: false })
+    expect(await meera.api.people.addFamily({ unitId: a101, name: 'Tara', child: true })).toMatchObject({ needsLink: false })
+    expect(await message(meera.api.people.askForLink({ residentId: (await row('Kamla')).id }))).toBe('Add a mobile number for Kamla first.')
+    // It can get lost, so it can be asked for again. Twice a day, then a call is better.
+    await meera.api.people.askForLink({ residentId: dev.id })
+    await meera.api.people.askForLink({ residentId: dev.id })
+    expect(await message(meera.api.people.askForLink({ residentId: dev.id }))).toBe('The office has been asked twice today. Please call them.')
+    expect(await wanted()).toEqual([words, words, words])
+
+    // With the link he comes in, and has a way back of his own once he has thought of a PIN.
+    const { token } = await desk.api.people.inviteResident({ residentId: dev.id })
+    const his = await w.as((await (await w.as(null)).auth.acceptInvite({ token })).token)
+    expect(await message(meera.api.people.askForLink({ residentId: dev.id }))).toBe('Dev Krishnan can sign in with their own number.')
+    await his.auth.setPin({ pin: '4826' })
+    await his.auth.logout()
+    expect(await message(meera.api.people.askForLink({ residentId: dev.id }))).toBe('Dev Krishnan can sign in with their own number.')
+    expect(await wanted()).toHaveLength(3)
+
+    // Somebody else's family is none of hers.
+    const joseph = await w.person('resident', soc.id, { name: 'Joseph', unitIds: [a102] })
+    const other = await joseph.api.people.addFamily({ unitId: a102, name: 'Mathew', phone: newPhone() })
+    expect(await message(meera.api.people.askForLink({ residentId: other.id }))).toBe('We could not find that person.')
+  })
+
+  it('leaves the office alone where a number is all it takes', async () => {
+    w.platform.revealCodes = true
+    const dev = await meera.api.people.addFamily({ unitId: a101, name: 'Dev Krishnan', phone: newPhone() })
+    expect(dev.needsLink).toBe(false)
+    expect(await message(meera.api.people.askForLink({ residentId: dev.id }))).toBe('Dev Krishnan can sign in with their own number.')
+    expect((await desk.api.me.notifications({})).items.map((n) => n.kind)).not.toContain('link_wanted')
+  })
+
   it('has a limit, past which the office helps', async () => {
     for (let i = 1; i < 15; i++) await meera.api.people.addFamily({ unitId: a101, name: `Cousin ${i}` })
     expect(await message(meera.api.people.addFamily({ unitId: a101, name: 'One more' }))).toContain('15 people')

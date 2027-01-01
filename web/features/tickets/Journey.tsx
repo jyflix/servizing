@@ -37,7 +37,7 @@ export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Da
   const top = size / 2
   const label = `${TRACK[at]}, ${at + 1} / 5`
   return (
-    <div role="img" aria-label={t(label, `${TRACK_HI[at]}, ${at + 1} / 5`)} className="relative overflow-x-clip">
+    <div role="img" aria-label={t(label, `${TRACK_HI[at]}, ${at + 1} / 5`)} className="@container relative overflow-x-clip">
       <div className="relative" style={{ height: size }}>
         <span className={cx('absolute left-[10%] right-[10%] -translate-y-1/2 rounded-full bg-slab-2', line)} style={{ top }} />
         <motion.span className={cx('absolute left-[10%] right-[10%] -mt-[3px] origin-left rounded-full', line, small && '-mt-[2px]', held ? 'bg-ink-3' : over ? 'bg-go' : 'bg-enamel')} style={{ top }} initial={false} animate={{ scaleX: at / 4 }} transition={spring.calm} />
@@ -66,10 +66,10 @@ export function Track({ ticket: x, times, small }: { ticket: Moving; times?: (Da
             const when = i <= at ? times?.[i] : null
             const asked = times && i <= at && when === undefined
             return (
-              <li key={name} className={cx('px-0.5 t-small leading-tight', i === at ? 'font-[700] text-ink' : i < at ? 'text-ink-2' : 'text-ink-3')}>
+              <li key={name} className={cx('px-0.5 t-small leading-tight @max-[15.4rem]:text-[0.6875rem] @max-[14rem]:text-[0.625rem]', i === at ? 'font-[700] text-ink' : i < at ? 'text-ink-2' : 'text-ink-3')}>
                 {t(name, TRACK_HI[i]!)}
-                {when && <span className="mt-0.5 block font-[500] text-ink-3 t-num">{istDay(when) === istDay(clock()) ? time(when) : day(when).replace(/^\S+, /, '')}</span>}
-                {asked && <span className="mt-0.5 block opacity-0" aria-hidden>0:00</span>}
+                {when && <span className="mt-0.5 block font-[500] text-ink-3 t-num @max-[19.5rem]:text-[0.6875rem] @max-[15.4rem]:hidden">{istDay(when) === istDay(clock()) ? time(when) : day(when).replace(/^\S+, /, '')}</span>}
+                {asked && <span className="mt-0.5 block opacity-0 @max-[15.4rem]:hidden" aria-hidden>0:00</span>}
               </li>
             )
           })}
