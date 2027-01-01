@@ -18,7 +18,7 @@ export function Costs({ ticket: x, title = true }: { ticket: Detail; title?: boo
   const api = useApi()
   const { t } = useWords()
   const keep = useKeep()
-  const undo = useAct(api.tickets.removePart.mutationOptions(), { touch: ['tickets', 'stock'], done: t('Taken back', 'वापस ले लिया'), onDone: keep })
+  const undo = useAct(api.tickets.removePart.mutationOptions(), { touch: ['tickets', 'stock'], done: t('Taken back', 'वापस ले लिया'), always: keep })
   // Shared areas and builder defects cost the flat nothing; the parts still matter to whoever did the work.
   const free = !x.unitId || x.defect
   const labour = subOf(x.category, x.sub)?.labourPaise

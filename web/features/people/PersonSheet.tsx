@@ -50,7 +50,7 @@ function PersonForm({ person: p, flat, onDone }: { person: FlatPerson | null; fl
     f.sent()
     const what = p ? 'Saved' : 'already' in out && out.already ? `${out.name} was listed already, and now has a number` : `${out.name} is in ${out.unit}`
     toast(out.letBy.length ? `${what}. ${everyone(out.letBy, english)} keeps the bills, and the gate now rings the tenant.` : what, { tone: 'good', ms: out.letBy.length ? 6000 : undefined })
-    onDone()
+    if (!(p ? change : add).left()) onDone()
   }
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (f.v.name.trim().length > 1) void send() }}>

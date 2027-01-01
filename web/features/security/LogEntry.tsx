@@ -42,7 +42,7 @@ function EntryForm({ kind: start, log, gate, onDone }: { kind: EntryKind; log: L
   // A tanker is typed again in a moment. What the next shift has to know is not.
   const [note, setNote, sent] = useDraft(LOG_KINDS[start].fields.length ? null : `log ${start}`, '')
   const [more, setMore] = useState(false)
-  const save = useOnce(api.security.addLog.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('Written down', 'लिख लिया'), onDone: () => { sent(); onDone() } })
+  const save = useOnce(api.security.addLog.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('Written down', 'लिख लिया'), always: sent, onDone })
   const { fields, required } = LOG_KINDS[kind]
   const isKey = kind === 'key_out' || kind === 'key_in'
   const words = !fields.length

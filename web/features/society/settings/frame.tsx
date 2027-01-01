@@ -34,7 +34,7 @@ export function useDraft<T extends object>(saved: T) {
 export function useSave(onSaved: () => void) {
   const api = useApi()
   return useAct(api.society.saveSettings.mutationOptions(), {
-    touch: ['society', 'me'], quiet: true, feel: 'yes', onDone: onSaved,
+    touch: ['society', 'me'], quiet: true, feel: 'yes', always: () => onSaved(),
     done: ({ changes }) => {
       const [one] = changes
       if (!one) return 'That is what it was already'

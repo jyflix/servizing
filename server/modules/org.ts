@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte,
 import { z } from 'zod'
 import { HANDOVER_STAGES, TREES, type TreeId } from '@shared/catalog'
 import * as f from '@shared/forms'
-import { newId, secretToken, sha256 } from '@shared/ids'
+import { newId, secretToken } from '@shared/ids'
 import type { Area } from '@shared/live'
 import { plural, rupeesShort, share } from '@shared/money'
 import { roleInfo, STAFF_ROLES } from '@shared/roles'
@@ -13,6 +13,7 @@ import { lateInterestCap, STATES } from '@shared/states'
 import { addDays, DAY, daysBetween, endOfDay, fmtDate, fmtDuration, fmtMonth, istDay, istMonth } from '@shared/time'
 import { audit } from '../core/audit'
 import type { Me } from '../core/context'
+import { endLinks, makeLink } from '../core/invites'
 import { notify, touch } from '../core/notify'
 import { allowOrg, conflict, notAllowed, notFound, refuse, router, signedIn, type InOrg } from '../core/trpc'
 import { schema, type Db } from '../db/client'
@@ -20,7 +21,7 @@ import { flatLike } from '../db/flatLike'
 import { settleLate } from './billing.books'
 import { addUp, auditInput, auditTrail, countIf, figures, LICENCE_NOTICE_DAYS, pulseThatCounts, realDay, tally } from './society'
 
-const { societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
+const { orgs, societies, towers, units, users, memberships, residents, invites, sessions, files, assets, compliances, sosAlerts, amenities, checkpoints, notices, handovers, auditLog } = schema
 
 // ── What needs head office today ─────────────────────────────────────
 type Level = 'urgent' | 'soon' | 'watch'
@@ -182,45 +183,67 @@ const inBatches = async <T>(rows: T[], insert: (batch: T[]) => Promise<unknown>)
   for (let i = 0; i < rows.length; i += 500) await insert(rows.slice(i, i + 500))
 }
 
-// ── Admins ───────────────────────────────────────────────────────────
-const INVITE_DAYS = 7
+// ── Admins and head office ───────────────────────────────────────────
+/** A society somebody is to run, or null for head office, which runs them all. */
+type Place = { id: string; name: string } | null
 
 /**
- * Makes someone the admin of a society and, where it is safe, a link that signs them in. Whoever opens the link becomes that
- * person everywhere they belong, so nobody at head office or with another builder is given one: they sign in as they always do
- * and find the new role waiting. The team page follows the same rule.
+ * Makes someone the admin of a society, or one of head office, and, where it is safe, a link that signs them in. Whoever opens the
+ * link becomes that person everywhere they belong, so nobody who is at head office already or with another builder is given one:
+ * they sign in as they always do and find the new role waiting. The team page follows the same rule.
  */
-async function seatAdmin(db: Db, me: Me, society: { id: string; name: string }, person: { name: string; phone: string }, now: Date) {
+async function giveSeat(db: Db, me: Me, place: Place, person: { name: string; phone: string }, now: Date) {
+  const role = place ? 'admin' : 'hq'
   await db.insert(users).values({ id: newId('usr'), ...person, createdAt: now }).onConflictDoNothing()
   const [user] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.phone, person.phone))
   const name = user!.name || person.name
   if (!user!.name) await db.update(users).set({ name }).where(eq(users.id, user!.id))
-  const seats = and(eq(memberships.userId, user!.id), eq(memberships.societyId, society.id), eq(memberships.role, 'admin'), eq(memberships.status, 'active'))
+  const seats = and(eq(memberships.userId, user!.id), eq(memberships.orgId, me.orgId), place ? eq(memberships.societyId, place.id) : isNull(memberships.societyId), eq(memberships.role, role), eq(memberships.status, 'active'))
   const [already] = await db.select({ id: memberships.id }).from(memberships).where(seats)
   const [seat] = await db
     .insert(memberships)
-    .values({ id: newId('mem'), userId: user!.id, orgId: me.orgId, societyId: society.id, role: 'admin', title: 'Society admin', createdAt: now })
+    .values({ id: newId('mem'), userId: user!.id, orgId: me.orgId, societyId: place?.id ?? null, role, title: place ? 'Society admin' : 'Head office', createdAt: now })
     .onConflictDoUpdate({ target: [memberships.userId, memberships.orgId, memberships.societyId, memberships.role], set: { status: 'active' } })
     .returning({ id: memberships.id })
   const [elsewhere] = await db
     .select({ id: memberships.id })
     .from(memberships)
-    .where(and(eq(memberships.userId, user!.id), eq(memberships.status, 'active'), or(ne(memberships.orgId, me.orgId), isNull(memberships.societyId))))
+    .where(and(eq(memberships.userId, user!.id), eq(memberships.status, 'active'), ne(memberships.id, seat!.id), or(ne(memberships.orgId, me.orgId), isNull(memberships.societyId))))
     .limit(1)
-  // An older link that was never opened stops working when a new one is made.
-  await db.delete(invites).where(and(eq(invites.membershipId, seat!.id), isNull(invites.usedAt)))
-  const token = elsewhere ? null : secretToken()
-  const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY)
-  if (token) await db.insert(invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: user!.id, membershipId: seat!.id, createdBy: me.userId, expiresAt, createdAt: now })
-  await audit(db, { ...me, societyId: society.id }, 'admin.invite', 'membership', seat!.id, already ? `${me.name} ${token ? 'made a new joining link for' : 'wrote again to'} ${name}, the admin of ${society.name}` : `${me.name} made ${name} the admin of ${society.name}`)
-  return { userId: user!.id, name, phone: person.phone, token, expiresAt: token ? expiresAt : null }
+  const link = elsewhere ? null : await makeLink(db, { userId: user!.id, membershipId: seat!.id }, me.userId, now)
+  const whom = place ? `${name}, the admin of ${place.name}` : `${name} at head office`
+  const done = already ? `${link ? 'made a new joining link for' : 'wrote again to'} ${whom}` : place ? `made ${name} the admin of ${place.name}` : `brought ${name} into head office`
+  await audit(db, { ...me, societyId: place?.id ?? null }, place ? 'admin.invite' : 'hq.invite', 'membership', seat!.id, `${me.name} ${done}`)
+  return { userId: user!.id, name, phone: person.phone, token: link?.token ?? null, expiresAt: link?.expiresAt ?? null }
 }
 
 /** Somebody without a link finds out in the app they already use. */
-async function tellAdmin(ctx: InOrg, society: { id: string; name: string }, seat: { userId: string; token: string | null }) {
+async function tellSeat(ctx: InOrg, place: Place, seat: { userId: string; token: string | null }) {
   if (seat.token) return
-  await notify(ctx, { orgId: ctx.me.orgId, societyId: society.id, to: { userIds: [seat.userId] }, kind: 'role_added', params: { society: society.name, role: roleInfo.admin.label, roleHi: roleInfo.admin.labelHi }, link: '/' })
+  const { label, labelHi, home } = roleInfo[place ? 'admin' : 'hq']
+  const { name } = place ?? (await ctx.db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, ctx.me.orgId)))[0]!
+  await notify(ctx, { orgId: ctx.me.orgId, societyId: place?.id ?? null, to: { staffIds: [seat.userId] }, kind: 'role_added', params: { society: name, role: label, roleHi: labelHi }, link: home })
 }
+
+/** Who sits where, and when they were last seen. */
+const selectSeats = (db: Db, where: SQL | undefined) =>
+  db
+    .select({
+      membershipId: memberships.id, societyId: memberships.societyId, userId: users.id, name: users.name, phone: users.phone, title: memberships.title, status: memberships.status, since: memberships.createdAt,
+      lastSeenAt: sql<Date | null>`(select max(${sessions.lastSeenAt}) from ${sessions} where ${sessions.userId} = ${users.id})`.mapWith(sessions.lastSeenAt),
+      seenBefore: users.lastSeenAt,
+      inviteEnds: sql<Date | null>`(select max(${invites.expiresAt}) from ${invites} where ${invites.membershipId} = ${memberships.id} and ${invites.usedAt} is null)`.mapWith(invites.expiresAt),
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(where)
+    .orderBy(asc(users.name))
+/** Whether they have come in, and if not, whether their link still opens. */
+function asPerson({ societyId: _societyId, seenBefore, inviteEnds, ...p }: Awaited<ReturnType<typeof selectSeats>>[number], now: Date) {
+  const lastSeenAt = p.lastSeenAt ?? seenBefore
+  return { ...p, lastSeenAt, joining: lastSeenAt ? ('joined' as const) : inviteEnds && inviteEnds > now ? ('invited' as const) : ('link_expired' as const) }
+}
+const atHeadOffice = (orgId: string) => and(eq(memberships.orgId, orgId), eq(memberships.role, 'hq'), isNull(memberships.societyId), eq(memberships.status, 'active'))
 
 async function findSociety(ctx: InOrg, id: string) {
   const [society] = await ctx.db.select().from(societies).where(and(eq(societies.id, id), eq(societies.orgId, ctx.me.orgId)))
@@ -413,9 +436,9 @@ export const orgRouter = router({
       const points = ['Main gate', ...blocks.map((t) => lobbyOf(t.name)), 'Basement parking', 'Pump room', 'Generator room', 'Clubhouse']
       await tx.insert(checkpoints).values(points.map((name, sort) => ({ id: newId('chk'), societyId: id, name, code: `CP-${secretToken(8).toUpperCase()}`, sort })))
       await audit(tx, { ...me, societyId: id }, 'society.create', 'society', id, `${me.name} set up ${input.name} in ${input.city} with ${plural(blocks.length, 'tower')} and ${plural(flats, 'flat')}`)
-      return seatAdmin(tx, me, { id, name: input.name }, admin, now)
+      return giveSeat(tx, me, { id, name: input.name }, admin, now)
     })
-    await tellAdmin(ctx, { id, name: input.name }, invite)
+    await tellSeat(ctx, { id, name: input.name }, invite)
     tellHeadOffice(ctx)
     return { societyId: id, code: input.code, towers: blocks.length, flats, admin: invite }
   }),
@@ -509,36 +532,58 @@ export const orgRouter = router({
     const { db, me, platform } = ctx
     const now = platform.now()
     const all = await db.select({ societyId: societies.id, society: societies.name, code: societies.code, tree: societies.tree, city: societies.city, status: societies.status }).from(societies).where(eq(societies.orgId, me.orgId)).orderBy(asc(societies.name))
-    const people = await db
-      .select({
-        membershipId: memberships.id, societyId: memberships.societyId, userId: users.id, name: users.name, phone: users.phone, status: memberships.status, since: memberships.createdAt,
-        lastSeenAt: sql<Date | null>`(select max(${sessions.lastSeenAt}) from ${sessions} where ${sessions.userId} = ${users.id})`.mapWith(sessions.lastSeenAt),
-        seenBefore: users.lastSeenAt,
-        inviteEnds: sql<Date | null>`(select max(${invites.expiresAt}) from ${invites} where ${invites.membershipId} = ${memberships.id} and ${invites.usedAt} is null)`.mapWith(invites.expiresAt),
-      })
-      .from(memberships)
-      .innerJoin(users, eq(users.id, memberships.userId))
-      .where(and(eq(memberships.orgId, me.orgId), eq(memberships.role, 'admin'), isNotNull(memberships.societyId)))
-      .orderBy(asc(users.name))
-    return all.map((s) => ({
-      ...s,
-      admins: people
-        .filter((p) => p.societyId === s.societyId)
-        .map(({ societyId: _societyId, seenBefore, inviteEnds, ...p }) => {
-          const lastSeenAt = p.lastSeenAt ?? seenBefore
-          return { ...p, lastSeenAt, joining: lastSeenAt ? ('joined' as const) : inviteEnds && inviteEnds > now ? ('invited' as const) : ('link_expired' as const) }
-        }),
-    }))
+    const people = await selectSeats(db, and(eq(memberships.orgId, me.orgId), eq(memberships.role, 'admin'), isNotNull(memberships.societyId)))
+    return all.map((s) => ({ ...s, admins: people.filter((p) => p.societyId === s.societyId).map((p) => asPerson(p, now)) }))
   }),
 
-  /** Adds an admin, or makes a fresh link for one who has not joined yet. */
+  /** Adds an admin, or makes a fresh link for one who has not joined yet or has no way in any more. */
   inviteAdmin: allowOrg('org.manage').input(z.object({ societyId: f.id, name: f.personName, phone: f.phone })).mutation(async ({ ctx, input }) => {
     const society = await findSociety(ctx, input.societyId)
-    const invite = await ctx.db.transaction((tx) => seatAdmin(tx, ctx.me, society, { name: input.name, phone: input.phone }, ctx.platform.now()))
-    await tellAdmin(ctx, society, invite)
+    const invite = await ctx.db.transaction((tx) => giveSeat(tx, ctx.me, society, { name: input.name, phone: input.phone }, ctx.platform.now()))
+    await tellSeat(ctx, society, invite)
     touch(ctx, ctx.me.orgId, society.id, ['team'], { roles: ['admin', 'hq'] })
     tellHeadOffice(ctx)
     return invite
+  }),
+
+  /** Everybody at head office. */
+  colleagues: allowOrg('org.view').query(async ({ ctx }) => {
+    const now = ctx.platform.now()
+    return (await selectSeats(ctx.db, atHeadOffice(ctx.me.orgId))).map((p) => ({ ...asPerson(p, now), you: p.userId === ctx.me.userId }))
+  }),
+
+  /** One more at head office, or a fresh link for a colleague who has no way in any more. With only one, a lost phone could lock the builder out. */
+  inviteColleague: allowOrg('org.manage').input(z.object({ name: f.personName, phone: f.phone })).mutation(async ({ ctx, input }) => {
+    const invite = await ctx.db.transaction(async (tx) => {
+      const [own] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, ctx.me.userId))
+      if (own!.phone === input.phone) throw refuse('That is your own number.', 'यह आपका अपना नंबर है।')
+      return giveSeat(tx, ctx.me, null, input, ctx.platform.now())
+    })
+    await tellSeat(ctx, null, invite)
+    tellHeadOffice(ctx)
+    return invite
+  }),
+
+  /** Ends somebody's access to head office. Whatever else they are, in any of the societies, stays as it is. */
+  removeColleague: allowOrg('org.manage').input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
+    const { me, platform } = ctx
+    const gone = await ctx.db.transaction(async (tx) => {
+      // Two who take each other off at the same moment would leave nobody. The second of them waits here, and finds out that they are off themselves.
+      const seats = await tx.select({ id: memberships.id, userId: memberships.userId }).from(memberships).where(atHeadOffice(me.orgId)).orderBy(asc(memberships.id)).for('update')
+      if (!seats.some((s) => s.userId === me.userId)) throw notAllowed()
+      const seat = seats.find((s) => s.id === input.membershipId)
+      if (!seat) throw notFound('person')
+      if (seat.userId === me.userId) throw refuse('You cannot take yourself off. Ask a colleague at head office.', 'आप खुद को नहीं हटा सकते। मुख्यालय के किसी साथी से कहें।')
+      const [person] = await tx.select({ name: users.name }).from(users).where(eq(users.id, seat.userId))
+      await tx.update(memberships).set({ status: 'suspended' }).where(eq(memberships.id, seat.id))
+      await tx.delete(sessions).where(eq(sessions.membershipId, seat.id))
+      await endLinks(tx, seat.id, platform.now())
+      await audit(tx, { ...me, societyId: null }, 'hq.remove', 'membership', seat.id, `${me.name} took ${person!.name} off head office`)
+      return seat
+    })
+    touch(ctx, me.orgId, null, ['me'], { userIds: [gone.userId] })
+    tellHeadOffice(ctx)
+    return { ok: true }
   }),
 
   audit: allowOrg('org.view').input(auditInput.extend({ societyId: f.id.optional() })).query(({ ctx, input }) =>

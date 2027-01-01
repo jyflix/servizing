@@ -109,7 +109,7 @@ export function DutyControl({ day: d, now }: { day: MyDay; now: number }) {
         setFinding(false)
       }
     }
-    if (await begin.run(here ?? {})) sound.yes()
+    if ((await begin.run(here ?? {})) && !begin.left()) sound.yes()
   }
   const finish = () => {
     if (!navigator.onLine) setEarly(false)

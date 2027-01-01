@@ -200,11 +200,16 @@ function HoldButton({ onDone }: { onDone: (byKey: boolean) => void }) {
   const scale = useTransform(p, [0, 1], [1, 0.93])
   // With a whole hand on it, or the thumbs of both, one finger may leave and the others still press.
   const fingers = useRef(new Set<number>())
+  // From the first moment on: what comes up under the finger now would break it off.
+  const [down, setDown] = useState(false)
+  useHold('calling', down)
   const press = (byKey: boolean) => {
+    setDown(true)
     haptic('light')
     run.current = animate(p, 1, { duration: HOLD_MS / 1000, ease: 'linear', onComplete: () => { haptic('heavy'); onDone(byKey) } })
   }
   const release = () => {
+    setDown(false)
     run.current?.stop()
     if (p.get() < 1) animate(p, 0, spring.calm)
   }
@@ -339,7 +344,7 @@ function Sent({ alert: a, lines, elsewhere, onAgain }: { alert: Alert; lines: Sp
     touch: ['care'],
     done: t('Everyone has been told you are safe', 'सबको बता दिया कि आप ठीक हैं'),
     // From the answer itself: with the line dead again, this would go on saying that somebody is on the way.
-    onDone: (over) => cache.setQueryData(api.care.mySos.queryKey(), (old) => old && { ...old, ended: over, open: old.open.filter((x) => x.id !== over.id) }),
+    always: (over) => cache.setQueryData(api.care.mySos.queryKey(), (old) => old && { ...old, ended: over, open: old.open.filter((x) => x.id !== over.id) }),
   })
   const face = sosFace[a.kind]
   const stage = stageOf(a, now)

@@ -93,7 +93,11 @@ function Evening({ plan, months, onSending }: { plan: Preview; months: ReactNode
   const [run, setRun] = useState<Run | null>(null)
   const progress = useMotionValue(0)
   const playing = useRef<ReturnType<typeof animate> | null>(null)
-  const issue = useAct(api.billing.issue.mutationOptions(), { touch: ['billing', 'society'], feel: 'yes' })
+  const issue = useAct(api.billing.issue.mutationOptions(), {
+    touch: ['billing', 'society'], feel: 'yes',
+    // They may carry on while it runs, and then the windows light up for nobody.
+    done: (r, _, here) => (here ? null : `${count(r.created)} ${r.created === 1 ? 'bill is' : 'bills are'} out.`),
+  })
   const { totals: n } = plan
 
   const sent = useMemo(() => new Set(plan.flats.filter((f) => !f.isNew).map((f) => f.unitId)), [plan])
@@ -122,7 +126,7 @@ function Evening({ plan, months, onSending }: { plan: Preview; months: ReactNode
     const wait = Math.max(0, seconds * 1000 + 250 - (Date.now() - began))
     await new Promise((r) => setTimeout(r, wait))
     playing.current.stop()
-    playing.current = animate(progress, flats.length, { duration: calm ? 0 : Math.min(0.6, flats.length * 0.03), ease: 'linear', onComplete: () => { sound.yes(); onSending(false); setRun({ flats, before: sent, state: 'done', result }) } })
+    playing.current = animate(progress, flats.length, { duration: calm ? 0 : Math.min(0.6, flats.length * 0.03), ease: 'linear', onComplete: () => { if (!issue.left()) sound.yes(); onSending(false); setRun({ flats, before: sent, state: 'done', result }) } })
   }
 
   return (

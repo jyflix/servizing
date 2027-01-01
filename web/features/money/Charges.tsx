@@ -88,7 +88,7 @@ function AddForm({ open, onClose, unitId, unit }: AddProps) {
   const { source, label, amount, taxable } = d
   // A fine is a penalty and not a service, so it starts without GST. Either can be changed.
   const taxed = taxable ?? source !== 'fine'
-  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, onDone: () => { clear(d); onClose() } })
+  const add = useAct(api.billing.addCharge.mutationOptions(), { touch: ['billing'], done: `Added. ${unit} has been told.`, always: () => clear(d), onDone: onClose })
   const ready = Boolean(amount) && label.trim().length > 0
   return (
     <Sheet

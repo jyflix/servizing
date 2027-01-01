@@ -7,12 +7,12 @@ import { deviceWords } from '@shared/devices'
 import { fmtPhone } from '@shared/format'
 import { roleInfo } from '@shared/roles'
 import { MUTABLE_TOPICS, type MutableTopic } from '@shared/settings'
-import { StillUnsent } from '@/features/care/NotSent'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
 import { useGo } from '@/lib/nav'
 import { session } from '@/lib/session'
 import { sound } from '@/lib/sound'
+import { toast } from '@/lib/toast'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Switch } from '@/ui/Form'
@@ -20,8 +20,9 @@ import { CodeInput } from '@/ui/Keypad'
 import { Segmented } from '@/ui/Segmented'
 import { Confirm, Sheet } from '@/ui/Sheet'
 import { Row, Rows, Tile } from '@/ui/Surface'
-import { useMe } from './me'
-import { ownEndpoint, usePush, useSignOut } from './push'
+import { useMe, useOneRoleOnly } from './me'
+import { ownEndpoint, usePush } from './push'
+import { LeaveAnyway, useSignOut } from './SignOut'
 import { useTheme, type Theme } from './theme'
 
 const topicWords: Record<MutableTopic, [string, string]> = {
@@ -54,8 +55,14 @@ function Account({ onClose }: { onClose: () => void }) {
   const status = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
   const push = usePush(status.data?.pushKey)
   const test = useAct(api.me.testAlert.mutationOptions(), { done: (r) => (r.reached ? t('Sent. It should ring in a few seconds.', 'भेज दिया। कुछ सेकंड में बजेगा।') : t('It did not get through. Turn alerts off and on again.', 'नहीं पहुंचा। अलर्ट बंद करके फिर चालू करें।')) })
-  const switchTo = useAct(api.me.switchTo.mutationOptions(), { onDone: (r) => window.location.assign(session.framed || session.transport.virtual ? '#' : roleInfo[r.role].home) })
+  const switchTo = useAct(api.me.switchTo.mutationOptions(), {
+    touch: ['me'],
+    // Whatever they have opened meanwhile belongs to the role before. Only from the SOS button nobody is taken away: there the role changes
+    // without loading anew, as it does in another tab.
+    always: (r) => { if (!window.location.pathname.endsWith('/sos')) window.location.assign(session.framed || session.transport.virtual ? '#' : roleInfo[r.role].home) },
+  })
   const signOut = useSignOut()
+  const shut = useOneRoleOnly()
 
   return (
     <div className="space-y-6 pb-4">
@@ -154,7 +161,7 @@ function Account({ onClose }: { onClose: () => void }) {
 
       <Block title={t('Security', 'सुरक्षा')}>
         <Rows>
-          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'PIN बदलें') : t('Set a 4-digit PIN', '4 अंकों का PIN बनाएं')} sub={t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => setPin(true)} chevron />
+          <Row lead={<Tile icon={LockKey} />} title={me.user.hasPin ? t('Change your PIN', 'PIN बदलें') : t('Set a 4-digit PIN', '4 अंकों का PIN बनाएं')} sub={t('Sign in without waiting for a code', 'बिना कोड के लॉगिन करें')} onClick={() => (shut ? void toast(shut, { ms: 12_000 }) : setPin(true))} chevron />
           {me.active.role === 'resident' && !me.waiting && <Row lead={<Tile icon={DeviceMobile} />} title={t('My home and family', 'मेरा घर और परिवार')} onClick={() => { onClose(); go('/resident/home') }} chevron />}
         </Rows>
       </Block>
@@ -166,7 +173,7 @@ function Account({ onClose }: { onClose: () => void }) {
           {t('Sign out', 'साइन आउट')}
         </Button>
       )}
-      <StillUnsent {...signOut.still} />
+      <LeaveAnyway {...signOut.sure} />
       <p className="text-center t-small text-ink-3">{brand.name}</p>
       <PinSheet open={pin} onClose={() => setPin(false)} />
     </div>
@@ -247,7 +254,7 @@ export function PinSheet({ open, onClose }: { open: boolean; onClose: () => void
     setSecond('')
     setStep(1)
   }
-  const save = useAct(api.auth.setPin.mutationOptions(), { done: t('Your PIN is set', 'PIN सेट हो गया'), touch: ['me'], onDone: () => { start(); setError(null); onClose() } })
+  const save = useAct(api.auth.setPin.mutationOptions(), { done: t('Your PIN is set', 'PIN सेट हो गया'), touch: ['me'], open, onDone: () => { start(); setError(null); onClose() } })
   return (
     <Sheet open={open} onClose={() => { start(); setError(null); onClose() }} title={t('Your PIN', 'आपका PIN')} sub={t('Four digits only you know. It works with your mobile number.', 'चार अंक, जो सिर्फ आप जानते हों।')} width={420}>
       <div className="py-4">

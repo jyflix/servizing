@@ -46,15 +46,17 @@ export function AtCounter({ person: p, gate, onBack, onDone, onChanged }: { pers
   const [stop, setStop] = useState(false)
   const [edit, setEdit] = useState(false)
   const done = (out: boolean, at: Date) => onDone({ name: p.name, photoId: p.photoId, out, at, flats: p.flats })
-  const checkIn = useAct(api.helpers.checkIn.mutationOptions(), { touch: ['helpers'], feel: 'yes', onDone: (r) => done(false, r.inAt ?? new Date(present())) })
-  const checkOut = useAct(api.helpers.checkOut.mutationOptions(), { touch: ['helpers'], feel: 'yes', onDone: (r) => done(true, r.outAt) })
+  const who = first(p.name)
+  const said = (out: boolean) => (_out: unknown, _in: unknown, here: boolean) => (here ? null : out ? t(`${who} is out`, `${who} बाहर गए`) : t(`${who} is in`, `${who} अंदर आए`))
+  const checkIn = useAct(api.helpers.checkIn.mutationOptions(), { touch: ['helpers'], feel: 'yes', done: said(false), about: who, onDone: (r) => done(false, r.inAt ?? new Date(present())) })
+  const checkOut = useAct(api.helpers.checkOut.mutationOptions(), { touch: ['helpers'], feel: 'yes', done: said(true), about: who, onDone: (r) => done(true, r.outAt) })
   const save = useAct(api.helpers.save.mutationOptions(), { touch: ['helpers'], done: t('Photo saved', 'फ़ोटो सेव हो गई') })
   const now = where(p)
   const inside = p.state === 'inside'
   return (
     <article className="card overflow-hidden" aria-label={p.name}>
       <div className="flex items-start gap-4 p-4 pb-0">
-        <FacePhoto name={p.name} photoId={p.photoId} size={136} onTaken={(photoId) => save.run({ id: p.id, name: p.name, kind: p.kind, photoId }).then((ok) => ok && onChanged({ ...p, photoId }))} />
+        <FacePhoto name={p.name} photoId={p.photoId} size={136} onTaken={(photoId) => save.run({ id: p.id, name: p.name, kind: p.kind, photoId }).then((ok) => ok && !save.left() && onChanged({ ...p, photoId }))} />
         <div className="min-w-0 flex-1 pt-1">
           <div className="-mr-1.5 -mt-1.5 float-right">
             <Menu label={t('More', 'और')} items={[
@@ -96,7 +98,8 @@ export function StopSheet({ open, onClose, person, onStopped }: { open: boolean;
   const api = useApi()
   const { t } = useWords()
   const [why, setWhy] = useState('')
-  const block = useAct(api.helpers.block.mutationOptions(), { touch: ['helpers'], done: t('Stopped. Every gate sees it now.', 'रोक दिया। अब हर गेट पर दिखेगा।'), onDone: () => { onStopped?.(why); setWhy('') } })
+  const who = person ? first(person.name) : ''
+  const block = useAct(api.helpers.block.mutationOptions(), { touch: ['helpers'], open, done: t(`${who} is stopped. Every gate sees it now.`, `${who} को रोक दिया। अब हर गेट पर दिखेगा।`), about: who, onDone: () => { onStopped?.(why); setWhy('') } })
   return (
     <Sheet
       open={open}

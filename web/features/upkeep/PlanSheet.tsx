@@ -69,7 +69,7 @@ function Form({ ask, machines, onDone }: { ask: PlanAsk; machines: Machine[]; on
     queryClient.setQueriesData<{ items: Plan[] }>({ queryKey: [['assets', 'plans']] }, (d) => d && { ...d, items: d.items.map(put) })
     queryClient.setQueriesData<Detail>({ queryKey: [['assets', 'get']] }, (d) => d && { ...d, plans: d.plans.map(put) })
   }
-  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), onDone: (_, input) => { keep(input); f.sent(); onDone() } })
+  const save = useAct(api.assets.savePlan.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (_, input) => (input.active === false ? t('Stopped. Nothing more comes up for it.', 'रोक दिया। अब कोई जांच नहीं आएगी।') : plan ? t('Saved', 'सेव हो गया') : t(`Planned. The first one is on ${date(input.nextOn)}.`, `प्लान बन गया। पहली जांच ${date(input.nextOn)} को।`)), always: (_, input) => { keep(input); f.sent() }, onDone })
 
   const take = (s: Starter) => {
     const its = forTowers(s, towers)

@@ -17,6 +17,8 @@ export interface LiveEvent {
     unitIds?: string[]
     /** With `unitIds`: only those who live there, not an owner who has let the flat. Use it for anything about the gate. */
     livingThere?: boolean
+    /** With `userIds`: the roles it is for, and the people it is for whatever they are. A sign-in that is for one role hears only what is for that. */
+    hats?: string[]
   }
   data?: Record<string, unknown>
 }
@@ -30,11 +32,14 @@ export interface Listener {
   unitIds: string[]
   /** The ones they live in, also where that is another society or another of their roles is on. */
   livesIn: string[]
+  /** The one role a joining link has opened. Nothing when everything they have is open. */
+  only?: string | null
 }
 
 /** Whether this listener may see the event. The server filters with it before anything leaves the building. */
 export function receives(event: LiveEvent, who: Listener): boolean {
   const { to } = event
+  if (who.only && to?.hats && ![who.only, who.userId].some((id) => to.hats!.includes(id))) return false
   // What is for somebody by name, and the bell of the flat they live in, finds them whatever the app is on.
   if (event.societyId === null && to?.userIds?.includes(who.userId)) return true
   if (to?.livingThere && to.unitIds?.some((u) => who.livesIn.includes(u))) return true

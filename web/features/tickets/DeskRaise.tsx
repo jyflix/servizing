@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { flatFinder, flatsNamed } from '@shared/flats'
 import { rupees } from '@shared/money'
 import { PRIORITIES, type Priority } from '@shared/tickets'
-import { useAsLeft } from '@/app/asLeft'
+import { forget, useAsLeft } from '@/app/asLeft'
 import { useBase } from '@/app/base'
 import { useApi } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
@@ -50,7 +50,8 @@ export function DeskRaise() {
   const [problem, setProblem] = useAsLeft<Problem | null>('raise problem', null)
   const [source, setSource] = useAsLeft<Source>('raise source', 'phone')
   // From a round or an incident nobody rang and nobody stands at the desk.
-  const [found] = useAsLeft('raise found', new URLSearchParams(useLocation().search).has('words'))
+  const { key, search } = useLocation()
+  const [found] = useAsLeft('raise found', new URLSearchParams(search).has('words'))
   const [worse, setWorse] = useAsLeft<Priority | null>('raise worse', null)
   const [draft, setDraft] = useAsLeft<Draft>('raise draft', blankDraft)
   /** What to look for, where the page already knows something about it. */
@@ -69,7 +70,7 @@ export function DeskRaise() {
     setNear(`Tower ${caller!.unit!.slice(0, caller!.unit!.lastIndexOf('-'))}`)
     choose(null)
   }
-  const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) })
+  const raise = useRaise((made) => { goto('push'); void navigate(page(made), { replace: true, viewTransition: true }) }, () => forget(key))
 
   const priority = problem ? (worse && PRIORITIES.indexOf(worse) > PRIORITIES.indexOf(problem.sub.priority) ? worse : problem.sub.priority) : 'normal'
   const picksTime = caller && problem && canPickTime(caller, problem) && priority !== 'emergency' && priority !== 'high'

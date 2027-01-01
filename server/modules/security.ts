@@ -426,7 +426,7 @@ export const securityRouter = router({
       throw i ? conflict(`${i.by ?? 'Someone'} has already closed this incident.`, `${i.by ?? 'किसी'} ने यह मामला पहले ही बंद कर दिया है।`) : notFound('incident')
     }
     await audit(db, me, 'incident.close', 'incident', closed.id, `${me.name} closed the incident "${closed.title}": ${input.resolution}`)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [closed.reportedBy], except: me.userId }, kind: 'incident_closed', params: { title: closed.title, resolution: input.resolution }, link: `/incidents?id=${closed.id}` })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [closed.reportedBy], except: me.userId }, kind: 'incident_closed', params: { title: closed.title, resolution: input.resolution }, link: `/incidents?id=${closed.id}` })
     refresh(ctx, { userIds: [closed.reportedBy] })
     return { ok: true }
   }),

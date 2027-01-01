@@ -217,11 +217,9 @@ function TakeForm({ first, last, onClose }: { first: string; last: string; onClo
   const [to, setTo] = useState(last || today)
   const csv = useAct(api.reports.csv.mutationOptions(), {
     done: (out) => (out.more ? t(`The first ${out.rows} are in the file. Choose fewer days for the rest.`, `फ़ाइल में पहली ${out.rows} हैं। बाकी के लिए कम दिन चुनें।`) : t(`${plural(out.rows, 'complaint')} saved`, `${out.rows} शिकायतें सेव हुईं`)),
-    onDone: (out) => {
-      // The server marks the file for Excel already, and `download` would mark it again.
-      download(out.filename, out.text.replace(/^\uFEFF/, ''))
-      onClose()
-    },
+    // The server marks the file for Excel already, and `download` would mark it again.
+    always: (out) => download(out.filename, out.text.replace(/^\uFEFF/, '')),
+    onDone: onClose,
   })
   return (
     <div className="space-y-5 pb-2">

@@ -358,4 +358,8 @@ export const migrations: { id: string; statements: string[] }[] = [
     "ALTER TABLE \"sos_alerts\" ADD COLUMN \"back_by\" text;",
     "ALTER TABLE \"sos_alerts\" ADD CONSTRAINT \"sos_alerts_back_by_users_id_fk\" FOREIGN KEY (\"back_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE no action ON UPDATE no action;"
   ] },
+  { id: "0017_hats_of_messages", statements: [
+    "ALTER TABLE \"notifications\" ADD COLUMN \"hats\" text[] DEFAULT '{}' NOT NULL;",
+    "CREATE INDEX \"visits_pass\" ON \"visits\" USING btree (\"pass_id\");"
+  ] },
 ]

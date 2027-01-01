@@ -38,7 +38,7 @@ export function useTick() {
     else toast(done ? `Ticked for ${h.unit}: ${step.label}` : `Not done after all: ${step.label}`, { tone: done ? 'good' : 'plain', action: undo })
     return out
   }
-  return { tick, busy: act.busy }
+  return { tick, busy: act.busy, left: act.left }
 }
 
 /** State kept in the address, without the page jumping to its top each time something opens. */

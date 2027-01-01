@@ -59,7 +59,7 @@ function Desk({ p }: { p: Portfolio }) {
   const [tried, setTried] = useState(false)
   const [ask, setAsk] = useState(false)
   const [sent, setSent] = useState<Sent | null>(null)
-  const send = useAct(api.org.broadcast.mutationOptions(), { touch: ['community', 'org'], feel: 'yes' })
+  const send = useAct(api.org.broadcast.mutationOptions(), { touch: ['community', 'org'], feel: 'yes', done: (out, sent, here) => (here ? null : `"${sent.title}" has gone to ${plural(out.reach, 'person', 'people')}.`) })
   const every = m.to.length === everyId.length
   const wrong = missing(m, now)
   const set = (part: Partial<Message>) => setM((x) => ({ ...x, ...part }))
@@ -99,7 +99,7 @@ function Desk({ p }: { p: Portfolio }) {
     setSent({ title: m.title.trim(), at: new Date(present()), by: me.user.name, to: where, reach: out.reach, copies: order.map((s, i) => ({ societyId: s.id, noticeId: out.noticeIds.length === 1 ? out.noticeIds[0]! : out.noticeIds[i]! })) })
     setTried(false)
     setM(empty(everyId))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (!send.left()) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   if (sent) return <SentNow sent={sent} societies={p.societies} onAgain={() => setSent(null)} />

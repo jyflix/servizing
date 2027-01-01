@@ -1,4 +1,4 @@
-import { expect, follow, listenIn, newPhone, ringFlat, test } from './people'
+import { expect, follow, listenIn, movesIn, newPhone, ringFlat, test } from './people'
 
 const FLAT = 'B-904'
 
@@ -175,12 +175,10 @@ test('whoever works in the office and lives here is rung there too, and a link f
   const admin = await as('admin')
   const desk = await as('helpdesk')
   const guard = await as('guard')
-  const { user, active } = await desk.read<{ user: { name: string; phone: string }; active: { id: string } }>('me.get')
-  const flat = (await admin.read<{ id: string; label: string; occupancy: string; primary: unknown }[]>('people.flats')).find((f) => f.occupancy === 'vacant' && !f.primary)!
-  const { id } = await admin.call<{ id: string }>('people.addResident', { unitId: flat.id, name: user.name, phone: user.phone, relation: 'owner' })
+  const { flat, leave } = await movesIn(admin, desk)
   await desk.open('/desk')
   await guard.open('/guard')
-  await ringFlat(guard.page, flat.label, 'Zomato')
+  await ringFlat(guard.page, flat, 'Zomato')
   const ring = desk.page.getByRole('dialog', { name: 'Someone is at the gate' })
   await expect(ring).toContainText('Zomato')
   // Somebody stands at the desk. The pages of the office have no list of who waits at the gate, so a line stays.
@@ -196,10 +194,10 @@ test('whoever works in the office and lives here is rung there too, and a link f
   await expect(ring).toBeHidden()
 
   // What an alert on the locked phone opens is a page of a resident. While they still wait, the question comes up wherever they are.
-  await ringFlat(guard.page, flat.label, 'Zepto')
+  await ringFlat(guard.page, flat, 'Zepto')
   await ring.getByRole('button', { name: 'Not now' }).click()
   const { waiting } = await guard.read<{ waiting: { id: string; company: string; unit: string }[] }>('gate.board')
-  const link = `/resident/gate?visit=${waiting.find((v) => v.company === 'Zepto' && v.unit === flat.label)!.id}`
+  const link = `/resident/gate?visit=${waiting.find((v) => v.company === 'Zepto' && v.unit === flat)!.id}`
   await desk.page.goto(link)
   await expect(desk.page).toHaveURL(/\/desk/)
   await ring.filter({ hasText: 'Zepto' }).getByRole('button', { name: 'Let in' }).click()
@@ -210,8 +208,29 @@ test('whoever works in the office and lives here is rung there too, and a link f
   await desk.page.getByRole('button', { name: 'Switch', exact: true }).click()
   await expect(desk.page).toHaveURL(/\/resident\/gate/)
   await expect(desk.page.getByRole('dialog', { name: 'Zepto' })).toContainText('Inside')
-  await desk.call('me.switchTo', { membershipId: active.id })
-  await admin.call('people.moveOut', { unitId: flat.id, residentIds: [id] })
+  await leave()
+})
+
+test('an alert about somebody who is inside by now does not stand in front of the one who rings', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  const towers = await guard.read<{ flats: { id: string; label: string }[] }[]>('gate.flats')
+  const unitId = towers.flatMap((tower) => tower.flats).find((f) => f.label === FLAT)!.id
+  const [inside] = await guard.call<{ id: string }[]>('gate.askFlat', { unitIds: [unitId], kind: 'delivery', company: 'DTDC', gate: 'Main gate' })
+  await resident.call('gate.decide', { visitId: inside!.id, answer: 'approve' })
+  await guard.call('gate.letIn', { visitId: inside!.id })
+  await guard.open('/guard')
+  await ringFlat(guard.page, FLAT, 'Amazon')
+  await resident.open(`/resident/gate?visit=${inside!.id}`)
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  const earlier = resident.page.getByRole('dialog', { name: 'DTDC' })
+  await expect(ring).toContainText('Amazon')
+  await resident.page.waitForTimeout(600)
+  await expect(earlier).toBeHidden()
+  await ring.getByRole('button', { name: 'No', exact: true }).click()
+  // What the alert was about comes after that.
+  await expect(earlier).toContainText('Inside')
+  await guard.page.getByRole('dialog', { name: 'Do not let in' }).getByRole('button', { name: 'I have sent them back' }).click()
 })
 
 test('one courier for two flats: a no from one of them sends nobody away from the other', async ({ as }) => {

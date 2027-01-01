@@ -19,7 +19,8 @@ const LONGEST_WAIT_MS = 30_000
 export function pack(from: string, event: LiveEvent): string[] {
   const text = JSON.stringify({ from, event })
   if (Buffer.byteLength(text) <= MAX_BYTES) return [text]
-  if (event.data) return pack(from, { ...event, data: undefined })
+  // Without details it only has the screens fetch again, and what each of them may see is decided there.
+  if (event.data) return pack(from, { ...event, to: event.to && { ...event.to, hats: undefined }, data: undefined })
   const { roles, userIds = [], unitIds = [], livingThere } = event.to ?? {}
   if (userIds.length + unitIds.length < 2) return []
   const u = Math.ceil(userIds.length / 2)

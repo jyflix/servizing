@@ -27,7 +27,7 @@ interface Draft {
 function Form({ onDone }: { onDone: (id: string) => void }) {
   const api = useApi()
   const [{ file, title, category, audience }, set, sent] = useDraft<Draft>('paper', { file: null, title: '', category: 'rules', audience: 'residents' })
-  const add = useAct(api.community.addDocument.mutationOptions(), { touch: ['community'], feel: 'yes', done: `Added. ${audienceWords[audience].en} can see it now.`, onDone: (r) => { sent(); onDone(r.id) } })
+  const add = useAct(api.community.addDocument.mutationOptions(), { touch: ['community'], feel: 'yes', done: `Added. ${audienceWords[audience].en} can see it now.`, always: () => sent(), onDone: (r) => onDone(r.id) })
   const take = (f: StoredFile | null) =>
     set({ file: f, title: f && !title.trim() ? f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 120) : title })
   const missing = !file ? 'Choose the file' : !title.trim() ? 'Give it a title' : null

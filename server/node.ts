@@ -1,6 +1,7 @@
 import './host/env'
 import { fileURLToPath } from 'node:url'
 import { Problem, readConfig } from './host/config'
+import { printLink } from './host/link'
 import { start } from './host/start'
 
 process.on('unhandledRejection', (error) => console.error('something failed in the background', error))
@@ -10,7 +11,13 @@ const bundled = import.meta.url.endsWith('/dist/server/index.mjs')
 const webDir = fileURLToPath(new URL(bundled ? '../web' : '../dist/web', import.meta.url))
 
 try {
-  const app = await start(readConfig(process.env), webDir)
+  const config = readConfig(process.env)
+  const [order, ...rest] = process.argv.slice(2)
+  if (order === 'link') {
+    await printLink(config, rest.join(' '))
+    process.exit(0)
+  }
+  const app = await start(config, webDir)
   let stopping = false
   const stop = async () => {
     if (stopping) return

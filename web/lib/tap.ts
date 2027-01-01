@@ -10,8 +10,11 @@ const open = new Map<string, { tap: string; lostAt?: number }>()
 const SAME = 3 * 60_000
 /** Two equal sums from one flat within minutes are one payment on a bad line, whatever else has been done in between. */
 const MONEY = ['billing', 'expenses']
-/** Done twice they are still done once, and an old answer could be wrong by now. Above all nobody's second call for help may be taken for the first. */
-const HARMLESS = ['care.raiseSos', 'gate.seen', 'me.markRead', 'community.readNotice']
+/**
+ * Done twice they are still done once, and an old answer could be wrong by now: somebody else at home may have said no since. Above all
+ * nobody's second call for help may be taken for the first.
+ */
+const HARMLESS = ['care.raiseSos', 'gate.decide', 'gate.seen', 'me.markRead', 'community.readNotice']
 
 export const newTap = (): string => secretToken(24)
 

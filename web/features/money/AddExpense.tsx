@@ -43,7 +43,7 @@ function Add({ open, onClose, onAdded }: AddProps) {
   const [d, set, clear] = useDraft<Draft>('expense', { photo: [], amount: null, title: '', category: null, vendorId: '', on: today, note: '' })
   const { photo, amount, title, category, vendorId, on, note } = d
   const vendors = useQuery(api.expenses.vendors.queryOptions(undefined, { enabled: open }))
-  const add = useAct(api.expenses.add.mutationOptions(), { touch: ['expenses'], feel: 'yes', done: me.can('expense.approve') ? 'Added. It is waiting for approval.' : t('Added. The admin has been asked to approve it.', 'जोड़ दिया। एडमिन से मंज़ूरी मांगी गई है।'), onDone: (r) => { clear(d); onAdded(r.id) } })
+  const add = useAct(api.expenses.add.mutationOptions(), { touch: ['expenses'], feel: 'yes', done: me.can('expense.approve') ? 'Added. It is waiting for approval.' : t('Added. The admin has been asked to approve it.', 'जोड़ दिया। एडमिन से मंज़ूरी मांगी गई है।'), always: () => clear(d), onDone: (r) => onAdded(r.id) })
   const [going, setGoing] = useState(false)
   const ready = Boolean(amount) && title.trim().length > 0 && category !== null && !going
   return (

@@ -1,10 +1,11 @@
-import { Backspace, WarningCircle } from '@phosphor-icons/react'
+import { ArrowClockwise, Backspace, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
+import { Spinner } from './Button'
 
 /** Big keys for one thumb, and a physical keyboard works too. */
 export function Keypad({ value, onChange, length, onFull, size = 'm', extra }: { value: string; onChange: (v: string) => void; length: number; onFull?: (v: string) => void; size?: 'm' | 'l'; extra?: ReactNode }) {
@@ -78,6 +79,30 @@ export function CodeWindows({ value, length, shake = 0, wrong, tone, className }
         </span>
       ))}
     </motion.div>
+  )
+}
+
+/** In the place of the windows: digits nobody could look up, because the signal was gone. One tap tries them again, and nobody types them twice. */
+export function AgainButton({ code, busy, why, onClick, className }: { code: string; busy: boolean; why?: string; onClick: () => void; className?: string }) {
+  const { t } = useWords()
+  const digits = `${code.slice(0, 3)} ${code.slice(3)}`
+  return (
+    <button type="button" disabled={busy} onClick={onClick} className={cx('flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-bay px-4 py-2 text-lg font-[720] text-bay-ink active:brightness-95', className)}>
+      {busy ? <Spinner size={24} /> : <ArrowClockwise size={24} weight="bold" className="shrink-0" aria-hidden />}
+      <span className={why ? 'min-w-0 text-left leading-snug' : undefined}>
+        {t(`Try ${digits} again`, `${digits} फिर देखें`)}
+        {why && <span role="alert" className="block text-[0.9375rem] font-[560]">{why}</span>}
+      </span>
+    </button>
+  )
+}
+
+/** Windows and keys under each other, and side by side where a phone lies on its side: the lowest keys would be below the edge. */
+export function CodeDesk({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="space-y-5 sideways:@min-[36rem]:grid sideways:@min-[36rem]:grid-cols-2 sideways:@min-[36rem]:items-start sideways:@min-[36rem]:gap-x-6 sideways:@min-[36rem]:space-y-0">{children}</div>
+    </div>
   )
 }
 

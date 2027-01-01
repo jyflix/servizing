@@ -149,11 +149,11 @@ async function announce(services: Services, t: NewTicket, made: { id: string; nu
   const base = { orgId: t.society.orgId, societyId: t.society.id, link: linkTo(made.id), tag: `ticket-${made.id}`, urgent: emergency, topic: emergency || nobody ? undefined : ('tickets' as const) }
   const office: Role[] = emergency ? ['supervisor', 'helpdesk', 'admin'] : ['supervisor', 'helpdesk']
   const onDuty = emergency ? made.crew.filter((c) => c.fits && c !== best).map((c) => c.userId) : []
-  await notify(services, { ...base, to: { roles: office, userIds: onDuty, except: nobody ? undefined : t.raisedBy }, kind: nobody ? 'ticket_nobody' : 'ticket_new', params })
+  await notify(services, { ...base, to: { roles: office, staffIds: onDuty, except: nobody ? undefined : t.raisedBy }, kind: nobody ? 'ticket_nobody' : 'ticket_new', params })
   const [whose] = await services.db.select({ unitId: tickets.unitId, raisedBy: tickets.raisedBy, ...belongs }).from(tickets).innerJoin(users, eq(users.id, tickets.raisedBy)).where(eq(tickets.id, made.id))
   const owners = ownersOf(whose!)
   if (best) {
-    await notify(services, { ...base, topic: undefined, to: { userIds: [best.userId] }, kind: 'ticket_assigned', params })
+    await notify(services, { ...base, topic: undefined, to: { staffIds: [best.userId] }, kind: 'ticket_assigned', params })
     await notify(services, { ...base, to: owners, kind: 'ticket_owner', params: { title: t.title, name: best.name } })
   } else if (t.tellFlat) await notify(services, { ...base, to: { ...owners, except: t.raisedBy }, kind: 'ticket_new', params })
   if (t.alsoTell) {

@@ -1,4 +1,4 @@
-import { Car, HandWaving, Moped, Package, Wrench, Student, type Icon } from '@phosphor-icons/react'
+import { Car, Confetti, HandWaving, Moped, Wrench, Student, type Icon } from '@phosphor-icons/react'
 import { istMinutes } from '@shared/time'
 import type { PassKind, VisitKind, VisitStatus } from '@shared/visits'
 import type { Out } from '@/lib/api'
@@ -14,7 +14,7 @@ export const kindFace: Record<VisitKind, { icon: Icon; en: string; hi: string }>
   service: { icon: Wrench, en: 'Service', hi: 'सर्विस' },
   child_exit: { icon: Student, en: 'Child going out', hi: 'बच्चा बाहर जा रहा' },
 }
-export const passFace = { ...kindFace, party: { icon: Package, en: 'Party', hi: 'पार्टी' } }
+export const passFace = { ...kindFace, party: { icon: Confetti, en: 'Party', hi: 'पार्टी' } }
 
 interface Word { tone: Tone; live?: boolean; en: string; hi: string }
 const visitWords: Record<VisitStatus, Word> = {

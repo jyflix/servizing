@@ -2,6 +2,7 @@ import { Check, Keyboard, QrCode, Warning } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { haptic } from '@/lib/haptics'
 import { useWords } from '@/lib/i18n'
+import type { InView } from '@/lib/inView'
 import { Button } from '@/ui/Button'
 import { Chips, Field, Input } from '@/ui/Form'
 import { PhotoPicker } from '@/ui/Photo'
@@ -33,9 +34,11 @@ export function ScanSheet({ open, onClose, next, about, read }: { open: boolean;
   const [name, setName] = useState('')
   const [typing, setTyping] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [turn, setTurn] = useState(0)
+  // A sticker the office has refused is still in front of the camera when the scanner is back, and would take the reason away again.
+  const seen = useRef<InView | null>(null)
   useEffect(() => {
     if (!open) return
+    seen.current = null
     setStep('read')
     setTyping(false)
     setError(null)
@@ -44,13 +47,13 @@ export function ScanSheet({ open, onClose, next, about, read }: { open: boolean;
   const refuse = (why: string) => {
     haptic('no')
     setError(why)
-    setTurn((n) => n + 1)
   }
   const found = async (text: string) => {
     const c = text.trim().toUpperCase()
     if (!STICKER.test(c)) return refuse(t('This is not a patrol sticker. Look for the one with the name of the point.', 'यह गश्त का स्टिकर नहीं है। पॉइंट के नाम वाला स्टिकर देखें।'))
     const point = await about(c)
     if (point?.seen) return refuse(point.name ? t(`${point.name} is already checked on this round.`, `${point.name} इस गश्त में देख लिया है।`) : t('This point is already checked on this round.', 'यह पॉइंट इस गश्त में देख लिया है।'))
+    haptic('yes')
     setError(null)
     setCode(c)
     setName(point?.name ?? '')
@@ -80,7 +83,7 @@ export function ScanSheet({ open, onClose, next, about, read }: { open: boolean;
               {error}
             </p>
           )}
-          {typing ? <TypeCode onCode={(c) => void found(c)} /> : <Camera key={turn} onRead={(text) => void found(text)} />}
+          {typing ? <TypeCode onCode={(c) => void found(c)} /> : <Scan auto seen={seen} onRead={(text) => void found(text)} />}
           <Button tone="line" size="l" full icon={typing ? QrCode : Keyboard} onClick={() => { setError(null); setTyping(!typing) }}>
             {typing ? t('Use the camera', 'कैमरे से स्कैन करें') : t('Type the code instead', 'कोड लिखकर बताएं')}
           </Button>
@@ -89,22 +92,6 @@ export function ScanSheet({ open, onClose, next, about, read }: { open: boolean;
         <Answer key={code} wrong={step === 'wrong'} onWrong={(w) => setStep(w ? 'wrong' : 'look')} onSend={send} />
       )}
     </Sheet>
-  )
-}
-
-/** The camera, already on: tapping "Scan" was the asking. */
-function Camera({ onRead }: { onRead: (text: string) => void }) {
-  const box = useRef<HTMLDivElement>(null)
-  const asked = useRef(false)
-  useEffect(() => {
-    if (asked.current) return
-    asked.current = true
-    box.current?.querySelector('button')?.click()
-  }, [])
-  return (
-    <div ref={box}>
-      <Scan onRead={onRead} />
-    </div>
   )
 }
 

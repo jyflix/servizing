@@ -50,7 +50,7 @@ function InviteForm({ society, fields: f, onDone }: { society: { id: string; nam
     setTried(true)
     if (badName || badPhone || already) return
     const seat = await invite.run({ societyId: society.id, name: f.v.name.trim() || known!.name, phone: f.v.phone })
-    if (seat) onDone(seat)
+    if (seat && !invite.left()) onDone(seat)
   }
   return (
     <form className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); void submit() }}>

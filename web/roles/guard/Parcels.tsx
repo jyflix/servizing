@@ -77,7 +77,8 @@ function HandOverForm({ parcel, onDone }: { parcel: Parcel; onDone: () => void }
   const [shake, setShake] = useState(0)
   const [noCode, setNoCode] = useState(false)
   const [who, setWho] = useState('')
-  const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], feel: 'yes', quiet: true, done: t('Handed over', 'दे दिया'), onDone })
+  const whose = t(`Parcel for ${parcel.unit}`, `${parcel.unit} का पार्सल`)
+  const give = useAct(api.gate.handOver.mutationOptions(), { touch: ['gate'], feel: 'yes', quiet: true, done: t(`${whose}: handed over`, `${whose} दे दिया`), about: whose, onDone })
   return (
     <div className="space-y-5 pb-2">
       {noCode ? (
@@ -89,7 +90,7 @@ function HandOverForm({ parcel, onDone }: { parcel: Parcel; onDone: () => void }
       ) : (
         <>
           <CodeWindows value={code} length={4} shake={shake} wrong={give.error} />
-          <Keypad value={code} onChange={(v) => { setCode(v); if (give.error) give.reset() }} length={4} onFull={(v) => void give.run({ parcelId: parcel.id, code: v, collectedBy: t('Household', 'घर के सदस्य') }).then((ok) => { if (!ok) { setShake((n) => n + 1); setCode('') } })} />
+          <Keypad value={code} onChange={(v) => { setCode(v); if (give.error) give.reset() }} length={4} onFull={(v) => void give.run({ parcelId: parcel.id, code: v, collectedBy: t('Household', 'घर के सदस्य') }).then((ok) => { if (!ok) { setShake((n) => n + 1); setCode((now) => (now === v ? '' : now)) } })} />
           <Button tone="ghost" full onClick={() => { give.reset(); setNoCode(true) }}>{t('They do not have the code', 'उनके पास कोड नहीं है')}</Button>
         </>
       )}

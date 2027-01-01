@@ -2,14 +2,15 @@ import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, lik
 import { z } from 'zod'
 import { flatFinder, orList, plainLabel } from '@shared/flats'
 import * as f from '@shared/forms'
-import { newId, secretToken, sha256 } from '@shared/ids'
+import { newId } from '@shared/ids'
 import { plural } from '@shared/money'
 import { PERMISSIONS } from '@shared/roles'
 import { inHindi, say, type Pair } from '@shared/say'
 import { OPEN_STATUSES } from '@shared/tickets'
-import { DAY, endOfDay, fmtDate, istDay } from '@shared/time'
+import { endOfDay, fmtDate, istDay } from '@shared/time'
 import { audit } from '../core/audit'
 import type { Ctx } from '../core/context'
+import { makeLink } from '../core/invites'
 import { limit } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { allow, conflict, forbid, member, notFound, refuse, router, type InSociety } from '../core/trpc'
@@ -20,7 +21,7 @@ import { advances, flatsOwing, groupBy, lockSociety } from './billing.books'
 import { helpersIn, phonePattern, sameName } from './helpers'
 import { present, selectItems } from './tickets.view'
 
-const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, invites, bookings } = schema
+const { units, towers, residents, users, memberships, sessions, vehicles, helperUnits, passes, tickets, bookings } = schema
 type Resident = typeof residents.$inferSelect
 type Relation = Resident['relation']
 type Occupancy = (typeof units.$inferSelect)['occupancy']
@@ -32,7 +33,6 @@ interface Flat {
 
 const RELATIONS = residents.relation.enumValues
 const { day } = f
-const INVITE_DAYS = 7
 /** The most of each list the flat page shows. It says when there are more. */
 const SHOWN = { past: 20, passes: 40, tickets: 40 }
 /** What a flat may add by itself. The office can always add more. */
@@ -735,10 +735,6 @@ export const peopleRouter = router({
   /** A link that signs the person in once, to send over WhatsApp. It is shown only here, and replaces any earlier one. */
   inviteResident: allow('people.manage').input(z.object({ residentId: f.id })).mutation(async ({ ctx, input }) => {
     const { society, me, platform } = ctx
-    const now = platform.now()
-    const token = secretToken()
-    const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY)
-    const tokenHash = await sha256(token)
     const { unitId } = await findPerson(ctx, input.residentId)
     return changeFlats(ctx, [unitId], async (tx, roll, flats) => {
       const person = inFlat(roll, input.residentId)
@@ -755,12 +751,10 @@ export const peopleRouter = router({
         const [who, whoHi] = me.can('staff.manage') ? ['head office', 'मुख्यालय'] : ['the society admin', 'सोसाइटी एडमिन']
         throw refuse(`${name}'s sign-in opens more than this flat. Ask them to sign in with their own number, or ask ${who} to make the link.`, `${name} के अकाउंट से इस फ्लैट के अलावा और भी खुलता है। उनसे अपने नंबर से साइन इन करने को कहें, या लिंक ${whoHi} से बनवाएं।`)
       }
-      // An earlier link may have gone to the wrong chat, so it reads as expired from this moment.
-      await tx.update(invites).set({ expiresAt: new Date(now.getTime() - 1) }).where(and(eq(invites.membershipId, mine.id), isNull(invites.usedAt), gte(invites.expiresAt, now)))
-      await tx.insert(invites).values({ id: newId('inv'), tokenHash, userId, membershipId: mine.id, createdBy: me.userId, expiresAt, createdAt: now })
+      const link = await makeLink(tx, { userId, membershipId: mine.id }, me.userId, platform.now())
       const unit = flats[0]!.label
       await audit(tx, me, 'people.invite', 'resident', person.id, `${me.name} made a joining link for ${name} in ${unit}`)
-      return { token, expiresAt, name, phone, unit, society: society.name }
+      return { ...link, name, phone, unit, society: society.name }
     })
   }),
 

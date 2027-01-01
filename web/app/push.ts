@@ -1,7 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
-import { stopCalling, useCall } from '@/features/care/calling'
-import { forgetHelpLines } from '@/features/care/NotSent'
 import { useApi, useAct } from '@/lib/api'
 import { sayHere } from '@/lib/i18n'
 import { session } from '@/lib/session'
@@ -89,30 +87,4 @@ export function ThisPhone() {
 export const ownEndpoint = async (): Promise<string | null> => {
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
   return (await reg?.pushManager?.getSubscription())?.endpoint ?? null
-}
-
-/** Leaving silences the phone as well. Whoever signs in on it next must not hear about somebody else's flat. */
-export function useSignOut() {
-  const api = useApi()
-  const { data } = useQuery(api.auth.status.queryOptions(undefined, { staleTime: Infinity }))
-  const push = usePush(data?.pushKey)
-  const [busy, setBusy] = useState(false)
-  const unsent = useCall() !== null
-  const [asked, ask] = useState(false)
-  const logout = useAct(api.auth.logout.mutationOptions(), {
-    feel: 'none',
-    onDone: () => {
-      session.keep(null)
-      stopCalling()
-      forgetHelpLines()
-      window.location.assign('/login')
-    },
-  })
-  const leave = async () => {
-    setBusy(true)
-    await push.turnOff().catch(() => {})
-    await logout.run()
-    setBusy(false)
-  }
-  return { busy, run: () => (unsent ? ask(true) : void leave()), /** For `StillUnsent`, which has to stand beside the button. */ still: { open: asked && unsent, busy, onClose: () => ask(false), onYes: () => void leave() } }
 }

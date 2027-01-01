@@ -233,6 +233,8 @@ export const notifications = pgTable(
     title: text().notNull(),
     body: text().notNull().default(''),
     link: text().notNull().default(''),
+    /** In which of their roles it opens. It is kept for everybody, because the second role can come later. */
+    hats: text().array().notNull().default([]),
     data: jsonb().$type<Record<string, unknown>>(),
     readAt: at(),
     createdAt: createdAt(),

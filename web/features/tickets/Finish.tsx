@@ -58,7 +58,7 @@ function Steps({ ticket: x, at, onStep, closed, onFinished, onNext }: { ticket: 
     const now = await step.run('resolve', { note, photoIds: photos, code: withCode })
     if (now) {
       for (const sent of [shot, said, wrote]) sent()
-      return onFinished(now.status === 'closed')
+      return step.left() ? undefined : onFinished(now.status === 'closed')
     }
     if (withCode) {
       setShake((n) => n + 1)

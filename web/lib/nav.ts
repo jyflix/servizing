@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
-import { useHref, useNavigate, useViewTransitionState, type NavigateOptions, type To, useSearchParams } from 'react-router'
-
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { UNSAFE_DataRouterContext as DataRouter, useHref, useLocation, useNavigate, useSearchParams, useViewTransitionState, type NavigateOptions, type To } from 'react-router'
 import { useSettled } from './hooks'
 
 export type Move = 'push' | 'pop' | 'tab'
@@ -10,13 +9,37 @@ export function goto(move: Move): void {
   document.documentElement.dataset.nav = move
 }
 
+/**
+ * `navigate`, for as long as somebody is where they asked from. An answer can be long on its way, and must not take anybody off the page they
+ * have opened since: least of all the one where they are about to call for help.
+ */
+export function useNavigateHere(): (to: To | number, options?: NavigateOptions) => void {
+  const navigate = useNavigate()
+  const data = use(DataRouter)
+  const { key } = useLocation()
+  const from = useRef({ key, gone: false })
+  useLayoutEffect(() => {
+    const at = { key, gone: false }
+    from.current = at
+    return () => void (at.gone = true)
+  }, [key])
+  return useCallback(
+    (to, options) => {
+      // A card that has been dealt with leaves its page, and whoever did it is still there.
+      if (from.current.gone && data?.router.state.location.key !== from.current.key) return
+      void (typeof to === 'number' ? navigate(to) : navigate(to, options))
+    },
+    [navigate, data],
+  )
+}
+
 /** Navigate with a direction: deeper (`push`), back (`pop`) or sideways (`tab`). */
 export function useGo() {
-  const navigate = useNavigate()
+  const navigate = useNavigateHere()
   return useCallback(
     (to: To, move: Move = 'push', options: NavigateOptions = {}) => {
       goto(move)
-      void navigate(to, { viewTransition: true, ...options })
+      navigate(to, { viewTransition: true, ...options })
     },
     [navigate],
   )
@@ -24,12 +47,12 @@ export function useGo() {
 
 /** Back one page, or to `fallback` when this page was opened directly. */
 export function useBack(fallback: string) {
-  const navigate = useNavigate()
+  const navigate = useNavigateHere()
   return useCallback(() => {
     goto('pop')
     const depth = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (depth > 0) void navigate(-1)
-    else void navigate(fallback, { replace: true, viewTransition: true })
+    if (depth > 0) navigate(-1)
+    else navigate(fallback, { replace: true, viewTransition: true })
   }, [navigate, fallback])
 }
 
@@ -53,14 +76,15 @@ export const useIsHere = (to: string): string => useHref(to)
  * It takes no step of its own in the history, and the page behind it stays where it was scrolled to. `set(null)` takes it out again.
  */
 export function useParam(name: string): [string | null, (value: string | null) => void] {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigateHere()
   const set = (value: string | null) => {
     const next = new URLSearchParams(changing ?? params)
     if (value === null) next.delete(name)
     else next.set(name, value)
     if (!changing) queueMicrotask(() => (changing = null))
     changing = next
-    setParams(next, { replace: true, preventScrollReset: true })
+    navigate(`?${next.toString()}`, { replace: true, preventScrollReset: true })
   }
   return [params.get(name), set]
 }

@@ -21,3 +21,7 @@ export function useAsLeft<T>(name: string, initial: T): [T, Dispatch<SetStateAct
   }, [at, value])
   return [value, setValue]
 }
+/** A form has been sent: whoever goes back to that step in the history must not find it filled in, and send it again. */
+export function forget(step: string): void {
+  for (const at of kept.keys()) if (at.startsWith(`${step} `)) kept.delete(at)
+}

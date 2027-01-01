@@ -99,6 +99,33 @@ describe('the bell at the gate', () => {
     expect((await dev.api.gate.decide({ visitId: there!.id, answer: 'approve' })).status).toBe('approved')
   })
 
+  it('neither rings nor counts a phone that came in with a joining link for something else', async () => {
+    const told: string[] = []
+    w.platform.sendPush = async (to, m) => {
+      told.push(`${to.endpoint.split('/').pop()}: ${m.title}`)
+      return 'sent'
+    }
+    for (const [who, name] of [[meera, 'meera'], [dev, 'dev']] as const) await who.api.me.subscribePush({ endpoint: `https://push.example/${name}`, p256dh: 'k', auth: 'a' })
+    const reach = async () => (await guard.api.gate.flats())[0]!.flats[0]!.reach
+    await byLink(meera)
+    expect(await reach()).toBe(true)
+    await ask()
+    // Dev's sign-in opens everything he is, and hers only the office.
+    await expect.poll(() => told).toEqual(['dev: Rohit is at the gate'])
+    await byLink(dev)
+    expect(await reach()).toBe(false)
+    await guard.api.gate.keepParcel({ unitId: soc.units[0]!.id, courier: 'Blue Dart' })
+    const titles = async (who: Person) => (await who.api.me.notifications({})).items.map((n) => n.title)
+    expect([await titles(meera), await titles(dev), (await meera.api.me.get()).unread]).toEqual([[], [], 0])
+    // What is for the office she came in for reaches her, and so does every call for help.
+    const neighbour = await w.person('resident', soc.id, { name: 'Arun', unitIds: [soc.units[1]!.id] })
+    await neighbour.api.care.raiseSos({ kind: 'medical' })
+    await expect.poll(() => told.filter((x) => x.includes('SOS'))).toEqual(['meera: SOS: Medical help at A-102'])
+    // Once she signs in with her own number, the parcel is there.
+    await w.db.update(schema.sessions).set({ viaLink: false }).where(eq(schema.sessions.userId, meera.userId))
+    expect(await titles(meera)).toEqual(['SOS: Medical help at A-102', 'Blue Dart parcel at the gate'])
+  })
+
   it('does not open other roles to somebody who came with a joining link', async () => {
     const v = await ask()
     await byLink(meera)

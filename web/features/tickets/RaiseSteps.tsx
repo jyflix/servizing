@@ -44,7 +44,7 @@ export function Where({ homes, groups, onHome, onPlace, askTower }: { homes: { u
       {(towers.length > 1 ? groups.slice(-1) : groups).map((g) => (
         <section key={g.title}>
           <h2 className="mb-2 t-label text-ink-2">{t(g.title, g.hi)}</h2>
-          <ul className="grid grid-cols-2 gap-2 min-[560px]:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-2 @min-[32rem]:grid-cols-3">
             {g.list.map((p) => (
               <li key={p.name}>
                 <button type="button" onClick={() => go(p)} className="flex min-h-14 w-full items-center gap-2.5 rounded-control bg-card px-3.5 py-2 text-left font-[600] leading-tight shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 active:scale-[0.97]">
@@ -72,7 +72,7 @@ export function What({ categories, onPick }: { categories: Category[]; onPick: (
   const { t } = useWords()
   const few = categories.length <= 8
   return (
-    <ul className={cx('grid gap-2.5', few ? 'grid-cols-2 min-[560px]:grid-cols-3' : 'grid-cols-3 min-[560px]:grid-cols-4')}>
+    <ul className={cx('grid gap-2.5', few ? 'grid-cols-2 @min-[32rem]:grid-cols-3' : 'grid-cols-3 @min-[32rem]:grid-cols-4')}>
       {categories.map((c) => (
           <li key={c.id}>
             <button type="button" onClick={() => { haptic('light'); onPick(c) }} className={cx('flex h-full w-full flex-col justify-between gap-3 rounded-card bg-card text-left shadow-[inset_0_0_0_1.5px_var(--slab-2)] transition-transform duration-100 active:scale-[0.97]', few ? 'min-h-32 p-4' : 'min-h-28 p-3')}>

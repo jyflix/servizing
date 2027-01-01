@@ -12,11 +12,11 @@ export function KeepParcel({ open, onClose, flat, visitId, courier: first = '', 
   const { t } = useWords()
   return (
     <Sheet open={open} onClose={onClose} title={flat ? t(`Parcel for ${flat.label}`, `${flat.label} का पार्सल`) : t('Keep a parcel', 'पार्सल रखें')}>
-      <KeepForm flat={flat} visitId={visitId} first={first} onDone={() => { onClose(); onKept?.() }} />
+      <KeepForm flat={flat} visitId={visitId} first={first} onDone={onClose} onKept={onKept} />
     </Sheet>
   )
 }
-function KeepForm({ flat, visitId, first, onDone }: { flat?: { id: string; label: string }; visitId?: string; first: string; onDone: () => void }) {
+function KeepForm({ flat, visitId, first, onDone, onKept }: { flat?: { id: string; label: string }; visitId?: string; first: string; onDone: () => void; onKept?: () => void }) {
   const api = useApi()
   const { t } = useWords()
   const [courier, setCourier] = useState(first)
@@ -24,7 +24,15 @@ function KeepForm({ flat, visitId, first, onDone }: { flat?: { id: string; label
   const [picked, setPicked] = useState(flat ?? null)
   const [pieces, setPieces] = useState(1)
   const [photos, setPhotos] = useState<string[]>([])
-  const keep = useAct(api.gate.keepParcel.mutationOptions(), { touch: ['gate'], feel: 'yes', done: t('Kept. The flat has been told.', 'रख लिया। फ्लैट को बता दिया।'), onDone })
+  const label = picked?.label ?? ''
+  const keep = useAct(api.gate.keepParcel.mutationOptions(), {
+    touch: ['gate'],
+    feel: 'yes',
+    done: t(`Kept. ${label} has been told.`, `रख लिया। ${label} को बता दिया।`),
+    about: t(`Parcel for ${label}`, `${label} का पार्सल`),
+    always: () => onKept?.(),
+    onDone,
+  })
   return (
     <div className="space-y-5 pb-2">
       <Chips label={t('Company', 'कंपनी')} value={courier} onChange={setCourier} options={[...new Set([...(first && !DELIVERY_COMPANIES.includes(first as never) ? [first] : []), ...DELIVERY_COMPANIES])].map((c) => ({ value: c, label: c === 'Other' ? t('Other', 'अन्य') : c }))} />

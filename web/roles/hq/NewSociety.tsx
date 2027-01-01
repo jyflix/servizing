@@ -32,7 +32,7 @@ export function NewSociety() {
   const [tried, setTried] = useState<Set<Step>>(new Set())
   const [made, setMade] = useState<Made | null>(null)
   const taken = useTaken()
-  const create = useAct(api.org.createSociety.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true })
+  const create = useAct(api.org.createSociety.mutationOptions(), { touch: ['org'], feel: 'yes', quiet: true, done: (_, sent, here) => (here ? null : `${sent.name} is there now.`), about: d.name.trim() })
   const top = useRef<HTMLHeadingElement>(null)
   const wrong = problemsOf(d, taken)
   const step = d.step
@@ -70,7 +70,7 @@ export function NewSociety() {
     if (!out) return
     setSaved(null)
     setMade(out)
-    window.scrollTo({ top: 0 })
+    if (!create.left()) window.scrollTo({ top: 0 })
   }
   const bad = (key: string) => {
     const p = wrong[step as 0 | 1 | 2]?.[key]

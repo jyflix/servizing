@@ -13,7 +13,7 @@ const visit = (id: string, ago: number, more: { rings?: number; status?: 'waitin
 })
 type Visit = ReturnType<typeof visit> | (Omit<ReturnType<typeof visit>, 'status'> & { status: 'waiting' | 'no_reply' })
 const turn = (list: Visit[], how: Partial<Parameters<typeof whoseTurn>[1]> = {}) => {
-  const { first, after } = whoseTurn(list, { now: NOW, away: new Set(), met: new Set(list.map(callOf)), wanted: null, shown: null, held: false, ...how })
+  const { first, after } = whoseTurn(list, { now: NOW, away: new Set(), met: new Set(list.map(callOf)), wanted: null, shown: null, held: false, sent: new Set(), ...how })
   return [first?.id ?? null, after]
 }
 
@@ -59,6 +59,17 @@ describe('whose question has the screen', () => {
     expect(turn([v], { away })).toEqual([null, 0])
     expect(turn([v], { away, wanted: 'v' })).toEqual(['v', 0])
     expect(turn([{ ...v, rings: 2 }], { away })).toEqual(['v', 0])
+  })
+
+  it('goes to everybody else while an answer is on a slow line, and nobody has to come after one that is given', () => {
+    const [first, second, old] = [visit('first', 30), visit('second', 10), visit('old', 200, { status: 'no_reply' })]
+    const sent = new Set(['first'])
+    expect(turn([first, second], { shown: 'first', sent })).toEqual(['second', 0])
+    expect(turn([first, old], { shown: 'first', sent })).toEqual(['old', 0])
+    expect(turn([first], { shown: 'first', sent })).toEqual(['first', 0])
+    // Somebody wants to see how it stands.
+    expect(turn([first, second], { wanted: 'first', sent })).toEqual(['second', 0])
+    expect(turn([first], { away: new Set([callOf(first)]), wanted: 'first', sent })).toEqual(['first', 0])
   })
 
   it('brings up nothing over the button for an SOS that was not asked for there', () => {

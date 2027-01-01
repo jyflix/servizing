@@ -680,7 +680,7 @@ export const assetsRouter = router({
       // Whoever has it now. When that is anybody of the trade: the one who could not do it, if it is their trade.
       const [theirs] = !after.assigneeId && w.handedBackBy ? await db.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.userId, w.handedBackBy), eq(memberships.societyId, society.id), arrayContains(memberships.skills, [skillOf(w)]))) : []
       const who = after.assigneeId ?? theirs?.userId
-      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy, on: w.dueOn > istDay(platform.now()) ? fmtDate(w.dueOn, { weekday: true }) : '' }, link: `/upkeep/${w.id}` })
+      if (who) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [who], except: me.userId }, kind: 'upkeep_given', params: { by: me.name, what: w.asset ?? w.title, about: about(w), again: who === w.handedBackBy, on: w.dueOn > istDay(platform.now()) ? fmtDate(w.dueOn, { weekday: true }) : '' }, link: `/upkeep/${w.id}` })
       refresh(ctx, society)
     } else if (after.status !== 'due') throw takenBy(after)
     // Two people deciding at once: the first answer stands, and the other one learns what it was.

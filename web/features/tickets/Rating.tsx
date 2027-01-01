@@ -58,10 +58,8 @@ export function Rating({ ticket: x, onDone }: { ticket: Detail; onDone: (sent: b
     touch: ['tickets'],
     feel: 'yes',
     done: (_, sent) => (sent.thanks && who ? t(`Your card is with ${who}`, `आपका कार्ड ${who} को मिल गया`) : t('Thank you for telling us', 'बताने के लिए धन्यवाद')),
-    onDone: (now) => {
-      keep(now)
-      onDone(true)
-    },
+    always: keep,
+    onDone: () => onDone(true),
   })
   return (
     <section ref={box} className="card scroll-my-3 p-5" aria-label={t('Rate the work', 'काम को रेट करें')}>

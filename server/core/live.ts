@@ -1,19 +1,19 @@
 import { receives, type LiveEvent, type Listener } from '@shared/live'
 import type { Bus } from './bus'
 
-/** People with a screen open right now, so the gate can tell a quiet flat from an unreachable one. */
+/** People with a screen open right now, so the gate can tell a quiet flat from an unreachable one. Where a joining link has opened one role, it is that role that is here. */
 export class Presence {
   private counts = new Map<string, number>()
-  add(userId: string): void {
-    this.counts.set(userId, (this.counts.get(userId) ?? 0) + 1)
+  add(id: string): void {
+    this.counts.set(id, (this.counts.get(id) ?? 0) + 1)
   }
-  remove(userId: string): void {
-    const n = (this.counts.get(userId) ?? 1) - 1
-    if (n <= 0) this.counts.delete(userId)
-    else this.counts.set(userId, n)
+  remove(id: string): void {
+    const n = (this.counts.get(id) ?? 1) - 1
+    if (n <= 0) this.counts.delete(id)
+    else this.counts.set(id, n)
   }
-  has(userId: string): boolean {
-    return this.counts.has(userId)
+  has(id: string): boolean {
+    return this.counts.has(id)
   }
 }
 export const presence = new Presence()
@@ -56,14 +56,15 @@ export function liveResponse(bus: Bus, listener: Listener, again: () => Promise<
         send(': still here\n\n')
         if (++beats % CHECK_EVERY === 0) void check()
       }, HEARTBEAT_MS)
-      presence.add(who.userId)
+      const here = who.only ?? who.userId
+      presence.add(here)
       let stopped = false
       stop = () => {
         if (stopped) return
         stopped = true
         unsubscribe()
         clearInterval(beat)
-        presence.remove(who.userId)
+        presence.remove(here)
         try {
           controller.close()
         } catch {

@@ -11,6 +11,7 @@ import { useMe } from '@/app/me'
 import { TicketRow } from '@/features/tickets/face'
 import { ApiProvider, useAct, useApi, useScope } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useLeft } from '@/lib/hooks'
 import { LiveRefresh } from '@/lib/live'
 import { spring } from '@/motion/tokens'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -131,10 +132,12 @@ function TickForm({ handover: h, step: s, onDone }: { handover: Handover; step: 
   const line = note.trim() && `${fmtDate(on)}, ${s.label}: ${note.trim()}`
   const full = [line, h.note].filter(Boolean).join('\n')
   const tooLong = Boolean(line) && full.length > NOTE_MOST
+  const since = useLeft()
   const submit = async () => {
+    const left = since()
     // The note first: if it cannot be kept, nothing has been ticked and nothing is lost.
     if (line && !(await save.run(full))) return
-    if (await tick(h, s, true, on)) onDone()
+    if ((await tick(h, s, true, on)) && !left()) onDone()
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!tooLong && on && on <= today) void submit() }} className="space-y-3 pb-4 pl-10 pt-1">
@@ -151,24 +154,24 @@ function TickForm({ handover: h, step: s, onDone }: { handover: Handover; step: 
 }
 
 function TakeBack({ handover: h, step: s, onDone }: { handover: Handover; step: Handover['steps'][number]; onDone: () => void }) {
-  const { tick, busy } = useTick()
+  const { tick, busy, left } = useTick()
   return (
     <div className="flex flex-wrap items-center gap-3 pb-3 pl-10">
       <p className="flex-1 basis-40 t-label text-ink-2">Ticked for {fmtDate(s.doneOn!, { weekday: true })}.{s.id === 'keys' && ' The five years for defects are counted from here.'}</p>
-      <Button size="s" tone="slab" busy={busy} onClick={() => void tick(h, s, false).then((ok) => ok && onDone())}>Not done after all</Button>
+      <Button size="s" tone="slab" busy={busy} onClick={() => void tick(h, s, false).then((ok) => ok && !left() && onDone())}>Not done after all</Button>
     </div>
   )
 }
 
-function useSaveNote(h: Handover) {
+function useSaveNote(h: Handover, open = true) {
   const api = useApi()
-  const act = useAct(api.org.saveHandover.mutationOptions(), { touch: ['org'] })
-  return { busy: act.busy, run: (note: string) => act.run({ id: h.id, unitId: h.unitId, ownerName: h.ownerName, ownerPhone: h.ownerPhone, possessionOn: h.possessionOn, note }) }
+  const act = useAct(api.org.saveHandover.mutationOptions(), { touch: ['org'], open })
+  return { busy: act.busy, left: act.left, run: (note: string) => act.run({ id: h.id, unitId: h.unitId, ownerName: h.ownerName, ownerPhone: h.ownerPhone, possessionOn: h.possessionOn, note }) }
 }
 
 function Notes({ handover: h }: { handover: Handover }) {
-  const save = useSaveNote(h)
   const [text, setText] = useState<string | null>(null)
+  const save = useSaveNote(h, text !== null)
   if (text === null)
     return (
       <section>
@@ -180,7 +183,7 @@ function Notes({ handover: h }: { handover: Handover }) {
       </section>
     )
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save.run(text.trim()).then((ok) => ok && setText(null)) }}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save.run(text.trim()).then((ok) => ok && !save.left() && setText(null)) }}>
       <Field label="Notes" error={text.length > NOTE_MOST ? `${text.length - NOTE_MOST} letters too many.` : null}><Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} autoFocus /></Field>
       <div className="grid grid-cols-2 gap-2.5"><Button tone="slab" onClick={() => setText(null)}>Leave it</Button><Button type="submit" busy={save.busy} disabled={text.length > NOTE_MOST}>Save</Button></div>
     </form>

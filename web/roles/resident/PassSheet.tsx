@@ -71,7 +71,11 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
   const [drop, setDrop] = useState<'door' | 'gate'>('door')
   const today = istDay()
   const f = useFields({ name: '', phone: '', company: '', vehicleNo: '', day: today, from: '18:00', to: '23:00' })
-  const create = useAct(api.gate.createPass.mutationOptions(), { touch: ['gate'], feel: 'yes' })
+  const create = useAct(api.gate.createPass.mutationOptions(), {
+    touch: ['gate'],
+    feel: 'yes',
+    done: (out, sent, here) => (here ? null : [t(`The pass for ${sent.name || sent.company || 'them'} is ready. Code ${out.code}`, `${sent.name || sent.company || 'मेहमान'} का पास तैयार है। कोड ${out.code}`), { ms: 9000 }]),
+  })
   const companies = kind === 'delivery' ? DELIVERY_COMPANIES : kind === 'cab' ? CAB_COMPANIES : kind === 'service' ? SERVICE_COMPANIES : null
   const personal = kind === 'guest' || kind === 'party'
   const late = istMinutes() > 21 * 60
@@ -93,7 +97,7 @@ function InviteForm({ start, onMade }: { start: PassKind; onMade: (p: PassInfo) 
     const maxUses = kind === 'party' ? people : many ? 60 : 1
     const input = { unitId, kind, name: f.v.name, phone: f.v.phone || undefined, company: f.v.company === 'Other' ? '' : f.v.company, vehicleNo: f.v.vehicleNo, validFrom, validTo, maxUses, dropAt: kind === 'delivery' ? drop : ('door' as const) }
     const out = await create.run(input)
-    if (out) onMade({ ...input, name: input.name || input.company || t(passFace[kind].en, passFace[kind].hi), code: out.code, unit: homes.find((h) => h.unitId === unitId)?.label ?? '' })
+    if (out && !create.left()) onMade({ ...input, name: input.name || input.company || t(passFace[kind].en, passFace[kind].hi), code: out.code, unit: homes.find((h) => h.unitId === unitId)?.label ?? '' })
   }
 
   return (

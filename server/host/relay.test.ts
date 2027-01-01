@@ -20,6 +20,12 @@ describe('packing an event for the other servers', () => {
     expect(JSON.stringify(e).length).toBeLessThan(7500)
     expect(opened(pack('ins_a', e))).toEqual([{ type: 'ring', orgId: 'org_1', societyId: 'soc_1', touch: ['gate'] }])
   })
+  it('says which role a message is for as long as it says what is in it', () => {
+    const to = { userIds: people(60), hats: people(60).map((p) => p.replace('usr', 'mem')) }
+    expect(opened(pack('ins_a', event({ type: 'notify', to, data: { title: 'A note' } })))[0]!.to).toEqual(to)
+    const long = opened(pack('ins_a', event({ type: 'notify', to, data: { title: 'A note'.repeat(800) } })))
+    expect(long).toEqual([event({ type: 'notify', to: { userIds: to.userIds } })])
+  })
   it('sends one for a crowd in parts, reaching everyone once', () => {
     const [userIds, unitIds] = [people(1000), people(400).map((p) => p.replace('usr', 'unt'))]
     const texts = pack('ins_a', event({ type: 'notify', to: { roles: ['admin'], userIds, unitIds, livingThere: true }, data: { title: 'Water off tomorrow' } }))

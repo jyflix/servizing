@@ -151,7 +151,7 @@ export const expensesRouter = router({
       if (ok) await audit(tx, me, 'expense.approve', 'expense', e.id, `${me.name} approved ${what}${e.createdBy === me.userId ? ', which they had added themselves' : ''}`)
       else await audit(tx, me, 'expense.reject', 'expense', e.id, `${me.name} did not approve ${what}: ${input.reason}`)
     })
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [e.createdBy], except: me.userId }, kind: 'expense_decided', params: { title: e.title, amount: e.amountPaise, ok, reason: input.reason }, link: `/expenses?id=${e.id}`, data: { expenseId: e.id } })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [e.createdBy], except: me.userId }, kind: 'expense_decided', params: { title: e.title, amount: e.amountPaise, ok, reason: input.reason }, link: `/expenses?id=${e.id}`, data: { expenseId: e.id } })
     await tell(ctx, ok)
     return { status: ok ? ('approved' as const) : ('rejected' as const) }
   }),

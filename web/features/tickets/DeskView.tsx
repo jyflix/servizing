@@ -205,6 +205,6 @@ function DefectSwitch({ ticket: x }: { ticket: Detail }) {
   const api = useApi()
   const { t } = useWords()
   const keep = useKeep()
-  const set = useAct(api.tickets.setDefect.mutationOptions(), { touch: ['tickets', 'billing'], onDone: keep, done: (now) => (now.defect ? t('The builder pays for this one', 'इसका खर्च बिल्डर देगा') : t('Ordinary maintenance again', 'फिर से सामान्य मेंटेनेंस')) })
+  const set = useAct(api.tickets.setDefect.mutationOptions(), { touch: ['tickets', 'billing'], always: keep, done: (now) => (now.defect ? t('The builder pays for this one', 'इसका खर्च बिल्डर देगा') : t('Ordinary maintenance again', 'फिर से सामान्य मेंटेनेंस')) })
   return <Switch checked={x.defect} disabled={set.busy} onChange={(defect) => void set.run({ ticketId: x.id, defect })} label={t('Construction defect', 'निर्माण की खराबी')} sub={t('The builder pays, not the flat', 'खर्च बिल्डर का, फ्लैट का नहीं')} />
 }

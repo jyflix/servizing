@@ -1,10 +1,10 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { SKILLS, type Skill } from '@shared/catalog'
 import { AWAY, currentDuty, DAY_LABELS, dayStatus, dutyState, fmtMetres, fmtSpan, metresBetween, minutesLate, punchOpens, shiftHours, SHIFTS, shiftSpan, spanHi, weekOf, type DayStatus, type Duty, type RosterShift } from '@shared/duty'
 import * as f from '@shared/forms'
-import { newId, secretToken, sha256 } from '@shared/ids'
+import { newId } from '@shared/ids'
 import { plural, share } from '@shared/money'
 import { can, roleInfo, STAFF_ROLES, type Role } from '@shared/roles'
 import { inEnglish, inHindi, say } from '@shared/say'
@@ -14,6 +14,7 @@ import { OPEN_STATUSES } from '@shared/tickets'
 import { audit } from '../core/audit'
 import type { Services, Society } from '../core/context'
 import type { Job } from '../core/jobs'
+import { endLinks, makeLink } from '../core/invites'
 import { notify, touch } from '../core/notify'
 import { signOutEverywhere } from '../core/session'
 import type { InSociety } from '../core/trpc'
@@ -22,10 +23,9 @@ import { schema, type Db } from '../db/client'
 import { countIf, inOneVisit, inTime } from './society'
 import { heldFor } from './tickets.act'
 
-const { users, memberships, societies, sessions, invites, units, tickets, ticketEvents, attendance, roster, leaves, kudos, patrols, upkeepPlans, workOrders } = schema
+const { users, memberships, societies, sessions, units, tickets, ticketEvents, attendance, roster, leaves, kudos, patrols, upkeepPlans, workOrders } = schema
 const decider = alias(users, 'decider')
 
-const LINK_DAYS = 7
 /** An average of fewer ratings than this says more about luck than about the person. */
 const RATINGS_NEEDED = 5
 const MAX_STAFF = 500
@@ -250,18 +250,6 @@ async function hasOtherRoles(db: Db, ctx: InSociety, userId: string): Promise<bo
   return hats.some((h) => h.orgId !== society.orgId || h.societyId === null || (me.role !== 'hq' && h.societyId !== society.id))
 }
 
-const openLinks = (membershipId: string, now: Date) => and(eq(invites.membershipId, membershipId), isNull(invites.usedAt), gt(invites.expiresAt, now))
-
-/** A link that signs one person in, once. Any earlier link for the same role stops working. */
-async function makeLink(db: Db, ctx: InSociety, userId: string, membershipId: string) {
-  const now = ctx.platform.now()
-  const token = secretToken()
-  const expiresAt = new Date(now.getTime() + LINK_DAYS * DAY)
-  await db.update(invites).set({ expiresAt: now }).where(openLinks(membershipId, now))
-  await db.insert(invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId, membershipId, createdBy: ctx.me.userId, expiresAt, createdAt: now })
-  return { token, expiresAt }
-}
-
 const requireSkill = (role: Role, skills: string[]) => {
   if (role === 'technician' && !skills.length) throw refuse('Choose at least one skill, so the right jobs reach them.', 'कम से कम एक हुनर चुनें, ताकि सही काम उन तक पहुंचे।')
 }
@@ -282,7 +270,7 @@ async function tellShifts(ctx: InSociety, changed: { userId: string; day: string
     groups.set(group.when, group)
   }
   for (const { userIds, ...params } of groups.values())
-    await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { userIds, except: ctx.me.userId }, kind: 'shifts_changed', params, link: '/duty' })
+    await notify(ctx, { orgId: ctx.society.orgId, societyId: ctx.society.id, to: { staffIds: userIds, except: ctx.me.userId }, kind: 'shifts_changed', params, link: '/duty' })
 }
 
 // ── Leave ────────────────────────────────────────────────────────────
@@ -307,12 +295,12 @@ function mayDecideLeave({ me }: InSociety, userId: string, role: Role | null | u
   if (me.role === 'admin') return true
   return role != null && (me.role === 'hq' ? role === 'admin' : LED.includes(role))
 }
-/** Who hears of my own request, and where they find it. */
-async function whoAnswers({ db, me, member, society }: InSociety): Promise<{ roles: Role[]; at: string }> {
-  if (LED.includes(me.role)) return { roles: ['supervisor', 'admin'], at: '' }
-  if (me.role !== 'admin') return { roles: ['admin'], at: '' }
+/** Who hears of my own request. */
+async function whoAnswers({ db, me, member, society }: InSociety): Promise<Role[]> {
+  if (LED.includes(me.role)) return ['supervisor', 'admin']
+  if (me.role !== 'admin') return ['admin']
   const [second] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.societyId, society.id), eq(memberships.role, 'admin'), eq(memberships.status, 'active'), ne(memberships.id, member.id))).limit(1)
-  return second ? { roles: ['admin'], at: '' } : { roles: ['hq'], at: `/hq/society/${society.id}` }
+  return second ? ['admin'] : ['hq']
 }
 
 export const teamRouter = router({
@@ -376,11 +364,11 @@ export const teamRouter = router({
               .where(and(eq(memberships.userId, user!.id), eq(memberships.societyId, society.id), eq(memberships.role, hat.role), eq(memberships.status, 'suspended')))
               .returning({ id: memberships.id })
         if (!back) throw conflict(`${known} is already on the team as ${role.label}.`, `${known} टीम में पहले से हैं: ${role.labelHi}।`)
-        const link = (await hasOtherRoles(tx, ctx, user!.id)) ? null : await makeLink(tx, ctx, user!.id, back.id)
+        const link = (await hasOtherRoles(tx, ctx, user!.id)) ? null : await makeLink(tx, { userId: user!.id, membershipId: back.id }, ctx.me.userId, ctx.platform.now())
         await audit(tx, ctx.me, 'staff.invite', 'membership', back.id, `${ctx.me.name} added ${known} to the team as ${role.label}`)
         return { id: back.id, userId: user!.id, name: known, phone, token: link?.token ?? null, expiresAt: link?.expiresAt ?? null }
       })
-      if (!made.token) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [made.userId] }, kind: 'role_added', params: { society: society.name, role: role.label, roleHi: role.labelHi }, link: '/' })
+      if (!made.token) await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [made.userId] }, kind: 'role_added', params: { society: society.name, role: role.label, roleHi: role.labelHi }, link: role.home })
       tellTeam(ctx, [made.userId])
       return made
     }),
@@ -388,8 +376,8 @@ export const teamRouter = router({
   reinvite: allow('staff.manage').input(z.object({ id: f.id })).mutation(async ({ ctx, input }) => {
     const p = await findStaff(ctx, input.id)
     if (p.status === 'suspended') throw refuse(`${p.name} is suspended. Restore them first.`, `${p.name} निलंबित हैं। पहले उन्हें वापस लाएं।`)
-    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number.`, `${p.name} की भूमिका कहीं और भी है, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें।`)
-    const link = await ctx.db.transaction((tx) => makeLink(tx, ctx, p.userId, p.id))
+    if (await hasOtherRoles(ctx.db, ctx, p.userId)) throw refuse(`${p.name} also has a role elsewhere, so a link from here cannot open their account. Ask them to sign in with their own number, or ask head office to make the link.`, `${p.name} की भूमिका कहीं और भी है, इसलिए यहां का लिंक उनका अकाउंट नहीं खोल सकता। उनसे अपने नंबर से साइन इन करने को कहें, या लिंक मुख्यालय से बनवाएं।`)
+    const link = await ctx.db.transaction((tx) => makeLink(tx, { userId: p.userId, membershipId: p.id }, ctx.me.userId, ctx.platform.now()))
     await audit(ctx.db, ctx.me, 'staff.reinvite', 'membership', p.id, `${ctx.me.name} made a new joining link for ${p.name}`)
     return { name: p.name, phone: p.phone, ...link }
   }),
@@ -429,7 +417,7 @@ export const teamRouter = router({
         await tx.update(users).set({ name: to.name, phone: to.phone }).where(eq(users.id, p.userId))
         if (to.phone !== p.phone && !isMe) {
           await signOutEverywhere(tx, p.userId)
-          await tx.update(invites).set({ expiresAt: platform.now() }).where(openLinks(p.id, platform.now()))
+          await endLinks(tx, p.id, platform.now())
         }
         await audit(tx, ctx.me, 'staff.update', 'membership', p.id, `${ctx.me.name} changed ${p.name}: ${changes.join('; ')}`)
         if (newRole && !can(to.role, 'upkeep.work')) await leaveUpkeep(tx, society.id, p.userId)
@@ -452,7 +440,7 @@ export const teamRouter = router({
       const [done] = await tx.update(memberships).set({ status: 'suspended' }).where(and(eq(memberships.id, p.id), eq(memberships.status, 'active'))).returning({ id: memberships.id })
       if (!done) throw conflict(`${p.name} is already suspended.`, `${p.name} पहले से निलंबित हैं।`)
       await tx.delete(sessions).where(eq(sessions.membershipId, p.id))
-      await tx.update(invites).set({ expiresAt: now }).where(openLinks(p.id, now))
+      await endLinks(tx, p.id, now)
       await leaveUpkeep(tx, society.id, p.userId)
       await audit(tx, ctx.me, 'staff.suspend', 'membership', p.id, `${ctx.me.name} suspended ${p.name}${input.reason ? `: ${input.reason}` : ''}`)
       return returnJobs(tx, { ...p, societyId: society.id }, ctx.me, now)
@@ -613,7 +601,7 @@ export const teamRouter = router({
       await announceReturned(ctx, society, p.name, jobs, ctx.me.userId)
       // Attendance decides pay, so nobody finds out about a bad mark at the end of the month.
       if (['absent', 'late', 'half_day'].includes(input.status) && before.status !== input.status)
-        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [p.userId], except: ctx.me.userId }, kind: 'attendance_marked', params: { by: ctx.me.name, day: fmtSpan(input.day, input.day), status: DAY_LABELS[input.status].en, statusHi: DAY_LABELS[input.status].hi }, link: '/duty' })
+        await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [p.userId], except: ctx.me.userId }, kind: 'attendance_marked', params: { by: ctx.me.name, day: fmtSpan(input.day, input.day), status: DAY_LABELS[input.status].en, statusHi: DAY_LABELS[input.status].hi }, link: '/duty' })
       tellTeam(ctx, [p.userId])
       return { jobsReturned: jobs.length }
     }),
@@ -710,8 +698,7 @@ export const teamRouter = router({
       if (clash) throw conflict(`You have already asked for leave for ${fmtSpan(clash.fromDay, clash.toDay)}.`, `${spanHi(clash.fromDay, clash.toDay)} की छुट्टी आप पहले ही मांग चुके हैं।`)
       await tx.insert(leaves).values({ id, societyId: society.id, userId: ctx.me.userId, fromDay, toDay, reason: input.reason, createdAt: now })
     })
-    const { roles, at } = await whoAnswers(ctx)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles, except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `${at}/leaves?id=${id}` })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { roles: await whoAnswers(ctx), except: ctx.me.userId }, kind: 'leave_asked', params: { name: ctx.me.name, when: `${fmtSpan(fromDay, toDay)}. ${input.reason}` }, link: `/leaves?id=${id}` })
     tellTeam(ctx, [ctx.me.userId])
     return { id }
   }),
@@ -781,7 +768,7 @@ export const teamRouter = router({
       return startsNow ? returnJobs(tx, { ...leave, societyId: society.id }, ctx.me, now) : []
     })
     await announceReturned(ctx, society, leave.name, jobs, ctx.me.userId)
-    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { userIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when: input.note ? `${when}. ${input.note}` : when }, link: '/duty' })
+    await notify(ctx, { orgId: society.orgId, societyId: society.id, to: { staffIds: [leave.userId], except: ctx.me.userId }, kind: 'leave_decided', params: { ok: input.approve, when: input.note ? `${when}. ${input.note}` : when }, link: '/duty' })
     tellTeam(ctx, [leave.userId])
     return { status: input.approve ? ('approved' as const) : ('rejected' as const), jobsReturned: jobs.length }
   }),

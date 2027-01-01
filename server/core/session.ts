@@ -1,8 +1,12 @@
-import { and, desc, eq, ne } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { newId, secretToken, sha256 } from '@shared/ids'
+import { oneRoleOnly } from '@shared/joining'
+import { can } from '@shared/roles'
+import type { Pair } from '@shared/say'
 import { DAY } from '@shared/time'
 import { schema, type Db } from '../db/client'
 import { sessionCookie, SESSION_DAYS, type Ctx } from './context'
+import type { Platform } from './platform'
 
 export { newId }
 
@@ -35,19 +39,29 @@ export async function startSession(ctx: Ctx, userId: string, membershipId?: stri
   return token
 }
 
-/**
- * Whether this person has another role that is active. Somebody else has held a joining link before it reaches its owner, so a
- * link must never lead into a role other than the one it was made for.
- */
-export async function hasOtherRole(db: Db, userId: string, membershipId: string | null): Promise<boolean> {
-  const { memberships } = schema
-  const [other] = await db
-    .select({ id: memberships.id })
-    .from(memberships)
-    .where(and(eq(memberships.userId, userId), eq(memberships.status, 'active'), membershipId ? ne(memberships.id, membershipId) : undefined))
-    .limit(1)
-  return Boolean(other)
+type Seat = Pick<typeof schema.memberships.$inferSelect, 'role' | 'orgId' | 'societyId'>
+const activeRoles = (db: Db, userId: string): Promise<(Seat & { id: string })[]> => {
+  const { memberships: m } = schema
+  return db.select({ id: m.id, role: m.role, orgId: m.orgId, societyId: m.societyId }).from(m).where(and(eq(m.userId, userId), eq(m.status, 'active')))
 }
+/** What else this person is, besides this role. Somebody else has held a joining link before it reaches its owner, so by itself it leads to none of it. */
+export const otherRoles = async (db: Db, userId: string, membershipId: string | null): Promise<Seat[]> => (await activeRoles(db, userId)).filter((m) => m.id !== membershipId)
+
+/**
+ * Whether whoever made a joining link runs everything else this person is as well: head office all of its societies, an admin their own.
+ * They could make a link for each of these roles, so one may open them all. Into head office it leads only when it was made for that.
+ */
+export async function runsAll(db: Db, makerId: string | null, roles: Seat[]): Promise<boolean> {
+  if (!roles.length) return true
+  if (!makerId || roles.some((r) => r.role === 'hq')) return false
+  const makers = await activeRoles(db, makerId)
+  return roles.every((r) => makers.some((m) => m.orgId === r.orgId && (m.role === 'hq' || (can(m.role, 'staff.manage') && m.societyId === r.societyId))))
+}
+
+/** Whether somebody can sign in again once they are out. Without a PIN, and where no codes are sent, only a new joining link brings them back. */
+const canComeBack = (platform: Platform, user: { pinHash: string | null }): boolean => Boolean(user.pinHash || platform.sendSms || platform.revealCodes || platform.demo)
+/** Nobody is sent out through a door that closes behind them. */
+export const staysInOne = (ctx: { platform: Platform; user: { pinHash: string | null } }): Pair => oneRoleOnly(canComeBack(ctx.platform, ctx.user))
 
 /**
  * For when somebody else may have been in this person's account: ends every session, forgets the PIN they may have set, and

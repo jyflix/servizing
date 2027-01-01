@@ -92,6 +92,9 @@ if (wanted('sos')) {
   await page.waitForTimeout(1800)
   shots.push(await resident.shot())
   await lay('sos', shots)
+  // Otherwise it stands on top of every picture that comes after this one.
+  await page.getByRole('button', { name: 'I am safe' }).click()
+  await page.getByRole('heading', { name: 'is coming' }).waitFor({ state: 'hidden' })
 }
 if (wanted('resident')) {
   const r = await seat('resident', PHONE)

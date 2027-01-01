@@ -125,7 +125,7 @@ function Progress({ ticket: x }: { ticket: Detail }) {
   const words = useWords()
   const { t, time } = words
   const keep = useKeep()
-  const remind = useAct(api.tickets.remind.mutationOptions(), { touch: ['tickets'], feel: 'yes', done: t('We have asked them', 'हमने उनसे पूछ लिया है'), onDone: keep })
+  const remind = useAct(api.tickets.remind.mutationOptions(), { touch: ['tickets'], feel: 'yes', done: t('We have asked them', 'हमने उनसे पूछ लिया है'), always: keep })
   const now = useNow(60_000)
   // Nobody asks "when" a minute after raising it.
   const asks = isOpen(x.status) && x.you.owner && x.status !== 'in_progress' && now - x.clockFrom.getTime() > 15 * MINUTE

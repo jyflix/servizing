@@ -5,6 +5,7 @@ import { PERMIT_KINDS, type PermitKind } from '@shared/security'
 import { addDays, istDay } from '@shared/time'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
+import { useLeft } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
@@ -64,12 +65,14 @@ export function PermitForm({ kind, flats, onDone, from, office }: { kind: Permit
     else if (f.v.toDay > end) f.set('toDay', end)
     ask.reset()
   }
+  const since = useLeft()
   const send = async () => {
+    const left = since()
     const out = await ask.run({ ...f.v, kind })
     if (!out) return
     f.sent()
     if (office && atOnce) await approve.run({ permitId: out.id, approve: true })
-    onDone(out.id)
+    if (!left()) onDone(out.id)
   }
   const phone = <Field label={t('Their mobile', 'उनका मोबाइल')} optional><PhoneInput {...f.bind('contractorPhone')} autoComplete="off" /></Field>
   const people = <div className="flex items-center justify-between gap-4"><span className="t-label">{t('Workers coming', 'कितने लोग आएंगे')}</span><Stepper value={workers} onChange={(n) => f.set('workers', n)} min={0} max={100} label={t('Workers coming', 'कितने लोग आएंगे')} /></div>

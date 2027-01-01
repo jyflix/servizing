@@ -20,6 +20,19 @@ function audio(): AudioContext | null {
 /** Whether what is played just now comes out of the phone. */
 export const canBeHeard = (): boolean => ctx?.state === 'running'
 
+/** A touch wakes the sound up within a moment. What is older than this by then is over. */
+const SOON_MS = 400
+/**
+ * At once or not at all. As long as the browser keeps a page silent that nobody has touched, the clock of its sounds stands still, and all
+ * that was written down for it would come out together, much too loud, with the first touch.
+ */
+function now(tune: () => void): void {
+  const a = audio()
+  if (!a || a.state === 'running') return tune()
+  const asked = Date.now()
+  a.resume().then(() => Date.now() - asked < SOON_MS && tune(), () => {})
+}
+
 function note(freq: number, at: number, length: number, gain = 0.16, type: OscillatorType = 'sine'): void {
   const a = audio()
   if (!a) return
@@ -68,10 +81,11 @@ const play = {
  * For an SOS and for the gate. Somebody is waiting there for an answer, so the switch for the sounds of the app does not count. Whoever
  * wants quiet from these as well turns down the phone, and knows then what they do.
  */
-export const alarm = { bell: play.bell, yes: play.yes, no: play.no, siren: play.siren }
+const always = (tune: () => void) => () => now(tune)
+export const alarm = { bell: always(play.bell), yes: always(play.yes), no: always(play.no), siren: always(play.siren) }
 
 const unlessOff = (tune: () => void) => () => {
-  if (!muted) tune()
+  if (!muted) now(tune)
 }
 export const sound = {
   bell: unlessOff(play.bell),

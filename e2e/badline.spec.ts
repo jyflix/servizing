@@ -28,6 +28,100 @@ test('a flat is rung once, though the guard has to tap again', async ({ as }) =>
   expect((await guard.read<{ waiting: unknown[] }>('gate.board')).waiting).toHaveLength(before)
 })
 
+test('what somebody has answered does not ring a second time, however long the line takes to say so', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await ringFlat(guard.page, 'B-904', 'Swiggy')
+  await expect(ring).toContainText('Swiggy')
+  // From here on the phone in the lift hears nothing but the news: no list, and no answer to its own tap.
+  let arrive = () => {}
+  const back = new Promise<void>((resolve) => (arrive = resolve))
+  await resident.page.route(/gate\.ringing/, async (route) => {
+    await back
+    await route.continue()
+  })
+  const reply = await resident.holdAnswer('gate.decide')
+  await ring.getByRole('button', { name: 'Let in' }).click()
+  await expect(ring).toContainText('The guard has your answer')
+  await guard.page.getByRole('dialog', { name: 'Let in' }).getByRole('button', { name: 'Not now' }).click()
+  await expect(ring).toBeHidden()
+  await resident.page.waitForTimeout(3000)
+  await expect(ring).toBeHidden()
+  await expect(resident.page.getByText('Swiggy is at the gate')).toBeHidden()
+  arrive()
+  // Long enough for somebody to be told that there is no answer. Here that would not be true.
+  await resident.page.waitForTimeout(4000)
+  await expect(resident.page.getByText('No answer yet. Still trying.')).toBeHidden()
+  await reply()
+  await expect(ring).toBeHidden()
+  await guard.page.getByRole('article').filter({ hasText: 'Swiggy' }).getByRole('button', { name: 'Let in' }).click()
+})
+
+test('an answer that hangs holds up neither the screen nor the next visitor', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  let arrive = () => {}
+  const back = new Promise<void>((resolve) => (arrive = resolve))
+  await resident.page.route('**/api/trpc/gate.decide', async (route) => {
+    await back
+    await route.continue()
+  }, { times: 1 })
+  await ringFlat(guard.page, 'B-904', 'Blinkit')
+  await expect(ring).toContainText('Blinkit')
+  await ring.getByRole('button', { name: 'Let in' }).click()
+  // Whoever wants to get to the SOS button now gets there.
+  await ring.getByRole('button', { name: 'Not now' }).click()
+  await expect(ring).toBeHidden()
+  await ringFlat(guard.page, 'B-904', 'Zepto')
+  await expect(ring).toContainText('Zepto')
+  await ring.getByRole('button', { name: 'No', exact: true }).click()
+  const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  await expect(no).toContainText('Zepto')
+  await no.getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(ring).toBeHidden()
+  arrive()
+  await expect(resident.page.getByText('Blinkit: The guard has your answer')).toBeVisible()
+  await guard.page.getByRole('dialog', { name: 'Let in' }).filter({ hasText: 'Blinkit' }).getByRole('button', { name: 'Open the gate' }).click()
+  await expect(ring).toBeHidden()
+})
+
+test('whoever does not put away a question that hangs is asked about the next visitor all the same', async ({ as }) => {
+  const guard = await as('guard')
+  const resident = await as('resident')
+  await resident.open('/resident')
+  await guard.open('/guard')
+  const ring = resident.page.getByRole('dialog', { name: 'Someone is at the gate' })
+  await resident.page.route('**/api/trpc/gate.decide', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 9000))
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await ringFlat(guard.page, 'B-904', 'DTDC')
+  await ring.getByRole('button', { name: 'Let in' }).click()
+  await ringFlat(guard.page, 'B-904', 'Myntra')
+  await expect(ring).toContainText('DTDC')
+  await expect(ring).toContainText('1 more waiting after this')
+  // One screen slides away while the next comes up, so for a moment there are two. What became of an answer stands on whichever is there.
+  const about = (name: string) => ring.filter({ has: resident.page.getByRole('heading', { name }) })
+  await expect(about('Myntra')).toBeVisible()
+  await expect(about('DTDC')).toBeHidden()
+  // It says whose answer it was that did not arrive, and asks again when the screen is free.
+  await expect(resident.page.getByText('DTDC: We could not reach the society server')).toBeVisible()
+  const noted = () => resident.trouble.findIndex((t) => /net::ERR_CONNECTION_RESET/.test(t))
+  await expect.poll(noted).toBeGreaterThanOrEqual(0)
+  resident.trouble.splice(noted(), 1)
+  await about('Myntra').getByRole('button', { name: 'No', exact: true }).click()
+  await about('DTDC').getByRole('button', { name: 'No', exact: true }).click()
+  const no = guard.page.getByRole('dialog', { name: 'Do not let in' })
+  for (const name of ['Myntra', 'DTDC']) await no.filter({ hasText: name }).getByRole('button', { name: 'I have sent them back' }).click()
+  await expect(no).toBeHidden()
+})
+
 test('an answer fills the screen of the guard, also when it is there before the question', async ({ as }) => {
   const guard = await as('guard')
   const resident = await as('resident')

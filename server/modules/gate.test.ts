@@ -56,6 +56,57 @@ describe('asking a flat', () => {
     for (const late of [() => guard.api.gate.letIn({ visitId: v.id }), () => guard.api.gate.recordCall({ visitId: v.id, answer: 'approve' }), () => guard.api.gate.override({ visitId: v.id, reason: 'Known rider' })]) expect(await message(late())).toBe('The flat has said no.')
   })
 
+  it('takes the same answer of the same person twice, and never brings it back over what somebody else has said since', async () => {
+    const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
+    const says = (visitId: string, answer: 'approve' | 'deny' | 'leave_at_gate', who = dev) => who.api.gate.decide({ visitId, answer })
+    // His answer arrives and the word of it does not, so he taps once more. In the meantime the visitor may be inside already.
+    const a = await ask()
+    await says(a.id, 'approve')
+    w.later(5000)
+    expect(await says(a.id, 'approve')).toMatchObject({ status: 'approved', decidedBy: 'Dev', decidedAt: new Date(w.clock.getTime() - 5000) })
+    await guard.api.gate.letIn({ visitId: a.id })
+    expect((await says(a.id, 'approve')).status).toBe('inside')
+    expect(await message(says(a.id, 'deny'))).toBe('They are already through the gate.')
+    expect(await message(says(a.id, 'approve', meera))).toBe('They are already through the gate.')
+    // Meera has taken it back before he taps again.
+    const b = await ask()
+    await says(b.id, 'approve')
+    await says(b.id, 'deny', meera)
+    expect(await message(says(b.id, 'approve'))).toBe('Meera has already answered this.')
+    expect((await says(b.id, 'deny', meera)).status).toBe('denied')
+    const c = await ask({ kind: 'delivery', name: '', company: 'Amazon' })
+    await says(c.id, 'leave_at_gate')
+    expect((await says(c.id, 'leave_at_gate')).status).toBe('leave_at_gate')
+    // What the guard or a rule of the flat has decided was no answer of his.
+    const d = await ask()
+    await guard.api.gate.recordCall({ visitId: d.id, answer: 'approve' })
+    expect(await message(says(d.id, 'approve'))).toBe('This visit has already moved on.')
+  })
+
+  it('tells the guard a no however late it comes, and says when nobody is there to be let in any more', async () => {
+    const seen = async () => (await guard.api.gate.board()).waiting.map((v) => [v.id, v.status])
+    // He was told to let her in, and she has not come through yet.
+    const yes = await ask({ name: 'Priya' })
+    await meera.api.gate.decide({ visitId: yes.id, answer: 'approve' })
+    const open = await ask()
+    w.later(7 * HOUR)
+    expect(await seen()).toEqual([])
+    expect((await meera.api.gate.decide({ visitId: yes.id, answer: 'deny' })).status).toBe('denied')
+    expect(await seen()).toEqual([[yes.id, 'denied']])
+    // The question still lay on a phone, with its buttons.
+    const late = await ask({ kind: 'delivery', name: '', company: 'Amazon' })
+    for (const again of [open, yes]) expect(await message(meera.api.gate.decide({ visitId: again.id, answer: 'approve' }))).toBe('Nobody is waiting for you at the gate now.')
+    w.later(7 * HOUR)
+    for (const answer of ['approve', 'leave_at_gate'] as const) expect(await message(meera.api.gate.decide({ visitId: late.id, answer }))).toBe('Nobody is waiting for you at the gate now.')
+    expect(await seen()).toEqual([])
+    // Whoever is inside by then is inside.
+    const inside = await ask()
+    await meera.api.gate.decide({ visitId: inside.id, answer: 'approve' })
+    await guard.api.gate.letIn({ visitId: inside.id })
+    w.later(7 * HOUR)
+    expect(await message(meera.api.gate.decide({ visitId: inside.id, answer: 'deny' }))).toBe('They are already through the gate.')
+  })
+
   it('settles a race: one of two simultaneous answers wins', async () => {
     const dev = await w.person('resident', soc.id, { name: 'Dev', unitIds: [soc.units[0]!.id], relation: 'family' })
     const v = await ask()
@@ -94,8 +145,8 @@ describe('asking a flat', () => {
     const v = await ask()
     w.later(61_000)
     w.events.length = 0
-    const both = await Promise.all([guard, balram].map((g) => g.api.gate.ringAgain({ visitId: v.id, rings: 1 })))
-    expect(both.map((x) => [x.status, x.rings])).toEqual([['waiting', 2], ['waiting', 2]])
+    const together = (visitId: string) => Promise.all([guard, balram].map((g) => g.api.gate.ringAgain({ visitId, rings: 1 })))
+    expect((await together(v.id)).map((x) => [x.status, x.rings])).toEqual([['waiting', 2], ['waiting', 2]])
     expect(await guard.api.gate.ringAgain({ visitId: v.id, rings: 1 })).toMatchObject({ status: 'waiting', rings: 2 })
     expect(w.events.filter((e) => e.type === 'ring').length).toBeGreaterThan(0)
     // A page from before this was known says nothing about the card, and hears that it rings already.
@@ -106,6 +157,12 @@ describe('asking a flat', () => {
     }
     w.later(61_000)
     expect(await message(guard.api.gate.ringAgain({ visitId: v.id, rings: 5 }))).toContain('has been rung five times')
+    // Neither is ever told that it is too late, at whatever point the other one gets in between.
+    for (let i = 0; i < 12; i++) {
+      const next = await ask()
+      w.later(61_000)
+      expect((await together(next.id)).map((x) => x.rings)).toEqual([2, 2])
+    }
   })
 
   it('lets a no win against a yes of the same moment', async () => {
@@ -390,8 +447,13 @@ describe('passes', () => {
     expect(await found()).toMatchObject({ uses: 0, came: 0 })
     await guard.api.gate.admitPass({ passId: (await found()).id, people: 4 })
     await guard.api.gate.admitPass({ passId: (await found()).id, people: 3 })
-    expect(await found()).toMatchObject({ uses: 2, came: 7, maxUses: 10 })
-    expect((await guard.api.gate.board()).expected[0]).toMatchObject({ uses: 2, came: 7 })
+    expect(await found()).toMatchObject({ uses: 7, came: 7, maxUses: 10 })
+    expect((await guard.api.gate.board()).expected[0]).toMatchObject({ uses: 7, came: 7 })
+    // The last car comes in, and then the party is complete.
+    await guard.api.gate.admitPass({ passId: (await found()).id, people: 4 })
+    expect((await guard.api.gate.checkCode({ code })).problem).toBe('All 10 have come. Ring the flat for anybody else.')
+    expect((await guard.api.gate.board()).expected).toEqual([])
+    expect(await message(guard.api.gate.admitPass({ passId: (await found()).id }))).toBe('This pass can no longer be used.')
   })
   it('keeps at the gate what the flat wants kept there, until it is written down', async () => {
     const { id } = await pass({ kind: 'delivery', name: '', company: 'Amazon', dropAt: 'gate' })

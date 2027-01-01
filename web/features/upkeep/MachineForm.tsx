@@ -40,7 +40,7 @@ function Form({ machine: m, onSaved }: { machine?: Detail; onSaved: (id: string)
   const { machines } = useRegister()
   const vendors = useQuery(api.assets.vendors.queryOptions())
   const known = useMemo(() => [...new Set(machines.map((x) => x.place).filter(Boolean))].sort(), [machines])
-  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), onDone: (r) => { f.sent(); onSaved(r.id) } })
+  const save = useAct(api.assets.save.mutationOptions(), { touch: ['assets', 'society'], feel: 'yes', done: (r) => (m ? t('Saved', 'सेव हो गया') : t(`Added. Its code is ${r.code}.`, `जोड़ दी। कोड ${r.code} है।`)), always: () => f.sent(), onDone: (r) => onSaved(r.id) })
   const { v } = f
   const { kind } = v
   const missing = !kind ? t('Choose what it is', 'क्या है, चुनें') : !v.name.trim() ? t('Give it a name', 'नाम लिखें') : null

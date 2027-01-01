@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { phone as phoneRule } from '@shared/forms'
 import { addDays, addMonths, fmtDate, fmtWeekday, istDay } from '@shared/time'
 import { ApiProvider, useAct, useApi } from '@/lib/api'
@@ -52,11 +52,13 @@ function EditForm({ editing: h, ...rest }: FormProps & { editing: Handover }) {
   return <PlanForm {...rest} editing={h} draft={draft} onDraft={setDraft} />
 }
 
-function PlanForm({ id, editing: h, draft: v, onDraft, societies, onBusy, onClose }: FormProps & { editing: Handover | null; draft: Draft; onDraft: (d: Draft) => void }) {
+function PlanForm({ id, editing: h, draft: v, onDraft, societies, onBusy, onClose }: FormProps & { editing: Handover | null; draft: Draft; onDraft: Dispatch<SetStateAction<Draft>> }) {
   const api = useApi()
   const today = istDay()
   const { society, flat } = v
   const set = (change: Partial<Draft>) => onDraft({ ...v, ...change })
+  /** On a slow line somebody has begun the next one by the time the answer is here, and that one stays as it is. */
+  const sent = (d: Draft) => d.flat?.id === v.flat?.id && d.ownerName === v.ownerName && d.ownerPhone === v.ownerPhone && d.possessionOn === v.possessionOn
   const bind = (key: 'ownerName' | 'ownerPhone' | 'possessionOn') => ({ name: key, value: v[key], onChange: (e: { target: { value: string } }) => set({ [key]: e.target.value }) })
   const setFlat = (f: Draft['flat']) => set({ flat: f })
   const [tried, setTried] = useState(false)
@@ -72,13 +74,11 @@ function PlanForm({ id, editing: h, draft: v, onDraft, societies, onBusy, onClos
     onBusy(false)
     if (!out) return
     toast(h ? `Saved for ${out.unit}` : `${out.unit} is planned for ${fmtDate(out.possessionOn)}`, { tone: 'good' })
-    if (!more) {
-      if (!h) onDraft(empty)
-      return onClose()
-    }
     // The next family usually comes from the same list, with the same day.
-    onDraft({ ...empty, society, possessionOn: v.possessionOn })
-    setTried(false)
+    if (!h) onDraft((d) => (!sent(d) ? d : more ? { ...empty, society, possessionOn: v.possessionOn } : empty))
+    if (save.left()) return
+    if (more) setTried(false)
+    else onClose()
   }
   return (
     <form id={id} className="space-y-4 pb-2" onSubmit={(e) => { e.preventDefault(); if (!save.busy) void submit((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === NEXT) }}>

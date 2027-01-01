@@ -65,7 +65,7 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
     kind: h?.kind ?? ('maid' as HelperKind), photos: h?.photoId ? [h.photoId] : ([] as string[]), flats: known.map((x) => ({ id: x.unitId, label: x.unit })),
   }, Boolean(h))
   const { kind, photos, flats } = f.v
-  const save = useAct(api.helpers.save.mutationOptions(), { touch: ['helpers', 'people'], feel: 'yes', quiet: true, done: h ? t('Saved', 'सेव हो गया') : undefined })
+  const save = useAct(api.helpers.save.mutationOptions(), { touch: ['helpers', 'people'], feel: 'yes', quiet: true, done: h ? t('Saved', 'सेव हो गया') : (out, _, here) => (here ? null : [t(`${out.name} is registered. Code ${out.code}`, `${out.name} दर्ज हो गए। कोड ${out.code}`), { ms: 9000 }]) })
   const hidden = Boolean(h) && !office
   const send = async () => {
     const out = await save.run({
@@ -76,7 +76,7 @@ function HelperForm({ helper: h, onDone }: { helper: Editable | null; onDone: (m
     })
     if (!out) return
     f.sent()
-    onDone({ name: out.name, code: out.code, kind, photoId: photos[0] ?? null })
+    if (!save.left()) onDone({ name: out.name, code: out.code, kind, photoId: photos[0] ?? null })
   }
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void send() }}>

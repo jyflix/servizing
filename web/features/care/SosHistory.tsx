@@ -206,7 +206,7 @@ function DrillSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useWords()
   const [kind, setKind] = useState<SosKind>('medical')
   // The SOS page shows the running alert with its clock and who is coming, for a drill as for the real thing.
-  const start = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`Drill started. ${plural(r.told, 'person', 'people')} alerted.`, `अभ्यास शुरू। ${r.told} लोगों को खबर गई।`), onDone: () => { onClose(); go(`${base}/sos`) } })
+  const start = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`Drill started. ${plural(r.told, 'person', 'people')} alerted.`, `अभ्यास शुरू। ${r.told} लोगों को खबर गई।`), open, onDone: () => { onClose(); go(`${base}/sos`) } })
   return (
     <Sheet
       open={open}

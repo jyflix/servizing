@@ -101,7 +101,7 @@ function AskForm({ leaves, onDone }: { leaves: Leave[]; onDone: () => void }) {
   const [month, setMonth] = useState(from.slice(0, 7))
   const [{ why, text }, setReason, sent] = useDraft('leave', { why: '', text: '' })
   const own = useRef<HTMLDivElement>(null)
-  const send = useOnce(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), onDone: () => { sent(); onDone() } })
+  const send = useOnce(api.team.askLeave.mutationOptions(), { touch: ['team'], feel: 'yes', done: t(`Sent. ${boss} will answer here.`, `भेज दिया। ${boss} यहीं जवाब देंगे।`), always: () => sent(), onDone })
   const taken = (d: string) => leaves.some((l) => l.status !== 'rejected' && l.fromDay <= d && d <= l.toDay)
   const days = daysBetween(from, to) + 1
   const clash = Array.from({ length: Math.min(days, 90) }, (_, i) => addDays(from, i)).some(taken)

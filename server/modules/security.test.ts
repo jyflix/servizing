@@ -291,13 +291,15 @@ describe('permits', () => {
   })
   it('stops showing the flat’s dues once they have left, and reminds the office to end their access', async () => {
     const { id } = await ask(meera)
-    await pooja.api.security.decidePermit({ permitId: id, approve: true })
+    const { code } = await pooja.api.security.decidePermit({ permitId: id, approve: true })
     w.later(DAY)
     await suresh.api.security.finishPermit({ permitId: id })
     for (const p of [pooja, admin]) expect((await p.api.me.notifications({})).items[0]).toMatchObject({ title: 'A-101 has finished moving out', link: `/people/${soc.units[0]!.id}?move=out` })
     // The next family's bill is not the last family's business, or the office's reason to call them.
     await owe(soc.units[0]!.id, 4_000_00)
     expect((await pooja.api.security.permits({ only: 'all' })).items[0]).toMatchObject({ status: 'done', duesPaise: null })
+    // It was approved, and whoever comes back with the code is told what is true.
+    expect((await suresh.api.gate.checkCode({ code: code! })).problem).toBe('This has been marked as finished.')
   })
 
   it('is decided once, with a reason when it is a no', async () => {
@@ -335,7 +337,7 @@ describe('permits', () => {
     expect(Object.fromEntries(mine.map((p) => [p.id, p.cancelledBy]))).toEqual({ [first.id]: 'family', [second.id]: 'office' })
     expect(await message(meera.api.security.cancelPermit({ permitId: second.id }))).toBe('This permit is already closed.')
     w.later(DAY)
-    expect((await suresh.api.gate.checkCode({ code: code! })).problem).toBe('The office has not approved this.')
+    expect((await suresh.api.gate.checkCode({ code: code! })).problem).toBe('This permit has been called off.')
   })
 
   it('cannot be approved after its days have gone by', async () => {

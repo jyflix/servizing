@@ -29,6 +29,8 @@ export interface Person {
   signedOut: () => void
   /** The next change of this name reaches the server, and its answer never comes back. Resolves once that has happened. */
   loseAnswer: (name: string) => Promise<() => Promise<void>>
+  /** The next change of this name reaches the server at once, and its answer is on its way until the returned function is called. */
+  holdAnswer: (name: string) => Promise<() => Promise<void>>
   /** Takes this phone's signal away, or gives it back. What its browser notes about that is no trouble. */
   signal: (on: boolean) => Promise<void>
 }
@@ -90,6 +92,24 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
       trouble.splice(no(), 1)
     }
   }
+  const holdAnswer = async (name: string) => {
+    let arrive = () => {}
+    const now = new Promise<void>((resolve) => (arrive = resolve))
+    let sent = () => {}
+    const done = new Promise<void>((resolve) => (sent = resolve))
+    await page.route(`**/api/trpc/${name}`, async (route) => {
+      const response = await route.fetch()
+      sent()
+      await now
+      await route.fulfill({ response })
+    }, { times: 1 })
+    return async () => {
+      await done
+      const here = page.waitForResponse((r) => r.url().includes(`/api/trpc/${name}`))
+      arrive()
+      await (await here).finished()
+    }
+  }
   const signal = async (on: boolean) => {
     dead = true
     // Just before a page is loaded again, the browser tells the old one that it is online. It would use that moment, and its last request would get out.
@@ -102,7 +122,7 @@ async function arrive(browser: Browser, baseURL: string, who: Person['who'], siz
     await context.setOffline(!on)
     if (on) setTimeout(() => (dead = false), 500)
   }
-  return { who, page, context, trouble, call, read, open, refused, signedOut, loseAnswer, signal }
+  return { who, page, context, trouble, call, read, open, refused, signedOut, loseAnswer, holdAnswer, signal }
 }
 
 /** Waits until the page has something to say and nothing is loading any more. A page is blank for a moment before its skeleton shows. */
@@ -156,6 +176,22 @@ export async function follow(page: Page, title: string | RegExp): Promise<void> 
   await page.getByRole('dialog', { name: 'Messages' }).getByRole('button', { name: title }).first().click()
 }
 
+/**
+ * Somebody who works here moves into an empty flat as well, and so has two roles. The app stays on the one it was on.
+ * `leave` takes the flat away again and puts them back to work, for the tests that come after.
+ */
+export async function movesIn(admin: Person, who: Person): Promise<{ flat: string; home: string; leave: () => Promise<void> }> {
+  const { user, active } = await who.read<{ user: { name: string; phone: string }; active: { id: string } }>('me.get')
+  const flat = (await admin.read<{ id: string; label: string; occupancy: string; primary: unknown }[]>('people.flats')).find((f) => f.occupancy === 'vacant' && !f.primary)!
+  const { id } = await admin.call<{ id: string }>('people.addResident', { unitId: flat.id, name: user.name, phone: user.phone, relation: 'owner' })
+  const { hats } = await who.read<{ hats: { id: string; role: string }[] }>('me.get')
+  const leave = async () => {
+    await who.call('me.switchTo', { membershipId: active.id })
+    await admin.call('people.moveOut', { unitId: flat.id, residentIds: [id] })
+  }
+  return { flat: flat.label, home: hats.find((h) => h.role === 'resident')!.id, leave }
+}
+
 /** The guard rings a flat about a delivery: what it is, who sent it, the tower, the window. */
 export async function ringFlat(guard: Page, flat: string, company: string): Promise<void> {
   await guard.getByRole('button', { name: 'Delivery', exact: true }).click()
@@ -163,6 +199,22 @@ export async function ringFlat(guard: Page, flat: string, company: string): Prom
   await guard.getByRole('tab', { name: flat.split('-')[0]!, exact: true }).click()
   await guard.getByRole('button', { name: new RegExp(`^${flat},`) }).click()
   await guard.getByRole('button', { name: `Ring ${flat}` }).click()
+}
+
+export const sosButton = (page: Page) => page.getByRole('button', { name: 'Press and hold to call for help' })
+/** Holds the SOS button until the seconds begin to run. */
+export async function press(page: Page): Promise<void> {
+  await expect(sosButton(page)).toBeVisible()
+  const box = (await sosButton(page).boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await expect(page.getByText('Calling for help in')).toBeVisible()
+  await page.mouse.up()
+}
+/** Every alert that is still open is closed: by a test that is done, and before one that counts. */
+export async function closeAll(guard: Person): Promise<void> {
+  const { alerts } = await guard.read<{ alerts: { id: string }[] }>('care.active')
+  for (const a of alerts) await guard.call('care.resolveSos', { alertId: a.id, outcome: 'Person is safe' })
 }
 
 /** Pulls a slider all the way to the other side, as a thumb does. */

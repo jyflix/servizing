@@ -91,7 +91,7 @@ function Before({ mine }: { mine: Mine }) {
   const start = useOnce(api.security.startPatrol.mutationOptions(), {
     touch: ['security'],
     feel: 'yes',
-    onDone: (round) => queryClient.setQueryData(api.security.myPatrol.queryKey(), (old: Mine | undefined) => old && { ...old, round }),
+    always: (round) => queryClient.setQueryData(api.security.myPatrol.queryKey(), (old: Mine | undefined) => old && { ...old, round }),
   })
   const { last } = mine
   // Only what the last round left out is worth saying: otherwise every row would repeat the same hour.

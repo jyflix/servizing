@@ -92,33 +92,38 @@ function Raise() {
   return (
     <Page className={wide ? '!max-w-[64rem]' : undefined} title={title} back={back}>
       {/* A question slides in from the side. Clipped here, or the phone would think the page had grown wider and lose its tab bar. */}
-      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_21rem] items-start gap-10' : 'relative -mx-4 space-y-5 overflow-x-clip px-4'}>
-        {!wide && spot && <SlipSoFar spot={spot} category={a.category} sub={a.sub} onWhere={() => a.answer({}, ['unit', 'place', 'category', 'sub', 'other'])} onWhat={() => a.answer({}, a.sub ? ['sub', 'other'] : ['category', 'sub', 'other'])} />}
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={step} ref={question} tabIndex={-1} role="group" aria-label={title} initial={{ opacity: 0, x: forward ? 40 : -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.07 } }} transition={spring.base} className="min-w-0 outline-none">
-            {step === 'where' && (
-              <Where
-                homes={homes}
-                groups={groups}
-                askTower={!resident && !towers.data?.length}
-                onHome={(unit) => a.answer({ unit })}
-                onPlace={(place) => {
-                  const only = onlyOneAt(place)
-                  a.answer(only ? { place, category: only } : { place })
-                }}
-              />
-            )}
-            {step === 'what' && <What categories={categoriesFor(home ? null : spot!.place)} onPick={(c) => a.answer({ category: c.id })} />}
-            {step === 'which' && <Which category={a.category!} priced={Boolean(home)} known={known} onPick={(s) => a.answer({ sub: s.id })} />}
-            {step === 'same' && <Same list={same} onDifferent={() => a.answer({ other: '1' })} onJoined={() => a.leave(`${base}/complaints/${same[0]!.id}`)} />}
-            {step === 'details' && <Details spot={spot!} problem={problem!} draft={draft} onDraft={setDraft} busy={raise.busy} onSend={send} resident={resident} />}
-          </motion.div>
-        </AnimatePresence>
-        {wide && (
-          <aside className="sticky top-[calc(4.5rem+var(--strip,0px))]">
-            <DraftSlip spot={spot} problem={problem} promise={promise} />
-          </aside>
-        )}
+      <div className="@container relative -mx-4 overflow-x-clip px-4">
+        <div className={wide ? 'grid items-start gap-x-10 gap-y-5 @min-[50rem]:grid-cols-[minmax(0,1fr)_21rem]' : 'space-y-5'}>
+          {/* A tablet has no room for the whole slip beside the questions. */}
+          {spot && <div className={wide ? '@min-[50rem]:hidden' : undefined}><SlipSoFar spot={spot} category={a.category} sub={a.sub} onWhere={() => a.answer({}, ['unit', 'place', 'category', 'sub', 'other'])} onWhat={() => a.answer({}, a.sub ? ['sub', 'other'] : ['category', 'sub', 'other'])} /></div>}
+          <div className="@container min-w-0">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={step} ref={question} tabIndex={-1} role="group" aria-label={title} initial={{ opacity: 0, x: forward ? 40 : -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.07 } }} transition={spring.base} className="min-w-0 outline-none">
+                {step === 'where' && (
+                  <Where
+                    homes={homes}
+                    groups={groups}
+                    askTower={!resident && !towers.data?.length}
+                    onHome={(unit) => a.answer({ unit })}
+                    onPlace={(place) => {
+                      const only = onlyOneAt(place)
+                      a.answer(only ? { place, category: only } : { place })
+                    }}
+                  />
+                )}
+                {step === 'what' && <What categories={categoriesFor(home ? null : spot!.place)} onPick={(c) => a.answer({ category: c.id })} />}
+                {step === 'which' && <Which category={a.category!} priced={Boolean(home)} known={known} onPick={(s) => a.answer({ sub: s.id })} />}
+                {step === 'same' && <Same list={same} onDifferent={() => a.answer({ other: '1' })} onJoined={() => a.leave(`${base}/complaints/${same[0]!.id}`)} />}
+                {step === 'details' && <Details spot={spot!} problem={problem!} draft={draft} onDraft={setDraft} busy={raise.busy} onSend={send} resident={resident} />}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          {wide && (
+            <aside className="hidden @min-[50rem]:block sticky top-[calc(4.5rem+var(--strip,0px))]">
+              <DraftSlip spot={spot} problem={problem} promise={promise} />
+            </aside>
+          )}
+        </div>
       </div>
     </Page>
   )

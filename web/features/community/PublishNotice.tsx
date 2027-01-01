@@ -114,7 +114,7 @@ function Composer({ initial, onKeep, other }: { initial: Draft; onKeep: (d: Draf
     setAsk(false)
     if (!out) return
     onKeep(blank)
-    go(`${here}/notices/${out.id}`, 'push', { replace: true })
+    if (!publish.left()) go(`${here}/notices/${out.id}`, 'push', { replace: true })
   }
 
   const form = (

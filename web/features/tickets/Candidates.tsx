@@ -25,10 +25,8 @@ export function Candidates({ ticketId, onGiven, few = 3 }: { ticketId: string; o
     touch: ['tickets', 'team'],
     feel: 'yes',
     done: (now) => (now.assignee ? t(`Given to ${now.assignee.name}`, `${now.assignee.name} को सौंपा`) : null),
-    onDone: (now) => {
-      keep(now)
-      onGiven?.(now)
-    },
+    always: keep,
+    onDone: onGiven,
   })
   return (
     <Await query={q} skeleton={<div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[4.25rem]" />)}</div>} empty={<Empty compact icon={UserFocus} title={t('No crew here yet', 'अभी कोई टीम नहीं')}>{t('Add maintenance staff first, then give out the work.', 'पहले मेंटेनेंस स्टाफ़ जोड़ें।')}</Empty>}>

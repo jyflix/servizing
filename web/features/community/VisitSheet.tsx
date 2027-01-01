@@ -6,6 +6,7 @@ import { present } from '@shared/time'
 import { placeHi } from '@shared/placeWords'
 import { useSociety } from '@/app/me'
 import { useAct, useApi } from '@/lib/api'
+import { useLeft } from '@/lib/hooks'
 import { useWords } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -96,7 +97,9 @@ function CancelVisit({ visit: v, open, onClose, onDone }: { visit: Visit; open: 
     : !paise ? t('It costs nothing to cancel.', 'रद्द करने का कोई पैसा नहीं लगता।')
       : waiting === false ? t(`The ${rupees(paise)} is already on a bill, so it does not come off by itself. Please ask the office about it.`, `${rupees(paise)} बिल में जुड़ चुके हैं, इसलिए अपने आप नहीं हटेंगे। ऑफिस से बात करें।`)
         : t(`The ${rupees(paise)} comes off your next bill.`, `${rupees(paise)} अगले बिल से हट जाएंगे।`)
+  const since = useLeft(open)
   const run = async () => {
+    const left = since()
     setBusy(true)
     let done = 0
     let onBill = ''
@@ -110,7 +113,7 @@ function CancelVisit({ visit: v, open, onClose, onDone }: { visit: Visit; open: 
     if (!done) return
     if (onBill) toast(t(`Cancelled. The charge is on bill ${onBill}. Please ask the office to take it off.`, `रद्द हो गई। पैसा बिल ${onBill} में है। ऑफिस से हटाने को कहें।`), { ms: 9000 })
     else toast(t('Cancelled. The place is free for someone else.', 'रद्द हो गई। जगह किसी और के लिए खाली है।'), { tone: 'good' })
-    onDone()
+    if (!left()) onDone()
   }
   return (
     <Confirm open={open} onClose={onClose} title={t(`Cancel ${v.first.amenity}?`, `${placeHi(v.first.amenity)} की बुकिंग रद्द करें?`)} yes={t('Cancel it', 'रद्द करें')} busy={busy} onYes={() => void run()} body={t(`${day(v.startsAt)}, ${time(v.startsAt)}. ${money}`, `${day(v.startsAt)}, ${time(v.startsAt)}। ${money}`)}>

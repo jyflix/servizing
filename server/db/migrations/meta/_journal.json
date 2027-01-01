@@ -120,6 +120,13 @@
       "when": 1798781889917,
       "tag": "0016_who_cannot_go",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798795516870,
+      "tag": "0017_hats_of_messages",
+      "breakpoints": true
     }
   ]
 }

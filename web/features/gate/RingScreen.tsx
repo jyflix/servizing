@@ -28,6 +28,14 @@ export interface Ended {
 }
 /** What an answer looks like at the gate. A parcel to be kept there opens nothing. */
 export const sceneOf = (status: string): GateState => (status === 'denied' ? 'refused' : status === 'leave_at_gate' ? 'kept' : 'allowed')
+/** A yes opens nothing by itself: the guard has to have read it, and somebody at home can still say no. So it says what is true now. */
+export function sayEnded({ visit, state, by, unasked }: Ended, t: (en: string, hi: string) => string): string {
+  const child = visit.kind === 'child_exit'
+  if (state === 'refused') return by ? t(`${by} said no`, `${by} ने मना किया`) : child ? t('Not allowed out', 'बाहर नहीं जाने दिया') : t('Not allowed in', 'अंदर नहीं आने दिया')
+  if (state === 'kept') return by ? t(`${by} asked the guard to keep it`, `${by} ने गेट पर रखने को कहा`) : t('The guard keeps it for you', 'गार्ड इसे आपके लिए रख लेगा')
+  if (unasked) return child ? t('The guard let them out', 'गार्ड ने बाहर जाने दिया') : t('The guard let them in', 'गार्ड ने आने दिया')
+  return by ? t(`${by} said yes`, `${by} ने हां कहा`) : t('The guard has your answer', 'गार्ड को आपका जवाब मिल गया')
+}
 
 interface Props {
   visit: Ringing
@@ -65,16 +73,7 @@ export function RingScreen({ visit: v, Scene, ringing, asked, going, ended, afte
   const button = (answer: Answer) => ({ busy: going === answer, disabled: going !== null, onClick: () => onAnswer(answer) })
 
   const state: GateState = ended?.state ?? (ringing ? 'waiting' : 'quiet')
-  // A yes opens nothing by itself: the guard has to have read it, and somebody at home can still say no. So it says what is true now.
-  const said = ended
-    ? ended.state === 'refused'
-      ? ended.by ? t(`${ended.by} said no`, `${ended.by} ने मना किया`) : child ? t('Not allowed out', 'बाहर नहीं जाने दिया') : t('Not allowed in', 'अंदर नहीं आने दिया')
-      : ended.state === 'kept'
-        ? ended.by ? t(`${ended.by} asked the guard to keep it`, `${ended.by} ने गेट पर रखने को कहा`) : t('The guard keeps it for you', 'गार्ड इसे आपके लिए रख लेगा')
-        : ended.unasked
-          ? child ? t('The guard let them out', 'गार्ड ने बाहर जाने दिया') : t('The guard let them in', 'गार्ड ने आने दिया')
-          : ended.by ? t(`${ended.by} said yes`, `${ended.by} ने हां कहा`) : t('The guard has your answer', 'गार्ड को आपका जवाब मिल गया')
-    : null
+  const said = ended && sayEnded(ended, t)
 
   return (
     <dialog ref={ref} tabIndex={-1} onCancel={(e) => { e.preventDefault(); if (ready) onHide() }} aria-label={t('Someone is at the gate', 'गेट पर कोई है')} aria-describedby={asks} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 outline-none backdrop:bg-transparent">

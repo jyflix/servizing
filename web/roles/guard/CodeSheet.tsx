@@ -1,6 +1,6 @@
 import { Broom, CalendarX, CheckCircle, Hash, Package, QrCode, Truck, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { fmtVehicle } from '@shared/format'
 import { PERMIT_KINDS } from '@shared/security'
 import { fmtDate, istDay } from '@shared/time'
@@ -10,15 +10,16 @@ import { useAct, useApi, type Out } from '@/lib/api'
 import { now } from '@/lib/clock'
 import { fit } from '@/lib/fit'
 import { haptic } from '@/lib/haptics'
-import { useStored } from '@/lib/hooks'
+import { useSideways, useStored } from '@/lib/hooks'
 import { dateHi, useWords } from '@/lib/i18n'
+import { sixDigits, type InView } from '@/lib/inView'
 import { useGo } from '@/lib/nav'
 import { sound } from '@/lib/sound'
 import { spring } from '@/motion/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Field, Input, Stepper } from '@/ui/Form'
-import { CodeWindows, Keypad } from '@/ui/Keypad'
+import { AgainButton, CodeDesk, CodeWindows, Keypad } from '@/ui/Keypad'
 import { Plate } from '@/ui/Plate'
 import { Scan } from '@/ui/Scan'
 import { Segmented } from '@/ui/Segmented'
@@ -42,16 +43,31 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
   const [parcel, setParcel] = useState<Visit | null>(null)
   const [writing, setWriting] = useState(false)
   const [, dealtWith] = useDismissed()
+  const sideways = useSideways()
+  /** The camera has read something that is no pass at all: the label of a parcel, a square to pay with. */
+  const [other, setOther] = useState(false)
+  /** The digits asked about last, for when nobody could be asked. */
+  const [last, setLast] = useState('')
+  // "Try another code" brings the scanner back while the first pass is still held up to it.
+  const seen = useRef<InView | null>(null)
   const close = () => {
     onClose()
-    setTimeout(reset, 280)
+    setTimeout(() => {
+      seen.current = null
+      reset()
+    }, 280)
   }
+  // Until its answer is here. One that comes when another has been typed since, or the box was closed, is about somebody else.
+  const asked = useRef('')
   // A code that is wrong is told where the digits were, and gone with the next one. As a message on top of the screen it would still be
   // there when the right code has been typed.
   const check = useAct(api.gate.checkCode.mutationOptions(), {
     feel: 'none',
     quiet: true,
-    onDone: (f) => {
+    question: true,
+    open: mode !== null,
+    onDone: (f, { code: of }) => {
+      if (of !== asked.current) return
       if (f.problem) {
         sound.no()
         haptic('no')
@@ -63,45 +79,72 @@ export function CodeSheet({ mode, onClose, onMode }: { mode: 'keys' | 'scan' | n
     },
   })
   const reset = () => {
+    asked.current = ''
     setCode('')
     setFound(null)
+    setOther(false)
     // What was wrong with the last visitor's code is no greeting for the next one.
     check.reset()
   }
-  const look = async (v: string) => {
-    const digits = v.replace(/\D/g, '')
-    if (digits.length !== 6) return
+  const look = async (digits: string) => {
+    if (digits === asked.current) return
+    asked.current = digits
+    setLast(digits)
     const ok = await check.run({ code: digits })
+    if (asked.current !== digits) return
+    asked.current = ''
     if (!ok) {
       setShake((n) => n + 1)
       setCode('')
     }
   }
+  const scanned = (text: string) => {
+    const digits = sixDigits(text)
+    if (digits) {
+      setOther(false)
+      setCode(digits)
+      return void look(digits)
+    }
+    // The label of the parcel in their other hand says nothing while a pass is being looked up.
+    if (asked.current) return
+    check.reset()
+    setOther(true)
+    setShake((n) => n + 1)
+    haptic('warn')
+  }
+  // Whoever moved the list to reach the lowest keys has to see what came of the code: on a phone on its side it would be above the edge.
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if ((found || check.error || other) && box.current) box.current.parentElement!.scrollTop = 0
+  }, [found, check.error, other])
+  const wrong = other ? t('This is not a pass. Scan the square beside the six digits, or type them.', 'यह पास नहीं है। छह अंकों के पास वाला चौकोर निशान स्कैन करें, या अंक लिखें।') : check.error
   return (
     <>
-    <Sheet open={mode !== null} onClose={close} title={t('Pass code', 'पास कोड')} width={440}>
-      <AnimatePresence mode="wait" initial={false}>
-        {found ? (
-          <motion.div key="found" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={spring.lively}>
-            <FoundCard found={found} onDone={close} onAgain={reset} onKeep={(v) => { close(); setParcel(v); setWriting(true) }} />
-          </motion.div>
-        ) : (
-          <motion.div key="enter" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="space-y-5 pb-2">
-            <Segmented label={t('How', 'कैसे')} value={mode ?? 'keys'} onChange={onMode} options={[{ value: 'keys', label: <span className="flex items-center gap-2"><Hash size={18} weight="bold" />{t('Type it', 'लिखें')}</span> }, { value: 'scan', label: <span className="flex items-center gap-2"><QrCode size={18} weight="bold" />{t('Scan it', 'स्कैन')}</span> }]} />
-            {mode === 'scan' ? (
-              <>
-                {check.error && <CodeWindows value="" length={6} shake={shake} wrong={check.error} />}
-                <Scan active={!check.busy} onRead={(text) => void look(text)} />
-              </>
-            ) : (
-              <>
-                <CodeWindows value={code} length={6} shake={shake} wrong={check.error} />
-                <Keypad size="l" value={code} onChange={(v) => { setCode(v); if (check.error) check.reset() }} length={6} onFull={(v) => void look(v)} />
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <Sheet open={mode !== null} onClose={close} title={t('Pass code', 'पास कोड')} width={sideways ? 720 : 440}>
+      <div ref={box}>
+        <AnimatePresence mode="wait" initial={false}>
+          {found ? (
+            <motion.div key="found" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={spring.lively}>
+              <FoundCard found={found} onDone={close} onAgain={reset} onKeep={(v) => { close(); setParcel(v); setWriting(true) }} />
+            </motion.div>
+          ) : (
+            <motion.div key="enter" exit={{ opacity: 0, transition: { duration: 0.08 } }} className="pb-2">
+              <CodeDesk>
+                <div className="space-y-5">
+                  <Segmented label={t('How', 'कैसे')} value={mode ?? 'keys'} onChange={onMode} options={[{ value: 'keys', label: <span className="flex items-center gap-2"><Hash size={18} weight="bold" />{t('Type it', 'लिखें')}</span> }, { value: 'scan', label: <span className="flex items-center gap-2"><QrCode size={18} weight="bold" />{t('Scan it', 'स्कैन')}</span> }]} />
+                  {/* Nobody could be asked, so it may well be a good one. */}
+                  {check.error && check.wrong?.code !== 'BAD_REQUEST' && !code ? <AgainButton code={last} busy={false} why={check.error} onClick={() => { setCode(last); void look(last) }} /> : <CodeWindows value={code} length={6} shake={shake} wrong={wrong} />}
+                </div>
+                {mode === 'scan' ? (
+                  <Scan seen={seen} onRead={scanned} />
+                ) : (
+                  <Keypad size="l" value={code} onChange={(v) => { setCode(v); setOther(false); if (check.error) check.reset() }} length={6} onFull={(v) => void look(v)} />
+                )}
+              </CodeDesk>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </Sheet>
     {parcel && <KeepParcel key={parcel.id} open={writing} onClose={() => setWriting(false)} visitId={parcel.id} flat={{ id: parcel.unitId, label: parcel.unit }} courier={parcel.company || parcel.name} onKept={() => dealtWith(parcel.id)} />}
     </>
@@ -118,7 +161,14 @@ function FoundCard({ found, onDone, onAgain, onKeep }: { found: Found; onDone: (
   const [checked, setChecked] = useStored<Record<string, number>>(`codes-${istDay()}`, {})
   const [people, setPeople] = useState(1)
   const [vehicle, setVehicle] = useState('')
-  const admit = useAct(api.gate.admitPass.mutationOptions(), { touch: ['gate'], feel: 'yes', done: (v) => (v.status === 'inside' ? t('Checked in', 'एंट्री हो गई') : null), onDone: (v) => (v.status === 'inside' ? onDone() : onKeep(v)) })
+  const admit = useAct(api.gate.admitPass.mutationOptions(), {
+    touch: ['gate'],
+    feel: 'yes',
+    // By name: on a slow line the next visitor stands there by then.
+    done: (v, _, here) => (v.status === 'inside' ? t(`${visitorName(v)} is checked in for ${v.unit}`, `${v.unit} के लिए ${visitorName(v)} की एंट्री हो गई`) : here ? null : t(`The parcel for ${v.unit} is still to be kept. It is in the list.`, `${v.unit} का पार्सल रखना बाकी है। वह सूची में है।`)),
+    about: found.type === 'pass' ? `${visitorName(found.pass)}, ${found.pass.unit}` : undefined,
+    onDone: (v) => (v.status === 'inside' ? onDone() : onKeep(v)),
+  })
   const bad = found.problem
   const banner = (
     <div className={`-mx-5 mb-5 flex items-center gap-3 px-5 py-4 text-white ${bad ? 'bg-stop' : 'bg-go'}`} role="alert">
@@ -176,7 +226,7 @@ function FoundCard({ found, onDone, onAgain, onKeep }: { found: Found; onDone: (
       {banner}
       <div className="flex items-center gap-4">
         <Tile icon={bad ? CalendarX : Truck} tone={bad ? 'off' : 'enamel'} size={60} />
-        <p className="min-w-0 flex-1 t-title">{pick(PERMIT_KINDS[m.kind])}</p>
+        <div className="@container min-w-0 flex-1"><p className="t-title [overflow-wrap:anywhere]" style={fit(pick(PERMIT_KINDS[m.kind]), 1.625)}>{pick(PERMIT_KINDS[m.kind])}</p></div>
         <Plate label={m.unit} size="l" />
       </div>
       <Facts className="mt-5" items={[[t('What', 'क्या'), m.detail], [t('Contractor', 'ठेकेदार'), m.contractor], [t('Workers', 'मज़दूर'), m.workers || null], [t('Vehicle', 'गाड़ी'), m.vehicleNo && fmtVehicle(m.vehicleNo)], [t('When', 'कब'), m.fromDay === m.toDay ? day(m.fromDay) : t(`${fmtDate(m.fromDay)} to ${until}`, `${dateHi(fmtDate(m.fromDay))} से ${until} तक`)]]} />

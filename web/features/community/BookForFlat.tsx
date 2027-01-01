@@ -6,7 +6,7 @@ import { addDays, istDay } from '@shared/time'
 import { FlatPicker } from '@/features/gate/FlatPicker'
 import { useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
-import { useSettled } from '@/lib/hooks'
+import { useLeft, useSettled } from '@/lib/hooks'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
 import { DayStrip } from '@/ui/Calendar'
@@ -76,8 +76,10 @@ function Form({ start, caller: { flat, note }, onCaller, places, onDone }: { sta
   const most = d && d.weeklyLimit > 0 && flat ? Math.max(0, d.weeklyLimit - d.usedThisWeek) : 8
   const lastDay = place ? addDays(today, place.advanceDays) : today
   const from = day <= addDays(today, 13) ? today : addDays(day, -4)
+  const since = useLeft()
   const send = async () => {
     if (!flat || !place) return
+    const left = since()
     setBusy(true)
     let made = 0
     for (const s of chosen) {
@@ -87,7 +89,7 @@ function Form({ start, caller: { flat, note }, onCaller, places, onDone }: { sta
     setBusy(false)
     if (!made) return
     toast(made < chosen.length ? `Booked ${made} of ${chosen.length} times for ${flat.label}. The rest had just been taken.` : `${place.name} is booked for ${flat.label}. They have been told.`, { tone: 'good' })
-    onDone(day)
+    if (!left()) onDone(day)
   }
   const missing = !flat ? 'Choose the flat' : !chosen.length ? 'Choose a time' : !people ? 'Say how many people' : null
 

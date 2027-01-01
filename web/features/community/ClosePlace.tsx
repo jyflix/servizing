@@ -51,8 +51,9 @@ function Form({ place: a, onDone }: { place: Place; onDone: () => void }) {
   const ahead = useAhead(a)
   const close = useAct(api.amenities.setStatus.mutationOptions(), {
     touch: ['amenities', 'billing'],
-    done: (r) => (r.onBills.length ? null : r.cancelled ? `Closed. ${plural(r.cancelled, 'booking')} cancelled, and each family has been told.` : r.upcoming ? `Closed. ${plural(r.upcoming, 'booking')} still ${r.upcoming === 1 ? 'stands' : 'stand'}, so please let them know.` : 'Closed. Nobody had it booked.'),
-    onDone: (r) => { sent(); if (!r.onBills.length) onDone() },
+    done: (r, _, here) => (r.onBills.length && here ? null : r.cancelled ? `Closed. ${plural(r.cancelled, 'booking')} cancelled, and each family has been told.` : r.upcoming ? `Closed. ${plural(r.upcoming, 'booking')} still ${r.upcoming === 1 ? 'stands' : 'stand'}, so please let them know.` : 'Closed. Nobody had it booked.'),
+    always: () => sent(),
+    onDone: (r) => { if (!r.onBills.length) onDone() },
   })
   const note = `${why.trim().replace(/[.\s]+$/, '')}${until ? ` until ${fmtDate(until, { weekday: true })}` : ''}.`
   const hit = ahead.data?.filter((b) => !until || istDay(b.startsAt) <= until) ?? []

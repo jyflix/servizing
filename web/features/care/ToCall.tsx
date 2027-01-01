@@ -117,7 +117,7 @@ function NoAnswer({ open, onClose, person: p, family, onSeen }: { open: boolean;
   const society = useSociety()
   const { t } = useWords()
   const [sure, setSure] = useState(false)
-  const help = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`${plural(r.told, 'person', 'people')} alerted`, `${r.told} लोगों को खबर दी गई`), onDone: () => { setSure(false); onClose() } })
+  const help = useOnce(api.care.raiseSos.mutationOptions(), { touch: ['care'], feel: 'yes', done: (r) => t(`${plural(r.told, 'person', 'people')} alerted`, `${r.told} लोगों को खबर दी गई`), open, onDone: () => { setSure(false); onClose() } })
   return (
     <>
       <Sheet open={open && !sure} onClose={onClose} title={t(`No answer from ${p.unit}`, `${p.unit} से जवाब नहीं`)} sub={p.name}>

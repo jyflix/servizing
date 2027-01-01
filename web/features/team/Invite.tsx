@@ -44,7 +44,7 @@ function InviteForm({ staff, onMade }: { staff: Staff[]; onMade: (m: Made) => vo
   const api = useApi()
   const { t } = useDays()
   const [{ name, phone, hat }, setWho, sent] = useDraft<{ name: string; phone: string; hat: Hat }>('invite', { name: '', phone: '', hat: { role: 'guard', title: '', skills: [], shift: 'A', post: '' } })
-  const invite = useOnce(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', onDone: (m) => { sent(); onMade(m) } })
+  const invite = useOnce(api.team.invite.mutationOptions(), { touch: ['team'], feel: 'yes', always: () => sent(), onDone: onMade })
   const digits = phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '')
   const noSkill = hat.role === 'technician' && !hat.skills.length
   const ready = name.trim().length > 1 && digits.length === 10 && !noSkill

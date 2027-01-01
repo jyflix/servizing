@@ -1,24 +1,8 @@
 import type { Page } from '@playwright/test'
 import { personaById } from '../shared/personas'
-import { expect, ringFlat, test, type Person } from './people'
+import { closeAll, expect, press, ringFlat, sosButton as button, test } from './people'
 
-const button = (page: Page) => page.getByRole('button', { name: 'Press and hold to call for help' })
 const alarm = (page: Page) => page.getByRole('dialog', { name: 'SOS' })
-/** Holds the button until the seconds begin to run. */
-async function press(page: Page): Promise<void> {
-  await expect(button(page)).toBeVisible()
-  const box = (await button(page).boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
-  await expect(page.getByText('Calling for help in')).toBeVisible()
-  await page.mouse.up()
-}
-
-/** Whatever is still open is closed: by a test that is done, and before one that counts. */
-async function closeAll(guard: Person): Promise<void> {
-  const { alerts } = await guard.read<{ alerts: { id: string }[] }>('care.active')
-  for (const a of alerts) await guard.call('care.resolveSos', { alertId: a.id, outcome: 'Person is safe' })
-}
 
 test('an SOS sounds on every phone on duty, the first to answer is named, and it ends with what happened', async ({ as }) => {
   const resident = await as('resident')

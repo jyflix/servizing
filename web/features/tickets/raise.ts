@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { categoryOf, subOf, type Category, type SubCategory } from '@shared/catalog'
 import { useBase } from '@/app/base'
 import { useAct, useApi, type In } from '@/lib/api'
+import { useWords } from '@/lib/i18n'
 import { goto } from '@/lib/nav'
 import { sound } from '@/lib/sound'
 import type { Detail } from './words'
@@ -49,10 +50,11 @@ export interface Problem {
   sub: SubCategory
 }
 
-/** Sends it, keeps the answer for the page that opens next, and hands over the complaint as it now stands. */
-export function useRaise(onSent: (made: Detail) => void) {
+/** Sends it, keeps the answer for the page that opens next, and hands over the complaint as it now stands. `always`: also when they have left by then. */
+export function useRaise(onSent: (made: Detail) => void, always?: () => void) {
   const api = useApi()
   const queryClient = useQueryClient()
+  const { t } = useWords()
   // The slip prints on the next page. Its code is fetched while the questions are answered, so nothing flickers in between.
   useEffect(() => void import('./TicketPage'), [])
   /** One press, one complaint, even when the network is slow and the thumb is not. */
@@ -60,10 +62,13 @@ export function useRaise(onSent: (made: Detail) => void) {
   const raise = useAct(api.tickets.raise.mutationOptions(), {
     touch: ['tickets'],
     feel: 'yes',
-    onDone: (made) => {
+    done: (made, _, here) => (here ? null : [t(`Complaint #${made.number} has been sent.`, `शिकायत #${made.number} भेज दी गई।`), { ms: 9000 }]),
+    about: t('Your complaint', 'आपकी शिकायत'),
+    always: (made) => {
       queryClient.setQueryData(api.tickets.get.queryKey({ ticketId: made.id }), made)
-      onSent(made)
+      always?.()
     },
+    onDone: onSent,
   })
   return {
     busy: raise.busy,

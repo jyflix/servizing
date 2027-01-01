@@ -1,6 +1,6 @@
 import { PhoneCall, WifiSlash } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useState } from 'react'
 import { fmtPhone } from '@shared/format'
 import { placeHi } from '@shared/placeWords'
 import { helpLines, type HelpLine } from '@shared/settings'
@@ -13,7 +13,6 @@ import { useWords } from '@/lib/i18n'
 import { session } from '@/lib/session'
 import { spring } from '@/motion/tokens'
 import { Spinner } from '@/ui/Button'
-import { Confirm } from '@/ui/Sheet'
 import { useMissed } from './calling'
 import { numberHi } from './words'
 
@@ -134,10 +133,4 @@ export function Numbers({ lines, large }: { lines: HelpLine[]; large?: boolean }
       </div>
     </div>
   )
-}
-
-/** A call for help that is still on its way ends with the session, so whoever signs out in the middle of one is asked. */
-export function StillUnsent(p: Pick<ComponentProps<typeof Confirm>, 'open' | 'onClose' | 'onYes' | 'busy'>) {
-  const { t } = useWords()
-  return <Confirm {...p} title={t('Your SOS has not been sent yet', 'आपका SOS अभी नहीं भेजा गया')} body={t('If you sign out, this phone stops trying and nobody is told.', 'साइन आउट करने पर यह फ़ोन कोशिश बंद कर देगा और किसी को खबर नहीं जाएगी।')} yes={t('Sign out all the same', 'फिर भी साइन आउट करें')} />
 }

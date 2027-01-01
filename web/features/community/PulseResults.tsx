@@ -226,7 +226,7 @@ function AnswerBody({ answer: a, onDone }: { answer: Answer; onDone: () => void 
   const api = useApi()
   const me = useMe()
   const [{ note }, set, sent] = useDraft(`call ${a.id}`, { note: '' })
-  const follow = useAct(api.community.followUp.mutationOptions(), { touch: ['community'], feel: 'yes', done: 'Noted. They are off the list.', onDone: () => { sent(); onDone() } })
+  const follow = useAct(api.community.followUp.mutationOptions(), { touch: ['community'], feel: 'yes', done: 'Noted. They are off the list.', always: () => sent(), onDone })
   return (
     <div className="space-y-6 pb-2">
       <div className="flex items-center gap-4">

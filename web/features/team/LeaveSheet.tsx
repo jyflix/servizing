@@ -50,7 +50,7 @@ function LeaveBody({ leave: l, all, onDone }: { leave: LeaveItem; all: LeaveItem
   const word = useRef<HTMLDivElement>(null)
   const name = first(l.name)
   const decide = useOnce(api.team.decideLeave.mutationOptions(), {
-    touch: ['team', 'tickets'], feel: 'yes', onDone: () => { sent(); onDone() },
+    touch: ['team', 'tickets'], feel: 'yes', always: sent, onDone,
     done: (r) =>
       r.status === 'approved'
         ? t(`Approved. ${name} has been told.${r.jobsReturned ? ` ${plural(r.jobsReturned, 'job')} went back to be assigned.` : ''}`, `मंज़ूर। ${name} को बता दिया।${r.jobsReturned ? ` ${r.jobsReturned} काम वापस गए।` : ''}`)

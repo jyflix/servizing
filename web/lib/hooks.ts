@@ -1,3 +1,4 @@
+import { useIsPresent } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { now } from './clock'
 
@@ -42,6 +43,8 @@ export function useMedia(query: string): boolean {
 }
 /** Room for a sidebar and two columns. */
 export const useWide = (): boolean => useMedia('(min-width: 900px)')
+/** A phone on its side, like `sideways:` in the styles. */
+export const useSideways = (): boolean => useMedia('(orientation: landscape) and (max-height: 32rem)')
 export const useCalm = (): boolean => useMedia('(prefers-reduced-motion: reduce)')
 
 /** Waits before showing a skeleton, so quick answers never flash one. */
@@ -66,6 +69,35 @@ export function useSettled<T>(value: T, ms = 250): T {
     return () => clearTimeout(t)
   }, [value, ms])
   return settled
+}
+
+/** How often somebody has touched the screen, pressed a key or gone back. */
+let doings = 0
+if (typeof window !== 'undefined') for (const what of ['pointerdown', 'keydown', 'popstate']) window.addEventListener(what, () => void doings++, { capture: true, passive: true })
+
+const panels = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]:not([data-by-itself], [data-leaving])')]
+
+/**
+ * For an answer that can be long on its way. Take `left = since()` with the tap, and ask `left()` when it comes: whether they have gone on
+ * to something else by then. That is when they have left the page, closed the panel (`open`, where this stands outside of it) or opened
+ * another one over it. What has gone by itself, like a card that is dealt with, nobody has left. Several changes after one tap are one tap:
+ * take it once, before the first.
+ */
+export function useLeft(open = true): () => () => boolean {
+  const on = useIsPresent() && open
+  // The same panel opened again is another one.
+  const at = useRef({ on })
+  useLayoutEffect(() => {
+    if (!on) return
+    const now = { on: true as boolean }
+    at.current = now
+    return () => void (now.on = false)
+  }, [on])
+  return useCallback(() => {
+    const then = at.current
+    const asked = { on: then.on, doings, panels: panels() }
+    return () => !asked.on || (!then.on && doings !== asked.doings) || panels().some((d) => !asked.panels.includes(d))
+  }, [])
 }
 
 /** Gives the heading of the page the focus: it is read out, and the Tab key goes on from there. */
@@ -114,6 +146,8 @@ export function useTakeover(ref: RefObject<HTMLDialogElement | null>, ms = 800):
   useModal(ref, toFront)
   useEffect(() => {
     const d = ref.current!
+    // For `useLeft`: nobody has gone on to this, it has come to them.
+    d.dataset.byItself = ''
     // The second Escape in a row closes a panel whatever the page says. This one goes when it has been answered.
     const again = () => d.isConnected && !d.open && toFront(d)
     d.addEventListener('close', again)

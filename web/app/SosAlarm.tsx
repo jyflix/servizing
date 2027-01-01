@@ -157,12 +157,13 @@ function useGoing(a: Alert, onQuiet: (goes: boolean) => void) {
   const go = useAct(api.care.ackSos.mutationOptions(), {
     touch: ['care'],
     feel: 'yes',
-    onDone: () => {
+    done: () => null,
+    always: () => {
       onQuiet(true)
       told = toast(t(`${a.name} has been told that you are coming`, `${a.name} को बता दिया कि आप आ रहे हैं`), { ms: 12_000, action: { label: t('I cannot go', 'कोई और जाए'), run: () => void cannot() } })
     },
   })
-  return { go, cannot, returning: back.busy }
+  return { go, cannot, returning: back.busy, left: back.left }
 }
 
 function Alarm({ alert: a, next, responds, onTap, onQuiet }: { alert: Alert; /** They ring after this one. */ next: Alert[]; responds: boolean; /** They go, and the server has not answered yet. */ onTap: () => void; onQuiet: (goes: boolean) => void }) {
@@ -343,7 +344,7 @@ function Outcome({ alert: a, onQuiet, onClose }: { alert: Alert; onQuiet: (goes:
   const { t } = useWords()
   const [said, setSaid] = useState('')
   const end = useAct(api.care.resolveSos.mutationOptions(), { touch: ['care'], done: t('Closed. Thank you.', 'बंद किया। धन्यवाद।'), onDone: onClose })
-  const { cannot, returning } = useGoing(a, onQuiet)
+  const { cannot, returning, left } = useGoing(a, onQuiet)
   return (
     <div className="space-y-4 pb-2">
       <Chips label={t('Outcome', 'नतीजा')} value={said} onChange={setSaid} options={outcomes.map(([en, hi]) => ({ value: en, label: t(en, hi) }))} />
@@ -351,7 +352,7 @@ function Outcome({ alert: a, onQuiet, onClose }: { alert: Alert; onQuiet: (goes:
       <Button size="l" full busy={end.busy} disabled={said.trim().length < 3} onClick={() => void end.run({ alertId: a.id, outcome: said })}>{t('Close this alert', 'अलर्ट बंद करें')}</Button>
       <div>
         <Button tone="ghost" full busy={end.busy} onClick={() => void end.run({ alertId: a.id, outcome: 'Pressed by mistake', falseAlarm: true })}>{t('It was a false alarm', 'गलती से दबा था')}</Button>
-        {a.ackById === me.user.id && <Button tone="ghost" full busy={returning} onClick={() => void cannot().then((done) => done && onClose())}>{t('It is not over, and I cannot go', 'खत्म नहीं हुआ, कोई और जाए')}</Button>}
+        {a.ackById === me.user.id && <Button tone="ghost" full busy={returning} onClick={() => void cannot().then((done) => done && !left() && onClose())}>{t('It is not over, and I cannot go', 'खत्म नहीं हुआ, कोई और जाए')}</Button>}
       </div>
     </div>
   )

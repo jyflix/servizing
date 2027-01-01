@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useAct, useApi } from '@/lib/api'
 import { useWords } from '@/lib/i18n'
-import { useGo } from '@/lib/nav'
 import { Button } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
 import { Sheet } from '@/ui/Sheet'
 import { Row, Rows, Tile } from '@/ui/Surface'
+import { useFollow } from './OtherRole'
 
 const faces: [RegExp, Icon, 'off' | 'enamel' | 'go' | 'stop' | 'bay'][] = [
   [/^sos/, ShieldWarning, 'stop'],
@@ -33,7 +33,7 @@ export function InboxSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
 function Inbox({ onClose }: { onClose: () => void }) {
   const api = useApi()
-  const go = useGo()
+  const follow = useFollow()
   const { t, ago } = useWords()
   const list = useQuery(api.me.notifications.queryOptions({}, { staleTime: 0 }))
   const mark = useAct(api.me.markRead.mutationOptions(), { touch: ['me'], feel: 'none', quiet: true, byItself: true })
@@ -60,7 +60,7 @@ function Inbox({ onClose }: { onClose: () => void }) {
                   lead={<Tile icon={icon} tone={tone} />}
                   title={<span className="flex items-start gap-2"><span className="min-w-0 flex-1">{n.title}</span>{!n.readAt && <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-enamel" aria-label={t('new', 'नया')} />}</span>}
                   sub={<>{n.body}<span className="mt-0.5 block text-ink-3">{ago(n.createdAt)}</span></>}
-                  onClick={n.link ? () => { onClose(); go(n.link) } : undefined}
+                  onClick={n.link ? () => { onClose(); follow(n.link) } : undefined}
                   chevron={false}
                 />
               )

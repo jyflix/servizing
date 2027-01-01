@@ -13,7 +13,7 @@ import { isFull, limit, TOO_MANY } from '../core/limit'
 import { notify, touch } from '../core/notify'
 import { checkPin, hashPin, isEasyPin } from '../core/pin'
 import { tooMany } from '../core/refuse'
-import { endCookie, hasOtherRole, signOutEverywhere, startSession } from '../core/session'
+import { endCookie, otherRoles, runsAll, signOutEverywhere, startSession, staysInOne } from '../core/session'
 import type { Ctx } from '../core/context'
 import { conflict, forbid, notFound, open, refuse, router, signedIn } from '../core/trpc'
 import { schema } from '../db/client'
@@ -24,7 +24,6 @@ const CODES_PER_HOUR = 6
 const TRIES_PER_CODE = 5
 /** Four digits are only ten thousand guesses, so somebody who keeps guessing is stopped for the day. */
 const WRONG_PINS_A_DAY = 25
-const BY_LINK: Pair = ['You came in with a joining link. Sign out and sign in with your mobile number first.', 'आप जुड़ने के लिंक से आए हैं। पहले साइन आउट करें, फिर अपने मोबाइल नंबर से साइन इन करें।']
 const EASY_PIN: Pair = ['Choose a PIN that is harder to guess. Years, pairs and digits in a row are what people try first.', 'थोड़ा मुश्किल PIN चुनें। जन्म का साल, 1122 या 1234 जैसे PIN लोग सबसे पहले आज़माते हैं।']
 
 /** Sends a six-digit code to a number. Shows it on screen instead only in the demo and while developing. */
@@ -122,7 +121,7 @@ export const authRouter = router({
   setPin: signedIn.input(z.object({ pin: f.pin })).mutation(async ({ ctx, input }) => {
     if (isEasyPin(input.pin)) throw refuse(...EASY_PIN)
     // Otherwise whoever opened the link first could set a PIN and use it later to reach this person's other roles.
-    if (ctx.viaLink && (await hasOtherRole(ctx.db, ctx.user.id, ctx.member?.id ?? null))) throw forbid(...BY_LINK)
+    if (ctx.viaLink && (await otherRoles(ctx.db, ctx.user.id, ctx.member?.id ?? null)).length) throw forbid(...staysInOne(ctx))
     await ctx.db.update(users).set({ pinHash: await hashPin(input.pin) }).where(eq(users.id, ctx.user.id))
     return { ok: true }
   }),
@@ -138,26 +137,29 @@ export const authRouter = router({
       .leftJoin(societies, eq(societies.id, memberships.societyId))
       .where(eq(invites.tokenHash, await sha256(input.token)))
     if (!found) throw notFound('joining link')
-    const state = found.invite.usedAt ? ('used' as const) : found.invite.expiresAt < ctx.platform.now() ? ('expired' as const) : ('open' as const)
+    const state = found.invite.usedAt ? ('used' as const) : found.invite.expiresAt <= ctx.platform.now() ? ('expired' as const) : ('open' as const)
     return { state, name: found.name, role: roleInfo[found.role].label, roleHi: roleInfo[found.role].labelHi, society: found.society ?? found.org, city: found.city ?? '' }
   }),
 
   /**
    * Turns a joining link into a session. Where codes can be texted, the link alone is not enough: the first call sends a code to
    * the person's own number and the second one brings it back. Without a text service the link has to be trusted, so the session
-   * it gives stays in the one role it was made for.
+   * it gives stays in the one role it was made for. Somebody with more than one is let in when whoever made the link runs all of
+   * it, and then to all of it: otherwise nobody could help them who has lost their phone, or has no PIN.
    */
   acceptInvite: open.input(z.object({ token: z.string().min(10).max(80), code: sixDigits.optional() })).mutation(async ({ ctx, input }) => {
     limit(`invite:${ctx.ip}`, 30, 3600, ...TOO_MANY)
     const now = ctx.platform.now()
     const live = and(eq(invites.tokenHash, await sha256(input.token)), isNull(invites.usedAt), gt(invites.expiresAt, now))
     const over = () => refuse('This joining link has already been used or has expired. Ask the office for a new one.', 'यह लिंक इस्तेमाल हो चुका है या पुराना हो गया है। ऑफिस से नया लिंक मांगें।')
-    const [found] = await ctx.db.select({ userId: invites.userId, membershipId: invites.membershipId, phone: users.phone }).from(invites).innerJoin(users, eq(users.id, invites.userId)).where(live)
+    const [found] = await ctx.db.select({ userId: invites.userId, membershipId: invites.membershipId, madeBy: invites.createdBy, phone: users.phone }).from(invites).innerJoin(users, eq(users.id, invites.userId)).where(live)
     if (!found) throw over()
     const byText = Boolean(ctx.platform.sendSms)
     if (byText && !input.code) return { token: null, sentTo: maskPhone(found.phone), shown: (await sendCode(ctx, found.phone)).shown }
+    const others = await otherRoles(ctx.db, found.userId, found.membershipId)
     if (byText) await spendCode(ctx, found.phone, input.code!)
-    else if (await hasOtherRole(ctx.db, found.userId, found.membershipId)) throw refuse('You already use the app. Sign in with your mobile number, and your new role will be there.', 'आप पहले से ऐप चलाते हैं। अपने मोबाइल नंबर से साइन इन करें, नई भूमिका वहीं मिलेगी।')
+    else if (!(await runsAll(ctx.db, found.madeBy, others)))
+      throw refuse('You already use the app. Sign in with your mobile number and PIN, and your new role will be there. If you have no PIN, ask head office for a link.', 'आप पहले से ऐप चलाते हैं। अपने मोबाइल नंबर और PIN से साइन इन करें, नई भूमिका वहीं मिलेगी। PIN नहीं है, तो मुख्यालय से लिंक मांगें।')
     const [used] = await ctx.db.update(invites).set({ usedAt: now }).where(live).returning({ id: invites.id })
     if (!used) throw over()
     // The office makes a second link when the first went to the wrong chat, or the phone is lost. Whoever came in before is out
@@ -172,7 +174,7 @@ export const authRouter = router({
     touch(ctx, seat!.orgId, null, ['me'], { userIds: [found.userId] })
     // Until now the office saw them as not joined yet.
     touch(ctx, seat!.orgId, seat!.societyId, ['team', 'people', 'org'], { roles: ['supervisor', 'helpdesk', 'admin', 'hq'] })
-    return { token: await startSession(ctx, found.userId, found.membershipId, !byText), sentTo: null, shown: null }
+    return { token: await startSession(ctx, found.userId, found.membershipId, !byText && !others.length), sentTo: null, shown: null }
   }),
 
   /** Demo only: become one of the sample people. */
@@ -238,7 +240,7 @@ export const authRouter = router({
       const [society] = await ctx.db.select().from(societies).where(and(eq(societies.id, input.societyId), eq(societies.status, 'live')))
       if (!society) throw notFound('society')
       // Asking for a flat puts on the resident's hat, which this person may already have there. A joining link opens one role and no other.
-      if (ctx.viaLink && !(ctx.member?.role === 'resident' && ctx.member.societyId === society.id)) throw forbid(...BY_LINK)
+      if (ctx.viaLink && !(ctx.member?.role === 'resident' && ctx.member.societyId === society.id)) throw forbid(...staysInOne(ctx))
       const wanted = input.unitLabel.toUpperCase()
       const close = flatFinder(await ctx.db.select({ id: units.id, label: units.label }).from(units).where(eq(units.societyId, society.id)).orderBy(units.label))(wanted)
       if (close.length > 1) throw refuse(`${wanted} could be ${orList(close.map((u) => u.label))}. Write the tower as well.`, `${wanted} कौन सा है: ${orList(close.map((u) => u.label), 'hi')}? टावर भी लिखें।`)

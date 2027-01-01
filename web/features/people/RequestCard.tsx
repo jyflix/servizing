@@ -70,8 +70,9 @@ export function RequestCard({ request: r, tower, welcomed, pointed, moving, onWe
     const out = await decide.run({ residentId: r.id, answer: 'approve' })
     setSure(false)
     if (!out) return
-    sound.yes()
     onWelcome(r)
+    if (decide.left()) return
+    sound.yes()
     goOn()
   }
   return (

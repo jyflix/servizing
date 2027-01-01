@@ -78,7 +78,7 @@ function Report({ kind, onDone }: { kind: IncidentKind; onDone: () => void }) {
   const points = useQuery(api.security.checkpoints.queryOptions(undefined, { enabled: me.can('patrol.walk') || me.can('patrol.review'), staleTime: 5 * 60_000 }))
   const places = [...new Set([...gates, ...(points.data ?? []).filter((p) => p.active).map((p) => p.name)])].slice(0, 10)
   const tell = me.can('incident.manage') ? t('Reported', 'लिख लिया') : t('Sent. The supervisor has been told.', 'भेज दिया। सुपरवाइज़र को बता दिया।')
-  const send = useOnce(api.security.report.mutationOptions(), { touch: ['security'], feel: 'yes', done: tell, onDone: () => { sentPhoto(); sentWords(); onDone() } })
+  const send = useOnce(api.security.report.mutationOptions(), { touch: ['security'], feel: 'yes', done: tell, always: () => { sentPhoto(); sentWords() }, onDone })
   return (
     <form
       className="space-y-6 pb-2"

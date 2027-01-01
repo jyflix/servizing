@@ -89,7 +89,7 @@ function Decide({ expense: e, no, onNo, approved, onApproved, onClose }: { expen
   const { t, pick } = useWords()
   const [reason, setReason] = useState('')
   const refuse = useAct(api.expenses.decide.mutationOptions(), { touch: ['expenses'], done: t('Sent back with your reason', 'आपके कारण के साथ वापस भेज दिया'), onDone: onClose })
-  const approve = useAct(api.expenses.decide.mutationOptions(), { touch: ['expenses'], feel: 'yes' })
+  const approve = useAct(api.expenses.decide.mutationOptions(), { touch: ['expenses'], feel: 'yes', done: (_out, _in, here) => (here ? null : t(`Approved: ${e.title}, ${rupees(e.amountPaise)}`, `मंज़ूर: ${e.title}, ${rupees(e.amountPaise)}`)), about: e.title })
   if (e.status !== 'pending' && !approved) return <Status tone={spendingStates[e.status].tone}>{pick(spendingStates[e.status])}</Status>
   if (!me.can('expense.approve')) return null
   const reasons: [string, string][] = [
@@ -116,7 +116,7 @@ function Decide({ expense: e, no, onNo, approved, onApproved, onClose }: { expen
             done={t('Approved', 'मंज़ूर हो गया')}
             onDone={async () => {
               const ok = await approve.run({ expenseId: e.id, decision: 'approve' })
-              if (ok) onApproved()
+              if (ok && !approve.left()) onApproved()
               // Most likely somebody else was quicker. Show how it stands now.
               else void queryClient.invalidateQueries({ queryKey: [['expenses']] })
               return ok

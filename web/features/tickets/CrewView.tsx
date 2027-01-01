@@ -137,8 +137,8 @@ function Working({ ticket: x }: { ticket: Detail }) {
   const keep = useKeep()
   const file = useRef<HTMLInputElement>(null)
   const [sending, setSending] = useState(false)
-  const labour = useAct(api.tickets.addLabour.mutationOptions(), { touch: ['tickets'], done: t('Labour added', 'मज़दूरी जोड़ दी'), onDone: keep })
-  const photo = useAct(api.tickets.addPhoto.mutationOptions(), { touch: ['tickets'], done: t('Photo added', 'फ़ोटो जोड़ी गई'), onDone: keep })
+  const labour = useAct(api.tickets.addLabour.mutationOptions(), { touch: ['tickets'], done: t('Labour added', 'मज़दूरी जोड़ दी'), always: keep })
+  const photo = useAct(api.tickets.addPhoto.mutationOptions(), { touch: ['tickets'], done: t('Photo added', 'फ़ोटो जोड़ी गई'), always: keep })
   const take = async (f: File | undefined) => {
     if (!f) return
     setSending(true)

@@ -141,9 +141,9 @@ describe('joining links', () => {
     expect((await api.auth.invite({ token })).state).toBe('used')
   })
 
-  const link = async (to: { userId: string; membershipId: string }) => {
+  const link = async (to: { userId: string; membershipId: string }, by?: { userId: string }) => {
     const token = secretToken()
-    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: to.userId, membershipId: to.membershipId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
+    await w.db.insert(schema.invites).values({ id: newId('inv'), tokenHash: await sha256(token), userId: to.userId, membershipId: to.membershipId, createdBy: by?.userId, expiresAt: new Date(w.clock.getTime() + 7 * DAY) })
     return token
   }
   it('asks for a code from the person\'s own phone wherever codes can be texted', async () => {
@@ -172,6 +172,54 @@ describe('joining links', () => {
     expect(await message(me.me.switchTo({ membershipId: hq }))).toContain('sign in with your mobile number')
     expect(await message(me.auth.setPin({ pin: '4826' }))).toContain('sign in with your mobile number')
     expect(await message((await anyone()).auth.acceptInvite({ token: await link(p) }))).toContain('You already use the app')
+  })
+  it('lets nobody be shut out: whoever runs all that somebody is can make a link that opens all of it', async () => {
+    // As it is once the app is set up and no codes are sent: a link, and later a PIN, are the only ways in.
+    w.platform.demo = false
+    w.platform.revealCodes = false
+    const [here, there] = [await w.society('ONE'), await w.society('TWO')]
+    const [admin, hers, hq] = [await w.person('admin', here.id), await w.person('admin', there.id), await w.person('hq', null)]
+    const open = async (token: string) => w.as((await (await anyone()).auth.acceptInvite({ token })).token)
+    const raju = { name: 'Raju Kumar', phone: '9811100077' }
+    const { id, token } = await admin.api.team.invite({ ...raju, role: 'guard' })
+    const first = await open(token!)
+    // He lives there as well, and only now has thought of a PIN. To sign out, as he was told before, would have been the end of it.
+    await hers.api.people.addResident({ ...raju, unitId: there.units[0]!.id, relation: 'owner' })
+    const flat = (await first.me.get()).hats.find((h) => h.role === 'resident')!.id
+    for (const act of [() => first.auth.setPin({ pin: '4826' }), () => first.me.switchTo({ membershipId: flat })]) expect(await message(act())).toBe('Your joining link was for one role only. Ask the office for a new one that opens everything you do.')
+    // Neither office runs both, so neither may open both.
+    expect(await message(admin.api.team.reinvite({ id }))).toContain('ask head office to make the link')
+    const byHand = await link({ userId: (await first.me.get()).user.id, membershipId: id }, admin)
+    expect(await message((await anyone()).auth.acceptInvite({ token: byHand }))).toContain('If you have no PIN, ask head office')
+    // Head office does. Whoever came in before is out, as with every second link.
+    const both = await open((await (await w.as(hq.token, here.id)).team.reinvite({ id })).token)
+    expect(await message(first.me.get())).toBe('Please sign in again.')
+    expect(await both.me.get()).toMatchObject({ viaLink: false, active: { role: 'guard' } })
+    await both.auth.setPin({ pin: '4826' })
+    expect(await both.me.switchTo({ membershipId: flat })).toEqual({ role: 'resident' })
+  })
+  it('opens all that somebody is in one society when its admin makes it, and nothing of head office', async () => {
+    const soc = await w.society()
+    const admin = await w.person('admin', soc.id)
+    const helpdesk = await w.person('helpdesk', soc.id)
+    const p = await w.person('guard', soc.id)
+    const flat = await w.hat(p, 'resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const api = await anyone()
+    expect(await message(api.auth.acceptInvite({ token: await link(p, helpdesk) }))).toContain('You already use the app')
+    const me = await w.as((await api.auth.acceptInvite({ token: await link(p, admin) })).token)
+    expect(await me.me.switchTo({ membershipId: flat })).toEqual({ role: 'resident' })
+    // A link that was made before they came to head office does not lead there, whoever made it.
+    const boss = await w.person('hq', null)
+    const old = await link(p, boss)
+    const seat = newId('mem')
+    await w.db.insert(schema.memberships).values({ id: seat, userId: p.userId, orgId: w.orgId, societyId: null, role: 'hq' })
+    expect(await message(api.auth.acceptInvite({ token: old }))).toContain('You already use the app')
+    // Somebody who made it and has left since runs nothing any more.
+    const q = await w.person('guard', soc.id)
+    await w.hat(q, 'resident', soc.id, { unitIds: [soc.units[1]!.id] })
+    const late = await link(q, admin)
+    await w.db.update(schema.memberships).set({ status: 'suspended' }).where(eq(schema.memberships.id, admin.membershipId))
+    expect(await message(api.auth.acceptInvite({ token: late }))).toContain('You already use the app')
   })
   it('cannot be turned into a flat somewhere else by asking to join one', async () => {
     const work = await w.society('ONE')

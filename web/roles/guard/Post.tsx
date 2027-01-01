@@ -191,9 +191,10 @@ function QueueCard({ visit: v, onDismiss }: { visit: Waiting; onDismiss: () => v
   const [why, setWhy] = useState(false)
   const [parcel, setParcel] = useState(false)
   const child = v.kind === 'child_exit'
-  const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes' })
-  const again = useAct(api.gate.ringAgain.mutationOptions(), { touch: ['gate'] })
-  const cancel = useAct(api.gate.cancel.mutationOptions(), { touch: ['gate'] })
+  const about = `${visitorName(v)}, ${v.unit}`
+  const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes', about })
+  const again = useAct(api.gate.ringAgain.mutationOptions(), { touch: ['gate'], about })
+  const cancel = useAct(api.gate.cancel.mutationOptions(), { touch: ['gate'], about })
   const face = kindFace[v.kind]
   const ringing = v.status === 'waiting' && v.ringUntil && v.ringUntil.getTime() > now
   const status = v.status === 'waiting' && !ringing ? 'no_reply' : v.status
@@ -258,8 +259,9 @@ function AnsweredSheet({ open, onClose, visit, onKeep }: { open: boolean; onClos
   const [why, setWhy] = useState('')
   const child = visit.kind === 'child_exit'
   const usual = child ? childReasons : reasons
-  const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
-  const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], done: t('Noted. The flat and the supervisor will see this.', 'लिख लिया। फ्लैट और सुपरवाइज़र को दिखेगा।'), onDone: onClose })
+  const about = `${visitorName(visit)}, ${visit.unit}`
+  const call = useAct(api.gate.recordCall.mutationOptions(), { touch: ['gate'], feel: 'yes', open, about, onDone: (_, said) => { onClose(); if (said.answer === 'leave_at_gate') onKeep() } })
+  const override = useAct(api.gate.override.mutationOptions(), { touch: ['gate'], open, about, done: t('Noted. The flat and the supervisor will see this.', 'लिख लिया। फ्लैट और सुपरवाइज़र को दिखेगा।'), onDone: onClose })
   const [, read] = useDismissed()
   // The other phones at the gate show a no that takes back a yes. Whoever types it here has just heard it. And whoever has typed a yes has
   // told them to go in, and has to hear of a no that comes after that.

@@ -70,7 +70,7 @@ export function PlaceForm({ place, nextSort, onSaved, onCancel }: { place: Place
     const { current: after } = latest
     if (place) keep({ touched: Object.fromEntries(Object.entries(after.touched).filter(([k, x]) => x !== sent.touched[k as keyof Values])), rule: after.rule === sent.rule ? '' : after.rule, paid: after.paid === sent.paid ? null : after.paid })
     else clear()
-    onSaved(out.id)
+    if (!save.left()) onSaved(out.id)
   }
 
   return (

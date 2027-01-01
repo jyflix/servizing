@@ -87,7 +87,14 @@ export function Verdicts() {
   const [parcels, setParcels] = useState<Waiting[]>([])
   const [written, setWritten] = useState<string[]>([])
   // It goes on when the screen has gone. On a bad line the next visitor is not kept waiting for it, and this one stays in the list until it has got through.
-  const letIn = useAct(api.gate.letIn.mutationOptions(), { touch: ['gate'], feel: 'yes' })
+  const letIn = useAct(api.gate.letIn.mutationOptions(), {
+    touch: ['gate'],
+    feel: 'yes',
+    about: ({ visitId }) => {
+      const v = board?.waiting.find((x) => x.id === visitId)
+      return v ? `${visitorName(v)}, ${v.unit}` : ''
+    },
+  })
   const atGate = pathname === '/guard'
   // Whoever reads an alarm, has called for help, or is on the way to somebody who has, is not asked about a delivery first.
   const alarm = useHeld('alarm') || pathname.startsWith('/guard/sos')

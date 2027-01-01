@@ -8,6 +8,7 @@ import type { AppRouter } from '@server/router'
 import type { Area } from '@shared/live'
 import { setClock } from './clock'
 import { haptic } from './haptics'
+import { useLeft } from './hooks'
 import { sayHere } from './i18n'
 import { LATE, patiently } from './patience'
 import { refresh } from './refresh'
@@ -98,14 +99,27 @@ export function ApiProvider({ societyId, children }: { societyId?: string; child
   )
 }
 
+type Said = string | [text: string, more: Parameters<typeof toast>[1]] | null
 interface ActOptions<I, O> {
-  /** Said in a toast on success. */
-  done?: string | ((out: O, input: I) => string | null)
+  /** Said in a toast on success. `here` is false when they have gone on to something else, and see nothing of it but this. */
+  done?: string | ((out: O, input: I, here: boolean) => Said)
   /** Areas to refetch at once, without waiting for the live event. */
   touch?: Area[]
+  /**
+   * What the screen does then: the panel closes, the next page opens. Left out once whoever tapped has gone on to something else: on a slow
+   * line an answer can take half a minute, and would close what they have opened since.
+   */
   onDone?: (out: O, input: I) => void
+  /** What is true wherever they are by then: a draft that has been sent is thrown away, the newest state is kept. */
+  always?: (out: O, input: I) => void
+  /** Whether the panel is open, where this stands outside of it. */
+  open?: boolean
+  /** Whom it is about, said before it is told that it takes long or went wrong. By then they may be busy with somebody else. */
+  about?: string | ((input: I) => string)
   /** Leave errors to the caller, for forms that show them in place. */
   quiet?: boolean
+  /** It looks something up and changes nothing. Once they have gone on, nobody waits for that answer. */
+  question?: boolean
   feel?: 'yes' | 'light' | 'none'
   /** Sent by the page and not by a tap. Nobody waits for it, so nobody is told that it takes long. */
   byItself?: boolean
@@ -113,7 +127,8 @@ interface ActOptions<I, O> {
 
 /**
  * One tap, one change: runs a mutation, says what happened, refreshes what it touched.
- * `run` resolves to the result, or undefined if it failed (the person has already been told).
+ * `run` resolves to the result, or undefined if it failed (the person has already been told). Whoever goes on after that asks `left()` before
+ * closing anything: see `onDone`.
  *
  *   const letIn = useAct(api.gate.letIn.mutationOptions(), { done: 'Let in', touch: ['gate'] })
  *   <Button busy={letIn.busy} onClick={() => letIn.run({ visitId })}>Let in</Button>
@@ -123,30 +138,50 @@ interface ActOptions<I, O> {
 export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra: ActOptions<I, O> = {}) {
   const queryClient = useQueryClient()
   const m = useMutation(options)
+  const since = useLeft(extra.open)
+  const last = useRef<() => boolean>(() => false)
   // A second tap before the first has been answered is the same tap: a button only turns grey with the next frame, and the panel it
   // sits in takes a moment to slide away.
-  const going = useRef(new Set<string>())
+  const going = useRef(new Map<string, () => void>())
   const run = async (input: I): Promise<O | undefined> => {
     const tap = JSON.stringify(input) ?? ''
     if (going.current.has(tap)) return undefined
-    going.current.add(tap)
+    const left = (last.current = since())
     let rest = 0
     let waiting: number | undefined
-    const tell = extra.byItself ? undefined : setTimeout(() => (waiting = toast(sayHere('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।'), { ms: 60_000 })), LATE)
+    const about = typeof extra.about === 'function' ? extra.about(input) : extra.about
+    const whose = about ? `${about}: ` : ''
+    const tell = extra.byItself ? undefined : setTimeout(() => (waiting = toast(whose + sayHere('No answer yet. Still trying.', 'अभी जवाब नहीं आया। कोशिश जारी है।'), { ms: 60_000 })), LATE)
+    let known = false
+    going.current.set(tap, () => {
+      known = true
+      clearTimeout(tell)
+      if (waiting) dismiss(waiting)
+    })
     try {
       const out = await m.mutateAsync(input)
       rest = 350
       if (extra.feel !== 'none') haptic(extra.feel ?? 'light')
       refresh(queryClient, extra.touch ?? [])
-      const text = typeof extra.done === 'function' ? extra.done(out, input) : extra.done
-      if (text) toast(text, { tone: 'good' })
-      extra.onDone?.(out, input)
+      const here = !left()
+      const said = typeof extra.done === 'function' ? extra.done(out, input, here) : extra.done
+      const [text, more] = Array.isArray(said) ? said : [said]
+      if (text) toast(text, { tone: 'good', ...more })
+      // They were told that it takes long, and have left. Nothing else tells them how it went.
+      else if (said === undefined && waiting && !here && !extra.question) toast(sayHere('What you sent before has gone through.', 'पहले जो भेजा था, वह पहुंच गया।'), { tone: 'good' })
+      extra.always?.(out, input)
+      if (here) extra.onDone?.(out, input)
       return out
     } catch (e) {
+      if (known) return undefined
       haptic('warn')
       // The server knows how it stands, and this page acted on something older. On a dead line there is nothing newer to read.
       if (e instanceof TRPCClientError && e.data) refresh(queryClient, extra.touch ?? [])
-      if (!extra.quiet) toast(sayError(e), { tone: 'bad' })
+      const gone = left()
+      // A form that shows its errors in their place has gone together with that place.
+      if (gone ? !extra.question && !(extra.quiet && extra.byItself) : !extra.quiet) {
+        toast((whose || (gone ? `${sayHere('What you sent before did not go through.', 'पहले जो भेजा था, वह नहीं पहुंचा।')} ` : '')) + sayError(e), { tone: 'bad' })
+      }
       return undefined
     } finally {
       clearTimeout(tell)
@@ -154,7 +189,9 @@ export function useAct<I, O>(options: UseMutationOptions<O, any, I, any>, extra:
       setTimeout(() => going.current.delete(tap), rest)
     }
   }
-  return { run, busy: m.isPending, error: m.error ? sayError(m.error) : null, wrong: m.error ? whatIsWrong(m.error) : null, reset: m.reset, last: m.data }
+  /** News has come by itself of what became of it. So nobody is told any more that there is no answer. */
+  const heard = (input: I) => going.current.get(JSON.stringify(input) ?? '')?.()
+  return { run, heard, /** Whether they have gone on to something else since the last tap. */ left: () => last.current(), busy: m.isPending, error: m.error ? sayError(m.error) : null, wrong: m.error ? whatIsWrong(m.error) : null, reset: m.reset, last: m.data }
 }
 
 /** Where in a form an answer belongs: the field the server could not accept, and the kind of refusal. */

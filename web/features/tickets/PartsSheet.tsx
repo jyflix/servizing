@@ -34,7 +34,7 @@ function Shelves({ ticket: x, onClose }: { ticket: Detail; onClose: () => void }
   const [picked, setPicked] = useState<Part | null>(null)
   const [qty, setQty] = useState(1)
   const keep = useKeep()
-  const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: t('Added', 'जोड़ दिया'), onDone: (now) => { keep(now); onClose() } })
+  const add = useAct(api.tickets.addPart.mutationOptions(), { touch: ['tickets', 'stock'], feel: 'yes', done: t('Added', 'जोड़ दिया'), always: keep, onDone: onClose })
   const free = !x.unitId || x.defect
   return (
     <Await query={q} isEmpty={(d) => !d.items.length} empty={<Empty icon={Package} title={t('The store list is empty', 'स्टोर की सूची खाली है')}>{t('Ask your supervisor to add the parts.', 'सुपरवाइज़र से पुर्ज़े जोड़ने को कहें।')}</Empty>}>

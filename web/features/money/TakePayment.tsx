@@ -150,7 +150,11 @@ function Form({ account: a, onChange, onDone }: { account: Account; onChange: ()
   const [note, setNote] = useState('')
   const field = useRef<HTMLDivElement>(null)
   const [no, setNo] = useState<Refusal | null>(null)
-  const record = useAct(api.billing.record.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, en)) }), { touch: ['billing'], feel: 'yes', quiet: true, onDone })
+  const record = useAct(api.billing.record.mutationOptions({ onMutate: () => setNo(null), onError: (e) => setNo(refusalOf(e, en)) }), {
+    touch: ['billing'], feel: 'yes', quiet: true, onDone,
+    // The next one is at the counter by now, so the receipt does not come up by itself.
+    done: (r, _, here) => (here ? null : [`${rupees(r.amountPaise)} from ${r.unit} is taken, receipt ${r.receiptNo}.`, { ms: 9000 }]),
+  })
   // The sum is filled in and selected: right for most people, and typed over for the rest.
   useEffect(() => {
     if (wide) field.current?.querySelector('input')?.select()

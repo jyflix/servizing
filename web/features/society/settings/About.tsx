@@ -37,7 +37,7 @@ const labels: Record<string, string> = { name: 'Name', kind: 'Kind', tree: 'Tree
 function Edit({ saved: { society: s, settings } }: { saved: Saved }) {
   const api = useApi()
   const d = useDraft({ name: s.name, kind: s.kind, tree: s.tree as TreeId, address: s.address, city: s.city, state: s.state, pincode: s.pincode })
-  const save = useAct(api.org.updateSociety.mutationOptions(), { touch: ['society', 'me', 'org'], quiet: true, feel: 'yes', done: 'Saved', onDone: d.undo })
+  const save = useAct(api.org.updateSociety.mutationOptions(), { touch: ['society', 'me', 'org'], quiet: true, feel: 'yes', done: 'Saved', always: () => d.undo() })
   const { v, set } = d
   const say = (key: string, value: string) => (key === 'kind' ? kinds[value as keyof typeof kinds] : key === 'tree' ? TREES[value as TreeId].name : value || 'none')
   const keys = (Object.keys(v) as (keyof typeof v)[]).filter((k) => d.changed(k))

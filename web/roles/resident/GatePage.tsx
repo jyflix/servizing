@@ -39,13 +39,52 @@ export function GatePage() {
 /** For an owner who does not live there. Its gate rings whoever does, if anybody does, so there is nobody to invite and nothing to set here. */
 function TheirGate() {
   const { t } = useWords()
+  const [asked, seen] = useAsked()
+  useEffect(() => {
+    if (!asked) return
+    toast(t(...OVER))
+    seen()
+  }, [asked]) // eslint-disable-line react/exhaustive-deps
   return (
     <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
+      <AtTheGate />
       <Empty icon={Key} title={t('The gate rings whoever lives in the flat', 'गेट की घंटी फ्लैट में रहने वालों को जाती है')} action={<ButtonLink tone="slab" to="/resident/home">{t('See my flat', 'मेरा फ्लैट देखें')}</ButtonLink>}>
         {t('You do not live here yourself, so its visitors, passes and parcels are not shown to you. Its bills, notices and votes still come to you.', 'आप खुद यहां नहीं रहते, इसलिए मेहमान, पास और पार्सल आपको नहीं दिखते। बिल, सूचनाएं और वोट आपको ही मिलते रहेंगे।')}
       </Empty>
     </Page>
   )
+}
+
+/** Whoever waits for an answer of theirs, at any home they have, also in another society than the one that is on. */
+function AtTheGate() {
+  const { t } = useWords()
+  const society = useSociety()
+  const { list, open } = useRinging()
+  if (!list.length) return null
+  return (
+    <Rows>
+      {list.map((v) => (
+        <Row key={v.id} tone="attention" lead={<Tile icon={BellRinging} tone="bay" />} title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={toAnswer(v, society.id, t)} onClick={() => open(v.id)} chevron />
+      ))}
+    </Rows>
+  )
+}
+
+const OVER = ['Nobody is waiting for you at the gate now.', 'अभी गेट पर कोई आपका इंतज़ार नहीं कर रहा।'] as const
+/**
+ * An alert that was tapped leads here with the visit in the address, and its question comes straight up. One that is over by now is handed
+ * back, as soon as no other question has the screen: whoever rings at this moment comes before it.
+ */
+function useAsked(): [string | null, () => void] {
+  const { list, ready, open, up } = useRinging()
+  const [asked, setAsked] = useParam('visit')
+  const rings = list.some((v) => v.id === asked)
+  useEffect(() => {
+    if (!asked || !rings) return
+    open(asked)
+    setAsked(null)
+  }, [asked, rings]) // eslint-disable-line react/exhaustive-deps
+  return [ready && !rings && !up ? asked : null, () => setAsked(null)]
 }
 
 function MyGate() {
@@ -61,29 +100,12 @@ function MyGate() {
   const api = useApi()
   const parcels = useQuery(api.gate.parcels.queryOptions({ status: 'all' }))
   const passes = useQuery(api.gate.passes.queryOptions())
-  const { list, ready, open } = useRinging()
-  const society = useSociety()
   const held = parcels.data?.filter((p) => p.status === 'held').length ?? 0
-
-  // A tapped notification lands here with the visit in the address: bring its question straight up. Once it has been answered, or
-  // nobody has for hours, the list below opens what became of it.
-  const [asked, setAsked] = useParam('visit')
-  const rings = list.some((v) => v.id === asked)
-  useEffect(() => {
-    if (!asked || !rings) return
-    open(asked)
-    setAsked(null)
-  }, [asked, rings]) // eslint-disable-line react/exhaustive-deps
+  const [asked, seen] = useAsked()
 
   return (
     <Page title={t('Gate', 'गेट')} actions={<TopActions />}>
-      {list.length > 0 && (
-        <Rows>
-          {list.map((v) => (
-            <Row key={v.id} tone="attention" lead={<Tile icon={BellRinging} tone="bay" />} title={t(`${visitorName(v)} is at the gate`, `गेट पर ${visitorName(v)}`)} sub={toAnswer(v, society.id, t)} onClick={() => open(v.id)} chevron />
-          ))}
-        </Rows>
-      )}
+      <AtTheGate />
       {grown ? (
         <Button size="l" full icon={Plus} onClick={() => setInvite(true)}>
           {t('Invite someone', 'किसी को बुलाएं')}
@@ -102,7 +124,8 @@ function MyGate() {
             { value: 'parcels', label: t('Parcels', 'पार्सल'), count: held },
           ]}
         />
-        {tab === 'visitors' && <Visitors asked={ready && !rings ? asked : null} onSeen={() => setAsked(null)} />}
+        {/* What has become of it is in the list. */}
+        {tab === 'visitors' && <Visitors asked={asked} onSeen={seen} />}
         {tab === 'passes' && <Await query={passes} empty={<Empty icon={Ticket} title={t('No passes yet', 'अभी कोई पास नहीं')}>{t('Invite someone and they walk straight in with a six-digit code.', 'किसी को बुलाएं, वे छह अंकों के कोड से सीधे अंदर आ जाएंगे।')}</Empty>}>{(d) => <Passes list={d} />}</Await>}
         {tab === 'parcels' && <Await query={parcels} empty={<Empty icon={Package} title={t('No parcels', 'कोई पार्सल नहीं')}>{t('Anything the guard keeps for you shows here with its collection code.', 'गार्ड जो पार्सल रखेगा वह यहां कोड के साथ दिखेगा।')}</Empty>}>{(d) => <Parcels list={d} />}</Await>}
       </div>
@@ -130,7 +153,7 @@ function Visitors({ asked, onSeen }: { asked: string | null; onSeen: () => void 
   const lost = Boolean(asked) && !found && q.isSuccess && !q.isFetching
   useEffect(() => {
     if (found) setPicked(found.id)
-    else if (lost) toast(t('Nobody is waiting for you at the gate now.', 'अभी गेट पर कोई आपका इंतज़ार नहीं कर रहा।'))
+    else if (lost) toast(t(...OVER))
     else return
     onSeen()
   }, [found, lost]) // eslint-disable-line react/exhaustive-deps

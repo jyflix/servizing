@@ -38,7 +38,14 @@ function EntryForm({ kind }: { kind: VisitKind }) {
   const [photos, setPhotos] = useState<string[]>([])
   const [more, setMore] = useState(false)
   const f = useFields({ company: '', name: '', phone: '', vehicleNo: '' })
-  const ask = useAct(api.gate.askFlat.mutationOptions(), { touch: ['gate'], feel: 'yes', onDone: () => go('/guard', 'pop', { replace: true }) })
+  const labels = flats.map((x) => x.label).join(', ')
+  const ask = useAct(api.gate.askFlat.mutationOptions(), {
+    touch: ['gate'],
+    feel: 'yes',
+    done: (_out, _in, here) => (here ? null : t(`${labels}: the bell is ringing`, `${labels}: घंटी बज रही है`)),
+    about: labels,
+    onDone: () => go('/guard', 'pop', { replace: true }),
+  })
   const companies = kind === 'delivery' ? DELIVERY_COMPANIES : kind === 'cab' ? CAB_COMPANIES : kind === 'service' ? SERVICE_COMPANIES : null
   const child = kind === 'child_exit'
   const many = kind === 'delivery' || kind === 'service'

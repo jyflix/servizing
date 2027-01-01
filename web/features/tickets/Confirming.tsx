@@ -53,7 +53,7 @@ function NotFixedForm({ ticket: x, onClose }: { ticket: Detail; onClose: () => v
   const { t } = useWords()
   const [note, setNote, noted] = useDraft(`${x.id}/again`, '')
   const [photos, setPhotos, shown] = useDraft<string[]>(`${x.id}/again-photos`, [])
-  const step = useStep(x.id, { done: t('Opened again. The office has been told.', 'दोबारा खुल गई। ऑफिस को बता दिया।'), onDone: () => { noted(); shown(); onClose() } })
+  const step = useStep(x.id, { done: t('Opened again. The office has been told.', 'दोबारा खुल गई। ऑफिस को बता दिया।'), always: () => { noted(); shown() }, onDone: onClose })
   return (
     <div className="space-y-5 pb-2">
       <Field label={t('Tell us in a line', 'एक लाइन में बताएं')}>

@@ -70,7 +70,7 @@ export const visits = pgTable(
     leftVia: text({ enum: ['guard', 'system'] }),
     createdAt: createdAt(),
   },
-  (t) => [index('visits_society').on(t.societyId, t.createdAt), index('visits_unit').on(t.unitId, t.createdAt), index('visits_status').on(t.societyId, t.status)],
+  (t) => [index('visits_society').on(t.societyId, t.createdAt), index('visits_unit').on(t.unitId, t.createdAt), index('visits_status').on(t.societyId, t.status), index('visits_pass').on(t.passId)],
 )
 
 /** House help, cooks, drivers: one person, many flats. */

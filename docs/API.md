@@ -82,7 +82,7 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **me.notifications**
 - in: `{ before?: Date }`
-- out: `{ items: { id: string, userId: string, societyId: string | null, kind: string, title: string, body: string, link: string, data: Record<string, unknown> | null, readAt: Date | null, createdAt: Date }[], more: boolean }`
+- out: `{ items: { id: string, userId: string, societyId: string | null, kind: string, title: string, body: string, data: Record<string, unknown> | null, readAt: Date | null, createdAt: Date, link: string }[], more: boolean }`
 
 **me.markRead** !
 - in: `{ ids?: string[] }`
@@ -1014,11 +1014,23 @@ Money is in paise. `day` and `on` strings are `YYYY-MM-DD` in Indian time. `!` m
 
 **org.admins**
 - in: `void`
-- out: `{ societyId: string, society: string, code: string, tree: string, city: string, status: "live" | "onboarding", admins: { membershipId: string, userId: string, name: string, phone: string, status: "active" | "suspended", since: Date, lastSeenAt: Date, joining: "invited" | "joined" | "link_expired" }[] }[]`
+- out: `{ societyId: string, society: string, code: string, tree: string, city: string, status: "live" | "onboarding", admins: { membershipId: string, userId: string, name: string, phone: string, title: string, status: "active" | "suspended", since: Date, lastSeenAt: Date, joining: "invited" | "joined" | "link_expired" }[] }[]`
 
 **org.inviteAdmin** !
 - in: `{ societyId: string, name: string, phone: string }`
 - out: `{ userId: string, name: string, phone: string, token: string | null, expiresAt: Date | null }`
+
+**org.colleagues**
+- in: `void`
+- out: `{ membershipId: string, userId: string, name: string, phone: string, title: string, status: "active" | "suspended", since: Date, lastSeenAt: Date, joining: "invited" | "joined" | "link_expired", you: boolean }[]`
+
+**org.inviteColleague** !
+- in: `{ name: string, phone: string }`
+- out: `{ userId: string, name: string, phone: string, token: string | null, expiresAt: Date | null }`
+
+**org.removeColleague** !
+- in: `{ membershipId: string }`
+- out: `{ ok: boolean }`
 
 **org.audit**
 - in: `{ search?: string, before?: Date, societyId?: string }`

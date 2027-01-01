@@ -85,7 +85,8 @@ function FirstPin() {
   // It can wait: until somebody is done with an emergency, their own or another's.
   const sos = useLocation().pathname.endsWith('/sos')
   const alarm = useHeld('alarm')
-  if (!status.data || status.data.canSendCodes || me.user.hasPin) return null
+  // With a second role since then the server would not take one: a PIN opens everything, and the link was for one of them.
+  if (!status.data || status.data.canSendCodes || me.user.hasPin || (me.viaLink && me.hats.length > 1)) return null
   return <PinSheet open={!asked && !sos && !alarm} onClose={() => setAsked(true)} />
 }
 

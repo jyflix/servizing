@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { and, asc, eq } from 'drizzle-orm'
 import { newId } from '@shared/ids'
 import { DAY, HOUR, MINUTE } from '@shared/time'
+import { createContext } from '../core/context'
+import { startSession } from '../core/session'
 import { schema } from '../db/client'
 import { message, World } from '../test/harness'
 import { writeStory } from './tickets.testkit'
@@ -392,6 +394,81 @@ describe('admins', () => {
     const boss = await w.person('hq', null, { name: 'Boss' })
     expect((await hq.api.org.inviteAdmin({ societyId: soc.id, name: 'Boss', phone: boss.phone })).token).toBeNull()
     expect(await message(hq.api.org.inviteAdmin({ societyId: theirs.id, name: 'Me Too', phone: phone() }))).toBe('We could not find that society.')
+  })
+})
+
+describe('head office itself', () => {
+  const staff = async () => (await hq.api.org.colleagues()).map((p) => [p.name, p.joining, p.you])
+  const join = async (token: string) => w.as((await (await w.as(null)).auth.acceptInvite({ token })).token)
+
+  it('brings in a colleague, and gives a new link to whoever has no way in any more', async () => {
+    w.platform.demo = false
+    const leena = { name: 'Leena Thomas', phone: phone() }
+    const first = await hq.api.org.inviteColleague(leena)
+    expect(await staff()).toEqual([[hq.name, 'joined', true], ['Leena Thomas', 'invited', false]])
+    const her = await join(first.token!)
+    expect(await her.me.get()).toMatchObject({ active: { role: 'hq' }, viaLink: true, hats: [{ role: 'hq' }] })
+    await her.auth.setPin({ pin: '4826' })
+    expect((await her.org.colleagues()).map((p) => [p.name, p.joining, p.you])).toEqual([[hq.name, 'joined', false], ['Leena Thomas', 'joined', true]])
+    // She has forgotten it, and no codes are sent here. The one she is signed in with ends only when the new link is opened.
+    const second = await hq.api.org.inviteColleague(leena)
+    expect((await her.me.get()).user.name).toBe('Leena Thomas')
+    const again = await join(second.token!)
+    expect(await message(her.me.get())).toBe('Please sign in again.')
+    expect(await again.me.get()).toMatchObject({ active: { role: 'hq' }, user: { hasPin: false } })
+    expect((await hq.api.org.audit({})).items.map((i) => i.summary).slice(0, 2)).toEqual([`${hq.name} made a new joining link for Leena Thomas at head office`, `${hq.name} brought Leena Thomas into head office`])
+    expect(await message(hq.api.org.inviteColleague({ name: 'Me', phone: hq.phone }))).toBe('That is your own number.')
+  })
+
+  it('opens the societies somebody already runs as well, but never their account with another builder', async () => {
+    const soc = await w.society()
+    const farah = await w.person('admin', soc.id, { name: 'Farah' })
+    const both = await join((await hq.api.org.inviteColleague({ name: 'Farah Khan', phone: farah.phone })).token!)
+    const now = await both.me.get()
+    expect([now.active!.role, now.viaLink, now.hats.map((h) => h.role).toSorted()]).toEqual(['hq', false, ['admin', 'hq']])
+    const orgId = newId('org')
+    await w.db.insert(schema.orgs).values({ id: orgId, name: 'Rival' })
+    const theirs = await w.society('RIV', undefined, orgId)
+    const outsider = await w.person('admin', theirs.id, { orgId, name: 'Kavya' })
+    expect((await hq.api.org.inviteColleague({ name: 'Kavya', phone: outsider.phone })).token).toBeNull()
+    expect((await outsider.api.me.notifications({})).items[0]).toMatchObject({ title: 'You have a new role at Vriksha Homes', body: 'Head office. Switch to it from your profile.' })
+    const [seat] = (await outsider.api.me.get()).hats.filter((h) => h.role === 'hq')
+    await outsider.api.me.switchTo({ membershipId: seat!.id })
+    expect((await outsider.api.org.admins()).map((s) => s.code)).toEqual(['GUL'])
+  })
+
+  it('takes a colleague off, with the link they have not opened yet, and leaves them whatever else they are', async () => {
+    const soc = await w.society()
+    const leena = await w.person('hq', null, { name: 'Leena' })
+    const flat = await w.hat(leena, 'resident', soc.id, { unitIds: [soc.units[0]!.id] })
+    const invited = await hq.api.org.inviteColleague({ name: 'Nikhil', phone: phone() })
+    const seats = new Map((await hq.api.org.colleagues()).map((p) => [p.name, p.membershipId]))
+    for (const name of ['Leena', 'Nikhil']) await hq.api.org.removeColleague({ membershipId: seats.get(name)! })
+    expect(await staff()).toEqual([[hq.name, 'joined', true]])
+    expect(await message(leena.api.org.portfolio())).toBe('Please sign in again.')
+    expect(await message(join(invited.token!))).toContain('expired')
+    const home = await w.as(await startSession({ ...(await createContext(w.services, new Request('http://test/'))), userAgent: 'test' }, leena.userId))
+    expect((await home.me.get()).hats.map((h) => h.id)).toEqual([flat])
+    expect(await message(hq.api.org.removeColleague({ membershipId: seats.get('Leena')! }))).toBe('We could not find that person.')
+    // Somebody who comes back gets the same seat.
+    await hq.api.org.inviteColleague({ name: 'Leena', phone: leena.phone })
+    expect((await staff()).map(([name]) => name)).toEqual([hq.name, 'Leena'].toSorted())
+  })
+
+  it('is never left empty, even when two take each other off at the same moment', async () => {
+    const own = (await hq.api.org.colleagues())[0]!
+    expect(await message(hq.api.org.removeColleague({ membershipId: own.membershipId }))).toBe('You cannot take yourself off. Ask a colleague at head office.')
+    for (let round = 0; round < 6; round++) {
+      const pair = [await w.person('hq', null), await w.person('hq', null)] as const
+      const done = await Promise.allSettled([pair[0].api.org.removeColleague({ membershipId: pair[1].membershipId }), pair[1].api.org.removeColleague({ membershipId: pair[0].membershipId })])
+      expect(done.map((d) => d.status).toSorted()).toEqual(['fulfilled', 'rejected'])
+      expect(await hq.api.org.colleagues()).toHaveLength(2 + round)
+    }
+    // Another builder's people are not ours to take off.
+    const orgId = newId('org')
+    await w.db.insert(schema.orgs).values({ id: orgId, name: 'Rival' })
+    const rival = await w.person('hq', null, { orgId })
+    expect(await message(hq.api.org.removeColleague({ membershipId: rival.membershipId }))).toBe('We could not find that person.')
   })
 })
 

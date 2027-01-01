@@ -113,8 +113,18 @@ export function Composer({ ticket: x, stage = 'issue' }: { ticket: Detail; stage
   const inside = staff && (to === 'staff' || over)
   const [sending, setSending] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const say = useAct(api.tickets.comment.mutationOptions(), { touch: ['tickets'], onDone: (now) => { keep(now); sent() } })
-  const add = useAct(api.tickets.addPhoto.mutationOptions(), { touch: ['tickets'], done: t('Photo added', 'फ़ोटो जोड़ी गई'), onDone: keep })
+  const latest = useRef(note)
+  latest.current = note
+  const say = useAct(api.tickets.comment.mutationOptions(), {
+    touch: ['tickets'],
+    always: (now, was) => {
+      keep(now)
+      // On a slow line they may have gone on writing.
+      if (latest.current === was.note) sent()
+      else if (latest.current.startsWith(was.note)) setNote(latest.current.slice(was.note.length).trimStart())
+    },
+  })
+  const add = useAct(api.tickets.addPhoto.mutationOptions(), { touch: ['tickets'], done: t('Photo added', 'फ़ोटो जोड़ी गई'), always: keep })
   const writes = x.you.owner || x.you.desk || x.you.worker || me.can('ticket.viewAll') || me.can('ticket.work')
   const acts = x.you.owner || x.you.desk || x.you.worker
   if (!writes || (over && !staff)) return null

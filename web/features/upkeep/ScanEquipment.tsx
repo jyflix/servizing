@@ -1,5 +1,5 @@
 import { CaretRight, MagnifyingGlass, QrCode, Warning } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { AssetKind } from '@shared/upkeep'
 import { useBase } from '@/app/base'
@@ -41,7 +41,10 @@ export function ScanEquipment() {
       setError({ why, typed })
     }
     // The machine takes the scanner's place, so that going back does not end in front of a camera that reads the same plate again.
-    const land = (id: string) => go(`${base}/equipment/${id}`, 'push', { replace: !typed })
+    const land = (id: string) => {
+      haptic('yes')
+      go(`${base}/equipment/${id}`, 'push', { replace: !typed })
+    }
     const code = (raw.trim().split(/[/?#=]/).filter(Boolean).pop() ?? '').toUpperCase()
     if (code.startsWith('CP-')) return refuse(t('This is a patrol sticker. A machine has a metal plate with a code such as PUMP-2.', 'यह गश्त का स्टिकर है। मशीन पर PUMP-2 जैसा कोड होता है।'))
     if (/^\d{4,8}$/.test(code) || code.length > 24) return refuse(t('This is not the plate of a machine.', 'यह मशीन की प्लेट नहीं है।'))
@@ -90,26 +93,10 @@ export function ScanEquipment() {
   return (
     <Page title={t('Scan a machine', 'मशीन स्कैन करें')} back={`${base}/upkeep`} className="min-[900px]:!max-w-[66rem]">
       <div className={cx(wide ? 'grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] items-start gap-8' : 'space-y-4')}>
-        {error && !error.typed ? <NotThis why={error.why} onAgain={() => setError(null)} /> : <Eye onRead={(s) => void read(s, false)} />}
+        {error && !error.typed ? <NotThis why={error.why} onAgain={() => setError(null)} /> : <Scan auto className="aspect-[4/3]" onRead={(s) => void read(s, false)} />}
         {look}
       </div>
     </Page>
-  )
-}
-
-/** The camera, already on: opening this page was the asking. */
-function Eye({ onRead }: { onRead: (text: string) => void }) {
-  const box = useRef<HTMLDivElement>(null)
-  const asked = useRef(false)
-  useEffect(() => {
-    if (asked.current) return
-    asked.current = true
-    box.current?.querySelector('button')?.click()
-  }, [])
-  return (
-    <div ref={box} className="[&>div]:!aspect-[4/3]">
-      <Scan onRead={onRead} />
-    </div>
   )
 }
 

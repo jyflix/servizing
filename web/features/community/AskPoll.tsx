@@ -36,7 +36,7 @@ function Form({ onDone }: { onDone: () => void }) {
   const [d, set, sent] = useDraft<Draft>('poll', { question: '', detail: '', answers: ['Yes', 'No'], who: 'flats', show: 'now', until: '7', day: addDays(istDay(), 7), time: '20:00' })
   const { question, detail, answers, who, show, until, day, time } = d
   const [ask, setAsk] = useState(false)
-  const create = useAct(api.community.createPoll.mutationOptions(), { touch: ['community'], feel: 'yes', done: (r) => `Out now. ${plural(r.reach, 'person has', 'people have')} been told.`, onDone: () => { sent(); onDone() } })
+  const create = useAct(api.community.createPoll.mutationOptions(), { touch: ['community'], feel: 'yes', done: (r) => `Out now. ${plural(r.reach, 'person has', 'people have')} been told.`, always: () => sent(), onDone })
   const clean = answers.map((a) => a.trim()).filter(Boolean)
   const closesAt = until === 'pick' ? (day && time ? atTime(day, time) : null) : atTime(addDays(istDay(), Number(until)), '20:00')
   const twins = new Set(clean.map((a) => a.toLowerCase())).size !== clean.length

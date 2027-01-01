@@ -34,7 +34,7 @@ function Form({ vendor: x, renew, onDone }: { vendor?: Vendor; renew?: boolean; 
   const from = renew ? (x?.contractTo && x.contractTo >= addDays(istDay(), -30) ? addDays(x.contractTo, 1) : istDay()) : (x?.contractFrom ?? '')
   const f = useKeptFields(`vendor-${x?.id ?? 'new'}`, { yearly: x?.yearlyPaise || null, name: x?.name ?? '', service: x?.service ?? '', contact: x?.contact ?? '', phone: x?.phone ?? '', contractFrom: from, contractTo: renew ? yearFrom(from) : (x?.contractTo ?? ''), note: x?.note ?? '' }, Boolean(x))
   const { yearly, ...v } = f.v
-  const save = useAct(api.assets.saveVendor.mutationOptions(), { touch: ['assets', 'society', 'expenses'], feel: 'yes', done: renew ? t('Renewed. You are told again before the new date.', 'बढ़ा दिया। नई तारीख से पहले फिर खबर मिलेगी।') : x ? t('Saved', 'सेव हो गया') : t('Added', 'जोड़ दी'), onDone: (r) => { f.sent(); onDone(r.id) } })
+  const save = useAct(api.assets.saveVendor.mutationOptions(), { touch: ['assets', 'society', 'expenses'], feel: 'yes', done: renew ? t('Renewed. You are told again before the new date.', 'बढ़ा दिया। नई तारीख से पहले फिर खबर मिलेगी।') : x ? t('Saved', 'सेव हो गया') : t('Added', 'जोड़ दी'), always: () => f.sent(), onDone: (r) => onDone(r.id) })
   const missing = !v.name.trim() ? t('Write the name of the company', 'कंपनी का नाम लिखें') : !v.service.trim() ? t('Say what they do', 'क्या काम करते हैं, लिखें') : v.contractFrom && v.contractTo && v.contractTo < v.contractFrom ? t('The contract ends before it starts', 'तारीखें उल्टी हैं') : null
   const contract = (
     <div className="space-y-4">

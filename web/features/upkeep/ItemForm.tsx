@@ -34,7 +34,7 @@ function Form({ item: x, onDone }: { item?: Item; onDone: (id: string) => void }
   const { t, counted } = useUpkeepWords()
   const f = useKeptFields(`item-${x?.id ?? 'new'}`, { name: x?.name ?? '', category: x?.category ?? 'general', unit: x?.unit ?? 'pc', reorderAt: x?.reorderAt ?? 5, price: (x?.pricePaise ?? null) as number | null, opening: 0 }, Boolean(x))
   const { name, category, unit, reorderAt, price, opening } = f.v
-  const save = useAct(api.stock.save.mutationOptions(), { touch: ['stock'], feel: 'yes', done: x ? t('Saved', 'सेव हो गया') : t('Added to the store', 'स्टोर में जोड़ दिया'), onDone: (r) => { f.sent(); onDone(r.id) } })
+  const save = useAct(api.stock.save.mutationOptions(), { touch: ['stock'], feel: 'yes', done: x ? t('Saved', 'सेव हो गया') : t('Added to the store', 'स्टोर में जोड़ दिया'), always: () => f.sent(), onDone: (r) => onDone(r.id) })
   const qty = x?.qty ?? opening
   const missing = !name.trim() ? t('Give it a name', 'नाम लिखें') : !unit.trim() ? t('Say how it is counted', 'कैसे गिनते हैं, लिखें') : null
   const chip = (on: boolean) => cx('min-h-10 rounded-full px-3.5 t-label', on ? 'bg-ink text-paper' : 'bg-card shadow-[inset_0_0_0_1.5px_var(--slab-2)] hover:bg-slab')

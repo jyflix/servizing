@@ -1,7 +1,7 @@
 import { ArrowRight, Buildings, House, Key, LockKey, MagnifyingGlass, Phone, Siren, UserCircle, UserPlus } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { brand } from '@shared/brand'
 import type { TreeId } from '@shared/catalog'
@@ -9,7 +9,7 @@ import { fmtPhone } from '@shared/format'
 import { Wordmark } from '@/art/Logo'
 import { SocietyPortrait } from '@/art/Skyline'
 import { useMissed } from '@/features/care/calling'
-import { KeptNumbers, StillUnsent } from '@/features/care/NotSent'
+import { KeptNumbers } from '@/features/care/NotSent'
 import { useAct, useApi, type Out } from '@/lib/api'
 import { now as clock } from '@/lib/clock'
 import { cx } from '@/lib/cx'
@@ -25,7 +25,7 @@ import { CodeInput } from '@/ui/Keypad'
 import { Tick } from '@/ui/Moments'
 import { Row, Rows } from '@/ui/Surface'
 import { AccountSheet } from './Account'
-import { useSignOut } from './push'
+import { LeaveAnyway, useSignOut } from './SignOut'
 
 /** After any kind of sign-in: keep the session and load the app afresh in the right role. */
 export function enter(token: string) {
@@ -82,33 +82,44 @@ export function Login() {
   const [code, setCode] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const [shake, setShake] = useState(0)
-  const now = useNow(1000)
+  const second = useNow(1000)
   // Without a text service people sign in with a PIN, so that is the first button and not the second.
   const byCode = useQuery(api.auth.status.queryOptions(undefined, { staleTime: 60_000 })).data?.canSendCodes ?? true
   const askPin = () => {
     setCode('')
     setStep('pin')
   }
+  // Whoever waits for a code that is long on its way may be typing their PIN by then.
+  const now = useRef(step)
+  now.current = step
+  const askedOn = useRef(step)
   const ask = useAct(api.auth.requestCode.mutationOptions(), {
     quiet: true,
-    onDone: (r) => {
-      setLast(phone)
-      setSent({ phone, at: clock() })
+    always: (r, { phone: to }) => {
+      setLast(to)
+      setSent({ phone: to, at: clock() })
       setShown(r.shown)
+    },
+    onDone: () => {
+      if (now.current !== askedOn.current) return
       setCode('')
       setStep('code')
     },
   })
-  const verify = useAct(api.auth.verifyCode.mutationOptions(), { quiet: true, onDone: (r) => { setSent(null); enter(r.token) } })
-  const pin = useAct(api.auth.pinLogin.mutationOptions(), { quiet: true, onDone: (r) => { setLast(phone); enter(r.token) } })
+  const sendCode = (to: string) => {
+    askedOn.current = step
+    void ask.run({ phone: to })
+  }
+  const verify = useAct(api.auth.verifyCode.mutationOptions(), { quiet: true, always: (r) => { setSent(null); enter(r.token) } })
+  const pin = useAct(api.auth.pinLogin.mutationOptions(), { quiet: true, always: (r, { phone: of }) => { setLast(of); enter(r.token) } })
   const target = step === 'code' && waiting ? waiting.phone : phone
   const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
   // Whoever has been signed out from elsewhere may be opening the app because they need help, and there is no button for that here.
   const urgent = useMissed() !== null
-  const again = waiting ? Math.min(30, Math.max(0, 30 - Math.floor((now - waiting.at) / 1000))) : 0
-  const bad = () => {
+  const again = waiting ? Math.min(30, Math.max(0, 30 - Math.floor((second - waiting.at) / 1000))) : 0
+  const bad = (typed: string) => {
     setShake((n) => n + 1)
-    setCode('')
+    setCode((is) => (is === typed ? '' : is))
   }
 
   return (
@@ -117,7 +128,7 @@ export function Login() {
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.1 } }} transition={spring.calm}>
           {step === 'phone' && (
-            <form onSubmit={(e) => { e.preventDefault(); if (byCode) void ask.run({ phone }); else askPin() }}>
+            <form onSubmit={(e) => { e.preventDefault(); if (byCode) sendCode(phone); else askPin() }}>
               <h1 className="t-display">{t('Come on in', 'अंदर आइए')}</h1>
               <p className="mt-2 text-ink-2">{t(brand.tagline, brand.taglineHi)}</p>
               <Field label={t('Mobile number', 'मोबाइल नंबर')} error={ask.error} className="mt-7">
@@ -139,7 +150,7 @@ export function Login() {
               <p className="mb-7 mt-2 text-ink-2">
                 {t('Six digits, sent to', 'छह अंकों का कोड भेजा है:')} <span className="font-[650] text-ink t-num">+91 {fmtPhone(target)}</span>
               </p>
-              <CodeInput label={t('Code', 'कोड')} length={6} value={code} onChange={(v) => { setCode(v); verify.reset() }} autoFocus shake={shake} error={verify.error} onFull={(v) => void verify.run({ phone: target, code: v }).then((ok) => ok || bad())} />
+              <CodeInput label={t('Code', 'कोड')} length={6} value={code} onChange={(v) => { setCode(v); verify.reset() }} autoFocus shake={shake} error={verify.error} onFull={(v) => void verify.run({ phone: target, code: v }).then((ok) => ok || bad(v))} />
               {shown && (
                 <button type="button" onClick={() => { setCode(shown); void verify.run({ phone: target, code: shown }) }} className="mx-auto mt-5 block rounded-xl bg-bay-soft px-4 py-2.5 text-bay-text t-label">
                   {t('No SMS service yet. Your code is', 'अभी SMS सेवा नहीं है। आपका कोड:')} <span className="font-[750] t-num">{shown}</span>. {t('Tap to use it.', 'लगाने के लिए दबाएं।')}
@@ -147,7 +158,7 @@ export function Login() {
               )}
               <div className="mt-7 grid grid-cols-2 gap-2.5">
                 <Button tone="slab" onClick={() => { setSent(null); setStep('phone') }}>{t('Change number', 'नंबर बदलें')}</Button>
-                <Button tone="slab" busy={ask.busy} disabled={again > 0} onClick={() => { setPhone(target); void ask.run({ phone: target }) }}>
+                <Button tone="slab" busy={ask.busy} disabled={again > 0} onClick={() => { setPhone(target); sendCode(target) }}>
                   {again > 0 ? t(`Send again in ${again}`, `फिर भेजें (${again})`) : t('Send again', 'फिर भेजें')}
                 </Button>
               </div>
@@ -159,10 +170,10 @@ export function Login() {
               <p className="mb-7 mt-2 text-ink-2">
                 {t('For', 'नंबर')} <span className="font-[650] text-ink t-num">+91 {fmtPhone(digits)}</span>
               </p>
-              <CodeInput label={t('Four digits', 'चार अंक')} length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad())} />
+              <CodeInput label={t('Four digits', 'चार अंक')} length={4} value={code} onChange={(v) => { setCode(v); pin.reset() }} autoFocus shake={shake} error={pin.error} onFull={(v) => void pin.run({ phone, pin: v }).then((ok) => ok || bad(v))} />
               <div className="mt-7 grid grid-cols-2 gap-2.5">
                 <Button tone="slab" onClick={() => setStep('phone')}>{t('Go back', 'वापस')}</Button>
-                {byCode && <Button tone="slab" busy={ask.busy} onClick={() => void ask.run({ phone })}>{t('Send a code', 'कोड भेजें')}</Button>}
+                {byCode && <Button tone="slab" busy={ask.busy} onClick={() => sendCode(phone)}>{t('Send a code', 'कोड भेजें')}</Button>}
               </div>
             </div>
           )}
@@ -184,7 +195,7 @@ export function JoinLink() {
   const [shake, setShake] = useState(0)
   const accept = useAct(api.auth.acceptInvite.mutationOptions(), {
     quiet: true,
-    onDone: (r) => {
+    always: (r) => {
       if (r.token) enter(r.token)
       else setSent({ to: r.sentTo!, shown: r.shown })
     },
@@ -241,7 +252,7 @@ export function Setup() {
   const api = useApi()
   const { t } = useWords()
   const f = useFields({ setupKey: '', orgName: '', name: '', phone: '', pin: '' })
-  const setup = useAct(api.auth.setup.mutationOptions(), { quiet: true, onDone: (r) => enter(r.token) })
+  const setup = useAct(api.auth.setup.mutationOptions(), { quiet: true, always: (r) => enter(r.token) })
   // What the server says goes under the line it is about. What is about none of them stands beside the button.
   const at = setup.wrong?.field ?? (setup.wrong?.code === 'FORBIDDEN' ? 'setupKey' : 'pin')
   const error = (field: string) => (at === field ? setup.error : null)
@@ -274,11 +285,11 @@ export function FindFlat({ name, phone }: { name: string; phone: string }) {
   const towers = useQuery(api.auth.societyTowers.queryOptions({ societyId: society?.id ?? '' }, { enabled: Boolean(society) }))
   const first = towers.data?.[0]
   const example = first && `${first.name}-${Math.min(3, first.floors)}02`
-  const join = useAct(api.auth.joinFlat.mutationOptions(), { quiet: true, onDone: () => window.location.assign('/') })
+  const join = useAct(api.auth.joinFlat.mutationOptions(), { quiet: true, always: () => window.location.assign('/') })
   const signOut = useSignOut()
   return (
     <Door tree={(society?.tree as TreeId | undefined) ?? 'amaltas'} towers={towers.data?.length ? towers.data.slice(0, 6).map((t) => t.floors) : undefined} note={<span>{t('Signed in as', 'साइन इन नंबर')} +91 {fmtPhone(phone)}. <button type="button" className="font-[650] text-enamel-text underline" onClick={signOut.run}>{t('Use another number', 'दूसरा नंबर इस्तेमाल करें')}</button></span>}>
-      <StillUnsent {...signOut.still} />
+      <LeaveAnyway {...signOut.sure} />
       <AnimatePresence mode="wait" initial={false}>
         {society ? (
           <motion.form key="flat" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.calm} className="space-y-4" onSubmit={(e) => { e.preventDefault(); void join.run({ societyId: society.id, ...f.v }) }}>

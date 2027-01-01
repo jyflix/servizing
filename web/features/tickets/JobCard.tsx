@@ -90,7 +90,7 @@ export function Arrived({ job: x, onSeen }: { job: Job; onSeen: () => void }) {
   const { t } = useWords()
   const base = useBase()
   const go = useGo()
-  const step = useStep(x.id, { onDone: onSeen })
+  const step = useStep(x.id, { always: onSeen })
   const urgent = x.priority === 'emergency'
   const { main, more } = jobTitle(x, t)
   return (

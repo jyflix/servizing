@@ -5,7 +5,6 @@ import { useMe } from '@/app/me'
 import { type In, useAct, useApi } from '@/lib/api'
 import { cx } from '@/lib/cx'
 import { haptic } from '@/lib/haptics'
-import { toast } from '@/lib/toast'
 import { Button } from '@/ui/Button'
 import { Await, Empty } from '@/ui/Feedback'
 import { Choice, Input } from '@/ui/Form'
@@ -58,15 +57,15 @@ function useMove(item: Item, onDone: () => void) {
   return useAct(api.stock.move.mutationOptions(), {
     touch: ['stock'],
     feel: 'yes',
-    onDone: (now) => {
-      onDone()
+    onDone: () => onDone(),
+    done: (now) => {
       const id = now.moveId
-      if (!id) return toast(t('The count was right already.', 'गिनती पहले से सही थी।'), { tone: 'good' })
+      if (!id) return t('The count was right already.', 'गिनती पहले से सही थी।')
       const n = `${Math.abs(now.delta)} ${counted(item.unit)}`
-      toast(now.delta < 0 ? t(`${n} out, ${now.qty} left`, `${n} गए, ${now.qty} बाकी`) : t(`${n} in, ${now.qty} on the shelf`, `${n} आए, अब ${now.qty}`), {
-        tone: 'good',
-        action: { label: t('Undo', 'वापस लें'), run: () => void back.run({ id, delta: now.delta }) },
-      })
+      return [
+        now.delta < 0 ? t(`${n} out, ${now.qty} left`, `${n} गए, ${now.qty} बाकी`) : t(`${n} in, ${now.qty} on the shelf`, `${n} आए, अब ${now.qty}`),
+        { action: { label: t('Undo', 'वापस लें'), run: () => void back.run({ id, delta: now.delta }) } },
+      ]
     },
   })
 }

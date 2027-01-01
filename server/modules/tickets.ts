@@ -327,9 +327,9 @@ export const ticketsRouter = router({
     const office = { roles: ['supervisor', 'helpdesk'] as Role[] }
     const actors = actorsOf(ctx, t)
     const fromOwner = actors.includes('owner') && !actors.includes('desk') && !actors.includes('worker')
-    if (input.internal) await tell(ctx, t, { userIds: crew, roles: ['supervisor'] }, 'ticket_comment', params)
-    else if (fromOwner) await tell(ctx, t, crew.length ? { userIds: crew } : office, 'ticket_comment', params)
-    else await tell(ctx, t, { ...ownersOf(t), userIds: [...ownersOf(t).userIds, ...crew] }, 'ticket_comment', params)
+    if (input.internal) await tell(ctx, t, { staffIds: crew, roles: ['supervisor'] }, 'ticket_comment', params)
+    else if (fromOwner) await tell(ctx, t, crew.length ? { staffIds: crew } : office, 'ticket_comment', params)
+    else await tell(ctx, t, { ...ownersOf(t), staffIds: crew }, 'ticket_comment', params)
     refreshScreens(ctx, ctx.society, t, crew)
     return ticketDetail(ctx, t.id)
   }),
@@ -363,7 +363,7 @@ export const ticketsRouter = router({
       if (last && platform.now().getTime() - last.at.getTime() < REMIND_EVERY) throw refuse(`A reminder went out at ${fmtTime(last.at)}. You can send the next one after ${fmtTime(last.at.getTime() + REMIND_EVERY)}.`, `${fmtTime(last.at)} पर याद दिला चुके हैं। अगली बार ${fmtTime(last.at.getTime() + REMIND_EVERY)} के बाद याद दिला सकते हैं।`)
       await addEvent(ctx, tx, t.id, 'reminded')
     })
-    await tell(ctx, t, t.assigneeId ? { userIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { number: t.number, title: t.title, where: whereOf(t), name: me.name }, { must: true })
+    await tell(ctx, t, t.assigneeId ? { staffIds: [t.assigneeId], roles: ['supervisor'] } : { roles: ['supervisor', 'helpdesk'] }, 'ticket_reminder', { number: t.number, title: t.title, where: whereOf(t), name: me.name }, { must: true })
     refreshScreens(ctx, ctx.society, t, [t.assigneeId])
     return ticketDetail(ctx, t.id)
   }),
@@ -391,7 +391,7 @@ export const ticketsRouter = router({
         await addEvent(ctx, tx, t.id, 'rated', { note: input.note, data: { stars: input.stars, thanks: card?.kind ?? null } })
         if (card) await tx.insert(kudos).values({ ...card, id: newId('kud'), societyId: society.id, fromUserId: me.userId, ticketId: t.id, note: input.note, createdAt: now })
       })
-      if (card) await tell(ctx, t, { userIds: [card.toUserId] }, 'kudos', { name: me.name, note: input.note || thanksWords[card.kind] })
+      if (card) await tell(ctx, t, { staffIds: [card.toUserId] }, 'kudos', { name: me.name, note: input.note || thanksWords[card.kind] })
       refreshScreens(ctx, society, t, [t.assigneeId])
       return ticketDetail(ctx, t.id)
     }),

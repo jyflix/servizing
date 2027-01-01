@@ -223,6 +223,7 @@ function EditForm({ point, onDone, onPrint }: { point: Point | null; onDone: () 
         void save.run({ id: point?.id, name: f.v.name, place: f.v.place }).then((out) => {
           if (!out) return
           f.sent()
+          if (save.left()) return
           onDone()
           // A new point is no use without its sticker, and a renamed one still carries the old name on the wall.
           if (!point || point.name !== f.v.name.trim()) onPrint({ id: out.id, code: out.code, name: f.v.name.trim(), place: f.v.place.trim(), sort: 0, active: true, last: null })
@@ -248,7 +249,7 @@ function RenewSheet({ point, onClose, onPrint }: { point: Point | null; onClose:
   const { t } = useWords()
   const [kept, setKept] = useState(point)
   if (point && point !== kept) setKept(point)
-  const save = useOnce(api.security.saveCheckpoint.mutationOptions(), { touch: ['security'], feel: 'yes', done: t('The old sticker no longer works', 'पुराना स्टिकर अब काम नहीं करेगा') })
+  const save = useOnce(api.security.saveCheckpoint.mutationOptions(), { touch: ['security'], feel: 'yes', open: Boolean(point), done: t('The old sticker no longer works', 'पुराना स्टिकर अब काम नहीं करेगा') })
   return (
     <Confirm
       open={Boolean(point)}
@@ -261,7 +262,7 @@ function RenewSheet({ point, onClose, onPrint }: { point: Point | null; onClose:
       onYes={() =>
         kept &&
         void save.run({ id: kept.id, name: kept.name, place: kept.place, newCode: true }).then((out) => {
-          if (!out) return
+          if (!out || save.left()) return
           onClose()
           onPrint({ ...kept, code: out.code })
         })

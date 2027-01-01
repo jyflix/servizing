@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Navigate, Outlet, ScrollRestoration, useLocation, useRouteError } from 'react-router'
-import { roleInfo } from '@shared/roles'
+import { can, roleInfo } from '@shared/roles'
 import { stopCalling, useCall } from '@/features/care/calling'
 import { useCallLine } from '@/features/care/line'
 import { KeptNumbers, keptHelpLines, NotSent, useKeptHelpLines } from '@/features/care/NotSent'
@@ -16,10 +16,12 @@ import { LangProvider, settleLang, useDoorLang, useWords } from '@/lib/i18n'
 import { inSight, roam } from '@/lib/keys'
 import { LiveProvider } from '@/lib/live'
 import { session } from '@/lib/session'
+import { useHeld } from '@/lib/urgent'
 import { spring } from '@/motion/tokens'
 import { Button } from '@/ui/Button'
 import { Empty, Toaster } from '@/ui/Feedback'
 import { SosAlarm } from './SosAlarm'
+import { leads } from './leads'
 import { MeProvider, useMeQuery } from './me'
 import { OtherRole, type Meant } from './OtherRole'
 import { PageChanges } from './PageChanges'
@@ -73,6 +75,12 @@ function Gatekeeper() {
   const was = useRef(on)
   useEffect(() => void (was.current = on), [on])
 
+  // As long as somebody is calling for help nothing else about them changes. Another role, taken here or in another tab, has other pages, and
+  // the call would be lost with this one.
+  const calling = useHeld('calling')
+  const still = useRef(me.data)
+  if (!calling) still.current = me.data
+
   const door = useDoorLang()
   const speak = useAct(api.me.update.mutationOptions(), { quiet: true, feel: 'none', touch: ['me'], byItself: true })
   const own = me.data?.user.lang
@@ -105,7 +113,7 @@ function Gatekeeper() {
     )
   }
 
-  const m = me.data
+  const m = still.current ?? me.data
   const lang = door.tapped ? door.lang : m.user.lang
   if (!m.active || !m.user.name) return <LangProvider lang={lang}><FindFlat name={m.user.name} phone={m.user.phone} /></LangProvider>
   // Until the office agrees they may call for help, see what became of it and see to their own account, and nothing else.
@@ -125,14 +133,15 @@ function Gatekeeper() {
     )
 
   const home = roleInfo[m.active.role].home
-  if (pathname === '/') return <Navigate to={home} replace />
-  // Links in messages leave the role out ("/people/requests"), because several roles receive them.
-  const area = `/${pathname.split('/')[1]}`
-  if (area !== home) {
-    const theirs = Object.values(roleInfo).some((r) => r.home === area)
-    const meant: Meant | null = theirs && (was.current ?? on) === on ? { meant: pathname + search } : null
-    return <Navigate to={theirs ? home : home + pathname + search} state={meant} replace />
+  // The SOS button is the same one in every role. Nobody who is about to press it is taken to the first page.
+  if (pathname.endsWith('/sos') && pathname !== `${home}/sos` && can(m.active.role, 'sos.raise')) return <Navigate to={`${home}/sos`} replace />
+  const link = pathname + search
+  const { to, others } = leads(link, { active: m.active, hats: m.hats })
+  if (others) {
+    const meant: Meant | null = others.length && (was.current ?? on) === on ? { meant: link } : null
+    return <Navigate to={home} state={meant} replace />
   }
+  if (to !== link) return <Navigate to={to} replace />
   return (
     <MeProvider me={m}>
       <LangProvider lang={lang} own>
@@ -187,7 +196,7 @@ export function NotFound({ home = '/' }: { home?: string }) {
   const { t } = useWords()
   return (
     <Empty icon={Compass} title={t('There is nothing at this address', 'यहां कुछ नहीं है')} action={<Button onClick={() => window.location.assign(home)}>{t('Go home', 'होम पर जाएं')}</Button>}>
-      {t('The link may be old, or it belongs to another role.', 'लिंक पुराना हो सकता है।')}
+      {t('The link may be old, or it belongs to another role.', 'लिंक पुराना हो सकता है, या किसी दूसरी भूमिका का है।')}
     </Empty>
   )
 }

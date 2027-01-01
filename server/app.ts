@@ -64,7 +64,7 @@ export function createApp(services: Services, options: AppOptions = {}): Hono {
     const listener = async () => {
       const ctx = await createContext(services, request)
       const { me } = ctx
-      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds, livesIn: (await everyHome(ctx)).map((h) => h.unitId) }
+      return me && { orgId: me.orgId, societyId: me.societyId, role: me.role, userId: me.userId, unitIds: me.unitIds, livesIn: (await everyHome(ctx)).map((h) => h.unitId), only: ctx.viaLink ? (ctx.member?.id ?? null) : null }
     }
     const who = await listener()
     return who ? liveResponse(services.bus, who, listener) : c.json({ message: 'Please sign in again.' }, 401)

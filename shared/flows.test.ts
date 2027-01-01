@@ -206,6 +206,15 @@ describe('live events', () => {
     expect(receives(message, who({ orgId: 'o2', unitIds: ['u9'] }))).toBe(true)
     expect(receives(message, who({ orgId: 'o2', unitIds: ['u9'], userId: 'y' }))).toBe(false)
   })
+  it('tells a sign-in that is for one role what is for that role or for the person, and nothing else', () => {
+    const message = (hats?: string[]): LiveEvent => ({ type: 'notify', orgId: 'o1', societyId: null, touch: ['me'], to: { userIds: ['x', 'z'], hats } })
+    const byLink = who({ only: 'mem_guard' })
+    expect([['mem_guard'], ['x'], undefined].map((hats) => receives(message(hats), byLink))).toEqual([true, true, true])
+    expect([['mem_flat'], ['z'], []].map((hats) => receives(message(hats), byLink))).toEqual([false, false, false])
+    // Everybody else hears all of it, and a role alone is no reason to hear what is for somebody else.
+    expect(receives(message(['mem_flat']), who({}))).toBe(true)
+    expect(receives(message(['mem_guard']), who({ userId: 'y', only: 'mem_guard' }))).toBe(false)
+  })
   it('tells somebody the office has not confirmed only what is meant for them by name', () => {
     const newcomer = who({})
     expect(receives({ ...event, to: undefined }, newcomer)).toBe(false)

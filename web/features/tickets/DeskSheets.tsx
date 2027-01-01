@@ -34,7 +34,7 @@ function PriorityForm({ ticket: x, onClose }: { ticket: Detail; onClose: () => v
   const keep = useKeep()
   const [to, setTo] = useState<Priority>(x.priority)
   const [note, setNote] = useState('')
-  const save = useAct(api.tickets.setPriority.mutationOptions(), { touch: ['tickets'], feel: 'yes', done: t('Changed. There is a new time to fix it by.', 'बदल दिया। नया समय तय हो गया।'), onDone: (now) => { keep(now); onClose() } })
+  const save = useAct(api.tickets.setPriority.mutationOptions(), { touch: ['tickets'], feel: 'yes', done: t('Changed. There is a new time to fix it by.', 'बदल दिया। नया समय तय हो गया।'), always: keep, onDone: onClose })
   const slot = x.slotFrom && x.slotTo ? { from: x.slotFrom, to: x.slotTo } : null
   return (
     <div className="space-y-5 pb-2">
@@ -64,7 +64,7 @@ function CloseForm({ ticket: x, onClose }: { ticket: Detail; onClose: () => void
   const { t } = useWords()
   const [note, setNote, sent] = useDraft(`${x.id}/close`, '')
   const must = Boolean(x.unitId) && !x.you.owner
-  const step = useStep(x.id, { done: t('Closed', 'बंद हो गई'), onDone: () => { sent(); onClose() } })
+  const step = useStep(x.id, { done: t('Closed', 'बंद हो गई'), always: sent, onDone: onClose })
   return (
     <div className="space-y-4 pb-2">
       {must && <Chips label={t('How you know', 'कैसे पता')} value={note} onChange={setNote} options={howKnown.map(([en, hi]) => ({ value: en, label: t(en.replace(/\.$/, ''), hi) }))} />}

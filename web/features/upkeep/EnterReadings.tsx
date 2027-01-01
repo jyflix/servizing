@@ -83,8 +83,9 @@ function Meter({ reading: r, days, day, tall, onNext }: { reading: Reading; days
     // What was typed stays in its box when it did not go in, so nobody has to walk back to the meter.
     if (!(await save.run({ kind: r.kind, value: typed, day }))) return
     setSure(null)
-    setText(null)
-    if (go && input.current) onNext(input.current)
+    // On a slow line they may have put it right since, or be at another meter by now.
+    setText((now) => (now === text ? null : now))
+    if (go && input.current && document.activeElement === input.current) onNext(input.current)
   }
   const shown = text ?? (saved === null ? '' : String(saved))
   return (

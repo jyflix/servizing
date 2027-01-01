@@ -3,17 +3,22 @@ import { z } from 'zod'
 import { deviceOf } from '@shared/devices'
 import * as f from '@shared/forms'
 import { newId } from '@shared/ids'
+import { withHats } from '@shared/links'
 import { say } from '@shared/say'
 import { MUTABLE_TOPICS } from '@shared/settings'
 import { limit } from '../core/limit'
-import { touch } from '../core/notify'
-import { conflict, forbid, refuse, router, signedIn } from '../core/trpc'
+import { inOneRole, touch } from '../core/notify'
+import { staysInOne } from '../core/session'
+import { conflict, forbid, refuse, router, signedIn, type SignedIn } from '../core/trpc'
 import { schema } from '../db/client'
 
 const { users, memberships, societies, orgs, residents, units, towers, notifications, pushSubscriptions, sessions, files } = schema
 
 /** More than anybody carries. Every alert goes to all of them, so without an end one person could make the server send thousands. The latest stay. */
 const MOST_PHONES = 10
+
+/** This person's messages, as far as this sign-in goes. */
+const myMessages = (ctx: SignedIn) => and(eq(notifications.userId, ctx.user.id), ctx.viaLink ? inOneRole(ctx.member?.id ?? null) : undefined)
 
 export const meRouter = router({
   /** Everything the shell needs: who you are, which hats you have, and which one is on. */
@@ -49,7 +54,7 @@ export const meRouter = router({
             .where(and(eq(residents.userId, user.id), eq(residents.societyId, member.societyId), inArray(residents.status, ['active', 'pending'])))
             .orderBy(residents.createdAt)
         : []
-    const [unread] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(notifications).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)))
+    const [unread] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(notifications).where(and(myMessages(ctx), isNull(notifications.readAt)))
     const [device] = await db.select({ id: pushSubscriptions.id }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id)).limit(1)
     return {
       user: { id: user.id, name: user.name, phone: user.phone, email: user.email, lang: user.lang, largeText: user.largeText, photoId: user.photoId, hasPin: Boolean(user.pinHash), muted: user.prefs?.muted ?? [] },
@@ -78,7 +83,7 @@ export const meRouter = router({
   switchTo: signedIn.input(z.object({ membershipId: f.id })).mutation(async ({ ctx, input }) => {
     const [m] = await ctx.db.select().from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active')))
     if (!m) throw forbid('You no longer have that role.', 'यह भूमिका अब आपके पास नहीं है।')
-    if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid('You came in with a joining link. Sign out and sign in with your mobile number to use your other roles.', 'आप जुड़ने के लिंक से आए हैं। दूसरी भूमिका के लिए साइन आउट करें, फिर अपने मोबाइल नंबर से साइन इन करें।')
+    if (ctx.viaLink && m.id !== ctx.member?.id) throw forbid(...staysInOne(ctx))
     await ctx.db.update(sessions).set({ membershipId: m.id }).where(eq(sessions.id, ctx.sessionId))
     // The other tabs share this session, so they change with it, and stop hearing what was meant for the role before.
     touch(ctx, ctx.me?.orgId ?? m.orgId, null, ['me'], { userIds: [ctx.user.id] })
@@ -123,19 +128,20 @@ export const meRouter = router({
     }),
 
   notifications: signedIn.input(z.object({ before: z.date().optional() })).query(async ({ ctx, input }) => {
-    const items = await ctx.db
+    const found = await ctx.db
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, ctx.user.id), input.before ? lt(notifications.createdAt, input.before) : undefined))
+      .where(and(myMessages(ctx), input.before ? lt(notifications.createdAt, input.before) : undefined))
       .orderBy(desc(notifications.createdAt))
       .limit(40)
-    return { items, more: items.length === 40 }
+    const roles = await ctx.db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.userId, ctx.user.id), eq(memberships.status, 'active'))).limit(2)
+    return { items: found.map(({ hats, ...n }) => ({ ...n, link: roles.length > 1 && n.link ? withHats(n.link, hats) : n.link })), more: found.length === 40 }
   }),
   markRead: signedIn.input(z.object({ ids: z.array(f.id).max(200).optional() })).mutation(async ({ ctx, input }) => {
     await ctx.db
       .update(notifications)
       .set({ readAt: ctx.platform.now() })
-      .where(and(eq(notifications.userId, ctx.user.id), isNull(notifications.readAt), input.ids ? inArray(notifications.id, input.ids.length ? input.ids : ['-']) : undefined))
+      .where(and(myMessages(ctx), isNull(notifications.readAt), input.ids ? inArray(notifications.id, input.ids.length ? input.ids : ['-']) : undefined))
     return { ok: true }
   }),
 

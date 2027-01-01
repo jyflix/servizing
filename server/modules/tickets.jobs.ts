@@ -47,9 +47,6 @@ export function lateLevel(t: Lateness, now: Date): number {
 export const why = (level: number, t: Lateness, now: Date): string =>
   level === 3 ? 'It has taken one and a half times as long as promised' : level === 2 ? 'It is past its deadline' : unanswered(t, now) ? 'Nobody has taken it up in time' : 'Three quarters of its time is gone'
 
-/** Head office has to step into a society before it can open anything there. */
-const insideSociety = (t: { id: string; societyId: string }) => `/hq/society/${t.societyId}${linkTo(t.id)}`
-
 /** Tells the next person up when a complaint is running late. Every level speaks once. */
 async function escalate(s: Services): Promise<void> {
   const now = s.platform.now()
@@ -87,7 +84,7 @@ async function escalate(s: Services): Promise<void> {
     })
     if (!claimed) continue
     for (const e of steps)
-      await notify(s, { orgId: t.orgId, societyId: t.societyId, to: { roles: [e.tell] }, kind: 'ticket_late', params: { number: t.number, title: t.title, where: whereOf(t), why: why(e.level, t, now) }, link: e.tell === 'hq' ? insideSociety(t) : linkTo(t.id), tag: `ticket-${t.id}`, urgent: t.priority === 'emergency' })
+      await notify(s, { orgId: t.orgId, societyId: t.societyId, to: { roles: [e.tell] }, kind: 'ticket_late', params: { number: t.number, title: t.title, where: whereOf(t), why: why(e.level, t, now) }, link: linkTo(t.id), tag: `ticket-${t.id}`, urgent: t.priority === 'emergency' })
     refreshScreens(s, { id: t.societyId, orgId: t.orgId }, t, [t.assigneeId])
   }
 }

@@ -78,7 +78,7 @@ function FamilyForm({ flat, person, onDone }: { flat: MyFlat; person?: MyPerson;
     if (!out) return
     const made = { name: f.v.name.trim(), phone: child ? '' : digits }
     f.sent()
-    onDone(made)
+    if (!add.left()) onDone(made)
   }
   return (
     <form className="space-y-5 pb-2" onSubmit={(e) => { e.preventDefault(); if (ready) void send() }}>
